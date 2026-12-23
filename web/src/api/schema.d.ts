@@ -548,6 +548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/outputs/{id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revise_output"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/outputs/{id}/versions": {
         parameters: {
             query?: never;
@@ -782,6 +798,38 @@ export interface paths {
         get: operations["share_claims"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_starters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/starters/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run_starter"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1353,6 +1401,8 @@ export interface components {
             trace_id: string;
             verdict: string;
         };
+        /** @enum {string} */
+        FileUse: "required" | "optional" | "several" | "links";
         FrontierPoint: {
             config_name: string;
             /** Format: double */
@@ -2131,6 +2181,10 @@ export interface components {
             source: string;
             start: number;
         };
+        ReviseOutput: {
+            after: string;
+            request: string;
+        };
         RiskContract: {
             assumption: string;
             /** Format: float */
@@ -2365,6 +2419,31 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        Starter: {
+            fields: components["schemas"]["StarterField"][];
+            files: components["schemas"]["FileUse"];
+            id: string;
+            kind: components["schemas"]["OutputKind"];
+            summary: string;
+            title: string;
+        };
+        StarterField: {
+            example?: string;
+            label: string;
+            long?: boolean;
+            name: string;
+            required?: boolean;
+        };
+        StarterResult: components["schemas"]["OutputText"] & {
+            notes: string[];
+        };
+        StarterRun: {
+            document_ids?: string[];
+            fields?: {
+                [key: string]: string;
+            };
+            project_id?: string | null;
+        };
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -3721,6 +3800,86 @@ export interface operations {
             };
         };
     };
+    revise_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseOutput"];
+            };
+        };
+        responses: {
+            /** @description the AI model wrote the newest version from version `after`, and every earlier version is kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the request is empty, or the text is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `after` is not the newest version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent text of another form; nothing was changed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_versions: {
         parameters: {
             query?: never;
@@ -4508,6 +4667,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareList"];
+                };
+            };
+        };
+    };
+    list_starters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the tasks of the start screen, in their order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Starter"][];
+                };
+            };
+        };
+    };
+    run_starter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterRun"];
+            };
+        };
+        responses: {
+            /** @description the result is saved in the project; `notes` say how it was made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterResult"];
+                };
+            };
+            /** @description a field or a file is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such starter, no project or file this caller may use, or no answer in the files */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent no text; nothing was saved */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

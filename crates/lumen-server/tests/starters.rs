@@ -183,18 +183,17 @@ async fn with_files(e: &Arc<Engine>, policy: &str) -> Files {
     let files = json!({"files": [{"name": "lease.md", "text": LEASE}, {"name": "offer.md", "text": OFFER}]});
     let (status, _) = call(e, None, "POST", &format!("{uri}/upload"), Some(files)).await;
     assert_eq!(status, StatusCode::ACCEPTED);
+    let mut read = false;
     for _ in 0..200 {
         let (_, jobs) = call(e, None, "GET", "/v1/jobs", None).await;
-        if jobs
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|j| j["status"] == "done")
-        {
+        let jobs = jobs.as_array().unwrap();
+        read = jobs.iter().all(|j| j["status"] == "succeeded");
+        if read {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    assert!(read, "the files were not read");
     let (_, documents) = call(e, None, "GET", &format!("{uri}/documents"), None).await;
     let mut documents: Vec<(String, String)> = documents
         .as_array()

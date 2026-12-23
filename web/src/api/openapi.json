@@ -1530,6 +1530,106 @@
         }
       }
     },
+    "/v1/outputs/{id}/revise": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "revise_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the AI model wrote the newest version from version `after`, and every earlier version is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request is empty, or the text is too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`after` is not the newest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent text of another form; nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/outputs/{id}/versions": {
       "get": {
         "tags": [
@@ -2506,6 +2606,119 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShareList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/starters": {
+      "get": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "list_starters",
+        "responses": {
+          "200": {
+            "description": "the tasks of the start screen, in their order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Starter"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/starters/{id}/run": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "run_starter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the result is saved in the project; `notes` say how it was made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a field or a file is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such starter, no project or file this caller may use, or no answer in the files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent no text; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4607,6 +4820,15 @@
             "type": "string"
           }
         }
+      },
+      "FileUse": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional",
+          "several",
+          "links"
+        ]
       },
       "FrontierPoint": {
         "type": "object",
@@ -7562,6 +7784,21 @@
           }
         }
       },
+      "ReviseOutput": {
+        "type": "object",
+        "required": [
+          "after",
+          "request"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        }
+      },
       "RiskContract": {
         "type": "object",
         "required": [
@@ -8442,6 +8679,113 @@
           "confirm",
           "dispute"
         ]
+      },
+      "Starter": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "kind",
+          "files",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterField"
+            }
+          },
+          "files": {
+            "$ref": "#/components/schemas/FileUse"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterField": {
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "example": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "long": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OutputText"
+          },
+          {
+            "type": "object",
+            "required": [
+              "notes"
+            ],
+            "properties": {
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "StarterRun": {
+        "type": "object",
+        "properties": {
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "StoredArtefact": {
         "type": "object",
