@@ -38,6 +38,7 @@ def system(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     write(appdir / "usr/bin/lumen", ELF)
     write(appdir / "usr/bin/lumen-desktop", ELF)
     write(appdir / "AppRun", ELF)
+    write(appdir / "AppRun.wrapped", ELF)
     write(appdir / "usr/share/icon.png", b"png")
     return appdir
 

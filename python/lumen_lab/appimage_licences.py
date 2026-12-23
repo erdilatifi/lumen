@@ -6,7 +6,7 @@ from pathlib import Path
 
 DOCUMENTS = Path("/usr/share/doc")
 COMMON = Path("/usr/share/common-licenses")
-OWN = {"AppRun", "usr/bin/lumen", "usr/bin/lumen-desktop"}
+OWN = {"AppRun", "AppRun.wrapped", "usr/bin/lumen", "usr/bin/lumen-desktop"}
 RUNTIME = ("libfuse3-3", "libzstd1", "musl", "squashfuse", "zlib1g")
 RULE = "=" * 78
 
