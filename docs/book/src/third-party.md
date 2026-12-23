@@ -420,6 +420,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | cfb | 0.14.0 | MIT | https://crates.io/crates/cfb/0.14.0 |
 | concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/concurrent-queue/2.5.0 |
 | cookie | 0.18.4 | MIT OR Apache-2.0 | https://crates.io/crates/cookie/0.18.4 |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.2 |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.6 |
 | ctor | 1.0.15 | Apache-2.0 OR MIT | https://crates.io/crates/ctor/1.0.15 |
 | dbus | 0.9.12 | Apache-2.0/MIT | https://crates.io/crates/dbus/0.9.12 |
@@ -454,9 +455,11 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | gobject-sys | 0.22.9 | MIT | https://crates.io/crates/gobject-sys/0.22.9 |
 | gtk | 0.19.0 | MIT | https://crates.io/crates/gtk/0.19.0 |
 | gtk-sys | 0.19.0 | MIT | https://crates.io/crates/gtk-sys/0.19.0 |
+| hashbrown | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.12.3 |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 |
 | heck | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck/0.5.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 |
+| indexmap | 1.9.3 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/1.9.3 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.15.0 |
 | infer | 0.22.0 | MIT | https://crates.io/crates/infer/0.22.0 |
 | javascriptcore-rs | 2.1.0 | MIT | https://crates.io/crates/javascriptcore-rs/2.1.0 |
@@ -474,6 +477,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | https://crates.io/crates/miniz_oxide/0.8.9 |
 | mio | 1.2.6 | MIT | https://crates.io/crates/mio/1.2.6 |
 | muda | 0.22.3 | Apache-2.0 OR MIT | https://crates.io/crates/muda/0.22.3 |
+| notify-rust | 4.19.1 | MIT OR Apache-2.0 | https://crates.io/crates/notify-rust/4.19.1 |
 | option-ext | 0.2.0 | MPL-2.0 | https://crates.io/crates/option-ext/0.2.0 |
 | ordered-stream | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/ordered-stream/0.2.1 |
 | pango | 0.22.9 | MIT | https://crates.io/crates/pango/0.22.9 |
@@ -486,6 +490,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://crates.io/crates/proc-macro2/1.0.107 |
 | quick-xml | 0.42.0 | MIT | https://crates.io/crates/quick-xml/0.42.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 | https://crates.io/crates/quote/1.0.47 |
+| rand | 0.10.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.10.5 |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/raw-window-handle/0.6.2 |
 | regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
@@ -507,10 +512,12 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
 | tao | 0.38.0 | Apache-2.0 | https://crates.io/crates/tao/0.38.0 |
 | tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
+| tauri-plugin-notification | 2.8.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-notification/2.8.1 |
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-single-instance/2.5.5 |
 | tauri-runtime | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime/2.13.1 |
 | tauri-runtime-wry | 2.14.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime-wry/2.14.0 |
 | tauri-utils | 2.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-utils/2.11.1 |
+| tauri-winrt-notification | 0.8.1 | MIT OR Apache-2.0 | https://crates.io/crates/tauri-winrt-notification/0.8.1 |
 | tokio | 1.55.0 | MIT | https://crates.io/crates/tokio/1.55.0 |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml/1.2.3+spec-1.1.0 |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0 |
@@ -546,9 +553,13 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | x11 | 2.21.0 | MIT | https://crates.io/crates/x11/2.21.0 |
 | x11-dl | 2.21.0 | MIT | https://crates.io/crates/x11-dl/2.21.0 |
 | zbus | 5.19.0 | MIT | https://crates.io/crates/zbus/5.19.0 |
+| zbus | 6.8.0 | MIT | https://crates.io/crates/zbus/6.8.0 |
 | zbus_names | 4.3.5 | MIT | https://crates.io/crates/zbus_names/4.3.5 |
+| zbus_utils | 6.2.0 | MIT | https://crates.io/crates/zbus_utils/6.2.0 |
 | zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
 | zlib-rs | 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 |
+| zocket | 0.2.1 | MIT | https://crates.io/crates/zocket/0.2.1 |
+| zruntime | 0.2.5 | MIT | https://crates.io/crates/zruntime/0.2.5 |
 | zvariant | 5.15.1 | MIT | https://crates.io/crates/zvariant/5.15.1 |
 | zvariant_utils | 4.2.0 | MIT | https://crates.io/crates/zvariant_utils/4.2.0 |
 

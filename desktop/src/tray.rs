@@ -15,6 +15,10 @@ const AT_LOGIN: &str = "at-login";
 const UNDER_OPEN_WITH: &str = "under-open-with";
 
 pub fn add(app: &AppHandle, desk: &Desk) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    if !crate::tray_host::library_loads() {
+        return Err(std::io::Error::other("the AppIndicator library is missing").into());
+    }
     let open = MenuItem::with_id(app, OPEN, "Open Lumen", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Quit Lumen", true, None::<&str>)?;
     let first = PredefinedMenuItem::separator(app)?;
@@ -66,6 +70,17 @@ pub fn add(app: &AppHandle, desk: &Desk) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+pub fn is_seen(desk: &Desk) -> bool {
+    let desk = desk.clone();
+    crate::tray_host::watch(move |seen| desk.tray_seen(seen))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_seen(_: &Desk) -> bool {
+    true
+}
+
 fn switches(
     chosen: Preferences,
     offered: Option<impl Fn(Offer) -> bool>,
@@ -113,20 +128,21 @@ fn offer(id: &str) -> Option<Offer> {
 
 fn switch(desk: &Desk, id: &str, on: bool) -> bool {
     let Some(offer) = offer(id) else {
-        desk.change(|preferences| {
-            if let Some(choice) = preferences.field(id) {
-                *choice = on;
-            }
-        });
-        return on;
+        return desk.choose(id, on);
     };
-    let set = std::env::current_exe().and_then(|program| offer.set(on, &program));
+    let set = crate::system::program().and_then(|program| offer.set(on, &program));
     if set.is_ok() { on } else { offer.is_on() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn flip(chosen: &mut Preferences, name: &str, on: bool) {
+        let file = std::env::temp_dir().join(format!("lumen-flip-{}", std::process::id()));
+        chosen.choose(name, on, &file).unwrap();
+        std::fs::remove_file(file).unwrap();
+    }
 
     #[test]
     fn each_switch_shows_its_own_choice_and_changes_only_that_one() {
@@ -147,9 +163,9 @@ mod tests {
         }
         for (id, _, was) in switches(Preferences::default(), None::<fn(Offer) -> bool>) {
             let mut chosen = Preferences::default();
-            *chosen.field(id).unwrap() = !was;
+            flip(&mut chosen, id, !was);
             for (other, _, on) in switches(chosen, None::<fn(Offer) -> bool>) {
-                let before = *Preferences::default().field(other).unwrap();
+                let before = Preferences::default().is_on(other);
                 assert_eq!(on != before, other == id, "{id} {other}");
             }
         }

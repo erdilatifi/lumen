@@ -4,13 +4,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::api::Api;
 use crate::logs::Logs;
 use crate::notices::{Jobs, Notice};
 use crate::preferences::Preferences;
+use crate::presence::{Place, Presence};
 use crate::session::Session;
 
 const BUSY: Duration = Duration::from_secs(5);
@@ -24,6 +25,7 @@ pub struct Desk {
     preferences: Arc<Mutex<Preferences>>,
     opened: Arc<Mutex<Vec<String>>>,
     focused: Arc<AtomicBool>,
+    presence: Arc<Presence>,
     wake: Sender<()>,
 }
 
@@ -36,6 +38,7 @@ impl Desk {
             preferences: Arc::new(Mutex::new(Preferences::load(&file))),
             opened: Arc::default(),
             focused: Arc::default(),
+            presence: Arc::default(),
             wake,
             file,
             logs,
@@ -50,20 +53,43 @@ impl Desk {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn change(&self, change: impl FnOnce(&mut Preferences)) {
+    pub fn choose(&self, name: &str, on: bool) -> bool {
         let mut preferences = self
             .preferences
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        change(&mut preferences);
-        if let Err(error) = preferences.save(&self.file) {
+        if let Err(error) = preferences.choose(name, on, &self.file) {
             self.logs.note(&format!("settings were not saved: {error}"));
         }
         self.wake();
+        preferences.is_on(name)
     }
 
     pub fn stays(&self) -> bool {
-        self.preferences().keep_running && self.app.tray_by_id(crate::tray::ID).is_some()
+        self.presence.stays(self.preferences().keep_running)
+    }
+
+    pub fn put_away(&self) {
+        self.move_to(self.presence.put_away());
+    }
+
+    pub fn tray_seen(&self, seen: bool) {
+        if let Some(place) = self.presence.tray_seen(seen) {
+            self.move_to(place);
+        }
+    }
+
+    pub fn came_back(&self) {
+        self.presence.came_back();
+    }
+
+    fn move_to(&self, place: Place) {
+        if let Some(window) = self.app.get_webview_window(crate::WINDOW) {
+            let _ = match place {
+                Place::Hidden => window.hide(),
+                Place::Minimised => window.minimize().and_then(|()| window.show()),
+            };
+        }
     }
 
     pub fn open(&self, files: Vec<String>) {
@@ -83,6 +109,9 @@ impl Desk {
 
     pub fn focused(&self, focused: bool) {
         self.focused.store(focused, Ordering::SeqCst);
+        if focused {
+            self.came_back();
+        }
     }
 
     pub fn tell(&self, notice: Notice) {

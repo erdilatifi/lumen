@@ -54,8 +54,7 @@ def collections_answered(address: str, status: int) -> bool:
     return any(line.startswith(counted) for line in lines)
 
 
-UNFINISHED_SERVER = """#!/usr/bin/env python3
-import http.server, os, pathlib, sys, threading, time
+UNFINISHED_SERVER = """import http.server, os, pathlib, sys, threading, time
 
 secret = sys.stdin.readline().strip()
 page = b"<img src=/never><script>lumenStartSecret.then((given) => fetch('/took', {headers: {given}}))</script>"
@@ -86,11 +85,11 @@ os._exit(0)
 
 
 class App:
-    def __init__(self, program: Path, data: Path):
+    def __init__(self, program: Path, data: Path, *arguments: str, **environment: str):
         self.program = program
         self.data = data
-        self.environment = {**os.environ, "LUMEN_DATA_DIR": str(data)}
-        self.process = subprocess.Popen([program], env=self.environment)
+        self.environment = {**os.environ, "LUMEN_DATA_DIR": str(data), **environment}
+        self.process = subprocess.Popen([program, *arguments], env=self.environment)
 
     def noted(self, start: str) -> list[str]:
         log = self.data / "desktop.log"
@@ -172,20 +171,31 @@ def killed_window(app: App) -> None:
     print(f"killed window: the server was gone after {seconds:.1f} s")
 
 
+def copied_with_another_server(program: Path, folder: Path, server: str) -> Path:
+    if program.name == "AppRun":
+        shutil.copytree(program.parent, folder / "app", symlinks=True)
+        window, place = folder / "app/AppRun", folder / "app/usr/bin/lumen"
+    else:
+        built = folder / "target/debug"
+        built.mkdir(parents=True)
+        (built / ".cargo-lock").touch()
+        window, place = Path(shutil.copy(program, built)), built / "lumen"
+    place.unlink(missing_ok=True)
+    place.write_text(f"#!{sys.executable} -I\n{server}", encoding="utf-8")
+    place.chmod(0o755)
+    return window
+
+
 def unfinished_page(program: Path) -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        window = Path(shutil.copy(program, folder))
-        server = Path(folder, "lumen")
-        server.write_text(UNFINISHED_SERVER, encoding="utf-8")
-        server.chmod(0o755)
+        window = copied_with_another_server(program, Path(folder), UNFINISHED_SERVER)
         app = App(window, Path(folder, "data"))
         try:
             app.wait_for("server listening ", 1)
             seconds = wait_until("the secret on a page that never finishes", 20, Path(folder, "data/took").exists)
             print(f"unfinished page: it had the start secret after {seconds:.1f} s")
         finally:
-            app.process.kill()
-            app.process.wait()
+            app.end()
 
 
 def closed_window(app: App, idle: float) -> None:

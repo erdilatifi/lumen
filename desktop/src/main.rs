@@ -9,12 +9,15 @@ mod logs;
 mod notices;
 mod pages;
 mod preferences;
+mod presence;
 mod restarts;
 mod server;
 mod session;
 mod supervisor;
 mod system;
 mod tray;
+#[cfg(target_os = "linux")]
+mod tray_host;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -50,7 +53,7 @@ fn main() {
             match event {
                 WindowEvent::CloseRequested { api, .. } if desk.stays() => {
                     api.prevent_close();
-                    let _ = window.hide();
+                    desk.put_away();
                 }
                 WindowEvent::Focused(focused) => desk.focused(*focused),
                 _ => {}
@@ -73,11 +76,12 @@ fn main() {
             if let Err(error) = &tray {
                 logs.note(&format!("no tray icon: {error}"));
             }
-            let hidden = tray.is_ok() && arguments.iter().any(|a| a == IN_BACKGROUND);
+            desk.tray_seen(tray.is_ok() && tray::is_seen(&desk));
+            let in_background = arguments.iter().any(|a| a == IN_BACKGROUND);
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Lumen")
                 .inner_size(1200.0, 800.0)
-                .visible(!hidden)
+                .visible(!in_background)
                 .disable_drag_drop_handler()
                 .initialization_script(session::WAIT_FOR_SECRET)
                 .on_navigation(move |url| {
@@ -109,6 +113,9 @@ fn main() {
                     );
                 })
                 .build()?;
+            if in_background {
+                desk.put_away();
+            }
             desk.open(desk::files(&arguments, &std::env::current_dir()?));
             desk.clone().watch(session.clone(), woken);
             let folders = Folders {
@@ -132,6 +139,9 @@ fn main() {
 }
 
 fn bring_forward(app: &AppHandle) {
+    if let Some(desk) = app.try_state::<Desk>() {
+        desk.came_back();
+    }
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();

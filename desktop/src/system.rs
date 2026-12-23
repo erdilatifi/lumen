@@ -59,6 +59,24 @@ impl Offer {
     }
 }
 
+pub fn program() -> io::Result<PathBuf> {
+    let variable = |name| {
+        std::env::var_os(name)
+            .filter(|_| cfg!(target_os = "linux"))
+            .map(PathBuf::from)
+    };
+    Ok(lasting(
+        std::env::current_exe()?,
+        variable("APPIMAGE"),
+        variable("APPDIR"),
+    ))
+}
+
+fn lasting(program: PathBuf, image: Option<PathBuf>, unpacked: Option<PathBuf>) -> PathBuf {
+    let ours = unpacked.is_none_or(|folder| program.starts_with(folder));
+    image.filter(|_| ours).unwrap_or(program)
+}
+
 fn windows_changes(offer: Offer, on: bool, program: &Path) -> Vec<Vec<String>> {
     let words = |words: &[&str]| words.iter().map(|word| word.to_string()).collect();
     let program = program.display();
@@ -141,6 +159,21 @@ fn reg(arguments: &[&str]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_appimage_is_saved_by_its_file_and_not_by_where_it_is_mounted() {
+        let mounted = PathBuf::from("/tmp/.mount_Lumenx/usr/bin/lumen-desktop");
+        let installed = PathBuf::from("/usr/bin/lumen-desktop");
+        let image = || Some(PathBuf::from("/home/me/Lumen.AppImage"));
+        let folder = || Some(PathBuf::from("/tmp/.mount_Lumenx"));
+        assert_eq!(
+            lasting(mounted.clone(), image(), folder()),
+            image().unwrap()
+        );
+        assert_eq!(lasting(mounted, image(), None), image().unwrap());
+        assert_eq!(lasting(installed.clone(), None, None), installed);
+        assert_eq!(lasting(installed.clone(), image(), folder()), installed);
+    }
 
     #[test]
     fn starting_with_the_computer_starts_in_the_background_and_is_fully_undone() {
