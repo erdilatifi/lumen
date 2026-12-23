@@ -1,0 +1,189 @@
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use base64::Engine;
+use lumen_core::{Error, Result};
+use lumen_server::secrets::{
+    Keychain, MemorySecrets, Secret, SecretPlace, SecretStore, Secrets,
+};
+use lumen_store::{
+    ConnectionMethod, ConnectionStatus, LOCAL_WORKSPACE, NewConnection, SecretRef, Store,
+};
+
+const MARKED: &str = "sk-marked-7f3a91c2e5d84b06";
+
+struct Refusing;
+
+impl SecretStore for Refusing {
+    fn save(&self, _: &SecretRef, _: &Secret) -> Result<()> {
+        Err(Error::Storage("locked".into()))
+    }
+
+    fn read(&self, _: &SecretRef) -> Result<Option<Secret>> {
+        Err(Error::Storage("locked".into()))
+    }
+
+    fn remove(&self, _: &SecretRef) -> Result<bool> {
+        Err(Error::Storage("locked".into()))
+    }
+}
+
+fn marked() -> Secret {
+    Secret::new(MARKED).unwrap()
+}
+
+fn forms() -> Vec<Vec<u8>> {
+    let utf16 = MARKED.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    vec![
+        MARKED.as_bytes().to_vec(),
+        utf16,
+        base64::engine::general_purpose::STANDARD_NO_PAD
+            .encode(MARKED)
+            .into_bytes(),
+        hex::encode(MARKED).into_bytes(),
+    ]
+}
+
+fn hits(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(hits(&path));
+            continue;
+        }
+        let bytes = fs::read(&path).unwrap();
+        for form in forms() {
+            if bytes.windows(form.len()).any(|w| w == form) {
+                found.push(path.display().to_string());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn a_marked_key_is_in_no_file_lumen_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = Arc::new(File::create(dir.path().join("server.log")).unwrap());
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(log)
+        .init();
+    let crash = Mutex::new(File::create(dir.path().join("crash.txt")).unwrap());
+    std::panic::set_hook(Box::new(move |info| {
+        writeln!(crash.lock().unwrap(), "{info}").unwrap();
+    }));
+
+    let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+    for (label, secrets) in [
+        (
+            "keychain",
+            Secrets::with_keychain(Box::new(MemorySecrets::default())),
+        ),
+        ("refusing", Secrets::with_keychain(Box::new(Refusing))),
+        ("memory", Secrets::in_memory()),
+    ] {
+        let secret = marked();
+        let (name, place) = secrets.keep(&secret).unwrap();
+        let connection = store
+            .create_connection(
+                LOCAL_WORKSPACE,
+                &NewConnection {
+                    provider: "example".into(),
+                    method: ConnectionMethod::ApiKey,
+                    label: label.into(),
+                    base_url: Some("https://api.example.com/v1".into()),
+                    secret_ref: Some(name.clone()),
+                },
+                "owner",
+            )
+            .unwrap();
+        store
+            .record_connection_check(
+                LOCAL_WORKSPACE,
+                &connection.id,
+                ConnectionStatus::Working,
+                &serde_json::json!({"stream": true}),
+            )
+            .unwrap();
+        let read = secrets.read(&name).unwrap();
+        assert_eq!(read.as_ref().map(Secret::expose), Some(MARKED));
+        tracing::info!(?secret, ?read, ?connection, ?place, "saved a key");
+        let crashed = std::thread::spawn(move || panic!("cannot use {secret:?} of {connection:?}"));
+        assert!(crashed.join().is_err());
+    }
+    let _ = std::panic::take_hook();
+    store.backup_into(&dir.path().join("backup.db")).unwrap();
+
+    for file in ["server.log", "crash.txt"] {
+        let text = fs::read_to_string(dir.path().join(file)).unwrap();
+        assert!(text.matches("Secret(hidden)").count() > 2, "{file}");
+    }
+    for file in ["lumen.db", "backup.db"] {
+        assert!(dir.path().join(file).metadata().unwrap().len() > 0);
+    }
+    assert_eq!(hits(dir.path()), Vec::<String>::new());
+
+    fs::write(dir.path().join("control.txt"), MARKED).unwrap();
+    assert_eq!(hits(dir.path()).len(), 1);
+}
+
+#[test]
+fn a_key_goes_to_the_keychain_when_there_is_one() {
+    let secrets = Secrets::with_keychain(Box::new(MemorySecrets::default()));
+    let (name, place) = secrets.keep(&marked()).unwrap();
+    assert_eq!(place, SecretPlace::Keychain);
+    assert_eq!(place.notice(), None);
+    secrets.remove(&name).unwrap();
+    assert!(secrets.read(&name).unwrap().is_none());
+}
+
+#[test]
+fn without_a_keychain_the_key_lasts_until_lumen_closes_and_the_user_is_told() {
+    for open in [
+        Secrets::in_memory as fn() -> Secrets,
+        || Secrets::with_keychain(Box::new(Refusing)),
+    ] {
+        let secrets = open();
+        let (name, place) = secrets.keep(&marked()).unwrap();
+        assert_eq!(place, SecretPlace::UntilClosed);
+        assert!(place.notice().unwrap().contains("until Lumen closes"));
+        assert_eq!(secrets.read(&name).unwrap().unwrap().expose(), MARKED);
+        drop(secrets);
+        assert!(!matches!(open().read(&name), Ok(Some(_))));
+    }
+}
+
+#[test]
+fn a_key_that_could_not_be_removed_is_reported() {
+    let name = SecretRef::new();
+    assert!(Secrets::in_memory().remove(&name).is_err());
+    assert!(
+        Secrets::with_keychain(Box::new(Refusing))
+            .remove(&name)
+            .is_err()
+    );
+}
+
+#[test]
+fn a_key_loses_the_spaces_around_it_and_cannot_be_empty() {
+    assert_eq!(Secret::new(" abc\n").unwrap().expose(), "abc");
+    assert!(Secret::new(" \n").is_err());
+}
+
+#[test]
+#[ignore = "writes one entry to the keychain of this computer and removes it"]
+fn the_keychain_of_this_computer_keeps_reads_and_removes_a_key() {
+    let name = SecretRef::new();
+    Keychain::open().unwrap().save(&name, &marked()).unwrap();
+    let reopened = Keychain::open().unwrap();
+    let read = reopened.read(&name);
+    let removed = reopened.remove(&name);
+    assert_eq!(read.unwrap().unwrap().expose(), MARKED);
+    assert!(removed.unwrap());
+    assert!(reopened.read(&name).unwrap().is_none());
+    assert!(!reopened.remove(&name).unwrap());
+}
