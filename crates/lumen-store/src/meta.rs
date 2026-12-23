@@ -2016,6 +2016,17 @@ impl Store {
         Ok(())
     }
 
+    pub fn ensure_undamaged(&self) -> Result<()> {
+        let found: String = self
+            .read()
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
+            .map_err(db)?;
+        if found != "ok" {
+            return Err(Error::Storage(format!("the database is damaged: {found}")));
+        }
+        Ok(())
+    }
+
     pub fn record_audit(&self, actor: &str, method: &str, path: &str, status: u16) -> Result<()> {
         self.write()
             .execute(

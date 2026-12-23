@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, setApiKey, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { BackupCard } from "@/components/backup-card";
 import { KeyForm } from "@/components/key-prompt";
 import { keys, useCollection, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
@@ -373,6 +374,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
+            {backend().mode === "live" && <BackupCard />}
             <Card>
               <CardHeader><CardTitle>Appearance</CardTitle></CardHeader>
               <CardBody className="flex items-center justify-between text-sm">

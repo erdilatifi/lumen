@@ -40,6 +40,7 @@ export type ReviewLabel = Schemas["ReviewLabel"];
 export type ReviewLabelBody = Schemas["ReviewLabelBody"];
 export type ReviewLabelled = Schemas["ReviewLabelled"];
 export type ReviewSettings = Schemas["ReviewSettings"];
+export type BackupStatus = Schemas["BackupStatus"];
 export type ShareConsentBody = Schemas["ShareConsentBody"];
 export type ShareItem = Schemas["ShareItem"];
 export type ShareLicence = Schemas["ShareLicence"];

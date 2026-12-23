@@ -1,4 +1,5 @@
-pub mod certify;
+pub mod backup;
+mod certify;
 pub mod error;
 pub mod events;
 pub mod guard;
@@ -36,6 +37,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         description = "A RAG engine that links every answer sentence to its evidence."
     ),
     paths(
+        backup::backup_status,
+        backup::export_everything,
+        backup::prepare_restore,
+        backup::cancel_restore,
         list_collections,
         create_collection,
         get_collection,
@@ -292,6 +297,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
+        .route("/v1/backup", get(backup::backup_status))
+        .route("/v1/backup/export", post(backup::export_everything))
+        .route(
+            "/v1/backup/restore",
+            post(backup::prepare_restore).delete(backup::cancel_restore),
+        )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))

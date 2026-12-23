@@ -26,6 +26,7 @@ use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
+use lumen_server::restore::Applied;
 use lumen_server::answer::AnswerRequest;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
@@ -1022,6 +1023,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let listener = tokio::net::TcpListener::bind(addr).await?;
             let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
+            match lumen_server::restore::apply(&config.data_dir, lumen_core::now_ms())? {
+                Applied::Nothing => {}
+                Applied::Restored(Some(kept)) => {
+                    eprintln!("restored; the earlier data is in {}", kept.display());
+                }
+                Applied::Restored(None) => eprintln!("restored"),
+                Applied::Failed(error) => {
+                    eprintln!("restore failed, the data is unchanged: {error}");
+                }
+            }
             let engine = Engine::new(config)?;
             if let Some(secret) = secret {
                 engine.start_secret.get_or_init(|| secret);

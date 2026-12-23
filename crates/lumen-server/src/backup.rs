@@ -10,6 +10,7 @@ use lumen_store::Store;
 
 use crate::engine::Engine;
 use crate::proxy::gate::TOKEN_FILE;
+use crate::restore;
 use crate::share::KEY_FILE;
 
 const KEPT: usize = 7;
@@ -25,7 +26,7 @@ const NOT_COPIED: [&str; 5] = [
     "backups",
     "owners",
 ];
-const NOT_SAVED_DAILY: [&str; 3] = [KEY_FILE, TOKEN_FILE, "scratch"];
+const KEYS_AND_SCRATCH: [&str; 3] = [KEY_FILE, TOKEN_FILE, "scratch"];
 
 pub fn folder() -> Option<PathBuf> {
     std::env::var_os("LUMEN_BACKUP_DIR")
@@ -54,6 +55,45 @@ pub fn spawn(engine: Arc<Engine>, dir: PathBuf) {
 
 pub fn copy(store: &Store, data_dir: &Path, dest: &Path) -> Result<u64> {
     snapshot(store, data_dir, dest, &|name| listed(&NOT_COPIED, name))
+}
+
+pub fn export(store: &Store, data_dir: &Path, folder: &Path, now: i64) -> Result<PathBuf> {
+    if !folder.is_absolute() {
+        return Err(Error::Invalid("give the full path of the folder".into()));
+    }
+    let target = folder.join(format!("{PREFIX}export-{}", stamp(now)));
+    if !save(store, data_dir, &target)? {
+        return Err(Error::Invalid(
+            "an index is being written; try again when indexing has finished".into(),
+        ));
+    }
+    Ok(target)
+}
+
+pub fn saved(dir: &Path) -> Vec<PathBuf> {
+    let mut days: Vec<_> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| is_daily(path) && path.extension().is_none())
+        .collect();
+    days.sort();
+    days.reverse();
+    days
+}
+
+pub(crate) fn stamp(now: i64) -> String {
+    iso_time(now)[..19].replace(':', "-")
+}
+
+fn is_daily(path: &Path) -> bool {
+    path.is_dir()
+        && path
+            .file_stem()
+            .and_then(OsStr::to_str)
+            .and_then(|stem| stem.strip_prefix(PREFIX))
+            .is_some_and(|day| day.len() == 10 && parse_time(day).is_some())
 }
 
 pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&OsStr) -> bool) -> Result<u64> {
@@ -107,7 +147,7 @@ fn save(store: &Store, data_dir: &Path, target: &Path) -> Result<bool> {
     }
     let saved = snapshot(store, data_dir, &partial, &|name| {
         listed(&NOT_COPIED, name)
-            || listed(&NOT_SAVED_DAILY, name)
+            || listed(&KEYS_AND_SCRATCH, name)
             || Path::new(name).extension() == Some(OsStr::new("lock"))
     })
     .and_then(|_| {
@@ -138,7 +178,7 @@ fn snapshot(
         )));
     }
     store.backup_into(&dest.join("lumen.db"))?;
-    copy_tree(data_dir, dest, skip)
+    copy_tree(data_dir, dest, &|name| skip(name) || restore::owns(name))
 }
 
 fn listed(names: &[&str], name: &OsStr) -> bool {
@@ -178,12 +218,7 @@ fn prune(dir: &Path) -> Result<()> {
     let mut days = Vec::new();
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
-        let is_daily = path
-            .file_stem()
-            .and_then(OsStr::to_str)
-            .and_then(|stem| stem.strip_prefix(PREFIX))
-            .is_some_and(|day| day.len() == 10 && parse_time(day).is_some());
-        if !is_daily || !path.is_dir() {
+        if !is_daily(&path) {
             continue;
         }
         match path.extension() {
@@ -292,6 +327,29 @@ mod tests {
         assert_eq!(setup.daily(NOW).unwrap(), None);
         setup.store.release_lease(LEASE, "other").unwrap();
         assert!(setup.daily(NOW).unwrap().is_some());
+    }
+
+    #[test]
+    fn an_export_holds_everything_but_keys_and_earlier_restores() {
+        let setup = Setup::new();
+        fs::write(setup.data().join(KEY_FILE), "secret").unwrap();
+        fs::create_dir_all(setup.data().join("before-restore-x")).unwrap();
+        let path = export(&setup.store, &setup.data(), &setup.saved(), NOW).unwrap();
+        assert_eq!(path, setup.saved().join("lumen-export-2024-10-04T00-00-00"));
+        assert!(path.join("lumen.db").is_file());
+        assert!(path.join("indexes/one/vectors.f32").is_file());
+        assert!(!path.join(KEY_FILE).exists());
+        assert!(!path.join("before-restore-x").exists());
+        assert!(saved(&setup.saved()).is_empty());
+    }
+
+    #[test]
+    fn an_export_waits_for_indexing_to_finish() {
+        let setup = Setup::new();
+        let writing = File::create(setup.data().join("indexes/one/write.lock")).unwrap();
+        writing.lock().unwrap();
+        let error = export(&setup.store, &setup.data(), &setup.saved(), NOW).unwrap_err();
+        assert!(error.to_string().contains("being written"), "{error}");
     }
 
     #[test]

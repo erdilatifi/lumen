@@ -34,6 +34,14 @@ It is off until `LUMEN_BACKUP_DIR` names a folder outside the data directory. `l
 
 The daily backup holds no key: `share.key` and `proxy.token` are left out, and provider keys are read from the environment, so set them again on the other machine. A new signing key is made at the next share, and `lumen share verify` then reports older packages as not signed by this deployment. API keys are in the database as hashes only and keep working. With Qdrant the vectors are not in the data directory and are not in the backup. Restore it with `lumen restore <folder>/lumen-<year>-<month>-<day>`.
 
+### Export everything and restore in the web app
+
+Settings has a card called "Backup and restore". Both actions need an admin caller.
+
+"Export everything" saves `lumen-export-<date>T<time>` into a folder you name, given as a full path outside the data directory. It holds what a daily backup holds, so no key, and it is never pruned. While an index is being written it is refused.
+
+"Restore" takes the full path of a backup folder. Lumen copies the database, indexes and calibration files into the data directory, checks the copy of the database, and changes nothing else yet. A folder that fails the check is refused. The next `lumen serve` swaps the copy in and moves the earlier data to `before-restore-<date>T<time>` in the data directory. If the swap fails, the earlier data is moved back and the server starts with it. If it cannot be moved back, the server does not start and names the folder that holds it. Keys on this computer stay as they are. The kept folders are not deleted by Lumen and are not part of later backups; delete them when you no longer need them.
+
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 
 ## Health and metrics
