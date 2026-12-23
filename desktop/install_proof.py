@@ -112,10 +112,20 @@ def windows(parent: int | None) -> list[int]:
     return found
 
 
+def show_windows() -> None:
+    for top in windows(None):
+        if not (user32.IsWindowVisible(top) and text_of(top)):
+            continue
+        print(f"window: {text_of(top)!r}")
+        for child in windows(top):
+            state = (bool(user32.IsWindowVisible(child)), bool(user32.IsWindowEnabled(child)))
+            print(f"  control: {text_of(child)!r} visible, enabled = {state}")
+
+
 def control(title: str, label: str) -> int:
     def find() -> int:
         for top in windows(None):
-            if text_of(top) != title:
+            if text_of(top).strip() != title:
                 continue
             for child in windows(top):
                 if (
@@ -126,7 +136,11 @@ def control(title: str, label: str) -> int:
                     return child
         return 0
 
-    wait_until(f"'{label}' in '{title}'", 60, lambda: find() != 0)
+    try:
+        wait_until(f"'{label}' in '{title}'", 60, lambda: find() != 0)
+    except AssertionError:
+        show_windows()
+        raise
     return find()
 
 

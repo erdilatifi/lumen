@@ -34,7 +34,7 @@ deb)
     echo "removed: program gone, data kept"
     ;;
 appimage)
-    apt-get install -y -qq --no-install-recommends libegl1 libgl1 libgbm1 libfontconfig1 libharfbuzz0b \
+    apt-get install -y -qq --no-install-recommends libegl1 libgl1 libgles2 libgbm1 libfontconfig1 libharfbuzz0b \
         libfribidi0 libx11-xcb1 libgpg-error0 fonts-dejavu-core ca-certificates >/dev/null
     if dpkg -s libwebkit2gtk-4.1-0 >/dev/null 2>&1; then
         echo "this machine already has the window library" >&2

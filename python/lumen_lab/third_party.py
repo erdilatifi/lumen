@@ -58,7 +58,7 @@ names where each one was read.
 The Windows installer and the Linux packages of the desktop app carry the same file, which there also has the
 crates of the window and the texts of the installer and runtime parts that are put into the package. The AppImage
 also carries `APPIMAGE-LIBRARY-LICENSES.txt`, with the package, source and licence of every system library inside
-it.
+it and of the libraries built into its runtime.
 
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 """

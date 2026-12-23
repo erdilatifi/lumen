@@ -839,6 +839,7 @@ EXEMPT_WORKFLOWS = {
     "tiers-linux.yml": "hardware tier tests on push and pull requests",
     "dco.yml": "sign-off check",
     "desktop.yml": "desktop window build and process checks, scores nothing",
+    "desktop-packages.yml": "desktop installer and package build and install checks, scores nothing",
     "docs.yml": "documentation build",
     "image.yml": "container image build",
     "langchain.yml": "integration tests",
