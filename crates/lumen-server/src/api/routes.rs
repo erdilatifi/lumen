@@ -34,6 +34,7 @@ use super::error::{ApiError, ApiResult};
 use super::guard::{admit, generate_key, hash_key};
 use crate::access::Caller;
 use crate::answer::AnswerRequest;
+use crate::discover::{KNOWN, LocalServer, discover};
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
 use crate::retrieve::{Retrieval, RetrieveRequest};
@@ -1603,6 +1604,12 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
         calibration: e.calibration(),
         uptime_s: e.started_at.elapsed().as_secs(),
     }))
+}
+
+#[utoipa::path(get, path = "/v1/local-servers", responses((status = 200, body = [LocalServer])))]
+pub async fn local_servers(Extension(caller): C) -> ApiResult<Json<Vec<LocalServer>>> {
+    owner_only(&caller)?;
+    Ok(Json(discover(&KNOWN).await))
 }
 
 #[derive(Serialize, ToSchema)]
