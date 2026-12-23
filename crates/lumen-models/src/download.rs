@@ -90,7 +90,7 @@ async fn repair_from(
     let client = client(IDLE)?;
     for (remote, local, sha256) in files(spec) {
         let target = dir.join(local);
-        if target.exists() && !matches(&target, sha256).await? {
+        if !target.exists() || matches(&target, sha256).await? {
             continue;
         }
         tracing::warn!(
@@ -196,9 +196,9 @@ async fn place(target: &Path, bytes: &[u8]) -> Result<()> {
         Ok(()) => Ok(()),
         Err(e) => {
             let _ = tokio::fs::remove_file(&partial).await;
-            match target.exists() {
-                true => Ok(()),
-                false => Err(e.into()),
+            match tokio::fs::read(target).await {
+                Ok(landed) if landed == bytes => Ok(()),
+                _ => Err(e.into()),
             }
         }
     }

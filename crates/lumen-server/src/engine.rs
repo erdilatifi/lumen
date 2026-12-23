@@ -419,7 +419,7 @@ impl Engine {
         };
         let keyword = Arc::new(
             KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
-                Error::Storage(cause) => Error::Storage(cause),
+                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}")),
                 other => other,
             })?,
         );
@@ -446,7 +446,7 @@ impl Engine {
             return Ok(());
         };
         match self.store.index(&index.info.id)? {
-            Some(info) if info.status == IndexStatus::Ready && info.chunk_count < 0 => Err(self
+            Some(info) if info.status == IndexStatus::Ready && info.chunk_count > 0 => Err(self
                 .damaged(
                     &info,
                     &format!(
@@ -607,7 +607,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
 pub fn way_out(id: &str) -> String {
     match lumen_models::spec(id) {
         Some(_) => {
-            format!("run `lumen pull {id}`")
+            format!("run `lumen pull {id}`, which checks the files and replaces a damaged one")
         }
         None => format!("check the files of '{id}' in the models folder"),
     }
