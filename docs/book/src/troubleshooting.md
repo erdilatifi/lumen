@@ -79,3 +79,9 @@ The upstream answered with a model other than the one the proxy expects: either 
 ## Web app asks for an API key
 
 Once a key exists, every API call needs one, and the web app shows "This server needs an API key" above every screen. Paste a key from `lumen key create <name>`; it is kept in that browser's local storage only. "The server refused the API key saved in this browser" means the key was revoked or belongs to another data directory: paste another one, or replace it in **Settings** → API keys. `lumen-lab` reads its key from `LUMEN_KEY`. Covered by `web/src/components/key-prompt.test.tsx` and `test_sends_the_key_from_lumen_key` in `python/tests/test_client.py`.
+
+## Help, status and crash files
+
+Open **Settings**, then **Help and status**. The page shows the version and channel, the data folder, how much space each part takes, and the checks of `lumen doctor` in plain words. Only the owner of the server, or an admin key for every group, can open it.
+
+When the program stops on an internal error, it writes a short file to the `crashes` folder inside the data folder. The desktop app also writes one when its server stops by itself. A file holds the program, its version, the system and the place in the code, or how the server ended. It holds no error message, document text, question or key. Lumen keeps the newest 20 and sends none of them: read them on the page, save a copy, and attach it to your report yourself.

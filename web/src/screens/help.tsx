@@ -1,0 +1,123 @@
+import { Bug, Download, HardDrive, Info, Stethoscope } from "lucide-react";
+import { useHelp } from "@/api/queries";
+import type { HelpInfo } from "@/api/types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, ErrorNote, ScreenHeader, Skeleton } from "@/components/ui/misc";
+import { fileSize } from "@/lib/utils";
+
+const STATUS = {
+  ok: { tone: "supported", word: "fine" },
+  warn: { tone: "partial", word: "look at this" },
+  fail: { tone: "unsupported", word: "problem" },
+} as const;
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-line/60 py-2 text-sm last:border-0">
+      <span className="label-mono">{label}</span>
+      <span className="min-w-0 break-all text-right font-mono text-xs">{value}</span>
+    </div>
+  );
+}
+
+function save(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function Crashes({ crashes }: { crashes: HelpInfo["crashes"] }) {
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Bug className="size-4" /> Crash files</CardTitle>
+        <span className="text-xs text-faint">Nothing is sent by itself.</span>
+      </CardHeader>
+      <CardBody className="space-y-3 text-sm">
+        {crashes.length === 0 ? (
+          <Empty icon={<Bug />} title="No crash files" />
+        ) : (
+          <>
+            <p className="text-muted">
+              A crash file says where Lumen stopped. It holds no document text, question or key. To report a problem, save a copy and attach it to your message.
+            </p>
+            <ul className="divide-y divide-line border border-line">
+              {crashes.map((crash) => (
+                <li key={crash.file} className="px-3 py-2">
+                  <details>
+                    <summary className="cursor-pointer font-mono text-xs">{new Date(crash.at_ms).toLocaleString()}</summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[11px] text-muted">{crash.text}</pre>
+                    <Button size="sm" variant="ghost" onClick={() => save(crash.file, crash.text)}>
+                      <Download /> Save a copy
+                    </Button>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Status({ help }: { help: HelpInfo }) {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Info className="size-4" /> This Lumen</CardTitle></CardHeader>
+        <CardBody>
+          <Row label="Version" value={help.version} />
+          <Row label="Channel" value={help.channel} />
+          <Row label="Data folder" value={help.data_folder} />
+          <Row label="Logs" value={help.has_log_files ? "in the data folder" : "in the window that started Lumen"} />
+        </CardBody>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-4" /> Space used</CardTitle></CardHeader>
+        <CardBody>
+          {help.parts.map((part) => <Row key={part.name} label={part.name} value={fileSize(part.bytes)} />)}
+        </CardBody>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle className="flex items-center gap-2"><Stethoscope className="size-4" /> Checks</CardTitle></CardHeader>
+        <ul className="divide-y divide-line">
+          {help.checks.map((check) => {
+            const { tone, word } = STATUS[check.status as keyof typeof STATUS];
+            return (
+              <li key={check.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
+                <span>{check.summary}</span>
+                <Badge tone={tone}>{word}</Badge>
+                {check.fix ? <p className="w-full text-xs text-muted">What to do: <code className="font-mono">{check.fix}</code></p> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+      <Crashes crashes={help.crashes} />
+    </div>
+  );
+}
+
+export default function HelpScreen() {
+  const help = useHelp();
+  return (
+    <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
+      <ScreenHeader index="03" title="Help and status" caption="Version, space used, checks and crash files." />
+      {help.isLoading ? (
+        <Skeleton className="h-40" />
+      ) : help.data ? (
+        <Status help={help.data} />
+      ) : help.error ? (
+        <ErrorNote error={help.error} />
+      ) : (
+        <Empty icon={<Info />} title="Status is shown on a running server" />
+      )}
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ pub mod certify;
 pub mod error;
 pub mod events;
 pub mod guard;
+pub mod help;
 pub mod learn;
 pub mod openai;
 pub mod review;
@@ -63,6 +64,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         frontier,
         settings,
         system,
+        help::help,
         local_servers,
         verify::verify,
         certify::items,
@@ -179,7 +181,11 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         HardwareInfo,
         ProfileInfo,
         RuntimeInfo,
-        QualityInfo
+        QualityInfo,
+        help::HelpInfo,
+        help::DiskPart,
+        help::HelpCheck,
+        help::CrashReport
     ))
 )]
 pub struct ApiDoc;
@@ -291,6 +297,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/calibration", get(get_calibration).put(put_calibration))
         .route("/v1/settings", get(settings))
         .route("/v1/system", get(system))
+        .route("/v1/help", get(help::help))
         .route("/v1/local-servers", get(local_servers))
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
