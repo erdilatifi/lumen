@@ -1031,17 +1031,22 @@ impl Store {
                 .map_err(db)?,
         )?;
         let documents: HashSet<&str> = chunks.iter().map(|(_, c)| c.document_id.as_str()).collect();
-        let mut hidden: HashSet<u64> = chunks.iter().map(|(pk, _)| *pk).collect();
+        let mut hidden = HashSet::new();
         let mut stmt = conn
             .prepare_cached("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2")
             .map_err(db)?;
         for document_id in documents {
-            hidden.extend(collect(
+            let current: Vec<u64> = collect(
                 stmt.query_map(params![index_id, document_id], |r| {
                     r.get::<_, i64>(0).map(|v| v as u64)
                 })
                 .map_err(db)?,
-            )?);
+            )?;
+            if current.is_empty() {
+                let archived = chunks.iter().filter(|(_, c)| c.document_id == document_id);
+                hidden.extend(archived.map(|(pk, _)| *pk));
+            }
+            hidden.extend(current);
         }
         Ok(Replay { hidden, chunks })
     }

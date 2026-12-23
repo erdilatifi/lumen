@@ -330,7 +330,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::tests::{dump, older_database};
+    use crate::workspace::tests::{assert_rows_kept, dump, older_database};
     use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewMessage, NewProject};
     use std::path::Path;
 
@@ -627,10 +627,7 @@ mod tests {
         };
         s.delete_output(HERE, &make(&s, &new).id).unwrap();
         s.close().unwrap();
-        let after = dump(&path);
-        for table in &before {
-            assert!(after.contains(table), "{}", table.0);
-        }
+        assert_rows_kept(&path, &before);
         let copies: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
             .unwrap()
             .map(|entry| entry.unwrap().path())

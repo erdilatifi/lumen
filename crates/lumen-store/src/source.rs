@@ -669,7 +669,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::tests::{dump, older_database};
+    use crate::workspace::tests::{assert_rows_kept, dump, older_database};
     use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, ProjectAccess};
     use lumen_core::types::{ChunkDraft, Collection, DocKind, LlmPolicy, SourceDoc};
 
@@ -995,6 +995,10 @@ mod tests {
     fn an_unreachable_folder_deletes_nothing() {
         let f = folder();
         f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        f.store
+            .write()
+            .execute("UPDATE sources SET last_sync_at = 5", [])
+            .unwrap();
         let synced = f.store.source(HERE, &f.source.id).unwrap().unwrap();
         assert_eq!(synced.status, SourceStatus::Ready);
         let (documents, states) = (f.documents(), f.states());
@@ -1006,7 +1010,7 @@ mod tests {
         assert_eq!(f.chunk_texts(), ["one", "two"]);
         assert_eq!(f.counts(), (0, 0, 0, 0));
         let source = f.store.source(HERE, &f.source.id).unwrap().unwrap();
-        assert_eq!(source.last_sync_at, synced.last_sync_at);
+        assert_eq!(source.last_sync_at, Some(5));
         let back = f.sync(&[("a.md", "one"), ("b.md", "two")]);
         assert_eq!(back, SourceChanges::default());
         assert_eq!(f.status(), SourceStatus::Ready);
@@ -1079,6 +1083,7 @@ mod tests {
         let split = f.sync(&[("d.md", "one"), ("e.md", "one")]);
         assert_eq!(split.renamed, pairs(&[("c.md", "d.md")]));
         assert_eq!(split.to_read, ["e.md"]);
+        assert!(split.removed.is_empty());
         assert_eq!(f.uris(), ["notes/d.md", "notes/e.md"]);
     }
 
@@ -1292,15 +1297,7 @@ mod tests {
         let source = s.create_source(HERE, &new_source("c1"), "owner").unwrap();
         assert_eq!(source.status, SourceStatus::Waiting);
         s.close().unwrap();
-        let after = dump(&path);
-        for (table, columns, rows) in &before {
-            let (_, _, now) = after.iter().find(|(name, ..)| name == table).unwrap();
-            let kept: Vec<Vec<_>> = now
-                .iter()
-                .map(|r| r[..columns.split(", ").count()].to_vec())
-                .collect();
-            assert_eq!(&kept, rows, "{table}");
-        }
+        assert_rows_kept(&path, &before);
         let copies: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
             .unwrap()
             .map(|entry| entry.unwrap().path())

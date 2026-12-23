@@ -525,6 +525,13 @@ pub(crate) mod tests {
         .collect()
     }
 
+    pub(crate) fn assert_rows_kept(path: &Path, before: &Dump) {
+        let conn = Connection::open(path).unwrap();
+        for (table, columns, found) in before {
+            assert_eq!(&rows(&conn, table, columns), found, "{table}");
+        }
+    }
+
     fn upgraded_from(old: i64) {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), old);
@@ -534,11 +541,7 @@ pub(crate) mod tests {
         s.close().unwrap();
         drop(s);
         assert_eq!(version(&path), MIGRATIONS[MIGRATIONS.len() - 1].0);
-        let conn = Connection::open(&path).unwrap();
-        for (table, columns, found) in &before {
-            assert_eq!(&rows(&conn, table, columns), found, "{table}");
-        }
-        drop(conn);
+        assert_rows_kept(&path, &before);
         let s = Store::open(&path).unwrap();
         let work = s
             .project_collections(LOCAL_WORKSPACE, DEFAULT_PROJECT)
