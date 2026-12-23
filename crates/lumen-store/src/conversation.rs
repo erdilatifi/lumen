@@ -488,8 +488,8 @@ mod tests {
     use crate::meta::MIGRATIONS;
     use crate::meta::tests::answer_trace;
     use crate::workspace::tests::{dump, older_database};
-    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject};
-    use lumen_core::{LlmPolicy, TraceRecord};
+    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, TraceRecord};
+    use lumen_core::types::LlmPolicy;
     use serde_json::json;
     use std::path::Path;
 
@@ -874,6 +874,12 @@ mod tests {
         for table in &before {
             assert!(after.contains(table), "{}", table.0);
         }
+        let copies: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(dump(&copies[0]), before);
         assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 24);
     }
 }
