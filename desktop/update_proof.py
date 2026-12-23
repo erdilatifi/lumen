@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import ctypes
 import json
 import os
@@ -87,13 +88,12 @@ class Keyboard:
         self.screen = screen
         self.test = ctypes.CDLL("libXtst.so.6")
 
-    def press(self, window: int, *symbols: int) -> None:
+    def press(self, window: int, symbol: int) -> None:
         x, display = self.screen.x, self.screen.display
         x.XSetInputFocus(display, ctypes.c_ulong(window), 1, ctypes.c_ulong(0))
-        for symbol in symbols:
-            key = x.XKeysymToKeycode(display, ctypes.c_ulong(symbol))
-            for down in (1, 0):
-                self.test.XTestFakeKeyEvent(display, key, down, ctypes.c_ulong(0))
+        key = x.XKeysymToKeycode(display, ctypes.c_ulong(symbol))
+        for down in (1, 0):
+            self.test.XTestFakeKeyEvent(display, key, down, ctypes.c_ulong(0))
         x.XSync(display, 0)
 
     def answer(self, symbol: int) -> None:
@@ -177,10 +177,8 @@ class Computer:
 
     def kill(self) -> None:
         for app in self.apps:
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(app.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             app.wait()
         self.apps.clear()
         wait_until("every process to be gone", 20, lambda: servers() == 0 and not self.running())
@@ -232,6 +230,9 @@ def asked_to_go_back(computer: Computer, screen: Screen, keyboard: Keyboard) -> 
     kept = computer.folder / "data-before-update/newer-data/lumen.db"
     assert kept.read_text() == "work since the update", "the newer data was not kept"
     keyboard.answer(RETURN)
+    time.sleep(1)
+    assert not questions(screen), "the update was offered again at once"
+    assert "--json --later" in (computer.data / "asked").read_text(), "the update is offered at the next start"
     print("go back: it is asked twice, saves the later work first and returns to the old version and data")
 
 
@@ -243,8 +244,9 @@ def pick_folder(screen: Screen, keyboard: Keyboard, folder: Path) -> None:
     wait_until("the choice of a folder", 30, lambda: bool(choosers(screen)))
     chooser = choosers(screen)[0]
     time.sleep(1)
-    keyboard.press(chooser, *(ord(letter) for letter in str(folder)))
-    time.sleep(1)
+    for letter in str(folder):
+        keyboard.press(chooser, ord(letter))
+        time.sleep(0.2)
     keyboard.press(chooser, RETURN)
     wait_until("the choice to be made", 10, lambda: chooser not in choosers(screen))
 

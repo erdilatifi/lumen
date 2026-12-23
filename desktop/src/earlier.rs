@@ -64,9 +64,11 @@ pub fn tell(app: &AppHandle, folders: &Folders, state: &State) {
     let Ok(back) = Rollback::new(&folders.data) else {
         return;
     };
-    if !state.asked {
-        let _ = update::skip(folders, &state.to);
-    }
+    let _ = if state.asked {
+        update::later(folders)
+    } else {
+        update::skip(folders, &state.to)
+    };
     let words = returned(state, &back.newer_data());
     app.dialog()
         .message(words)

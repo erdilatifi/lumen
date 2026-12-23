@@ -170,10 +170,10 @@ fn main() {
                 app.manage(trial.clone());
                 earlier::follow(app.handle(), trial, session, logs);
             }
-            if let Some(state) = returned {
-                earlier::tell(app.handle(), &folders, &state);
+            if let Some(state) = &returned {
+                earlier::tell(app.handle(), &folders, state);
             }
-            update::set_up(app.handle(), folders)?;
+            update::set_up(app.handle(), folders, returned.is_none())?;
             Ok(())
         })
         .build(tauri::generate_context!())

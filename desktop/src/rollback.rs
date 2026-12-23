@@ -163,7 +163,11 @@ pub struct Rollback {
 
 impl Rollback {
     pub fn new(data: &Path) -> io::Result<Self> {
-        let data = fs::canonicalize(data)?;
+        let data = if cfg!(windows) {
+            std::path::absolute(data)?
+        } else {
+            fs::canonicalize(data)?
+        };
         let name = data
             .file_name()
             .and_then(OsStr::to_str)

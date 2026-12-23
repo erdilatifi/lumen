@@ -63,7 +63,7 @@ enum Asked {
     FromFile,
 }
 
-pub fn set_up(app: &AppHandle, folders: Folders) -> tauri::Result<()> {
+pub fn set_up(app: &AppHandle, folders: Folders, look_now: bool) -> tauri::Result<()> {
     if !BUILT_IN {
         return Ok(());
     }
@@ -76,7 +76,9 @@ pub fn set_up(app: &AppHandle, folders: Folders) -> tauri::Result<()> {
             start(app, &menu_folders, Asked::FromFile);
         }
     });
-    start(app, &folders, Asked::AtStart);
+    if look_now {
+        start(app, &folders, Asked::AtStart);
+    }
     Ok(())
 }
 
@@ -150,7 +152,7 @@ fn offer(app: &AppHandle, folders: &Folders, asked: &Asked) -> Result<(), String
                     MessageDialogResult::Custom(choice) if choice == SKIP => {
                         return skip(folders, &version);
                     }
-                    _ => return run(folders, &["--later"]).map(drop),
+                    _ => return later(folders),
                 }
             }
             Report::Current { version } => {
@@ -200,6 +202,10 @@ fn offered(app: &AppHandle, version: &str, notes: &str, security: bool) -> Messa
 
 pub fn skip(folders: &Folders, version: &str) -> Result<(), String> {
     run(folders, &["--skip", version]).map(drop)
+}
+
+pub fn later(folders: &Folders) -> Result<(), String> {
+    run(folders, &["--later"]).map(drop)
 }
 
 pub fn show(app: &AppHandle, what: &str) {
