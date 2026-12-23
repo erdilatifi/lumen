@@ -1282,6 +1282,56 @@ fn key_as(engine: &Engine, name: &str, groups: &[&str], role: Option<lumen_store
 }
 
 #[tokio::test]
+async fn creating_an_existing_collection_never_changes_who_can_read_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let team = engine
+        .store
+        .create_collection("team", LlmPolicy::LocalOnly)
+        .unwrap();
+    engine
+        .store
+        .set_read_groups(&team.id, &["eng".into()])
+        .unwrap();
+    let scoped = key_in(&engine, "scoped", &["eng"]);
+    let wider = key_in(&engine, "wider", &["eng", "sales"]);
+
+    for (key, name, groups) in [
+        (&scoped, "docs", json!([])),
+        (&wider, "team", json!(["eng"])),
+    ] {
+        let body = json!({ "name": name });
+        let (status, returned) = call_as(&engine, key, "POST", "/v1/collections", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{returned}");
+        assert_eq!(returned["read_groups"], groups, "{name}");
+        let kept = engine.collection(name).unwrap();
+        assert_eq!(json!(kept.read_groups), groups, "{name}");
+    }
+
+    let outsider = key_in(&engine, "outsider", &["sales"]);
+    let body = json!({ "name": "team" });
+    let (status, hidden) = call_as(&engine, &outsider, "POST", "/v1/collections", Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+    assert!(hidden.get("read_groups").is_none(), "{hidden}");
+    let call = tool(
+        "index_source",
+        json!({ "urls": ["http://127.0.0.1:9/a"], "collection": "team" }),
+    );
+    let (status, refused) = call_as(&engine, &outsider, "POST", "/mcp", Some(call)).await;
+    assert_eq!(refused["result"]["isError"], true, "{status} {refused}");
+    let message = refused["result"]["structuredContent"]["error"]
+        .as_str()
+        .unwrap();
+    assert!(message.contains("collection 'team'"), "{message}");
+    assert_eq!(engine.collection("team").unwrap().read_groups, ["eng"]);
+
+    let body = json!({ "name": "fresh" });
+    let (status, made) = call_as(&engine, &wider, "POST", "/v1/collections", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["read_groups"], json!(["eng", "sales"]));
+}
+
+#[tokio::test]
 async fn key_roles_decide_who_can_change_what() {
     use lumen_store::Role;
     let dir = tempfile::tempdir().unwrap();
