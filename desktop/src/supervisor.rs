@@ -112,7 +112,7 @@ impl Keeper {
         let launched = Instant::now();
         let mut ready = None::<Instant>;
         loop {
-            if self.stopped.recv_timeout(POLL) != Err(RecvTimeoutError::Timeout) {
+            if self.stopped.recv_timeout(pause(ready)) != Err(RecvTimeoutError::Timeout) {
                 server.stop();
                 return None;
             }
@@ -166,6 +166,10 @@ impl Keeper {
     }
 }
 
+fn pause(_ready: Option<Instant>) -> Duration {
+    POLL
+}
+
 fn left_server_page(session: &Session, stopped: &Receiver<()>, limit: Duration) -> bool {
     let asked = Instant::now();
     while session.shows_server_page() && asked.elapsed() < limit {
@@ -187,6 +191,12 @@ fn free_saved_port(file: &Path) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_looks_often_while_the_server_starts_and_rarely_afterwards() {
+        assert!(pause(None) <= Duration::from_millis(20));
+        assert!(pause(Some(Instant::now())) >= Duration::from_millis(500));
+    }
 
     #[test]
     fn the_next_server_waits_until_the_window_has_left_the_stopped_one() {
