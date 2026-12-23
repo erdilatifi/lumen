@@ -12,13 +12,13 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { jobSummary } from "@/lib/upload";
-import { timeAgo } from "@/lib/utils";
+import { policyName, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 const policyHint: Record<string, string> = {
-  local_only: "never sent to hosted models",
-  remote_allowed: "hosted models allowed",
-  no_llm: "never sent to any LLM",
+  local_only: "never sent to online AI services",
+  remote_allowed: "online AI services allowed",
+  no_llm: "never sent to an AI model that writes answers",
 };
 
 function CreateCollection() {
@@ -47,11 +47,11 @@ function CreateCollection() {
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="docs" className="w-44 font-mono" />
       </label>
       <label className="grid gap-1 text-xs text-muted">
-        LLM policy
-        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-40">
-          <option value="local_only">local only</option>
-          <option value="remote_allowed">remote allowed</option>
-          <option value="no_llm">no LLM</option>
+        AI model use
+        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-52">
+          <option value="local_only">this computer only</option>
+          <option value="remote_allowed">online services allowed</option>
+          <option value="no_llm">no AI writing</option>
         </Select>
       </label>
       <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
@@ -69,6 +69,7 @@ function Ingest({ collection }: { collection: string }) {
   const [pipeline, setPipeline] = useState("");
   const pipelines = usePipelines();
   const jobs = useJobs(true);
+  const developerTools = useApp((s) => s.developerTools);
   const start = useMutation({
     mutationFn: () =>
       backend().ingest(collection, {
@@ -97,32 +98,34 @@ function Ingest({ collection }: { collection: string }) {
           Or public URLs, one per line (private network addresses are refused)
           <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://doc.rust-lang.org/std/keyword.fn.html" className="font-mono text-xs" rows={3} />
         </label>
-        <label className="grid gap-1 text-xs text-muted">
-          Pipeline (each chunker × embedder becomes its own index)
-          <Select value={pipeline} onChange={(e) => setPipeline(e.target.value)}>
-            <option value="">default</option>
-            {(pipelines.data ?? []).map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </Select>
-        </label>
+        {developerTools && (
+          <label className="grid gap-1 text-xs text-muted">
+            Pipeline (each chunker × embedder becomes its own index)
+            <Select value={pipeline} onChange={(e) => setPipeline(e.target.value)}>
+              <option value="">default</option>
+              {(pipelines.data ?? []).map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </Select>
+          </label>
+        )}
         <Button type="submit" disabled={(!source.trim() && !urls.trim()) || start.isPending}>
-          <FolderGit2 /> Ingest
+          <FolderGit2 /> Add
         </Button>
         <ErrorNote error={start.error} />
       </form>
       </div>
       <div>
-        <h3 className="label-mono mb-2">Jobs</h3>
+        <h3 className="label-mono mb-2">Progress</h3>
         {recent.length === 0 ? (
-          <p className="text-sm text-faint">No ingestion jobs yet. Unchanged documents are skipped by content hash.</p>
+          <p className="text-sm text-faint">Nothing added yet. Files that have not changed are skipped.</p>
         ) : (
           <ul className="space-y-2">
             {recent.map((j) => (
               <li key={j.id} className="panel p-3 text-xs">
                 <div className="flex items-center gap-2">
                   <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" || j.status === "interrupted" ? "unsupported" : "dense"}>{j.status}</Badge>
-                  <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message)}</span>
+                  <span className="truncate text-muted" title={developerTools ? (j.message ?? undefined) : jobSummary(j.message, false)}>{jobSummary(j.message, developerTools)}</span>
                   <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
                 <div className="segments mt-2 h-1 overflow-hidden bg-raised">
@@ -193,6 +196,7 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string | undefined>();
   const detail = useDocument(selected, defaultIndex ?? undefined);
+  const developerTools = useApp((s) => s.developerTools);
   const list = useMemo(
     () => (docs.data ?? []).filter((d) => d.uri.toLowerCase().includes(filter.toLowerCase())),
     [docs.data, filter],
@@ -223,11 +227,19 @@ function Documents({ collectionId, defaultIndex }: { collectionId: string; defau
       </div>
       <div className="min-w-0">
         {!selected ? (
-          <Empty icon={<FileText />} title="Pick a document">Chunk boundaries are drawn over the normalised source text, the same text gold spans and citations point into.</Empty>
+          <Empty icon={<FileText />} title="Pick a document">
+            {developerTools
+              ? "Chunk boundaries are drawn over the normalised source text, the same text gold spans and citations point into."
+              : "Its text opens here. Answers quote from this text."}
+          </Empty>
         ) : detail.isLoading ? (
           <Skeleton className="h-96" />
         ) : detail.data ? (
-          <ChunkViewer text={detail.data.text} chunks={detail.data.chunks} />
+          developerTools ? (
+            <ChunkViewer text={detail.data.text} chunks={detail.data.chunks} />
+          ) : (
+            <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap border border-line bg-bg p-4 font-mono text-[12px] leading-6">{detail.data.text}</pre>
+          )
         ) : (
           <ErrorNote error={detail.error} />
         )}
@@ -243,12 +255,12 @@ function Gaps({ collectionId }: { collectionId: string }) {
   if (gaps.error) return <ErrorNote error={gaps.error} />;
   const report = gaps.data;
   if (!report || report.clusters.length === 0) {
-    return <Empty icon={<Radar />} title="No gaps yet">Refused and low-evidence questions are clustered here as topics the documents do not cover.</Empty>;
+    return <Empty icon={<Radar />} title="Nothing missing yet">Questions your documents could not answer are grouped here by topic.</Empty>;
   }
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        {report.weak_questions} weak or refused questions grouped into {report.clusters.length} topics the documents do not cover well.
+        {report.weak_questions} questions could not be answered well. They fall into {report.clusters.length} topics.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
         {report.clusters.map((c) => (
@@ -278,16 +290,21 @@ function Gaps({ collectionId }: { collectionId: string }) {
 export default function CorpusScreen() {
   const { collection, isLoading, error } = useCollection();
   const indexes = useIndexes(collection?.id);
+  const developerTools = useApp((s) => s.developerTools);
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="04" title="Corpus" caption="Collections, ingestion, index variants, chunk boundaries and the gap report.">
+      <ScreenHeader index="02" title="Documents" caption="Your collections, the files in them and the topics they miss.">
         {collection && (
           <>
             <Stat label="Documents" value={collection.document_count.toLocaleString()} />
-            <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
-            <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
-            <Stat label="LLM policy" value={collection.llm_policy.replace("_", " ")} hint={policyHint[collection.llm_policy]} />
+            {developerTools && (
+              <>
+                <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
+                <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
+              </>
+            )}
+            <Stat label="AI model use" value={policyName(collection.llm_policy)} hint={policyHint[collection.llm_policy]} />
           </>
         )}
       </ScreenHeader>
@@ -296,15 +313,15 @@ export default function CorpusScreen() {
       {isLoading ? (
         <Skeleton className="h-24" />
       ) : !collection ? (
-        <Empty icon={<Database />} title="No collections yet">Create one above, then ingest a folder, a git repository or a list of URLs.</Empty>
+        <Empty icon={<Database />} title="No collections yet">Create one above, then add a folder, a git repository or a list of web addresses.</Empty>
       ) : (
         <>
           <Tabs defaultValue="documents">
             <TabsList>
               <TabsTrigger value="documents">Documents</TabsTrigger>
-              <TabsTrigger value="indexes">Index variants</TabsTrigger>
-              {backend().mode === "live" && <TabsTrigger value="ingest">Ingest</TabsTrigger>}
-              <TabsTrigger value="gaps">Gap report</TabsTrigger>
+              {developerTools && <TabsTrigger value="indexes">Index variants</TabsTrigger>}
+              {backend().mode === "live" && <TabsTrigger value="ingest">Add files</TabsTrigger>}
+              <TabsTrigger value="gaps">Missing topics</TabsTrigger>
             </TabsList>
             <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
             <TabsContent value="indexes"><Indexes key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>

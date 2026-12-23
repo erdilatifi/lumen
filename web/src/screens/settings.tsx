@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2 } from "lucide-react";
+import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, setApiKey, storedApiKey } from "@/api/backend-context";
 import { KeyForm } from "@/components/key-prompt";
@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
+import { Switch } from "@/components/ui/switch";
 import { riskShare } from "@/lib/risk";
-import { timeAgo } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -61,70 +62,89 @@ function Gauge({ label, used, total }: { label: string; used: number; total: num
 }
 
 function SystemCard({ system }: { system: SystemInfo }) {
+  const developerTools = useApp((s) => s.developerTools);
   const { hardware: hw, profile, runtime, quality } = system;
   const usedRam = hw.total_ram_mb != null && hw.available_ram_mb != null ? hw.total_ram_mb - hw.available_ram_mb : null;
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Cpu className="size-4" /> Hardware profile</CardTitle>
-        <span className="text-xs text-faint">
-          {profile.name} from {profile.source}
-          {profile.overrides.length ? ` · overridden by ${profile.overrides.join(", ")}` : ""}
-        </span>
+        <CardTitle className="flex items-center gap-2"><Cpu className="size-4" /> {developerTools ? "Hardware profile" : "This computer"}</CardTitle>
+        {developerTools && (
+          <span className="text-xs text-faint">
+            {profile.name} from {profile.source}
+            {profile.overrides.length ? ` · overridden by ${profile.overrides.join(", ")}` : ""}
+          </span>
+        )}
       </CardHeader>
       <CardBody className="space-y-4">
-        <TierLadder active={profile.name} auto={profile.auto} />
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {developerTools && <TierLadder active={profile.name} auto={profile.auto} />}
+        <div className={cn("grid grid-cols-1 gap-6", developerTools && "md:grid-cols-2")}>
           <div>
             <Row label="Memory">{gb(hw.total_ram_mb)} GB · {gb(hw.available_ram_mb)} GB free</Row>
             <Row label="Cores">{hw.physical_cores} physical · {hw.logical_cores} logical</Row>
             <Row label="Platform">{hw.os} · {hw.arch}</Row>
-            <Row label="Execution providers">{hw.execution_providers.length ? hw.execution_providers.join(", ") : "none reported"}</Row>
+            {developerTools && <Row label="Execution providers">{hw.execution_providers.length ? hw.execution_providers.join(", ") : "none reported"}</Row>}
             <div className="mt-3 space-y-3">
               {usedRam != null && hw.total_ram_mb ? <Gauge label="RAM in use" used={usedRam} total={hw.total_ram_mb} /> : null}
-              <Gauge label="CPU budget" used={runtime.cpu_budget} total={hw.logical_cores} />
+              {developerTools && <Gauge label="CPU budget" used={runtime.cpu_budget} total={hw.logical_cores} />}
             </div>
           </div>
-          <div>
-            <Row label="Threads">budget {runtime.cpu_budget} · onnx {runtime.ort_threads} · tokio {runtime.tokio_threads} · rayon {runtime.rayon_threads}</Row>
-            <Row label="ONNX pool">{runtime.ort_pool}</Row>
-            <Row label="Query embed batch">{runtime.embed_batch} per {runtime.embed_window_ms} ms</Row>
-            <Row label="Latency budget">{runtime.latency_budget_ms ? `${(runtime.latency_budget_ms / 1000).toFixed(0)} s` : "off"}</Row>
-            <Row label="Vector codes">int{runtime.vector_bits}</Row>
-            <Row label="Verifier">{quality.verifier}</Row>
-            <Row label="Rerank · reader">{quality.rerank ? `top ${quality.rerank_top_n}` : "off"} · {quality.reader ?? "off"}</Row>
-          </div>
+          {developerTools && (
+            <div>
+              <Row label="Threads">budget {runtime.cpu_budget} · onnx {runtime.ort_threads} · tokio {runtime.tokio_threads} · rayon {runtime.rayon_threads}</Row>
+              <Row label="ONNX pool">{runtime.ort_pool}</Row>
+              <Row label="Query embed batch">{runtime.embed_batch} per {runtime.embed_window_ms} ms</Row>
+              <Row label="Latency budget">{runtime.latency_budget_ms ? `${(runtime.latency_budget_ms / 1000).toFixed(0)} s` : "off"}</Row>
+              <Row label="Vector codes">int{runtime.vector_bits}</Row>
+              <Row label="Verifier">{quality.verifier}</Row>
+              <Row label="Rerank · reader">{quality.rerank ? `top ${quality.rerank_top_n}` : "off"} · {quality.reader ?? "off"}</Row>
+            </div>
+          )}
         </div>
-        <p className="text-xs text-faint">
-          Bigger profiles add threads and batch size only. Quality arms stay as the pipeline sets them on every tier until a measurement shows a gain.
-        </p>
+        {developerTools && (
+          <p className="text-xs text-faint">
+            Bigger profiles add threads and batch size only. Quality arms stay as the pipeline sets them on every tier until a measurement shows a gain.
+          </p>
+        )}
       </CardBody>
     </Card>
   );
 }
 
+const POLICY_HELP: Record<string, string> = {
+  local_only: "Your text never leaves this computer.",
+  remote_allowed: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
+  no_llm: "Answers only quote your documents. No AI model writes them.",
+};
+
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
 
+function keyState(provider: ProviderStatus) {
+  if (provider.local) return "no key needed";
+  return provider.has_key ? "key added" : "no key added";
+}
+
 function Providers({ providers }: { providers: ProviderStatus[] }) {
+  const developerTools = useApp((s) => s.developerTools);
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Plug className="size-4" /> LLM providers</CardTitle>
-        <span className="text-xs text-faint">from configs/providers.yaml; keys from .env</span>
+        <CardTitle className="flex items-center gap-2"><Plug className="size-4" /> AI services</CardTitle>
+        {developerTools && <span className="text-xs text-faint">from configs/providers.yaml; keys from .env</span>}
       </CardHeader>
       <ul className="divide-y divide-line">
         {providers.map((p) => (
           <li key={p.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               {p.name}
-              {p.local ? <Badge tone="supported">local</Badge> : <Badge tone="partial">hosted</Badge>}
+              {p.local ? <Badge tone="supported">this computer</Badge> : <Badge tone="partial">online</Badge>}
             </div>
             <div className="flex items-center gap-1.5">
-              <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>
+              {developerTools && <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>}
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
             <div className="w-full break-all font-mono text-[11px] text-faint">
-              {p.model} · {p.base_url} · {p.local ? "no key needed" : p.has_key ? "key present" : "no key in .env"}
+              {developerTools ? `${p.model} · ${p.base_url} · ${keyState(p)}` : keyState(p)}
             </div>
           </li>
         ))}
@@ -170,7 +190,7 @@ function ApiKeys() {
         </form>
         {created && (
           <div className="rounded-md border border-supported/40 bg-supported/10 p-3 text-sm">
-            <p className="mb-2 text-xs text-muted">Copy this key now. Only its hash is stored, so it cannot be shown again.</p>
+            <p className="mb-2 text-xs text-muted">Copy this key now. It cannot be shown again.</p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 select-all break-all font-mono text-xs">{created}</code>
               <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard?.writeText(created)} aria-label="Copy key"><Copy /></Button>
@@ -197,7 +217,7 @@ function ApiKeys() {
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-faint">No keys. The server accepts requests from anyone who can reach it; keep it on localhost.</p>
+          <p className="text-xs text-faint">No keys. The server accepts requests from anyone who can reach it; keep it on this computer.</p>
         )}
       </CardBody>
     </Card>
@@ -205,6 +225,7 @@ function ApiKeys() {
 }
 
 function CollectionPolicy() {
+  const developerTools = useApp((s) => s.developerTools);
   const { collection } = useCollection();
   const client = useQueryClient();
   const update = useMutation({
@@ -215,17 +236,21 @@ function CollectionPolicy() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Lock className="size-4" /> Data policy for “{collection.name}”</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Lock className="size-4" /> Privacy for “{collection.name}”</CardTitle>
       </CardHeader>
       <CardBody className="space-y-3 text-sm">
-        <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="LLM policy">
-          <option value="local_only">local only: passages never leave this machine</option>
-          <option value="remote_allowed">remote allowed: hosted models may see retrieved passages</option>
-          <option value="no_llm">no LLM: no model generates answers; they quote the sources</option>
+        <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="AI model use">
+          <option value="local_only">this computer only</option>
+          <option value="remote_allowed">online services allowed</option>
+          <option value="no_llm">no AI writing</option>
         </Select>
-        <p className="text-xs text-muted">
-          With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
-        </p>
+        {developerTools ? (
+          <p className="text-xs text-muted">
+            With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
+          </p>
+        ) : (
+          <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
+        )}
         <ErrorNote error={update.error} />
       </CardBody>
     </Card>
@@ -272,19 +297,34 @@ export function ReviewBudget() {
   );
 }
 
+function DeveloperTools() {
+  const { developerTools, setDeveloperTools } = useApp();
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Wrench className="size-4" /> Developer tools</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <p id="developer-tools-help" className="text-muted">
+          Adds Observatory, Lab, Certify, Review and Share to the menu, for inspecting and tuning how Lumen works. Their addresses open either way.
+        </p>
+        <Switch checked={developerTools} onCheckedChange={setDeveloperTools} aria-label="Developer tools" aria-describedby="developer-tools-help" />
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function SettingsScreen() {
   const settings = useSettings();
   const system = useSystem();
-  const { theme, toggleTheme } = useApp();
+  const { theme, toggleTheme, developerTools } = useApp();
   const s = settings.data;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="05" title="Settings" caption="Server, providers, access and appearance.">
+      <ScreenHeader index="03" title="Settings" caption="AI services, access and appearance.">
         {s && (
           <>
             <Stat label="Version" value={s.version} />
             <Stat label="Mode" value={backend().mode} hint={backend().mode === "replay" ? "recorded data, read-only" : "connected to the server"} />
-            <Stat label="Auth" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
+            <Stat label="Access" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
             <Stat label="Uptime" value={`${Math.round(s.uptime_s / 60)} min`} />
           </>
         )}
@@ -298,7 +338,7 @@ export default function SettingsScreen() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
-            <Card>
+            {developerTools && <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>
               <CardBody>
                 <Row label="Name">{s.pipeline.name}</Row>
@@ -310,16 +350,22 @@ export default function SettingsScreen() {
                 <Row label="Context budget">{s.pipeline.pack.budget_tokens} tokens</Row>
                 <Row label="Verifier">{s.pipeline.verify.enabled ? s.pipeline.verify.model : "off"}</Row>
               </CardBody>
-            </Card>
+            </Card>}
             <CollectionPolicy />
             <ReviewBudget />
             <Card>
-              <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> Abstention</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> When Lumen declines to answer</CardTitle></CardHeader>
               <CardBody>
-                <Row label="Status">{s.calibration.calibrated ? "calibrated" : "uncalibrated defaults"}</Row>
-                <Row label="Target risk">{(s.calibration.target_risk * 100).toFixed(0)}% {riskShare(s.calibration.risk_kind)}</Row>
-                <Row label="Threshold">{s.calibration.threshold.toFixed(3)}</Row>
-                <Row label="Source">{s.calibration.source}</Row>
+                {developerTools ? (
+                  <>
+                    <Row label="Status">{s.calibration.calibrated ? "calibrated" : "uncalibrated defaults"}</Row>
+                    <Row label="Target risk">{(s.calibration.target_risk * 100).toFixed(0)}% {riskShare(s.calibration.risk_kind)}</Row>
+                    <Row label="Threshold">{s.calibration.threshold.toFixed(3)}</Row>
+                    <Row label="Source">{s.calibration.source}</Row>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">When your documents do not support an answer, Lumen says so instead of guessing.</p>
+                )}
               </CardBody>
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
@@ -335,6 +381,7 @@ export default function SettingsScreen() {
           </div>
         </>
       )}
+      <DeveloperTools />
     </div>
   );
 }

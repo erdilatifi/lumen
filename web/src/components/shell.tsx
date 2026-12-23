@@ -6,11 +6,11 @@ import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, policyName } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
 import { KeyPrompt } from "./key-prompt";
-import { screens } from "./screens";
+import { screens, visibleScreens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
 
 function useActiveScreen() {
@@ -22,13 +22,14 @@ function useActiveScreen() {
 
 function Rail() {
   const active = useActiveScreen();
+  const developerTools = useApp((s) => s.developerTools);
   return (
     <nav aria-label="Screens" className="relative flex w-14 shrink-0 flex-col items-center border-r border-line bg-bg pb-3">
       <Link to="/" className="grid h-12 w-full place-items-center border-b border-line" aria-label="Lumen home">
         <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-6" />
       </Link>
       <div className="mt-3 flex flex-col items-center gap-1.5">
-        {screens.map(({ to, label, icon: Icon, key }) => {
+        {visibleScreens(developerTools).map(({ to, label, icon: Icon, key }) => {
           const on = active.to === to;
           return (
             <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">g {key}</Kbd></span>}>
@@ -65,7 +66,7 @@ function ModeBadge() {
   const mode = backend().mode;
   if (mode === "replay") {
     return (
-      <Tooltip content="Running from recorded traces and projections. Nothing is sent to a server.">
+      <Tooltip content="Running from recorded examples. Nothing is sent to a server.">
         <button
           type="button"
           disabled={replayOnly()}
@@ -180,6 +181,7 @@ function StatusBar() {
   const ms = useFrameTime();
   const now = useClock();
   const mode = backend().mode;
+  const developerTools = useApp((s) => s.developerTools);
   return (
     <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
       <Cell className="w-14 justify-center border-r px-0 text-muted">
@@ -189,15 +191,20 @@ function StatusBar() {
         <>
           <Cell className="border-r text-muted">{collection.name}</Cell>
           <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> docs</Cell>
-          <Cell className="hidden border-r md:flex">policy <span className="text-muted">{collection.llm_policy.replace("_", " ")}</span></Cell>
+          <Cell className="hidden border-r md:flex">AI use <span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
         </>
       )}
-      <Cell className="ml-auto border-l tabular" title="Measured frame time of this page">
-        frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
-      </Cell>
-      <Cell className="border-l tabular">
-        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
-      </Cell>
+      <span className="ml-auto" />
+      {developerTools && (
+        <>
+          <Cell className="border-l tabular" title="Measured frame time of this page">
+            frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
+          </Cell>
+          <Cell className="border-l tabular">
+            <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
+          </Cell>
+        </>
+      )}
       <Cell className="tabular hidden border-l text-muted sm:flex">{now.toLocaleTimeString([], { hour12: false })}</Cell>
     </footer>
   );

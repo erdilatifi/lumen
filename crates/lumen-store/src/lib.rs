@@ -15,7 +15,9 @@ mod review;
 mod sampling;
 mod shadow;
 mod share;
+mod upgrade;
 mod vector;
+mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use artefacts::{
@@ -51,6 +53,10 @@ pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
+pub use workspace::{
+    DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,
+    ProjectChange, ProjectCollection, ProjectStatus, Workspace,
+};
 
 pub fn new_id() -> String {
     uuid::Uuid::now_v7().simple().to_string()

@@ -26,28 +26,33 @@ function Chance({ calibrated }: { calibrated: Calibrated }) {
 export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Partial<TraceDetail>; judge?: boolean }) {
   const calibrated = new Map(trace.claim_rows?.map((r) => [r.sentence_index, r.calibrated]));
   const [raw, setRaw] = useState(false);
+  const developerTools = useApp((s) => s.developerTools);
   const inContext = trace.hits.filter((h) => h.in_context).length;
   return (
     <div className="space-y-8 p-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "abstained" : "answered"} />
+        <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />
         <Stat label="Evidence coverage" value={percent(trace.coverage)} />
-        <Stat label="Top score" value={formatScore(trace.top_score)} />
-        <Stat label="Total" value={formatMs(trace.timings.total_ms)} hint={trace.generator ?? "retrieval only"} />
+        {developerTools && <Stat label="Top score" value={formatScore(trace.top_score)} />}
+        <Stat label="Total" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
       </div>
 
-      <section>
-        <SectionTitle>Rank flow</SectionTitle>
-        <RankFlow hits={trace.hits} />
-        <p className="mt-2 text-xs text-muted">
-          {trace.hits.length} candidates after fusion; {inContext} made it into the {trace.sources.length} packed sources.
-        </p>
-      </section>
+      {developerTools && (
+        <>
+          <section>
+            <SectionTitle>Rank flow</SectionTitle>
+            <RankFlow hits={trace.hits} />
+            <p className="mt-2 text-xs text-muted">
+              {trace.hits.length} candidates after fusion; {inContext} made it into the {trace.sources.length} packed sources.
+            </p>
+          </section>
 
-      <section>
-        <SectionTitle>Timing</SectionTitle>
-        <Waterfall timings={trace.timings} />
-      </section>
+          <section>
+            <SectionTitle>Timing</SectionTitle>
+            <Waterfall timings={trace.timings} />
+          </section>
+        </>
+      )}
 
       {trace.claims.length > 0 && (
         <section>
@@ -59,14 +64,14 @@ export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Parti
                 <li key={c.sentence_index} className="rounded-md border border-line p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
-                    <VerdictBadge verdict={c.verdict} score={chance ? undefined : c.score} />
+                    <VerdictBadge verdict={c.verdict} score={chance || !developerTools ? undefined : c.score} />
                     {chance && <Chance calibrated={chance} />}
                     {c.cited.map((t) => (
                       <Badge key={t}>{t}</Badge>
                     ))}
                   </div>
                   <p className="mt-2 text-sm">{c.sentence}</p>
-                  {chance && (
+                  {developerTools && chance && (
                     <dl className="mt-1.5 flex items-baseline gap-2">
                       <dt className="label-mono">raw score</dt>
                       <dd className="tabular font-mono text-xs text-muted">{c.score.toFixed(2)}</dd>
@@ -104,15 +109,17 @@ export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Parti
       )}
 
       <section>
-        <SectionTitle>Sources in context</SectionTitle>
+        <SectionTitle>{developerTools ? "Sources in context" : "Sources used"}</SectionTitle>
         <ul className="space-y-2">
           {trace.sources.map((s) => (
             <li key={s.tag} className="rounded-md border border-line p-3 text-xs">
               <div className="flex items-center gap-2">
                 <Badge tone="fused">{s.tag}</Badge>
-                <span className="font-mono text-faint">
-                  {s.start}..{s.end} · {s.tokens} tokens · score {formatScore(s.score)}
-                </span>
+                {developerTools && (
+                  <span className="font-mono text-faint">
+                    {s.start}..{s.end} · {s.tokens} tokens · score {formatScore(s.score)}
+                  </span>
+                )}
               </div>
               <p className="mt-2 line-clamp-3 text-muted">{s.text}</p>
             </li>
@@ -120,16 +127,18 @@ export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Parti
         </ul>
       </section>
 
-      <section>
-        <SectionTitle actions={<Button size="sm" variant="ghost" onClick={() => setRaw((r) => !r)}>{raw ? "Hide" : "Show"} JSON</Button>}>
-          Raw trace
-        </SectionTitle>
-        {raw && (
-          <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
-            {JSON.stringify(trace, null, 2)}
-          </pre>
-        )}
-      </section>
+      {developerTools && (
+        <section>
+          <SectionTitle actions={<Button size="sm" variant="ghost" onClick={() => setRaw((r) => !r)}>{raw ? "Hide" : "Show"} JSON</Button>}>
+            Raw trace
+          </SectionTitle>
+          {raw && (
+            <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
+              {JSON.stringify(trace, null, 2)}
+            </pre>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -151,7 +160,7 @@ function ProvenanceButton({ id }: { id: string }) {
       <Button
         size="sm"
         variant="outline"
-        title="W3C PROV-O record linking each claim to the span, revision and models it came from"
+        title="A record linking each claim to the exact text it came from"
         disabled={save.isPending}
         onClick={() => save.mutate()}
       >
@@ -163,31 +172,37 @@ function ProvenanceButton({ id }: { id: string }) {
 }
 
 export function TraceDrawer() {
-  const { traceId, openTrace } = useApp();
+  const { traceId, openTrace, developerTools } = useApp();
   const trace = useTrace(traceId);
   const navigate = useNavigate();
   return (
     <Sheet
       open={!!traceId}
       onOpenChange={(open) => !open && openTrace(null)}
-      title={trace.data?.query ?? "Trace"}
+      title={trace.data?.query ?? (developerTools ? "Trace" : "Details")}
       description={
         trace.data ? (
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{trace.data.id.slice(0, 12)}</span>
-            <span>· {trace.data.origin}</span>
-            <span>· {timeAgo(trace.data.created_at)}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-2"
-              onClick={() => {
-                openTrace(null);
-                navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
-              }}
-            >
-              <Orbit /> Replay in Observatory
-            </Button>
+            {developerTools && (
+              <>
+                <span className="font-mono">{trace.data.id.slice(0, 12)}</span>
+                <span>· {trace.data.origin} ·</span>
+              </>
+            )}
+            <span>{timeAgo(trace.data.created_at)}</span>
+            {developerTools && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-2"
+                onClick={() => {
+                  openTrace(null);
+                  navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
+                }}
+              >
+                <Orbit /> Replay in Observatory
+              </Button>
+            )}
             {backend().mode === "live" && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
           </span>
         ) : undefined

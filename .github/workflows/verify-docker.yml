@@ -9,6 +9,9 @@ on:
       - crates/**
       - deploy/Dockerfile
       - deploy/verify/**
+      - python/lumen_lab/licence_texts.py
+      - python/lumen_lab/third_party.py
+      - web/pnpm-lock.yaml
       - docs/book/src/verify.md
       - docs/book/src/verify.openapi.json
       - web/src/api/openapi.json
@@ -45,6 +48,8 @@ jobs:
           tags: ghcr.io/erdilatifi/lumen:latest
           cache-from: type=gha,scope=verify-docker
           cache-to: type=gha,mode=max,scope=verify-docker
+      - name: This commit's image carries the licence files
+        run: docker run --rm ghcr.io/erdilatifi/lumen:latest sh -c 'test -s /app/LICENSE && test -s /app/THIRD-PARTY-LICENSES.txt'
       - name: The documented command against this commit's image
         run: |
           command=$(python3 deploy/verify/smoke.py command)

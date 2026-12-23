@@ -509,6 +509,7 @@ async fn consent_is_bound_to_the_version_of_the_redaction_rules() {
     for (hash, expected) in [
         (hash(None), StatusCode::CONFLICT),
         (hash(Some("rules-0")), StatusCode::CONFLICT),
+        (hash(Some("rules-2")), StatusCode::CONFLICT),
         (hash(Some(RULES_VERSION)), StatusCode::OK),
     ] {
         let (status, body) = call(

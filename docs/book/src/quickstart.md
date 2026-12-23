@@ -50,7 +50,7 @@ Download the archive for your platform from the repository's Releases page, chec
 ./lumen serve
 ```
 
-Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. On Windows, keep `DirectML.dll` next to `lumen.exe` and install the Microsoft Visual C++ Redistributable.
+Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. Windows needs version 10 2004 or later, whose own `DirectML.dll` the binary loads, and the Microsoft Visual C++ Redistributable.
 
 ### From source
 
@@ -70,7 +70,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### Ingest and ask
 
-In the web app: **Corpus** → create a collection → **Ingest**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Trace** to see how the answer was found.
+In the web app: **Documents** → create a collection → **Add files**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Details** to see how the answer was found.
 
 From a terminal:
 

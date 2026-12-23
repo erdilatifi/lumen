@@ -17,9 +17,11 @@ use rusqlite::{
 use crate::learning::nominate;
 use crate::new_id;
 use crate::records::*;
+use crate::upgrade;
+use crate::workspace::{DEFAULT_PROJECT, ProjectAccess, link};
 
-const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-const MIGRATIONS: [(i64, &str); 20] = [
+pub(crate) const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
+pub(crate) const MIGRATIONS: [(i64, &str); 21] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -94,10 +96,14 @@ const MIGRATIONS: [(i64, &str); 20] = [
         21,
         include_str!("../../../migrations/sqlite/0021_adapter_export.sql"),
     ),
+    (
+        22,
+        include_str!("../../../migrations/sqlite/0022_workspace.sql"),
+    ),
 ];
 const LEASE_MS: i64 = 60_000;
 const RETENTION_EVERY_MS: i64 = 3_600_000;
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
 
 pub type ReplacedChunks = (Vec<u64>, Vec<(u64, Chunk)>);
@@ -145,7 +151,7 @@ fn parse<T: serde::de::DeserializeOwned + Default>(s: &str) -> T {
     serde_json::from_str(s).unwrap_or_default()
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open(path: &Path) -> Result<Connection> {
     let mut conn = Connection::open(path).map_err(db)?;
     conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
     conn.set_transaction_behavior(TransactionBehavior::Immediate);
@@ -167,24 +173,11 @@ fn write_ahead(conn: &Connection) -> Result<()> {
     }
 }
 
-fn busy(e: &rusqlite::Error) -> bool {
+pub(crate) fn busy(e: &rusqlite::Error) -> bool {
     matches!(
         e.sqlite_error_code(),
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
     )
-}
-
-fn migrate(conn: &Connection) -> Result<()> {
-    let tx = conn.unchecked_transaction().map_err(db)?;
-    tx.execute_batch(SCHEMA).map_err(db)?;
-    let version: i64 = tx
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(db)?;
-    for (target, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > version) {
-        tx.execute_batch(sql).map_err(db)?;
-        tx.pragma_update(None, "user_version", target).map_err(db)?;
-    }
-    tx.commit().map_err(db)
 }
 
 pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()> {
@@ -221,7 +214,7 @@ pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()>
     Ok(())
 }
 
-const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
+pub(crate) const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id), c.read_groups FROM collections c";
 const KEY_SQL: &str =
     "SELECT id, name, prefix, revoked, last_used_at, created_at, groups, role FROM api_keys";
@@ -237,7 +230,7 @@ const JOB_SQL: &str =
 const CASE_SQL: &str = "SELECT id, eval_set_id, question, answer, gold_spans, anchors, kind, source, split, stale, review,
     trace_id, created_at FROM eval_cases";
 
-fn collection_row(r: &Row) -> rusqlite::Result<Collection> {
+pub(crate) fn collection_row(r: &Row) -> rusqlite::Result<Collection> {
     Ok(Collection {
         id: r.get(0)?,
         name: r.get(1)?,
@@ -451,8 +444,9 @@ impl Store {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        upgrade::refuse_newer(path)?;
         let writer = open(path)?;
-        migrate(&writer)?;
+        upgrade::run(&writer, path)?;
         let mut conns = vec![Mutex::new(writer)];
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
@@ -476,12 +470,9 @@ impl Store {
             conn.busy_timeout(BUSY_TIMEOUT).map_err(db)?;
             conns.push(Mutex::new(conn));
         }
-        let version: i64 = conns[0]
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(db)?;
-        let latest = MIGRATIONS[MIGRATIONS.len() - 1].0;
+        let version = upgrade::version(&conns[0].lock().unwrap_or_else(|e| e.into_inner()))?;
+        upgrade::known(version, path)?;
+        let latest = upgrade::LATEST;
         if version < latest {
             return Err(Error::Invalid(format!(
                 "{} has schema version {version}, older than {latest}; run lumen serve once",
@@ -607,13 +598,21 @@ impl Store {
             return Ok(existing);
         }
         let id = new_id();
-        self.write()
-            .execute(
-                "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(name) DO NOTHING",
-                params![id, name, policy.as_str(), now_ms()],
-            )
-            .map_err(db)?;
+        {
+            let mut conn = self.write();
+            let tx = conn.transaction().map_err(db)?;
+            let added = tx
+                .execute(
+                    "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(name) DO NOTHING",
+                    params![id, name, policy.as_str(), now_ms()],
+                )
+                .map_err(db)?;
+            if added > 0 {
+                link(&tx, DEFAULT_PROJECT, &id, ProjectAccess::Write)?;
+            }
+            tx.commit().map_err(db)?;
+        }
         self.collection(name)?
             .ok_or_else(|| Error::Storage("collection vanished".into()))
     }
@@ -2363,7 +2362,7 @@ mod tests {
         drop(owner);
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
-        conn.execute_batch("ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
+        conn.execute_batch("DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
             .unwrap();
         drop(conn);
         let upgraded = Store::open(&path).unwrap();
@@ -2630,7 +2629,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
+            "DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2707,7 +2706,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
+            "DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);

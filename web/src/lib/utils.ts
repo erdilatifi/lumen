@@ -25,3 +25,11 @@ export function timeAgo(ms: number) {
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   return new Date(ms).toLocaleDateString();
 }
+
+const POLICY_NAME: Record<string, string> = {
+  local_only: "this computer only",
+  remote_allowed: "online services allowed",
+  no_llm: "no AI writing",
+};
+
+export const policyName = (policy: string) => POLICY_NAME[policy] ?? policy;

@@ -3,7 +3,7 @@ import { ArrowUpRight, Crosshair } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Hit, Verdict } from "@/api/types";
 import { Figure } from "@/components/ui/misc";
-import { PHASE_LABEL, phaseOf, stagesOf, type Phase, type Stage } from "@/lib/pipeline";
+import { PHASE_LABEL, PLAIN_PHASE_LABEL, phaseOf, stagesOf, type Phase, type Stage } from "@/lib/pipeline";
 import { indexOfPk } from "@/lib/projection";
 import type { AskState } from "@/lib/use-ask";
 import { cn, formatScore } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { exploreStyle, locateHits, normalisePoint, queryAnchor, reach, replayLin
 import { webglAvailable } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
 import { Scene, type Core, type Scan } from "@/observatory/scene";
+import { useApp } from "@/state/app";
 import type { Flow } from "@/observatory/threads";
 
 const PACKED = 4;
@@ -73,6 +74,7 @@ export function CorpusField({
   onPickTag: (tag: string | null) => void;
 }) {
   const navigate = useNavigate();
+  const developerTools = useApp((s) => s.developerTools);
   const [gl] = useState(webglAvailable);
   const { meta, buffer } = useProjection(indexId);
   const palette = usePalette(meta.data?.clusters.length ?? 1);
@@ -185,7 +187,7 @@ export function CorpusField({
   };
 
   return (
-    <section aria-label="Corpus field" className="brackets relative h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
+    <section aria-label="Document map" className="brackets relative h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
       <div aria-hidden className="vignette pointer-events-none absolute inset-0 z-[1]" />
       {busy && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px overflow-hidden">
@@ -194,7 +196,7 @@ export function CorpusField({
       )}
       {!shared || !buffer.data ? (
         <div className="grid size-full place-items-center">
-          <span className="label-mono animate-pulse-soft">Loading field {meta.data ? `· ${meta.data.count.toLocaleString()} points` : ""}</span>
+          <span className="label-mono animate-pulse-soft">Loading map {developerTools && meta.data ? `· ${meta.data.count.toLocaleString()} points` : ""}</span>
         </div>
       ) : gl ? (
         <Scene
@@ -216,44 +218,63 @@ export function CorpusField({
           resetKey={resetKey}
         />
       ) : (
-        <Plane positions={buffer.data.positions} labels={rendered.labels} {...shared} />
+        <Plane
+          positions={buffer.data.positions}
+          labels={rendered.labels}
+          label={developerTools ? "Two-dimensional map of every chunk in the index" : "Two-dimensional map of your documents"}
+          {...shared}
+        />
       )}
 
       <div className="pointer-events-none absolute inset-x-4 top-3 z-10 flex items-start justify-between gap-3">
         <span className="label-mono">
-          field · {meta.data?.count.toLocaleString() ?? "–"} chunks · {meta.data?.method ?? ""}
-          {quality && <span className="hidden md:inline"> · render {quality}</span>}
+          {developerTools ? (
+            <>
+              field · {meta.data?.count.toLocaleString() ?? "–"} chunks · {meta.data?.method ?? ""}
+              {quality && <span className="hidden md:inline"> · render {quality}</span>}
+            </>
+          ) : (
+            "your documents"
+          )}
         </span>
         <span className={cn("label-mono flex items-center gap-1.5", phase !== "idle" && "text-fg")} role="status">
-          <span className={cn("size-1 rounded-full bg-current", busy && "animate-pulse-soft")} /> {offMap ? "hits outside this map" : PHASE_LABEL[phase]}
+          <span className={cn("size-1 rounded-full bg-current", busy && "animate-pulse-soft")} /> {offMap ? "sources outside this map" : (developerTools ? PHASE_LABEL : PLAIN_PHASE_LABEL)[phase]}
         </span>
       </div>
 
-      <div className="pointer-events-none absolute left-2 top-10 z-10 hidden w-52 bg-bg/70 p-2 backdrop-blur-sm sm:block">
-        <Ladder stages={stages} />
-      </div>
+      {developerTools && (
+        <>
+          <div className="pointer-events-none absolute left-2 top-10 z-10 hidden w-52 bg-bg/70 p-2 backdrop-blur-sm sm:block">
+            <Ladder stages={stages} />
+          </div>
 
-      <dl className="pointer-events-none absolute right-4 top-12 z-10 hidden gap-4 text-right sm:grid">
-        {retrieval ? (
-          <>
-            <Figure label="hits" value={String(retrieval.hits.length)} />
-            <Figure label="packed" value={String(packed || retrieval.sources.length)} />
-            <Figure label="top score" value={formatScore(retrieval.signals.top_score, 2)} />
-            {confidence != null && <Figure label="confidence" value={formatScore(confidence, 2)} />}
-            <RankBars hits={retrieval.hits} />
-          </>
-        ) : (
-          <>
-            <Figure label="chunks" value={meta.data?.count.toLocaleString() ?? "–"} />
-            <Figure label="documents" value={meta.data?.documents.length.toLocaleString() ?? "–"} />
-            <Figure label="clusters" value={String(meta.data?.clusters.length ?? "–")} />
-          </>
-        )}
-      </dl>
+          <dl className="pointer-events-none absolute right-4 top-12 z-10 hidden gap-4 text-right sm:grid">
+            {retrieval ? (
+              <>
+                <Figure label="hits" value={String(retrieval.hits.length)} />
+                <Figure label="packed" value={String(packed || retrieval.sources.length)} />
+                <Figure label="top score" value={formatScore(retrieval.signals.top_score, 2)} />
+                {confidence != null && <Figure label="confidence" value={formatScore(confidence, 2)} />}
+                <RankBars hits={retrieval.hits} />
+              </>
+            ) : (
+              <>
+                <Figure label="chunks" value={meta.data?.count.toLocaleString() ?? "–"} />
+                <Figure label="documents" value={meta.data?.documents.length.toLocaleString() ?? "–"} />
+                <Figure label="clusters" value={String(meta.data?.clusters.length ?? "–")} />
+              </>
+            )}
+          </dl>
+        </>
+      )}
 
       <div className="absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-3">
         <span className="label-mono pointer-events-none hidden min-w-0 max-w-[60%] bg-bg/70 px-1 py-0.5 leading-4 backdrop-blur-sm sm:line-clamp-2">
-          {core
+          {!developerTools
+            ? located.length
+              ? "lines = passages used · click a lit point"
+              : "each thread is one document · hover a point to see it"
+            : core
             ? core.arcs.length
               ? "inner arc = confidence · outer arc = evidence · colour = best verdict citing a source · ring = dense reach"
               : phase === "generate"
@@ -267,22 +288,24 @@ export function CorpusField({
           <button type="button" onClick={() => setResetKey((k) => k + 1)} className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg">
             <Crosshair className="size-3" /> recentre
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              navigate(traceId ? { to: "/observatory", search: { trace: traceId, mode: "replay" } } : { to: "/observatory", search: { mode: "explore" } })
-            }
-            className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
-          >
-            observatory <ArrowUpRight className="size-3" />
-          </button>
+          {developerTools && (
+            <button
+              type="button"
+              onClick={() =>
+                navigate(traceId ? { to: "/observatory", search: { trace: traceId, mode: "replay" } } : { to: "/observatory", search: { mode: "explore" } })
+              }
+              className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
+            >
+              observatory <ArrowUpRight className="size-3" />
+            </button>
+          )}
         </span>
       </div>
 
       {hover && (
         <HoverTip x={hover.x} y={hover.y}>
           <div className="line-clamp-2 font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
-          {hoverHit && (
+          {developerTools && hoverHit && (
             <div className="label-mono mt-1 text-muted">
               rank {hoverHit.hit.rank + 1}
               {hoverHit.hit.in_context ? ` · packed ${tagOfChunk.get(hoverHit.hit.chunk.id) ?? ""}` : ""}
