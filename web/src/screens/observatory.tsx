@@ -499,7 +499,7 @@ export default function ObservatoryScreen() {
       <aside className="flex shrink-0 flex-col gap-5 overflow-y-auto border-b border-line md:w-72 md:border-r md:border-b-0 bg-bg/60 p-5 backdrop-blur-sm">
         <div>
           <div className="flex items-start gap-3">
-            <span aria-hidden className="readout text-[40px] text-faint">02</span>
+            <span aria-hidden className="readout text-[40px] text-faint">04</span>
             <div className="pt-1">
               <h1 className="hud-title">Observatory</h1>
               <p className="mt-2 text-xs leading-5 text-muted">The embedding space of an index, drawn from real vectors.</p>

@@ -20,9 +20,9 @@ describe("theme", () => {
   });
 
   it("moves stored themes from before the light default to light once", () => {
-    expect(migrateApp({ collection: "docs", theme: "dark" }, 0)).toEqual({ collection: "docs", theme: "light" });
-    expect(migrateApp({ collection: "docs", theme: "dark" }, 1)).toEqual({ collection: "docs", theme: "dark" });
-    expect(migrateApp(undefined, 0)).toEqual({ collection: "rust", theme: "light" });
+    expect(migrateApp({ collection: "docs", theme: "dark" }, 0)).toEqual({ collection: "docs", theme: "light", developerTools: false });
+    expect(migrateApp({ collection: "docs", theme: "dark" }, 1)).toEqual({ collection: "docs", theme: "dark", developerTools: false });
+    expect(migrateApp(undefined, 0)).toEqual({ collection: "rust", theme: "light", developerTools: false });
   });
 
   it("applies the theme class and colour scheme to the root", () => {

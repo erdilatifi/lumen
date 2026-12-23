@@ -214,6 +214,7 @@ export function AnswerPanel({
   onRetry: () => void;
 }) {
   const openTrace = useApp((s) => s.openTrace);
+  const developerTools = useApp((s) => s.developerTools);
   const navigate = useNavigate();
   const streaming = state.status === "retrieving" || state.status === "streaming";
   const claims = Object.values(state.claims);
@@ -315,9 +316,11 @@ export function AnswerPanel({
           <Button size="sm" variant="outline" onClick={() => openTrace(traceId)}>
             <ScrollText /> Trace
           </Button>
-          <Button size="sm" variant="outline" onClick={() => navigate({ to: "/observatory", search: { trace: traceId, mode: "replay" } })}>
-            <Orbit /> Observatory
-          </Button>
+          {developerTools && (
+            <Button size="sm" variant="outline" onClick={() => navigate({ to: "/observatory", search: { trace: traceId, mode: "replay" } })}>
+              <Orbit /> Observatory
+            </Button>
+          )}
           <span className="font-mono text-[11px] text-faint">
             {state.done.generator} · {formatMs(state.done.timings.total_ms)}
           </span>

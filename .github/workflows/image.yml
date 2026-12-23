@@ -62,6 +62,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:7700/health
           docker rm -f lumen-smoke
+          docker run --rm "lumen:$VERSION" sh -c 'test -s /app/LICENSE && test -s /app/THIRD-PARTY-LICENSES.txt'
       - name: Save for T7
         if: env.PUSH != 'true'
         run: docker save "lumen:$VERSION" -o lumen-image.tar

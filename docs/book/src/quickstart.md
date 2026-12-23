@@ -50,7 +50,7 @@ Download the archive for your platform from the repository's Releases page, chec
 ./lumen serve
 ```
 
-Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. On Windows, keep `DirectML.dll` next to `lumen.exe` and install the Microsoft Visual C++ Redistributable.
+Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. Windows needs version 10 2004 or later, whose own `DirectML.dll` the binary loads, and the Microsoft Visual C++ Redistributable.
 
 ### From source
 

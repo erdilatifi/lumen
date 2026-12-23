@@ -22,7 +22,12 @@ await page.waitForTimeout(1000);
 await page.screenshot({ path: `${OUT}/trace.png` });
 await page.keyboard.press("Escape");
 
+await page.evaluate(() => {
+  const saved = JSON.parse(localStorage.getItem("lumen.app") ?? "{}");
+  localStorage.setItem("lumen.app", JSON.stringify({ ...saved, state: { ...saved.state, developerTools: true } }));
+});
 await page.goto(`${BASE}#/observatory`);
+await page.reload();
 const tune = page.getByRole("button", { name: "Tune" });
 await tune.waitFor();
 if ((await tune.getAttribute("aria-expanded")) === "true") await tune.click();

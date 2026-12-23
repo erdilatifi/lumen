@@ -49,7 +49,15 @@ def providers(path: Path = ROOT / "configs" / "providers.yaml") -> dict[str, Pro
 
 
 class Llm:
-    def __init__(self, provider: Provider, rpm: float = 20.0, cache_dir: Path = RUNS / "llm-cache") -> None:
+    def __init__(
+        self,
+        provider: Provider,
+        rpm: float = 20.0,
+        cache_dir: Path = RUNS / "llm-cache",
+        timeout: float = 120.0,
+        timeout_tries: int = 1,
+        every_reply: bool = False,
+    ) -> None:
         if provider.kind != "openai":
             raise ValueError(
                 f"{provider.name} is kind {provider.kind}; the lab client speaks only OpenAI-compatible APIs"
@@ -62,18 +70,37 @@ class Llm:
         self.last = 0.0
         self.cache_dir = cache_dir
         self.calls = 0
+        self.timeout_tries = timeout_tries
+        self.every_reply = every_reply
         headers = {"authorization": f"Bearer {provider.api_key}"} if provider.api_key else {}
-        self.http = httpx.Client(base_url=provider.base_url, headers=headers, timeout=120.0)
+        self.http = httpx.Client(base_url=provider.base_url, headers=headers, timeout=timeout)
 
     def _key(self, messages: list[dict[str, str]], temperature: float) -> Path:
         blob = json.dumps([self.provider.model, messages, temperature], sort_keys=True).encode()
         return self.cache_dir / f"{hashlib.sha256(blob).hexdigest()}.json"
 
+    def _save(self, path: Path, value: dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".partial")
+        partial.write_text(json.dumps(value), encoding="utf-8")
+        partial.replace(path)
+
+    def _post(self, body: dict[str, Any]) -> httpx.Response:
+        for tries_left in reversed(range(self.timeout_tries)):
+            time.sleep(max(0.0, self.last + self.interval - time.monotonic()))
+            self.last = time.monotonic()
+            try:
+                return self.http.post("/chat/completions", json=body)
+            except httpx.TimeoutException:
+                if not tries_left:
+                    raise
+        raise ValueError("timeout_tries must be at least 1")
+
     def chat(self, messages: list[dict[str, str]], temperature: float = 0.2, max_tokens: int = 600) -> str:
         cached = self._key(messages, temperature)
         if cached.exists():
             content: str = json.loads(cached.read_text(encoding="utf-8"))["content"]
-            if content.strip():
+            if self.every_reply or content.strip():
                 return content
         body: dict[str, Any] = {
             "model": self.provider.model,
@@ -82,9 +109,7 @@ class Llm:
             "max_tokens": max_tokens,
         }
         for attempt in range(6):
-            time.sleep(max(0.0, self.last + self.interval - time.monotonic()))
-            self.last = time.monotonic()
-            response = self.http.post("/chat/completions", json=body)
+            response = self._post(body)
             if response.status_code in (429, 500, 502, 503, 504):
                 time.sleep(float(response.headers.get("retry-after", 2**attempt)))
                 continue
@@ -92,9 +117,8 @@ class Llm:
             self.calls += 1
             choice = response.json()["choices"][0]
             content = choice["message"]["content"] or ""
-            if content.strip() and choice.get("finish_reason") != "length":
-                cached.parent.mkdir(parents=True, exist_ok=True)
-                cached.write_text(json.dumps({"content": content}), encoding="utf-8")
+            if self.every_reply or (content.strip() and choice.get("finish_reason") != "length"):
+                self._save(cached, {"content": content})
             return content
         raise RuntimeError(f"{self.provider.name}: gave up after retries")
 

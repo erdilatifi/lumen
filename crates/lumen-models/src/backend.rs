@@ -1,10 +1,14 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use lumen_core::traits::Tuning;
 use lumen_core::{Error, Result};
 use serde::Deserialize;
 
+use crate::registry::sha256_file;
+
 pub const RECORD: &str = "backend.json";
+const WEIGHTS: &str = "model.onnx";
 pub const MIN_PREMISE_TOKENS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -43,6 +47,8 @@ pub struct BackendRecord {
     pub revision: String,
     pub onnx_sha256: String,
     #[serde(default)]
+    pub external_data_sha256: BTreeMap<String, String>,
+    #[serde(default)]
     pub base_id: Option<String>,
     #[serde(default)]
     pub min_serving_class: Option<String>,
@@ -58,7 +64,92 @@ pub struct TrainedAdapter {
     pub data_sha256: Option<String>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum WeightsError {
+    #[error(
+        "backend '{backend}' is not loaded: {file} has sha256 {found}, but backend.json expects {expected}; the file was changed or damaged, so export or copy it again"
+    )]
+    Mismatch {
+        backend: String,
+        file: String,
+        expected: String,
+        found: String,
+    },
+    #[error(
+        "backend '{backend}' is not loaded: cannot read {file}, which backend.json expects with sha256 {expected}: {source}"
+    )]
+    Unreadable {
+        backend: String,
+        file: String,
+        expected: String,
+        source: Error,
+    },
+}
+
+impl From<WeightsError> for Error {
+    fn from(error: WeightsError) -> Self {
+        Error::Model(error.to_string())
+    }
+}
+
 impl BackendRecord {
+    pub fn check_weights(
+        &self,
+        dir: &Path,
+        known_onnx_sha256: Option<&str>,
+    ) -> std::result::Result<(), WeightsError> {
+        if self.onnx_sha256.trim().is_empty() {
+            tracing::warn!(backend = %self.name, "backend.json stores no onnx_sha256, so model.onnx is loaded unchecked");
+        } else {
+            self.check_file(dir, WEIGHTS, &self.onnx_sha256, known_onnx_sha256)?;
+        }
+        for (file, expected) in &self.external_data_sha256 {
+            self.check_file(dir, file, expected, None)?;
+        }
+        for file in self.unlisted_data(dir) {
+            tracing::warn!(backend = %self.name, file, "backend.json stores no hash for this external data file, so it is loaded unchecked");
+        }
+        Ok(())
+    }
+
+    fn check_file(
+        &self,
+        dir: &Path,
+        file: &str,
+        expected: &str,
+        known: Option<&str>,
+    ) -> std::result::Result<(), WeightsError> {
+        let found = match known {
+            Some(known) => known.to_string(),
+            None => sha256_file(&dir.join(file)).map_err(|source| WeightsError::Unreadable {
+                backend: self.name.clone(),
+                file: file.to_string(),
+                expected: expected.to_string(),
+                source,
+            })?,
+        };
+        if found.eq_ignore_ascii_case(expected.trim()) {
+            return Ok(());
+        }
+        Err(WeightsError::Mismatch {
+            backend: self.name.clone(),
+            file: file.to_string(),
+            expected: expected.to_string(),
+            found,
+        })
+    }
+
+    fn unlisted_data(&self, dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|file| file.starts_with(WEIGHTS) && file != WEIGHTS)
+            .filter(|file| !self.external_data_sha256.contains_key(file))
+            .collect()
+    }
+
     pub fn trained_on(&self) -> Result<Option<&str>> {
         match &self.adapter {
             Some(adapter) => adapter
