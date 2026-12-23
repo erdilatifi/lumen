@@ -8,6 +8,11 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      WINDOWS_SIGN_PFX:
+        required: false
+      WINDOWS_SIGN_PASSWORD:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -127,6 +132,16 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo build --release --locked -p lumen-cli --target ${{ matrix.target }}
+      - name: Sign
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          PUBLISHED: ${{ needs.meta.outputs.publish }}
+          PROGRAM: target/${{ matrix.target }}/release/${{ matrix.exe }}
+          WINDOWS_SIGN_PFX: ${{ secrets.WINDOWS_SIGN_PFX }}
+          WINDOWS_SIGN_PASSWORD: ${{ secrets.WINDOWS_SIGN_PASSWORD }}
+        run: deploy/release/sign_windows.ps1 -Path $env:PROGRAM -Version $env:VERSION -Published $env:PUBLISHED
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: web-dist
@@ -336,6 +351,7 @@ jobs:
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ needs.meta.outputs.version }}
+          prerelease: ${{ contains(needs.meta.outputs.version, '-') }}
           files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
 

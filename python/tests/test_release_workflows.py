@@ -323,3 +323,38 @@ def test_ci_reference_audit_passes_on_the_committed_log() -> None:
     against = audit[audit.index("--against") + 1]
     assert reference.audit(against=against) == []
     assert reference.audit(against=against, heldout=False) != []
+
+
+def test_the_windows_program_is_signed_before_it_is_packaged() -> None:
+    build = steps(load("release.yml")["jobs"]["binaries"])
+    names = [step.get("name") or step.get("run", "") for step in build]
+    sign = names.index("Sign")
+    cargo = next(i for i, name in enumerate(names) if name.startswith("cargo build"))
+    assert cargo < sign < names.index("Package")
+    assert build[sign]["if"] == "runner.os == 'Windows'"
+    assert "deploy/release/sign_windows.ps1" in build[sign]["run"]
+    assert build[sign]["env"]["PUBLISHED"] == "${{ needs.meta.outputs.publish }}"
+    declared = load("release.yml")["on"]["workflow_call"]["secrets"]
+    passed = load("release-please.yml")["jobs"]["binaries"]["secrets"]
+    for secret in ("WINDOWS_SIGN_PFX", "WINDOWS_SIGN_PASSWORD"):
+        value = f"${{{{ secrets.{secret} }}}}"
+        assert build[sign]["env"][secret] == value
+        assert declared[secret] == {"required": False}
+        assert passed[secret] == value
+
+
+def test_a_preview_tag_is_not_published_as_the_latest_release() -> None:
+    publish = steps(load("release.yml")["jobs"]["publish"])
+    release = next(s for s in publish if s.get("uses", "").startswith("softprops/action-gh-release@"))
+    assert release["with"]["prerelease"] == "${{ contains(needs.meta.outputs.version, '-') }}"
+
+
+def test_the_signing_checks_run_on_windows() -> None:
+    workflow = load("desktop.yml")
+    job = workflow["jobs"]["signing"]
+    assert job["runs-on"] == "windows-latest"
+    assert any("pytest -q tests/test_sign_windows.py" in step.get("run", "") for step in steps(job))
+    for event in ("push", "pull_request"):
+        paths = workflow["on"][event]["paths"]
+        assert "deploy/release/sign_windows.ps1" in paths
+        assert "python/tests/test_sign_windows.py" in paths
