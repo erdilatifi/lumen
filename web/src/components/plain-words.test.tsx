@@ -141,6 +141,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
   it("uses plain words on the help screen", async () => {
     open("/help");
     await screen.findByText("Search data", {}, slow);
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
     expect(words()).toEqual([]);
   });
 
