@@ -14,6 +14,19 @@ CODE = {".rs", ".py", ".js", ".mjs", ".cjs", ".ts", ".json", ".toml", ".yml", ".
 STORED = Path("python/lumen_lab/licences")
 RULE = "=" * 78
 
+PACKAGERS = {
+    "windows": (
+        Part("NSIS", "3.13", "zlib/libpng", "https://github.com/kichik/nsis"),
+        Part("nsis-tauri-utils", "0.6.1", "Apache-2.0 OR MIT", "https://github.com/tauri-apps/nsis-tauri-utils"),
+        Part("Microsoft redistributables", "2022", "Microsoft terms", "https://visualstudio.microsoft.com"),
+    ),
+    "linux": (
+        Part("AppImage runtime", "continuous", "MIT", "https://github.com/AppImage/type2-runtime"),
+        Part("AppRun", "old", "MIT", "https://github.com/AppImage/AppImageKit"),
+        Part("linuxdeploy-plugin-gtk", "master", "MIT", "https://github.com/linuxdeploy/linuxdeploy-plugin-gtk"),
+    ),
+}
+
 HEADER = """Third-party licences and notices
 
 These are the licence and notice texts of the third-party parts that ship with this copy of Lumen. Lumen's own
@@ -51,11 +64,13 @@ def borrowed_texts(package: dict[str, Any], crates: list[dict[str, Any]]) -> lis
     return []
 
 
-def crate_texts(root: Path, targets: list[str]) -> dict[Part, list[str]]:
+def crate_texts(root: Path, targets: list[str], desktop: bool) -> dict[Part, list[str]]:
+    programs = [(root, "lumen-cli")] + ([(root / "desktop", "lumen-desktop")] if desktop else [])
     crates = [
         package
-        for metadata in third_party.cargo_metadata(root, targets)
-        for package in third_party.shipped_crates(metadata)
+        for folder, program in programs
+        for metadata in third_party.cargo_metadata(folder, targets)
+        for package in third_party.shipped_crates(metadata, program)
         if package["source"]
     ]
     found = {
@@ -81,7 +96,12 @@ def web_texts(root: Path, node_modules: list[Path]) -> dict[Part, list[str]]:
     return found
 
 
-def add_stored(found: dict[Part, list[str]], folder: Path, everything: bool) -> list[str]:
+def packager_parts(targets: list[str]) -> dict[Part, list[str]]:
+    chosen = [parts for system, parts in PACKAGERS.items() if any(system in target for target in targets)]
+    return {part: [] for parts in chosen for part in parts}
+
+
+def add_stored(found: dict[Part, list[str]], folder: Path, everything: bool, desktop: bool) -> list[str]:
     index_file = folder / "index.json"
     index = json.loads(index_file.read_text(encoding="utf-8")) if index_file.exists() else {}
     problems = []
@@ -93,7 +113,11 @@ def add_stored(found: dict[Part, list[str]], folder: Path, everything: bool) -> 
             head = f"Source: {entry['source']}\n" + (f"{entry['note']}\n" if "note" in entry else "")
             found[part] = [f"{head}\n{(folder / name).read_text(encoding='utf-8')}" for name in entry["files"]]
     if everything:
-        problems += [f"{key} no longer ships, remove its stored text" for key in index]
+        problems += [
+            f"{key} no longer ships, remove its stored text"
+            for key, entry in index.items()
+            if desktop or not entry.get("desktop")
+        ]
     return problems + [f"no licence text for {label(part)}: {part.source}" for part in sorted(found) if not found[part]]
 
 
@@ -120,14 +144,17 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--target", action="append", choices=TARGETS, help="include the binary built for this target")
     parser.add_argument("--web", action="store_true", help="include the web interface")
+    parser.add_argument("--desktop", action="store_true", help="include the desktop window")
     args = parser.parse_args(argv)
     if not args.target and not args.web:
         parser.error("name what ships: --target, --web or both")
-    found = crate_texts(root, args.target) if args.target else {}
+    found = crate_texts(root, args.target, args.desktop) if args.target else {}
+    if args.desktop:
+        found |= packager_parts(args.target or [])
     if args.web:
         found |= web_texts(root, [root / "web/node_modules"])
     everything = args.web and set(args.target or []) == set(TARGETS)
-    if problems := add_stored(found, root / STORED, everything):
+    if problems := add_stored(found, root / STORED, everything, args.desktop):
         print("\n".join(problems), file=sys.stderr)
         return 1
     args.output.write_text(document(found), encoding="utf-8", newline="\n")
