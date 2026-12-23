@@ -81,6 +81,7 @@ impl Keeper {
             if !restarts.allow(ran) {
                 break;
             }
+            self.leave_web_app();
         }
         self.logs.note("gave up");
         self.show_failure();
@@ -133,16 +134,11 @@ impl Keeper {
     }
 
     fn show_web_app(&self, address: SocketAddr) {
-        self.navigate(move |current| {
-            let root = Url::parse(&pages::origin(address)).ok()?;
-            Some(match current {
-                Some(mut current) if current.origin() == root.origin() => {
-                    current.set_fragment(None);
-                    current
-                }
-                _ => root,
-            })
-        });
+        self.navigate(move |current| pages::web_app(address, current.as_ref()));
+    }
+
+    fn leave_web_app(&self) {
+        self.navigate(|current| pages::parked(&Url::parse(LOCAL_PAGE).ok()?, &current?));
     }
 
     fn show_failure(&self) {

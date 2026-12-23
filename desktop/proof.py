@@ -99,6 +99,11 @@ def crashes(app: App) -> None:
 
     for start in (2, 3, 4):
         app.kill_server()
+        wait_until(
+            "the window to leave the stopped server",
+            30,
+            lambda: sum("?back=" in page for page in app.noted("page ")) >= start - 1,
+        )
         assert app.serving(start) == first, "the server came back on another address"
         print(f"restart {start - 1}: the server and the web app are back on {first}")
 
