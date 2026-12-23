@@ -63,18 +63,15 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Benchmark: LLM-AggreFact
 
-Lumen's checker is still the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
+Lumen's checker still makes many mistakes on this public benchmark: it rejects 85.3% to 98.5% of unsupported claims and keeps only 13.3% to 78.3% of supported ones (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 83](docs/claims-ledger.md#claim-83); [method](docs/book/src/aggrefact.md)). Stronger open checkers exist.
 
-| Checker | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
+| Build | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
 | --- | ---: | ---: | --- |
-| MiniCheck-Flan-T5-Large | 74.4% | 2.76 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| MiniCheck-RoBERTa-Large | 73.2% | 2.50 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| Vectara HHEM-2.1-Open | 71.9% | 0.73 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen | 65.4% | 0.19 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen M57 at margin 0.05, before the risk cap | 67.1% | 0.16 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen 0.1.2, before M57 | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 
-M57 reads the whole document when no sentence settles a claim, and sets the margin a sentence needs above the supported threshold to 0.35 (was 0.45). A margin of 0.05, chosen on AggreFact alone, scored 67.1% but on RAGTruth a share of 0.074 of the answers it released as supported contained a labelled hallucination; 0.35 is the value with the best AggreFact dev score that keeps that share at or below 0.05 (0.048), and it costs 1.7 points here ([claim 18](docs/claims-ledger.md#claim-18), [claim 26](docs/claims-ledger.md#claim-26)). Since then a set-cover premise was added, and the margin is now 0.36 so that the same share stays at or below 0.05 (0.0492 on the fit split, with a 95% interval up to 0.0643, so the true share is not shown to be under 0.05, [claim 103](docs/claims-ledger.md#claim-103)); the test figures above were measured at 0.35 without it, and the current build has no test figures. Its dev figures ([claim 98](docs/claims-ledger.md#claim-98)) were measured before the number-prefix guard. Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.19 s and 1.70 s. Against HHEM the paired 95% interval includes zero on three subsets. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; MiniCheck-RoBERTa-L 0.812; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
+M57 reads the whole document when no sentence settles a claim, and sets the margin a sentence needs above the supported threshold to 0.35 (was 0.45). A margin of 0.05, chosen on AggreFact alone, scored 67.1% but on RAGTruth a share of 0.074 of the answers it released as supported contained a labelled hallucination; 0.35 is the value with the best AggreFact dev score that keeps that share at or below 0.05 (0.048), and it costs 1.7 points here ([claim 18](docs/claims-ledger.md#claim-18), [claim 26](docs/claims-ledger.md#claim-26)). Since then a set-cover premise was added, and the margin is now 0.36 so that the same share stays at or below 0.05 (0.0492 on the fit split, with a 95% interval up to 0.0643, so the true share is not shown to be under 0.05, [claim 103](docs/claims-ledger.md#claim-103)); the test figures above were measured at 0.35 without it, and the current build has no test figures. Its dev figures ([claim 98](docs/claims-ledger.md#claim-98)) were measured before the number-prefix guard. Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.19 s and 1.70 s. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
 
 ## Integrations
 
@@ -112,7 +109,7 @@ pnpm --dir web install && pnpm --dir web build
 
 `ingest` takes Markdown, text, PDF, `.docx`, HTML, source code, a git URL or a web page. `ask` prints the answer with numbered citations and a verdict per sentence. `serve` opens the web app at <http://127.0.0.1:7700>. Models download into `~/.cache/lumen/models` on first use; after that Lumen works offline.
 
-Without an LLM, answers are extractive: Lumen copies the best sentences from the sources, cites and checks them. To write answers, add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
+`ask` needs a model: add a hosted key to `.env` and ingest with `--policy remote_allowed` so hosted models may read that collection, or run [Ollama](https://ollama.com) locally. With no model connected it answers with the problem `no model connected`. `--policy no_llm` at ingest, or `LUMEN_NO_LLM=1` for the whole process, keeps every LLM away from the text; answers are then extractive (the best sentences copied from the sources, cited and checked) ([security model](docs/book/src/security.md#no-llm-mode)). Providers, MCP and the OpenAI-compatible endpoint are in the [guide](docs/book/src/api.md).
 
 - **Retrieval:** dense embeddings and BM25 keyword search, fused by reciprocal rank and packed to a token budget.
 - **APIs:** REST with SSE, an MCP server and an OpenAI-compatible endpoint ([API guide](docs/book/src/api.md)).
@@ -121,15 +118,15 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 
 ### The web app
 
-`lumen serve` hosts a web app. Its menu has three screens: Ask, Corpus and Settings. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
+`lumen serve` hosts a web app. Its menu has three screens: Ask, Documents and Settings. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
 
 | Screen | What you do there |
 | --- | --- |
-| **Ask** | Ask a question and watch the pipeline run: retrieve, pack, generate, verify, decide. Each sentence shows its verdict; the sources panel shows each passage with its dense and keyword ranks. |
-| **Trace** | Open any answer's trace: confidence, evidence coverage and timings, a chart of how each passage moved through dense, BM25 and fused ranking, and, with Developer tools on, a link to replay it in the Observatory. |
+| **Ask** | Ask a question and read the answer as it is written. Each sentence shows its verdict beside the sources. With Developer tools on, you also see the pipeline run (retrieve, pack, generate, verify, decide) and each passage's dense and keyword ranks. |
+| **Details** | Open any answer's details: confidence, evidence coverage and the sources used. With Developer tools on, also timings, a chart of how each passage moved through dense, BM25 and fused ranking, and a link to replay it in the Observatory. |
 | **Observatory** | Explore the index as a 3D map where every chunk sits by its embedding. Replay a query to light up its retrieved and cited evidence, overlay evaluation results, or switch to a 2D or table view. |
 | **Lab** | Compare pipelines on a leaderboard with confidence intervals and latency, inspect failures, manage test sets, fit calibration and edit prompts. |
-| **Corpus** | Manage collections, their LLM policy, documents and index variants; ingest new sources and read the gap report. |
+| **Documents** | Manage collections, their documents and which AI models may read them; add files and see which topics your documents miss. With Developer tools on, also index variants. |
 | **Certify** | Review sampled answers blind as a named reviewer and flag unsupported sentences toward a certificate. |
 
 <div align="center">
@@ -165,7 +162,7 @@ PDFs are read for their text layer, so tables and multi-column layouts can come 
 - [User guide](docs/book/src/introduction.md), [quickstart](docs/book/src/quickstart.md), [architecture](docs/book/src/architecture.md)
 - [Claims ledger](docs/claims-ledger.md): the source, label type and known problems of every number here
 - [Method and results](docs/method/paper.md), [design decisions](docs/adr/), [devlog](docs/devlog/)
-- [Related tools](docs/book/src/related.md): Lumen does not claim citations or checks as new
+- [Related work](docs/book/src/related.md): where the span idea comes from; Lumen does not claim citations or checks as new
 - [Open items](docs/open-items.md): what still needs a person, an account or another machine
 - [Contributing](CONTRIBUTING.md), [governance](GOVERNANCE.md), [security reports](SECURITY.md)
 

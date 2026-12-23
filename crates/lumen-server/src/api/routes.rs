@@ -75,9 +75,6 @@ pub async fn create_collection(
             "name must be 1-64 characters of letters, digits, '-' or '_'",
         ));
     }
-    if let Some(existing) = e.store.collection(name)? {
-        e.readable(&caller, &existing.id)?;
-    }
     Ok((
         StatusCode::CREATED,
         Json(e.create_owned(&caller, name, body.llm_policy)?),
@@ -470,7 +467,7 @@ fn sse(
 #[utoipa::path(post, path = "/v1/query", request_body = AnswerRequest,
     responses((status = 200, description = "text/event-stream of QueryEvent, or a JSON array of QueryEvent when stream is false", body = Vec<QueryEvent>),
         (status = 403, description = "the request names an LLM provider, but the collection is no_llm or LUMEN_NO_LLM is set", body = super::error::Problem),
-        (status = 503, description = "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds", body = super::error::Problem)))]
+        (status = 503, description = "/problems/no-model-connected: no provider has a key or a reachable server; or the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS and Retry-After gives seconds", body = super::error::Problem)))]
 pub async fn query(
     State(e): S,
     Extension(caller): C,
@@ -481,6 +478,7 @@ pub async fn query(
     }
     let collection = e.readable(&caller, &req.retrieve.collection)?;
     e.admit_provider(&collection, req.provider.as_deref())?;
+    e.require_model(&collection, &req).await?;
     admit(&e)?;
     let stream = req.stream.unwrap_or(true);
     let mut rx = e.answer_as(req, "api", Some(caller.principal()));
@@ -1596,7 +1594,9 @@ pub struct Settings {
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
-        auth_required: e.config.require_auth || e.store.active_key_count()? > 0,
+        auth_required: e.config.require_auth
+            || e.start_secret.get().is_some()
+            || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
         providers: e.llm.statuses(),

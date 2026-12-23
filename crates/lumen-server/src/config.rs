@@ -205,6 +205,10 @@ impl ServerConfig {
                     .iter()
                     .filter(|p| p.name == only)
                     .cloned()
+                    .map(|p| ProviderConfig {
+                        named_only: false,
+                        ..p
+                    })
                     .collect();
                 chosen.extend(providers.into_iter().filter(|p| p.name != only));
                 chosen

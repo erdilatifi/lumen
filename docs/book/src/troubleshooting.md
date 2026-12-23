@@ -12,6 +12,14 @@ lumen pull nli-deberta-v3-xsmall
 
 `lumen doctor` lists which models are present. `--assurance exact` keeps only verbatim quotes and loads no model.
 
+## Damaged model file
+
+A model file in the models folder is broken: the model does not load, and the message names `lumen pull <id>`. `lumen pull <id>` checks every file that is already there against its pinned SHA-256, downloads a wrong one again, replaces it only after the new bytes are checked, and says which file it replaced. A normal start does not hash the files. Covered by the tests in `crates/lumen-models/src/download.rs`.
+
+## Damaged search index
+
+Search stops with `the search index of collection '<name>'`, followed by what is wrong: a file of the index cannot be read, the index is empty although the database holds chunks for it, or the vector file holds fewer entries than were written to it. Stop Lumen, delete the folder the message names, start Lumen again and index the collection's sources again. Your documents are kept, and cached embeddings are used again. Indexing again also writes any document whose vector entries are missing, for example after only the vector folder or the Qdrant collection was removed. Lumen never deletes an index by itself. Covered by `crates/lumen-server/tests/bad_days.rs`. These checks do not cover every kind of damage. Changed bytes that leave the vector file its full length are not detected, and a file cut short while Lumen is running is named only after a restart or the next write.
+
 ## No network
 
 `lumen pull` could not reach Hugging Face. The message names the URL it tried.

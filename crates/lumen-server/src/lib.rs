@@ -31,5 +31,5 @@ pub mod share;
 pub mod symbols;
 
 pub use config::ServerConfig;
-pub use engine::Engine;
+pub use engine::{Engine, way_out};
 pub use lumen_verify::claims as verify;

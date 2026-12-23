@@ -986,6 +986,17 @@ async fn only_an_admin_reads_the_learning_state() {
 }
 
 #[tokio::test]
+async fn consolidation_runs_where_no_lock_file_can_be_made() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("owners"), "").unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let done = lumen_server::consolidate::run(engine.clone(), &|| true)
+        .await
+        .unwrap();
+    assert!(done.is_some());
+}
+
+#[tokio::test]
 async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), plain(0.0, 10));
@@ -1073,6 +1084,7 @@ fn health_checks_and_the_learning_panel_do_not_count_as_use() {
     assert!(!lumen_server::api::wakes("/health"));
     assert!(!lumen_server::api::wakes("/metrics"));
     assert!(!lumen_server::api::wakes("/v1/learn"));
+    assert!(!lumen_server::api::wakes("/v1/events"));
     assert!(lumen_server::api::wakes("/v1/query"));
 }
 

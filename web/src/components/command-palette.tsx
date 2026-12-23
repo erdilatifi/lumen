@@ -5,6 +5,7 @@ import { Moon, Radio, ScrollText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { backend, replayOnly, switchMode } from "@/api/backend-context";
 import { useCollection, useTraces } from "@/api/queries";
+import { docsLabel } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { visibleScreens } from "./screens";
 
@@ -17,6 +18,7 @@ export function CommandPalette() {
   const { collection, collections } = useCollection();
   const traces = useTraces(collection?.id);
   const pendingG = useRef(0);
+  const jumpTargets = developerTools ? "a screen, collection, trace or action" : "a screen, collection or action";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,11 +54,11 @@ export function CommandPalette() {
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />
         <Dialog.Content className="fixed left-1/2 top-[14vh] z-50 w-[min(600px,calc(100vw-32px))] -translate-x-1/2 brackets overflow-hidden rounded-xl border border-line-strong bg-bg/95 shadow-2xl backdrop-blur-xl">
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-          <Dialog.Description className="sr-only">Jump to a screen, collection, trace or action</Dialog.Description>
+          <Dialog.Description className="sr-only">Jump to {jumpTargets}</Dialog.Description>
           <Command label="Command palette" className="flex flex-col">
             <Command.Input
               autoFocus
-              placeholder="Jump to a screen, collection, trace or action"
+              placeholder={`Jump to ${jumpTargets}`}
               className="h-12 border-b border-line bg-transparent px-4 text-sm outline-none placeholder:text-faint"
             />
             <Command.List className="max-h-[50vh] overflow-y-auto p-2">
@@ -73,7 +75,7 @@ export function CommandPalette() {
                 {collections.map((c) => (
                   <Command.Item key={c.id} value={`collection ${c.name}`} onSelect={() => run(() => setCollection(c.name))} className={item}>
                     <span className="font-mono text-xs">{c.name}</span>
-                    <span className="ml-auto text-[11px] text-faint">{c.document_count} docs</span>
+                    <span className="ml-auto text-[11px] text-faint">{c.document_count} {docsLabel(c.document_count)}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
+use lumen_core::events::AppEvent;
 use lumen_core::traits::EmbedKind;
 use lumen_core::types::{Chunk, Collection, DocKind, IndexStatus};
 use lumen_core::{Result, content_hash};
@@ -57,17 +58,60 @@ impl Drop for Writing {
     }
 }
 
+#[derive(Clone)]
+struct TrackedJob {
+    engine: Arc<Engine>,
+    job: Job,
+}
+
+impl TrackedJob {
+    fn set(&self, status: &str, progress: f64, message: &str) {
+        let written = self
+            .engine
+            .store
+            .update_job(&self.job.id, status, progress, Some(message));
+        if written.is_ok()
+            && let Some(job) = self.stored()
+        {
+            self.announce(&job);
+        }
+    }
+
+    fn abandon(&self) {
+        if self.engine.store.abandon_job(&self.job.id).is_ok()
+            && let Some(job) = self.stored()
+            && job.status == "interrupted"
+        {
+            self.announce(&job);
+        }
+    }
+
+    fn stored(&self) -> Option<Job> {
+        self.engine.store.job(&self.job.id).ok().flatten()
+    }
+
+    fn announce(&self, job: &Job) {
+        self.engine.events.publish(AppEvent::Job {
+            job_id: job.id.clone(),
+            kind: job.kind.clone(),
+            collection_id: job.collection_id.clone(),
+            status: job.status.clone(),
+            progress: job.progress,
+        });
+    }
+}
+
 struct Unfinished {
     store: Arc<lumen_store::Store>,
-    job: Option<String>,
+    job: Option<TrackedJob>,
     index: Option<String>,
     writing: Option<Writing>,
 }
 
 impl Drop for Unfinished {
     fn drop(&mut self) {
-        if let Some(id) = &self.job {
-            let _ = self.store.abandon_job(id);
+        if let Some(job) = &self.job {
+            job.abandon();
         }
         if let Some(id) = &self.index {
             let _ = self.store.abandon_index(id);
@@ -76,8 +120,7 @@ impl Drop for Unfinished {
 }
 
 struct JobProgress {
-    store: Arc<lumen_store::Store>,
-    job_id: String,
+    job: TrackedJob,
     last: Mutex<Instant>,
 }
 
@@ -86,9 +129,7 @@ impl JobProgress {
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         if last.elapsed().as_millis() > PROGRESS_INTERVAL_MS {
             *last = Instant::now();
-            let _ = self
-                .store
-                .update_job(&self.job_id, "running", fraction, Some(message));
+            self.job.set("running", fraction, message);
         }
     }
 }
@@ -109,11 +150,13 @@ impl Engine {
                 .create_job("ingest", Some(&collection.id), idempotency_key)?;
         if created {
             let engine = self.clone();
-            let job_id = job.id.clone();
-            let store = engine.store.clone();
+            let tracked = TrackedJob {
+                engine: engine.clone(),
+                job: job.clone(),
+            };
+            tracked.announce(&job);
             let progress = Arc::new(JobProgress {
-                store: store.clone(),
-                job_id: job_id.clone(),
+                job: tracked.clone(),
                 last: Mutex::new(Instant::now()),
             });
             let fetch_progress = progress.clone();
@@ -121,14 +164,14 @@ impl Engine {
                 fetch_progress.report(0.0, &format!("fetching {done} of {total} pages"))
             }));
             let unfinished = Unfinished {
-                store: store.clone(),
-                job: Some(job_id.clone()),
+                store: engine.store.clone(),
+                job: Some(tracked.clone()),
                 index: None,
                 writing: None,
             };
             tokio::spawn(async move {
                 let _unfinished = unfinished;
-                let _ = store.update_job(&job_id, "running", 0.0, Some("loading sources"));
+                tracked.set("running", 0.0, "loading sources");
                 let result = async {
                     let loaded = sources.await?;
                     engine
@@ -138,15 +181,14 @@ impl Engine {
                         .await
                 }
                 .await;
-                let _ = match result {
-                    Ok(report) => store.update_job(
-                        &job_id,
+                match result {
+                    Ok(report) => tracked.set(
                         "succeeded",
                         1.0,
-                        Some(&serde_json::to_string(&report).unwrap_or_default()),
+                        &serde_json::to_string(&report).unwrap_or_default(),
                     ),
-                    Err(err) => store.update_job(&job_id, "failed", 0.0, Some(&err.to_string())),
-                };
+                    Err(err) => tracked.set("failed", 0.0, &err.to_string()),
+                }
             });
         }
         Ok((job, created))
@@ -251,10 +293,7 @@ impl Engine {
                 self.store
                     .put_symbols(&document.id, document.revision, &symbols)?;
             }
-            if change == DocumentChange::Unchanged
-                && let Some(pk) = self.store.first_chunk(&info.id, &document.id)?
-                && index.keyword.has_chunk(pk)?
-            {
+            if change == DocumentChange::Unchanged && self.is_indexed(&index, &document.id).await? {
                 continue;
             }
             let drafts = {
@@ -315,6 +354,14 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+
+    async fn is_indexed(&self, index: &IndexHandle, document_id: &str) -> Result<bool> {
+        let chunks = self.store.current_chunks(&index.info.id, document_id)?;
+        let Some(&first) = chunks.first() else {
+            return Ok(false);
+        };
+        Ok(index.keyword.has_chunk(first)? && index.vector.holds(&chunks).await?)
     }
 
     async fn lock_index(&self, id: &str, progress: &impl Fn(f64, &str)) -> Result<File> {

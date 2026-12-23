@@ -6,7 +6,7 @@ use std::time::Duration;
 use lumen_core::abstain::Calibration;
 use lumen_core::config::PipelineConfig;
 use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
-use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
+use lumen_core::types::{Collection, IndexInfo, IndexStatus, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
@@ -18,6 +18,9 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::answer::AnswerRequest;
+use crate::api::events::EventHub;
+use crate::api::guard::StartSecret;
 use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
@@ -42,6 +45,7 @@ pub struct Engine {
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
+    pub events: EventHub,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
@@ -53,6 +57,7 @@ pub struct Engine {
     pub(crate) clusters: Mutex<HashMap<String, Clusters>>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
+    pub start_secret: std::sync::OnceLock<StartSecret>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
 }
@@ -82,6 +87,7 @@ impl Engine {
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
+            events: Default::default(),
             embedders: Default::default(),
             rerankers: Default::default(),
             verifiers: Default::default(),
@@ -93,6 +99,7 @@ impl Engine {
             clusters: Mutex::new(HashMap::new()),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
+            start_secret: std::sync::OnceLock::new(),
             last_request: Default::default(),
             consolidating: Default::default(),
         }))
@@ -144,8 +151,8 @@ impl Engine {
     }
 
     pub fn collection_or_create(&self, caller: &Caller, name: &str) -> Result<Collection> {
-        if let Some(c) = self.store.collection(name)? {
-            return Ok(c);
+        if self.store.collection(name)?.is_some() {
+            return self.writable(caller, name);
         }
         if !valid_collection_name(name) {
             return Err(Error::Invalid(
@@ -167,12 +174,25 @@ impl Engine {
         }
     }
 
+    pub async fn require_model(&self, collection: &Collection, req: &AnswerRequest) -> Result<()> {
+        if !self.llm.generation_allowed(collection.llm_policy) {
+            return Ok(());
+        }
+        let provider = match &req.provider {
+            Some(name) => name.clone(),
+            None => self.effective_pipeline(&req.retrieve)?.generation.provider,
+        };
+        self.llm.require_connected(&provider).await
+    }
+
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
         let mut map = self.embedders.lock().await;
         if let Some(h) = map.get(id) {
             return Ok(h.clone());
         }
-        let model = lumen_models::load_embedder(id, &self.config.models_dir).await?;
+        let model = lumen_models::load_embedder(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         let settings = lumen_models::system().settings;
         let batcher = Arc::new(EmbedBatcher::new(
             model.clone(),
@@ -189,7 +209,9 @@ impl Engine {
         if let Some(r) = map.get(id) {
             return Ok(r.clone());
         }
-        let r = lumen_models::load_reranker(id, &self.config.models_dir).await?;
+        let r = lumen_models::load_reranker(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         map.insert(id.to_string(), r.clone());
         Ok(r)
     }
@@ -233,7 +255,9 @@ impl Engine {
         if let Some(v) = map.get(id) {
             return Ok(v.clone());
         }
-        let v = lumen_models::load_verifier(id, &self.config.models_dir).await?;
+        let v = lumen_models::load_verifier(id, &self.config.models_dir)
+            .await
+            .map_err(|e| with_way_out(id, e))?;
         map.insert(id.to_string(), v.clone());
         Ok(v)
     }
@@ -341,7 +365,8 @@ impl Engine {
         }
         let (verifier, sha256) = self.open_unbound(id).await.map_err(|e| {
             VerifyError::Unavailable(format!(
-                "verifier '{id}' cannot load ({e}); run `lumen pull {id}`"
+                "verifier '{id}' cannot load ({e}); {}",
+                way_out(id)
             ))
         })?;
         let verifier = self
@@ -410,7 +435,12 @@ impl Engine {
             }
             _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
         };
-        let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword"))?);
+        let keyword = Arc::new(
+            KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
+                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}")),
+                other => other,
+            })?,
+        );
         let handle = Arc::new(IndexHandle {
             info,
             vector,
@@ -418,6 +448,55 @@ impl Engine {
         });
         map.insert(id.to_string(), handle.clone());
         Ok(handle)
+    }
+
+    pub(crate) async fn require_filled(
+        &self,
+        index: &IndexHandle,
+        dense: bool,
+        no_vectors_found: bool,
+        no_words_found: bool,
+    ) -> Result<()> {
+        if dense {
+            let rows = index.vector.lost_rows().await?;
+            if rows > 0 {
+                return Err(self.damaged(&index.info, &format!("has lost {rows} vector entries")));
+            }
+        }
+        if !no_words_found && !no_vectors_found {
+            return Ok(());
+        }
+        let Some(info) = self.store.index(&index.info.id)? else {
+            return Ok(());
+        };
+        if info.status != IndexStatus::Ready || info.chunk_count == 0 {
+            return Ok(());
+        }
+        let lost = if no_words_found && index.keyword.is_empty() {
+            "keyword"
+        } else if no_vectors_found && index.vector.len().await? == 0 {
+            "vector"
+        } else {
+            return Ok(());
+        };
+        Err(self.damaged(
+            &info,
+            &format!(
+                "has no {lost} entries although the database holds {} chunks for it",
+                info.chunk_count
+            ),
+        ))
+    }
+
+    fn damaged(&self, info: &IndexInfo, problem: &str) -> Error {
+        let name = match self.store.collection(&info.collection_id) {
+            Ok(Some(collection)) => collection.name,
+            _ => info.collection_id.clone(),
+        };
+        Error::Storage(format!(
+            "the search index of collection '{name}' {problem}; stop Lumen, delete the folder {}, start it again and index the collection's sources again; your documents are kept",
+            self.config.index_dir(&info.id).display()
+        ))
     }
 
     pub async fn remove_index(&self, id: &str) -> Result<IndexInfo> {
@@ -553,6 +632,24 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
     std::fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn way_out(id: &str) -> String {
+    match lumen_models::spec(id) {
+        Some(_) => {
+            format!("run `lumen pull {id}`, which checks the files and replaces a damaged one")
+        }
+        None => format!("check the files of '{id}' in the models folder"),
+    }
+}
+
+fn with_way_out(id: &str, error: Error) -> Error {
+    match error {
+        Error::Model(cause) if lumen_models::spec(id).is_some() => {
+            Error::Model(format!("{cause}; {}", way_out(id)))
+        }
+        other => other,
+    }
 }
 
 pub fn valid_collection_name(name: &str) -> bool {

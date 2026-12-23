@@ -339,6 +339,9 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
         },
         ..Default::default()
     };
+    if let Some(collection) = engine.store.collection(&req.retrieve.collection)? {
+        engine.require_model(&collection, &req).await?;
+    }
     let mut rx = engine.answer(req, "mcp");
     let mut events = Vec::new();
     while let Some(ev) = rx.recv().await {
@@ -504,10 +507,7 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
         }
     }
     let name = text_arg(args, "collection")?;
-    let collection = match engine.store.collection(&name)? {
-        Some(_) => engine.writable(caller, &name)?,
-        None => engine.collection_or_create(caller, &name)?,
-    };
+    let collection = engine.collection_or_create(caller, &name)?;
     let searched = match &collection.default_index_id {
         Some(id) => engine.store.index(id)?.map(|index| index.pipeline),
         None => None,

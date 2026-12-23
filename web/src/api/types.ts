@@ -72,6 +72,7 @@ export interface Prompt {
 export type EventOf<T extends QueryEvent["type"]> = Extract<QueryEvent, { type: T }>;
 
 export interface ProviderStatus {
+  named_only: boolean;
   name: string;
   base_url: string;
   model: string;

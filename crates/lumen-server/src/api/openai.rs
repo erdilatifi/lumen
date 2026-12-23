@@ -99,7 +99,7 @@ pub async fn chat(
         return Err(ApiError::bad_request("no user message"));
     }
     let collection = collection_of(&body.model)?.to_string();
-    e.readable(&caller, &collection)?;
+    let readable = e.readable(&caller, &collection)?;
     super::guard::admit(&e)?;
     let req = AnswerRequest {
         retrieve: RetrieveRequest {
@@ -109,6 +109,7 @@ pub async fn chat(
         },
         ..Default::default()
     };
+    e.require_model(&readable, &req).await?;
     let head = Head {
         id: format!("chatcmpl-{}", lumen_store::new_id()),
         model: body.model.clone(),

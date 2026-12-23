@@ -605,6 +605,32 @@
         }
       }
     },
+    "/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "events",
+        "responses": {
+          "200": {
+            "description": "text/event-stream of AppEvent; resync means: read the present state again",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppEvent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a page of another site asked for the stream"
+          },
+          "429": {
+            "description": "this key already holds its limit of open streams"
+          }
+        }
+      }
+    },
     "/v1/experiments/{id}/frontier": {
       "get": {
         "tags": [],
@@ -920,7 +946,7 @@
             }
           },
           "503": {
-            "description": "the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds",
+            "description": "/problems/no-model-connected: no provider has a key or a reachable server; or the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS and Retry-After gives seconds",
             "content": {
               "application/json": {
                 "schema": {
@@ -1606,6 +1632,61 @@
             "$ref": "#/components/schemas/Role"
           }
         }
+      },
+      "AppEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "resync"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "job_id",
+              "kind",
+              "status",
+              "progress",
+              "type"
+            ],
+            "properties": {
+              "collection_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "number",
+                "format": "double"
+              },
+              "status": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "job"
+                ]
+              }
+            }
+          }
+        ]
       },
       "Assignment": {
         "type": "object",

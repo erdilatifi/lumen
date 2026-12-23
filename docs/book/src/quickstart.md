@@ -50,7 +50,7 @@ Download the archive for your platform from the repository's Releases page, chec
 ./lumen serve
 ```
 
-Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. On Windows, keep `DirectML.dll` next to `lumen.exe` and install the Microsoft Visual C++ Redistributable.
+Open <http://127.0.0.1:7700>. The archive holds the binary, the web app, `configs/` and `.env.example`; no Rust, Node or Python is needed. Windows needs version 10 2004 or later, whose own `DirectML.dll` the binary loads, and the Microsoft Visual C++ Redistributable.
 
 ### From source
 
@@ -70,7 +70,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### Ingest and ask
 
-In the web app: **Corpus** → create a collection → **Ingest**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Trace** to see how the answer was found.
+In the web app: **Documents** → create a collection → **Add files**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Details** to see how the answer was found.
 
 From a terminal:
 
@@ -80,6 +80,6 @@ lumen query "how are deploys scheduled" --collection docs
 lumen ask "how are deploys scheduled" --collection docs
 ```
 
-`query` returns ranked passages only; `ask` writes an answer, or prints `abstain (<reason>)` with one of the reasons listed in [the API](api.md#asking-a-question). Answers are extractive until an LLM is configured: copy `.env.example` to `.env` and add a Groq, Gemini or OpenRouter key, or run `lumen mock-llm --port 7701` as an offline stand-in. See [Configuration](configuration.md).
+`query` returns ranked passages only; `ask` writes an answer, or prints `abstain (<reason>)` with one of the reasons listed in [the API](api.md#asking-a-question). `ask` needs a model: copy `.env.example` to `.env` and add a Groq, Gemini or OpenRouter key, or run Ollama. With none connected it fails with `no model connected`. To try it offline, `lumen --no-llm ask` answers with sentences copied from your sources, and `lumen ask --provider mock` uses the stand-in started by `lumen mock-llm --port 7701`. See [Configuration](configuration.md).
 
 Once an API key exists, the web app asks for one at the top of every screen and keeps it in that browser only; **Settings** → API keys replaces it. A key created there from a browser that has none is kept for that browser.

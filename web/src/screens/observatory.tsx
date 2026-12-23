@@ -12,7 +12,7 @@ import { Empty, ErrorNote, Figure, Skeleton } from "@/components/ui/misc";
 import { Slider } from "@/components/ui/slider";
 import { listedChoice } from "@/lib/ask-form";
 import { indexOfPk, type ProjectionBuffer } from "@/lib/projection";
-import { cn, formatScore, percent, timeAgo } from "@/lib/utils";
+import { cn, docsLabel, formatScore, percent, timeAgo } from "@/lib/utils";
 import {
   STAGES,
   alignByRange,
@@ -449,7 +449,7 @@ export default function ObservatoryScreen() {
   };
 
   const viewport = (() => {
-    if (!indexId) return <Empty icon={<Box />} title="No index yet">Ingest documents on the Corpus screen to see them here.</Empty>;
+    if (!indexId) return <Empty icon={<Box />} title="No index yet">Add files on the Documents screen to see them here.</Empty>;
     if (main.meta.error || main.buffer.error) return <div className="p-6"><ErrorNote error={main.meta.error ?? main.buffer.error} /></div>;
     if (!rendered || !buffer || !meta) return <div className="grid size-full place-items-center text-xs text-faint animate-pulse-soft">Loading {meta?.count.toLocaleString() ?? ""} points…</div>;
     if (view === "table") return null;
@@ -462,7 +462,7 @@ export default function ObservatoryScreen() {
       onSelect: (point: number | null) => pin(pinPoint(pinned, point)),
     };
     return view === "2d" ? (
-      <Plane positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
+      <Plane label="Two-dimensional map of every chunk in the index" positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
     ) : (
       <Scene
         {...shared}
@@ -627,7 +627,7 @@ export default function ObservatoryScreen() {
           {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding.{mode === "explore" && " Each thread joins the chunks of one document in reading order; hover or select a point to trace its document, brightest at the start. Each wire cell sits at a cluster's mean with its root mean square spread as radius. The outer lattice encloses 98% of chunks; each spike's length is the number of chunks in that direction and its colour their mean colour."}</span>}
           {meta && (
             <span className="font-mono text-faint">
-              {meta.count.toLocaleString()} chunks · {meta.documents.length} docs · {meta.method}
+              {meta.count.toLocaleString()} chunks · {meta.documents.length} {docsLabel(meta.documents.length)} · {meta.method}
             </span>
           )}
         </div>

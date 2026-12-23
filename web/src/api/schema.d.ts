@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/experiments/{id}/frontier": {
         parameters: {
             query?: never;
@@ -655,6 +671,19 @@ export interface components {
             prefix: string;
             revoked: boolean;
             role?: components["schemas"]["Role"];
+        };
+        AppEvent: {
+            /** @enum {string} */
+            type: "resync";
+        } | {
+            collection_id?: string | null;
+            job_id: string;
+            kind: string;
+            /** Format: double */
+            progress: number;
+            status: string;
+            /** @enum {string} */
+            type: "job";
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -1678,8 +1707,8 @@ export interface components {
             threshold?: number | null;
         };
         /** @enum {string} */
-        /** @enum {string} */
         RiskKind: "marginal" | "selective";
+        /** @enum {string} */
         Role: "reader" | "editor" | "admin";
         RunResult: {
             config: unknown;
@@ -2505,6 +2534,40 @@ export interface operations {
             };
         };
     };
+    events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description text/event-stream of AppEvent; resync means: read the present state again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AppEvent"];
+                };
+            };
+            /** @description a page of another site asked for the stream */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description this key already holds its limit of open streams */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     frontier: {
         parameters: {
             query?: never;
@@ -2769,7 +2832,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS; Retry-After gives seconds */
+            /** @description /problems/no-model-connected: no provider has a key or a reachable server; or the predicted latency exceeds LUMEN_LATENCY_BUDGET_MS and Retry-After gives seconds */
             503: {
                 headers: {
                     [name: string]: unknown;

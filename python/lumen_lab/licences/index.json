@@ -1,0 +1,57 @@
+{
+  "adobe-cmap-parser 0.4.1": {
+    "source": "https://github.com/jrmuizel/adobe-cmap-parser/tree/ac107d55f0d31a9d47955082238ab9e4fb157cdb",
+    "note": "The package carries no licence text. This is the standard text of the licence it declares, MIT. Authors named by the package: Jeff Muizelaar <jmuizelaar@mozilla.com>.",
+    "files": [
+      "standard-MIT.txt"
+    ]
+  },
+  "pdf-extract 0.12.1": {
+    "source": "https://github.com/jrmuizel/pdf-extract/tree/47b792ba04c5f3b6e478072b2efb8e1a2a06ec7e",
+    "note": "The package carries no licence text. This is the standard text of the licence it declares, MIT. Authors named by the package: Jeff Muizelaar <jmuizelaar@mozilla.com>.",
+    "files": [
+      "standard-MIT.txt"
+    ]
+  },
+  "type1-encoding-parser 0.1.1": {
+    "source": "https://github.com/jrmuizel/type1-encoding-parser/tree/55d193e28c9a5909be02a5b1f91fd3f76b076747",
+    "note": "The package carries no licence text. This is the standard text of the licence it declares, MIT. Authors named by the package: Jeff Muizelaar <jmuizelaar@mozilla.com>.",
+    "files": [
+      "standard-MIT.txt"
+    ]
+  },
+  "htmlescape 0.3.1": {
+    "source": "https://github.com/veddan/rust-htmlescape/tree/1699b539179798e705ad8464128492a0a0092876",
+    "note": "The package carries no licence text. This is the standard text of the licence it declares, Apache-2.0 / MIT / MPL-2.0. Authors named by the package: Viktor Dahl <pazaconyoman@gmail.com>. Lumen takes it under MIT.",
+    "files": [
+      "standard-MIT.txt"
+    ]
+  },
+  "selectors 0.41.0": {
+    "source": "https://github.com/servo/stylo/tree/34d25f741765a0bdb894f8271852e633299352d8",
+    "note": "The package carries no licence text. This is the standard text of the licence it declares, MPL-2.0. Authors named by the package: The Servo Project Developers.",
+    "files": [
+      "standard-MPL-2.0.txt"
+    ]
+  },
+  "@react-three/fiber 9.8.2": {
+    "source": "https://github.com/pmndrs/react-three-fiber/tree/v9.8.2",
+    "files": [
+      "react-three-fiber-LICENSE.txt"
+    ]
+  },
+  "react-remove-scroll-bar 2.3.8": {
+    "source": "https://github.com/theKashey/react-remove-scroll-bar/tree/7301c160fda44cb8cf2b9fdfde61efad35736196",
+    "files": [
+      "react-remove-scroll-bar-LICENSE.txt"
+    ],
+    "note": "The repository has no tag or commit for 2.3.8 and added its licence file after that release. This is that file."
+  },
+  "ONNX Runtime 1.31.0": {
+    "source": "https://github.com/microsoft/onnxruntime/tree/v1.31.0",
+    "files": [
+      "onnxruntime-LICENSE.txt",
+      "onnxruntime-ThirdPartyNotices.txt"
+    ]
+  }
+}

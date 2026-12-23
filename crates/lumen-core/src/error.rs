@@ -16,6 +16,10 @@ pub enum Error {
     Forbidden(String),
     #[error("upstream: {0}")]
     Upstream(String),
+    #[error(
+        "no model connected: add a provider API key to .env or start a local model server, then try again"
+    )]
+    NoModel,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

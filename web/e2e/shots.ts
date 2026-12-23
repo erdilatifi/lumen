@@ -16,7 +16,7 @@ await answer.getByRole("heading").first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${OUT}/ask.png` });
 
-await answer.getByRole("button", { name: "Trace" }).click();
+await answer.getByRole("button", { name: "Details" }).click();
 await page.getByRole("dialog").waitFor();
 await page.waitForTimeout(1000);
 await page.screenshot({ path: `${OUT}/trace.png` });

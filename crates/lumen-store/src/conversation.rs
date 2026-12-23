@@ -454,10 +454,16 @@ impl Store {
     pub fn link_trace(&self, workspace: &str, message: &str, trace: &str) -> Result<()> {
         let conn = self.write();
         need_message(&conn, workspace, message)?;
-        conn.query_row("SELECT 1 FROM traces WHERE id = ?1", [trace], |_| Ok(()))
-            .optional()
-            .map_err(db)?
-            .ok_or_else(|| Error::NotFound(format!("trace '{trace}'")))?;
+        conn.query_row(
+            "SELECT 1 FROM traces WHERE id = ?1
+             AND ((collection_id IS NULL AND ?2 = 'local')
+             OR collection_id IN (SELECT id FROM collections WHERE workspace_id = ?2))",
+            [trace, workspace],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| Error::NotFound(format!("trace '{trace}'")))?;
         conn.execute(
             "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
             [message, trace],
@@ -483,6 +489,7 @@ mod tests {
     use crate::meta::tests::answer_trace;
     use crate::workspace::tests::{dump, older_database};
     use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject};
+    use lumen_core::{LlmPolicy, TraceRecord};
     use serde_json::json;
     use std::path::Path;
 
@@ -599,6 +606,100 @@ mod tests {
         assert!(writer.save_message_parts(HERE, &answer.id, &[]).is_err());
         other.expire_leases(later + AFTER_THE_LEASE).unwrap();
         assert_eq!(read(&other, &answer.id), done);
+    }
+
+    #[test]
+    fn a_live_answer_is_not_stopped_after_the_clock_jumps_forward() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = store(dir.path());
+        let c = chat(&writer);
+        let answer = begin_answer(&writer, &c);
+        let other = store(dir.path());
+        assert_eq!(other.expire_leases(now_ms() + AFTER_THE_LEASE).unwrap(), 0);
+        assert_eq!(read(&other, &answer.id).status, MessageStatus::Streaming);
+        drop(writer);
+        assert_eq!(
+            other.expire_leases(now_ms() + 2 * AFTER_THE_LEASE).unwrap(),
+            1
+        );
+        assert_eq!(read(&other, &answer.id).status, MessageStatus::Stopped);
+    }
+
+    #[test]
+    fn a_dead_answer_is_still_stopped_after_the_clock_is_set_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = store(dir.path());
+        let c = chat(&writer);
+        let answer = begin_answer(&writer, &c);
+        drop(writer);
+        let other = store(dir.path());
+        let back = now_ms() - AFTER_THE_LEASE;
+        assert_eq!(other.expire_leases(back).unwrap(), 0);
+        assert_eq!(other.expire_leases(back + AFTER_THE_LEASE / 2).unwrap(), 1);
+        assert_eq!(read(&other, &answer.id).status, MessageStatus::Stopped);
+    }
+
+    #[test]
+    fn a_message_links_only_a_trace_of_its_own_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.write()
+            .execute_batch(
+                "INSERT INTO workspaces (id, name, created_by, created_at, updated_at)
+                 VALUES ('far', 'Far', 'owner', 1, 1)",
+            )
+            .unwrap();
+        let project = NewProject {
+            name: "p".into(),
+            ..NewProject::default()
+        };
+        let far_project = s.create_project("far", &project, "owner").unwrap();
+        let far_chat = s
+            .create_conversation("far", &far_project.id, "", "owner")
+            .unwrap();
+        let far = s
+            .add_message("far", &far_chat.id, &NewMessage::default(), "owner")
+            .unwrap();
+        let here = say(&s, &chat(&s), "a", None);
+        let own = s.create_collection("own", LlmPolicy::LocalOnly).unwrap();
+        let foreign = s
+            .create_collection("foreign", LlmPolicy::LocalOnly)
+            .unwrap();
+        s.write()
+            .execute(
+                "UPDATE collections SET workspace_id = 'far' WHERE id = ?1",
+                [&foreign.id],
+            )
+            .unwrap();
+        for (trace, collection) in [
+            ("own", Some(own.id)),
+            ("foreign", Some(foreign.id)),
+            ("missing", Some("gone".to_owned())),
+            ("none", None),
+        ] {
+            let record = TraceRecord {
+                collection_id: collection,
+                ..answer_trace(trace, false)
+            };
+            s.insert_trace(&record).unwrap();
+        }
+        for (workspace, message, linked) in [
+            (HERE, &here.id, ["own", "none"].as_slice()),
+            ("far", &far.id, ["foreign"].as_slice()),
+        ] {
+            for trace in ["own", "foreign", "missing", "none", "absent"] {
+                let result = s.link_trace(workspace, message, trace);
+                if linked.contains(&trace) {
+                    result.unwrap();
+                } else {
+                    assert!(
+                        matches!(result, Err(Error::NotFound(_))),
+                        "{workspace} {trace}"
+                    );
+                }
+            }
+            assert_eq!(s.message_traces(workspace, message).unwrap(), linked);
+        }
     }
 
     #[test]

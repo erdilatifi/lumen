@@ -17,10 +17,14 @@ pub trait VectorIndex: Send + Sync {
     fn delete<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<()>>;
     fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Scored>>;
     fn len(&self) -> BoxFuture<'_, Result<usize>>;
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>>;
     fn is_empty(&self) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { Ok(self.len().await? == 0) })
     }
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>>;
+    fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
+        Box::pin(async { Ok(0) })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +163,7 @@ struct Inner {
     scales: Vec<f32>,
     slacks: Vec<f32>,
     rows: HashMap<u64, usize>,
+    lost: usize,
 }
 
 impl Inner {
@@ -295,6 +300,7 @@ impl FlatIndex {
             scales: Vec::with_capacity(count),
             slacks: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
+            lost: self.recorded(generation).saturating_sub(count),
         };
         file.seek(SeekFrom::Start(0)).map_err(io)?;
         let mut reader = BufReader::with_capacity(1 << 20, &mut *file);
@@ -310,6 +316,22 @@ impl FlatIndex {
         *inner = fresh;
         self.seen.store(generation, Ordering::Release);
         Ok(())
+    }
+
+    fn recorded(&self, generation: u64) -> usize {
+        std::fs::read_to_string(self.path.with_extension("rows"))
+            .ok()
+            .and_then(|record| {
+                let (rows, written_at) = record.split_once(' ')?;
+                (written_at.parse() == Ok(generation)).then(|| rows.parse().ok())?
+            })
+            .unwrap_or(0)
+    }
+
+    fn record(&self, inner: &Inner) -> Result<()> {
+        let rows = inner.ids.len() + inner.lost;
+        let record = format!("{rows} {}", self.generation() + 1);
+        std::fs::write(self.path.with_extension("rows"), record).map_err(io)
     }
 
     fn width(&self) -> usize {
@@ -377,6 +399,7 @@ impl FlatIndex {
             self.write_row(&mut file, row, *id, v)?;
         }
         file.flush().map_err(io)?;
+        self.record(&inner)?;
         self.advance()
     }
 
@@ -413,6 +436,7 @@ impl FlatIndex {
             inner.scales.pop();
             inner.slacks.pop();
         }
+        self.record(&inner)?;
         file.set_len((inner.ids.len() * self.row_bytes()) as u64)
             .map_err(io)?;
         file.flush().map_err(io)?;
@@ -531,8 +555,30 @@ impl VectorIndex for FlatIndex {
         })
     }
 
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            let _shared = self.current(false)?;
+            let inner = self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?;
+            Ok(ids.iter().all(|id| inner.rows.contains_key(id)))
+        })
+    }
+
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
         Box::pin(async move { self.vectors_sync(limit) })
+    }
+
+    fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
+        Box::pin(async move {
+            let _shared = self.current(false)?;
+            Ok(self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?
+                .lost)
+        })
     }
 }
 
@@ -561,6 +607,8 @@ pub mod conformance {
         let items: Vec<(u64, Vec<f32>)> = (1..=300).map(|i| (i, vector(i, dim))).collect();
         index.upsert(&items).await.unwrap();
         assert_eq!(index.len().await.unwrap(), 300);
+        assert!(index.holds(&[1, 42, 300]).await.unwrap());
+        assert!(!index.holds(&[1, 301]).await.unwrap());
 
         let hits = index.search(&items[41].1, 5).await.unwrap();
         assert_eq!(hits[0].0, 42, "exact vector must rank first");
@@ -708,6 +756,42 @@ pub mod conformance {
         let index = FlatIndex::open(dir.path(), 16).unwrap();
         assert_eq!(index.len().await.unwrap(), 2);
         assert_eq!(index.search(&vector(3, 16), 1).await.unwrap()[0].0, 3);
+    }
+
+    #[tokio::test]
+    async fn lost_rows_are_counted_until_the_index_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || FlatIndex::open(dir.path(), 16).unwrap();
+        let index = open();
+        index
+            .upsert(&[(1, vector(1, 16)), (2, vector(2, 16)), (3, vector(3, 16))])
+            .await
+            .unwrap();
+        index.delete(&[2]).await.unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 0);
+
+        let file = OpenOptions::new().write(true).open(index.path()).unwrap();
+        file.set_len(index.row_bytes() as u64).unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 1);
+
+        open().upsert(&[(4, vector(4, 16))]).await.unwrap();
+        open().delete(&[1]).await.unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn rows_removed_by_a_writer_that_keeps_no_record_are_not_called_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = FlatIndex::open(dir.path(), 16).unwrap();
+        index
+            .upsert(&[(1, vector(1, 16)), (2, vector(2, 16))])
+            .await
+            .unwrap();
+        let file = OpenOptions::new().write(true).open(index.path()).unwrap();
+        file.set_len(index.row_bytes() as u64).unwrap();
+        index.advance().unwrap();
+        let reopened = FlatIndex::open(dir.path(), 16).unwrap();
+        assert_eq!(reopened.lost_rows().await.unwrap(), 0);
     }
 
     #[tokio::test]
