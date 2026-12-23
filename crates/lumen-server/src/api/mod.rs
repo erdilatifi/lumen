@@ -317,7 +317,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
 }
 
 pub fn wakes(path: &str) -> bool {
-    !matches!(path, "/health" | "/metrics" | "/v1/learn" | "/v1/events" | "/v1/jobs")
+    !matches!(
+        path,
+        "/health" | "/metrics" | "/v1/learn" | "/v1/events" | "/v1/jobs"
+    )
 }
 
 async fn touch(
