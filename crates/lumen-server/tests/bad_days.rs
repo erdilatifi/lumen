@@ -586,6 +586,10 @@ async fn an_index_without_a_row_record_still_searches_and_names_a_missing_vector
 
     std::fs::remove_file(index.join("vectors").join("vectors.f32")).unwrap();
     let error = search_error(&open(dir.path()), true, false).await;
+    assert_names_the_repair(&error, &index, "has lost 3 vector entries");
+
+    std::fs::remove_file(index.join("vectors").join("vectors.sums")).unwrap();
+    let error = search_error(&open(dir.path()), true, false).await;
     assert_names_the_repair(&error, &index, "has no vector entries");
 }
 
