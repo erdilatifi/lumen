@@ -30,8 +30,9 @@ pub enum Applied {
     Failed(Error),
 }
 
-pub(crate) fn owns(name: &OsStr) -> bool {
-    name.to_str()
+pub(crate) fn owns(path: &Path) -> bool {
+    path.file_name()
+        .and_then(OsStr::to_str)
         .is_some_and(|name| name.starts_with("restore-") || name.starts_with(PREVIOUS))
 }
 
@@ -197,7 +198,7 @@ fn collect(from: &Path, staging: &Path) -> Result<()> {
         let source = from.join(name);
         if source.is_dir() {
             copy_tree(&source, &staging.join(name), &|file| {
-                Path::new(file).extension() == Some(OsStr::new("lock"))
+                file.extension() == Some(OsStr::new("lock"))
             })?;
         } else if source.is_file() {
             fs::copy(&source, staging.join(name))

@@ -1132,8 +1132,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 "{} already holds a database; restore into an empty data directory",
                 config.data_dir.display()
             );
-            let files = lumen_server::backup::copy_tree(&dir, &config.data_dir, &|name| {
-                name == lumen_server::backup::MARKER
+            let files = lumen_server::backup::copy_tree(&dir, &config.data_dir, &|path| {
+                path == dir.join(lumen_server::backup::MARKER)
             })?;
             println!("restored {files} files into {}", config.data_dir.display());
             Ok(())

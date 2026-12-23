@@ -53,7 +53,9 @@ pub fn spawn(engine: Arc<Engine>, dir: PathBuf) {
 }
 
 pub fn copy(store: &Store, data_dir: &Path, dest: &Path) -> Result<u64> {
-    snapshot(store, data_dir, dest, &|name| listed(&NOT_COPIED, name))
+    snapshot(store, data_dir, dest, &|path| {
+        path.parent() == Some(data_dir) && (listed(&NOT_COPIED, path) || restore::owns(path))
+    })
 }
 
 pub fn export(store: &Store, data_dir: &Path, folder: &Path, now: i64) -> Result<PathBuf> {
@@ -103,16 +105,15 @@ fn source_of(data_dir: &Path, dir: &Path) -> Result<String> {
     Ok(data.to_string_lossy().into_owned())
 }
 
-pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&OsStr) -> bool) -> Result<u64> {
+pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<u64> {
     fs::create_dir_all(to)?;
     let mut files = 0;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        let name = entry.file_name();
-        if skip(&name) {
+        if skip(&entry.path()) {
             continue;
         }
-        let target = to.join(&name);
+        let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             files += copy_tree(&entry.path(), &target, skip)?;
         } else {
@@ -179,8 +180,8 @@ fn fill(store: &Store, data_dir: &Path, source: &str, dest: &Path) -> Result<()>
     for name in SAVED_DAILY {
         let from = data_dir.join(name);
         if from.is_dir() {
-            copy_tree(&from, &dest.join(name), &|name| {
-                Path::new(name).extension() == Some(OsStr::new("lock"))
+            copy_tree(&from, &dest.join(name), &|path| {
+                path.extension() == Some(OsStr::new("lock"))
             })?;
         } else if from.is_file() {
             fs::copy(&from, dest.join(name))?;
@@ -215,18 +216,20 @@ fn snapshot(
     store: &Store,
     data_dir: &Path,
     dest: &Path,
-    skip: &dyn Fn(&OsStr) -> bool,
+    skip: &dyn Fn(&Path) -> bool,
 ) -> Result<u64> {
     fs::create_dir_all(dest)?;
     if dest.canonicalize()?.starts_with(data_dir.canonicalize()?) {
         return Err(inside_data(dest));
     }
     store.backup_into(&dest.join("lumen.db"))?;
-    copy_tree(data_dir, dest, &|name| skip(name) || restore::owns(name))
+    copy_tree(data_dir, dest, skip)
 }
 
-fn listed(names: &[&str], name: &OsStr) -> bool {
-    names.iter().any(|listed| name == OsStr::new(listed))
+fn listed(names: &[&str], path: &Path) -> bool {
+    names
+        .iter()
+        .any(|name| path.file_name() == Some(OsStr::new(name)))
 }
 
 fn index_dirs(data_dir: &Path) -> Result<Vec<PathBuf>> {
@@ -448,6 +451,39 @@ mod tests {
         }
         assert!(saved.join("lumen.db").is_file());
         assert!(saved.join("calibrations.json").is_file());
+    }
+
+    #[test]
+    fn a_backup_on_request_leaves_names_out_only_at_the_top() {
+        let setup = Setup::new();
+        for folder in ["owners", "backups", "notes/owners", "notes/backups"] {
+            let folder = setup.data().join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("file"), "x").unwrap();
+        }
+        copy(&setup.store, &setup.data(), &setup.saved()).unwrap();
+        assert!(!setup.saved().join("owners").exists());
+        assert!(!setup.saved().join("backups").exists());
+        assert!(setup.saved().join("notes/owners/file").is_file());
+        assert!(setup.saved().join("notes/backups/file").is_file());
+    }
+
+    #[test]
+    fn a_backup_on_request_leaves_restore_folders_out_only_at_the_top() {
+        let setup = Setup::new();
+        for folder in ["before-restore-x", "restore-staged"] {
+            for folder in [folder.to_string(), format!("indexes/{folder}")] {
+                let folder = setup.data().join(folder);
+                fs::create_dir_all(&folder).unwrap();
+                fs::write(folder.join("file"), "x").unwrap();
+            }
+        }
+        copy(&setup.store, &setup.data(), &setup.saved()).unwrap();
+        for folder in ["before-restore-x", "restore-staged"] {
+            assert!(!setup.saved().join(folder).exists(), "{folder}");
+            let nested = setup.saved().join("indexes").join(folder).join("file");
+            assert!(nested.is_file(), "{folder}");
+        }
     }
 
     #[test]
