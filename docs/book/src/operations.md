@@ -26,13 +26,21 @@ To go back to the older version: stop Lumen, move `lumen.db`, `lumen.db-wal` and
 
 ### Backup
 
-Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` and `owners/` folders are left out, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
+Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` and `owners/` folders are left out, so take the backup while no ingest job runs, or stop the server first. This backup holds the secrets in the data directory, such as `share.key` and `proxy.token`, so keep it as safe as the data directory itself; the daily backup does not hold them. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
 ### Daily backup
 
 It is off until `LUMEN_BACKUP_DIR` names a folder outside the data directory. `lumen serve` then saves one backup for each day (UTC) as `lumen-<year>-<month>-<day>` in that folder. It looks at the start and then every 10 minutes. While an index is being written it waits and tries again. A failed copy is logged and removed, so a folder with a dated name is a complete backup. Each backup carries a `lumen-daily-backup` file naming its data directory. The newest 7 are kept, and only folders with that file for this data directory are ever deleted. A folder in the place of today's backup that the daily backup did not make is left as it is and a warning is logged. Use one folder for each data directory.
 
 The daily backup holds the database, `indexes/`, `calibration.json` and `calibrations.json`, and nothing else from the data directory. So it holds no key: `share.key` and `proxy.token` are left out, and provider keys are read from the environment, so set them again on the other machine. A new signing key is made at the next share, and `lumen share verify` then reports older packages as not signed by this deployment. API keys are in the database as hashes only and keep working. With Qdrant the vectors are not in the data directory and are not in the backup. Restore it with `lumen restore <folder>/lumen-<year>-<month>-<day>`.
+
+### Export everything and restore in the web app
+
+Settings has a card called "Backup and restore". Both actions need the owner or an admin key in group `*`.
+
+"Export everything" saves `lumen-export-<date>T<time>` into a folder you name, given as a full path outside the data directory. It holds what a daily backup holds, so no key, and it is never pruned. While an index is being written it is refused.
+
+"Restore" takes the full path of a backup folder. Lumen copies the database, indexes and calibration files into the data directory, checks the copy of the database, and changes nothing else yet. A folder that fails the check is refused, and so is a data folder that a running Lumen has open. The next `lumen serve` swaps the copy in and moves the earlier data to `before-restore-<date>T<time>` in the data directory. If the swap fails, the earlier data is moved back and the server starts with it. If it cannot be moved back, the server does not start and names the folder that holds it. While another Lumen process is using the data directory, nothing is swapped and the restore keeps waiting. A process that opens the data in the short moment between that check and the swap is not noticed, so start other Lumen processes only after the restore; both copies are kept. The card shows why the last try failed. Keys on this computer stay as they are. The kept folders are not deleted by Lumen and are not part of later backups; delete them when you no longer need them.
 
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 
