@@ -18,6 +18,22 @@ irm https://raw.githubusercontent.com/erdilatifi/lumen/main/install.ps1 | iex
 
 The script downloads the archive for your platform from the release, checks it against the release's `SHA256SUMS.txt`, refuses on a mismatch, and puts `lumen` in `~/.lumen/bin`. `LUMEN_VERSION` picks a tag instead of the latest release, `LUMEN_INSTALL_DIR` another folder. Other platforms build from source.
 
+A release whose notes say the Windows program is not signed has no publisher signature, so Windows will warn about an unknown publisher. Check the file against the release's checksum and build provenance ([Verifying a release](security.md#verifying-a-release)).
+
+## Desktop app
+
+The desktop app is Lumen in its own window, with no terminal and no browser. Its packages are built by the `desktop packages` workflow and are not part of a release yet. They are not signed.
+
+- **Windows x86_64.** `Lumen_<version>_x64-setup.exe` installs for your user only, into `%LOCALAPPDATA%\Lumen`, and asks for no administrator. Windows SmartScreen warns about it because it is unsigned. Windows 10 and 11 normally have the WebView2 runtime already; the installer fetches it when it is missing, which needs the internet.
+- **Debian and Ubuntu, x86_64.** `sudo apt install ./Lumen_<version>_amd64.deb` also installs the window library. It needs glibc 2.39 or newer, so Ubuntu 24.04 or Debian 13.
+- **Other Linux, x86_64.** Make `Lumen_<version>_amd64.AppImage` executable and run it. It carries the window library and needs glibc 2.39 or newer and the graphics and font libraries a desktop system normally has, among them `libgles2`. Without FUSE, start it with `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+Your documents and settings are in `%LOCALAPPDATA%\app.lumen.desktop\data` on Windows and `~/.local/share/app.lumen.desktop/data` on Linux. Models are in `~/.cache/lumen/models`, which the command line program also uses.
+
+A build that has an update key has an **Updates** menu. It asks before it installs, can skip a version or ask again in a day, and can update from a signed file on a computer without internet. A download that breaks continues where it stopped, and anything that fails leaves the installed version as it was. The Debian package is downloaded and checked, and you install it yourself. No published build has a key yet. Docker and PyPI installs do not update themselves: pin a version, and change the pin to upgrade or go back.
+
+Removing the app keeps your data. On Windows the uninstaller has a box, "Delete the application data", that is empty unless you tick it; `uninstall.exe /S /DELETEAPPDATA` does the same without a window. It does not remove the models. On Linux, remove the folders above yourself if you do not want them.
+
 ## Python wheel
 
 ```sh
@@ -46,3 +62,4 @@ Each path downloads models on first use with `lumen pull <id>`. Their licences a
 
 - **Dry run.** Actions → release → Run workflow. It builds and checks everything for the current commit under the version `dry-run-<sha>` and never publishes: no GitHub release, no image push, no PyPI upload. It also measures time to the first verified answer from a clean container on each path (`benchmarks/t7/measure.sh`) and uploads the result as the `t7` artifact.
 - **Release.** Merging the release-please pull request, or pushing a `v*` tag, runs the same jobs and then publishes: a GitHub release with build provenance, the image on GHCR, and the wheels and source distribution on PyPI through trusted publishing, with no stored token. The PyPI upload runs in its own top-level workflow, `pypi.yml`, which the release starts once the GitHub release exists: PyPI cannot verify an upload made inside a reusable workflow. To publish a release's files again by hand, run Actions → pypi with its tag.
+- **Windows signing.** Signing is optional. With the repository secrets `WINDOWS_SIGN_PFX` (a PFX file as base64) and `WINDOWS_SIGN_PASSWORD` set, the release signs `lumen.exe` before it goes into the archive and the wheel, and checks the signature; a stable tag also needs a certificate that Windows trusts and a timestamp, and any failure stops the release. Without `WINDOWS_SIGN_PFX` the release is published unsigned, the build log warns and the release notes say so. The notes follow the `lumen.exe` inside the archive: if it carries no signature although a certificate is set, nothing is published and all jobs have to run again. A tag with a `-`, such as `v1.2.0-preview.1`, is published as a pre-release.

@@ -35,3 +35,11 @@ const POLICY_NAME: Record<string, string> = {
 export const docsLabel = (count: number) => (count === 1 ? "doc" : "docs");
 
 export const policyName = (policy: string) => POLICY_NAME[policy] ?? policy;
+
+export function fileSize(bytes: number) {
+  const units = ["B", "KB", "MB", "GB"];
+  const rounded = units.map((_, step) => (bytes / 1000 ** step).toFixed(step ? 1 : 0));
+  const fitting = rounded.findIndex((size) => Number(size) < 1000);
+  const step = fitting < 0 ? units.length - 1 : fitting;
+  return `${rounded[step]} ${units[step]}`;
+}

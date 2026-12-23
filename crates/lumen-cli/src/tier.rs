@@ -1,5 +1,6 @@
 use anyhow::Result;
 use lumen_models::{LearnEnvelope, OrtPool, System};
+use lumen_server::doctor::accelerator_label;
 use serde_json::{Value, json};
 
 fn envelope(e: &LearnEnvelope) -> Value {
@@ -50,16 +51,6 @@ pub fn report(system: &System) -> Value {
             "vector_bits": settings.vector_bits,
         },
     })
-}
-
-pub fn accelerator_label(system: &System) -> String {
-    match (
-        &system.accelerator.vram_mb,
-        system.accelerator.name.as_str(),
-    ) {
-        (Some(mb), name) => format!("{} {name} ({mb} MiB)", system.accelerator.kind.name()),
-        (None, _) => system.accelerator.kind.name().to_string(),
-    }
 }
 
 pub fn run(as_json: bool) -> Result<()> {

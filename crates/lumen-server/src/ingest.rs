@@ -345,6 +345,17 @@ impl Engine {
             &progress,
         )
         .await?;
+        if index.vector.lost_rows().await? > 0 {
+            self.restore_vectors(
+                collection,
+                context,
+                &embedder,
+                &index,
+                &mut report,
+                &progress,
+            )
+            .await?;
+        }
         index.keyword.commit()?;
         self.store.set_index_status(&info.id, IndexStatus::Ready)?;
         self.refresh_index(&info.id).await?;
@@ -354,6 +365,46 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+
+    async fn restore_vectors(
+        &self,
+        collection: &Collection,
+        context: bool,
+        embedder: &EmbedderHandle,
+        index: &IndexHandle,
+        report: &mut IngestReport,
+        progress: &impl Fn(f64, &str),
+    ) -> Result<()> {
+        let mut pending = Vec::new();
+        let mut pending_chunks = 0;
+        for document in self.store.documents(&collection.id)? {
+            let chunks = self
+                .store
+                .chunks_for_document(&index.info.id, &document.id)?;
+            let pks: Vec<u64> = chunks.iter().filter_map(|c| c.id.parse().ok()).collect();
+            if index.vector.holds(&pks).await? {
+                continue;
+            }
+            let texts: Vec<String> = chunks
+                .iter()
+                .map(|c| indexed_text(context, &document.uri, c))
+                .collect();
+            pending_chunks += chunks.len();
+            pending.push(Prepared {
+                document_id: document.id,
+                pks,
+                hashes: texts.iter().map(|t| content_hash(t)).collect(),
+                texts,
+            });
+            if pending_chunks >= FLUSH_CHUNKS {
+                self.flush(embedder, index, &mut pending, report, (1.0, 1.0), progress)
+                    .await?;
+                pending_chunks = 0;
+            }
+        }
+        self.flush(embedder, index, &mut pending, report, (1.0, 1.0), progress)
+            .await
     }
 
     async fn is_indexed(&self, index: &IndexHandle, document_id: &str) -> Result<bool> {

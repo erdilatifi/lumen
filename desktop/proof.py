@@ -69,7 +69,13 @@ class App:
         return [line[len(start) :] for line in lines if line.startswith(start)]
 
     def wait_for(self, start: str, count: int, limit: float = 150) -> str:
-        wait_until(f"{count} lines '{start}'", limit, lambda: len(self.noted(start)) >= count)
+        try:
+            wait_until(f"{count} lines '{start}'", limit, lambda: len(self.noted(start)) >= count)
+        except AssertionError:
+            print(f"the program ended with {self.process.poll()}, its log holds:")
+            for line in self.noted(""):
+                print(line)
+            raise
         return self.noted(start)[count - 1]
 
     def serving(self, start: int) -> str:
@@ -80,6 +86,9 @@ class App:
         wait_until("an answered API request from the window", 60, lambda: page_signed_in(address))
         assert servers() == 1, f"{servers()} servers are running"
         return address
+
+    def stopped_servers(self) -> int:
+        return len(list((self.data / "crashes").glob("*-lumen-server.txt")))
 
     def kill_server(self) -> None:
         os.kill(int(self.noted("server started pid=")[-1]), FORCE)
@@ -99,6 +108,7 @@ def crashes(app: App) -> None:
 
     for start in (2, 3, 4):
         app.kill_server()
+        wait_until("a crash file for the stopped server", 30, lambda: app.stopped_servers() >= start - 1)
         wait_until(
             "the window to leave the stopped server",
             30,

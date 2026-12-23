@@ -28,6 +28,7 @@ export type GapReport = Schemas["GapReport"];
 export type ProjectionMeta = Schemas["ProjectionMeta"];
 export type Settings = Schemas["Settings"];
 export type SystemInfo = Schemas["SystemInfo"];
+export type HelpInfo = Schemas["HelpInfo"];
 export type ClaimRef = Schemas["ClaimRef"];
 export type InlineJudgementBody = Schemas["InlineJudgementBody"];
 export type InlineJudgementResult = Schemas["InlineJudgementResult"];

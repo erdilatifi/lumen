@@ -110,6 +110,43 @@ def test_each_form_holds_only_what_it_ships(repo: Path) -> None:
     assert "shipped 1.0.0" not in run(repo, "--web")[1]
 
 
+def test_the_desktop_window_adds_its_own_crates(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server = third_party.cargo_metadata(repo, [TARGET])[0]
+    window = {
+        "packages": [crate(repo, "lumen-desktop"), crate(repo, "toolkit")],
+        "resolve": {
+            "nodes": [
+                {"id": "lumen-desktop", "deps": [{"pkg": "toolkit", "dep_kinds": [{"kind": None}]}]},
+                {"id": "toolkit", "deps": []},
+            ]
+        },
+    }
+    window["packages"][0]["source"] = None
+    monkeypatch.setattr(
+        third_party, "cargo_metadata", lambda root, targets: [window if root.name == "desktop" else server]
+    )
+    write(repo / "registry/toolkit/LICENSE", "Window terms.\n")
+    packager = third_party.Part("packer", "1.0.0", "MIT", "https://example.org/packer")
+    monkeypatch.setattr(licence_texts, "PACKAGERS", {"linux": (packager,)})
+    store(repo, "packer 1.0.0")
+
+    status, text = run(repo, "--target", TARGET, "--desktop")
+    assert status == 0
+    assert "toolkit 1.0.0" in text and "shipped 1.0.0" in text
+    assert "Stored terms." in text and "packer 1.0.0" in text
+
+
+def test_a_desktop_text_is_not_stale_when_the_window_does_not_ship(repo: Path) -> None:
+    folder = repo / "python/lumen_lab/licences"
+    write(folder / "stored.txt", "Stored terms.\n")
+    entry = {"source": "https://example.org/stored", "files": ["stored.txt"], "desktop": True}
+    write(folder / "index.json", json.dumps({"window-only 1.0.0": entry}))
+    assert licence_texts.add_stored({}, folder, True, False) == []
+    assert licence_texts.add_stored({}, folder, True, True) == [
+        "window-only 1.0.0 no longer ships, remove its stored text"
+    ]
+
+
 def test_a_part_without_a_text_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     drop_text(repo)
     assert run(repo, "--web") == (1, "")

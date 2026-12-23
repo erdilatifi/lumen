@@ -10,6 +10,7 @@ mod share;
 mod start_input;
 mod stats;
 mod tier;
+mod update;
 mod verify;
 
 use std::cell::Cell;
@@ -77,6 +78,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Check for a newer version and install it")]
+    Update(update::UpdateArgs),
     #[command(about = "Index a folder, file, git repository or web page into a collection")]
     Ingest {
         #[arg(help = "A local path, a git URL or an http(s) URL")]
@@ -859,6 +862,10 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         .init();
     match &cli.command {
         Command::Init { preset } => return init(*preset),
+        Command::Update(args) => {
+            let data = ServerConfig::load(cli.data_dir.as_deref())?.data_dir;
+            return update::run(args, data).await;
+        }
         Command::Profile { json } => return tier::run(*json),
         Command::Evidence { action } => std::process::exit(i32::from(evidence::run(action))),
         Command::Learn {
@@ -895,6 +902,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         _ => {}
     }
     let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
+    lumen_core::crash::record_panics(&config.data_dir, "lumen");
     config.no_llm |= cli.no_llm;
     if let Some(path) = &cli.glossary {
         config.glossary = Arc::new(lumen_verify::typed::Glossary::load(path)?);
@@ -1369,7 +1377,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         | Command::Config { .. }
         | Command::Init { .. }
         | Command::Profile { .. }
-        | Command::Evidence { .. } => unreachable!(),
+        | Command::Evidence { .. }
+        | Command::Update(_) => unreachable!(),
         Command::Certify { action } => {
             let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
             let verifying = certify::Verifying {

@@ -1,16 +1,20 @@
 #![windows_subsystem = "windows"]
 
+#[path = "../../crates/lumen-core/src/crash.rs"]
+mod crash;
 mod logs;
 mod pages;
 mod restarts;
 mod server;
 mod session;
 mod supervisor;
+mod update;
 
 use std::io;
 use std::path::PathBuf;
 
 use logs::Logs;
+use server::Folders;
 use session::Session;
 use supervisor::Supervisor;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -23,8 +27,10 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             bring_forward(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = data_dir(app.handle())?;
+            crash::record_panics(&data_dir, "lumen-desktop");
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
             let session = Session::default();
@@ -61,14 +67,15 @@ fn main() {
                     }
                 })
                 .build()?;
-            let supervisor = Supervisor::start(
-                app.handle().clone(),
-                program_dir()?,
-                data_dir,
-                logs,
-                session,
-            );
+            let folders = Folders {
+                program: program_dir()?,
+                shipped: app.path().resource_dir()?,
+                data: data_dir,
+            };
+            let supervisor =
+                Supervisor::start(app.handle().clone(), folders.clone(), logs, session);
             app.manage(supervisor);
+            update::set_up(app.handle(), folders)?;
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, setApiKey, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { BackupCard } from "@/components/backup-card";
 import { KeyForm } from "@/components/key-prompt";
-import { keys, useCollection, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
+import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -150,6 +151,19 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+function HelpLink() {
+  const crashes = useHelp().data?.crashes.length ?? 0;
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><LifeBuoy className="size-4" /> Help and status</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <span className="text-muted">{crashes === 0 ? "Version, space used and checks." : `${crashes} crash ${crashes === 1 ? "file" : "files"} saved.`}</span>
+        <Link to="/help" className="underline underline-offset-4">Open</Link>
+      </CardBody>
     </Card>
   );
 }
@@ -375,6 +389,7 @@ export default function SettingsScreen() {
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
             {backend().mode === "live" && <BackupCard />}
+            {backend().mode === "live" && <HelpLink />}
             <Card>
               <CardHeader><CardTitle>Appearance</CardTitle></CardHeader>
               <CardBody className="flex items-center justify-between text-sm">

@@ -18,13 +18,14 @@ A model file in the models folder is broken: the model does not load, and the me
 
 ## Damaged search index
 
-Search stops with `the search index of collection '<name>'`, followed by what is wrong: a file of the index cannot be read, the index is empty although the database holds chunks for it, or the vector file holds fewer entries than were written to it. Stop Lumen, delete the folder the message names, start Lumen again and index the collection's sources again. Your documents are kept, and cached embeddings are used again. Indexing again also writes any document whose vector entries are missing, for example after only the vector folder or the Qdrant collection was removed. Lumen never deletes an index by itself. Covered by `crates/lumen-server/tests/bad_days.rs`. These checks do not cover every kind of damage. Changed bytes that leave the vector file its full length are not detected, and a file cut short while Lumen is running is named only after a restart or the next write.
+Search stops with `the search index of collection '<name>'`, followed by what is wrong: a file of the index cannot be read, the index is empty although the database holds chunks for it, or vector entries are lost: the vector file holds fewer entries than were written to it, or bytes of an entry were changed. For lost vector entries, index the collection's sources again; this repairs the index while Lumen runs, also for a document whose source is gone, because Lumen still holds its text. Otherwise, or if that fails, stop Lumen, delete the folder the message names, start Lumen again and index the collection's sources again. Your documents are kept, and cached embeddings are used again. Indexing again also writes any document whose vector entries are missing, for example after only the vector folder or the Qdrant collection was removed. Lumen never deletes an index by itself. Covered by `crates/lumen-server/tests/bad_days.rs`. These checks do not cover every kind of damage. Each vector entry has a checksum in `vectors.sums`. A change to the index is first written to `vectors.redo` and finished the next time the index is used if Lumen stopped in the middle of it, so an interrupted change is not reported as lost entries. This covers Lumen or its process stopping, not a power cut: the files are not forced to disk. An index written by an earlier version has no checksums until this version opens it, so bytes changed before then are not detected.
 
 ## No network
 
-`lumen pull` could not reach Hugging Face. The message names the URL it tried.
+`lumen pull` could not download a file from Hugging Face. The message names the URL, the cause and the number of attempts. A timeout, a broken connection or a busy server is tried up to four times, and a cut download goes on where it stopped. The finished file is always checked against its pinned sha256. An answer such as `404` or `403` is not tried again.
 
 - Behind a proxy, set `HTTPS_PROXY` (and `HTTP_PROXY`) and run `lumen pull` again.
+- A timeout with no proxy is often short-lived: run `lumen pull` again after a few minutes.
 - On a machine with no network, download the same files on another machine, or copy its models folder, and place them at the path the message names, under `LUMEN_MODELS_DIR`. `lumen doctor` then shows whether Lumen finds them.
 
 ## Upstream unreachable
@@ -78,3 +79,9 @@ The upstream answered with a model other than the one the proxy expects: either 
 ## Web app asks for an API key
 
 Once a key exists, every API call needs one, and the web app shows "This server needs an API key" above every screen. Paste a key from `lumen key create <name>`; it is kept in that browser's local storage only. "The server refused the API key saved in this browser" means the key was revoked or belongs to another data directory: paste another one, or replace it in **Settings** → API keys. `lumen-lab` reads its key from `LUMEN_KEY`. Covered by `web/src/components/key-prompt.test.tsx` and `test_sends_the_key_from_lumen_key` in `python/tests/test_client.py`.
+
+## Help, status and crash files
+
+Open **Settings**, then **Help and status**. The page shows the version and channel, the data folder, how much space each part takes, and the checks of `lumen doctor` in plain words. Only the owner of the server, or an admin key for every group, can open it.
+
+When the program stops on an internal error, it writes a short file to the `crashes` folder inside the data folder. The desktop app also writes one when its server stops by itself. A file holds the program, its version, the system and the place in the code, or how the server ended. It holds no error message, document text, question or key. Lumen keeps the newest 20 and sends none of them: read them on the page, save a copy, and attach it to your report yourself.
