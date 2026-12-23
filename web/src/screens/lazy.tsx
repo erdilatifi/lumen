@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/misc";
 
 const Observatory = lazy(() => import("@/screens/observatory"));
 const Lab = lazy(() => import("@/screens/lab"));
+const Knowledge = lazy(() => import("@/screens/knowledge"));
 const Corpus = lazy(() => import("@/screens/corpus"));
 const Settings = lazy(() => import("@/screens/settings"));
 const Certify = lazy(() => import("@/screens/certify"));
@@ -27,6 +28,7 @@ function Deferred({ screen: Screen }: { screen: LazyExoticComponent<ComponentTyp
 
 export const ObservatoryScreen = () => <Deferred screen={Observatory} />;
 export const LabScreen = () => <Deferred screen={Lab} />;
+export const KnowledgeScreen = () => <Deferred screen={Knowledge} />;
 export const CorpusScreen = () => <Deferred screen={Corpus} />;
 export const SettingsScreen = () => <Deferred screen={Settings} />;
 export const CertifyScreen = () => <Deferred screen={Certify} />;

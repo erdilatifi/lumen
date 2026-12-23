@@ -97,6 +97,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        sources::FileState,
         lumen_core::events::AppEvent,
         lumen_verify::Request,
         lumen_verify::format::PassageInput,

@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
+import { FOLDER_FILES } from "./backend";
 import { backend } from "./backend-context";
-import type { Job } from "./types";
+import type { ConnectedFolder, FileState, Job } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -24,6 +25,8 @@ export const keys = {
   calibration: (c?: string) => ["calibration", c] as const,
   keys: ["keys"] as const,
   jobs: ["jobs"] as const,
+  folders: (c: string) => ["folders", c] as const,
+  folderFiles: (folder: ConnectedFolder, state: FileState) => ["folder-files", folder.id, state, folder.counts[state], folder.last_sync_at] as const,
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
@@ -98,6 +101,25 @@ export const useJobs = (poll: boolean) =>
     queryKey: keys.jobs,
     queryFn: () => backend().jobs(),
     refetchInterval: poll ? (query) => jobsDueIn(query.state.data) : false,
+  });
+
+const READING_MS = 1000;
+
+export const useFolders = (c?: string) =>
+  useQuery({
+    queryKey: keys.folders(c ?? ""),
+    queryFn: () => backend().folders(c!),
+    enabled: !!c,
+    refetchInterval: (query) => (query.state.data?.some((f) => f.state === "reading") ? READING_MS : false),
+  });
+
+export const useFolderFiles = (folder: ConnectedFolder, state: FileState) =>
+  useInfiniteQuery({
+    queryKey: keys.folderFiles(folder, state),
+    queryFn: ({ pageParam }) => backend().folderFiles(folder.id, state, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (page, pages) => (page.length < FOLDER_FILES ? undefined : pages.length * FOLDER_FILES),
+    placeholderData: keepPreviousData,
   });
 
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });

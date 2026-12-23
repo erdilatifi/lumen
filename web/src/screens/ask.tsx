@@ -455,7 +455,7 @@ export function AskScreen() {
             onKeyDown={(e) => {
               if (submitsQuestion(e)) submit(e);
             }}
-            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Documents first"}
+            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Knowledge first"}
             className="border-0 bg-transparent text-[15px] focus-visible:ring-0"
             rows={2}
           />

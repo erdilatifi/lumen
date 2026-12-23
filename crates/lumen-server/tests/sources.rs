@@ -400,6 +400,12 @@ impl Shelf {
             .collect()
     }
 
+    async fn entries(&self) -> u64 {
+        let collection = self.engine.store.collection("docs").unwrap().unwrap();
+        let index = &self.engine.store.indexes(&collection.id).unwrap()[0];
+        self.engine.index(&index.id).await.unwrap().keyword.len()
+    }
+
     fn uris(&self) -> Vec<String> {
         let collection = self.engine.store.collection("docs").unwrap().unwrap();
         let documents = self.engine.store.documents(&collection.id).unwrap();
@@ -529,12 +535,14 @@ async fn a_deleted_source_leaves_search_and_its_files_stay_on_disk() {
     let (first, _) = shelf.read("notes").await;
     let (second, _) = shelf.read("more/notes").await;
     assert_eq!(shelf.uris(), ["notes (2)/light.md", "notes/crane.md"]);
+    assert_eq!(shelf.entries().await, 2);
     assert!(shelf.found(CRANE).await.contains(&"notes/crane.md".into()));
     let uri = format!("/v1/sources/{first}");
     let (status, _) = shelf.send(None, "DELETE", &uri, Value::Null).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!shelf.found(CRANE).await.contains(&"notes/crane.md".into()));
     assert_eq!(shelf.uris(), ["notes (2)/light.md"]);
+    assert_eq!(shelf.entries().await, 1);
     assert!(crane.exists());
     let left = shelf.get("/v1/sources?collection=docs").await;
     assert_eq!(left.as_array().unwrap().len(), 1);

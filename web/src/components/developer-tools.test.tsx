@@ -6,8 +6,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
-const everyday = ["Ask", "Documents", "Settings"];
-const developer = ["Observatory", "Lab", "Certify", "Review", "Share"];
+const everyday = ["Ask", "Knowledge", "Settings"];
+const developer = ["Observatory", "Lab", "Certify", "Review", "Share", "Documents"];
 
 const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^0\d$/).map((number) => number.textContent);
 
@@ -80,9 +80,9 @@ describe("Developer tools", { timeout: 20_000 }, () => {
     expect(numbers(nav)).toEqual(["01", "02", "03"]);
     expect(screen.getAllByRole("banner")[0]).toHaveTextContent("03 · Settings");
     await jump("2");
-    expect(app.state.location.pathname).toBe("/corpus");
+    expect(app.state.location.pathname).toBe("/knowledge");
     act(() => useApp.getState().setDeveloperTools(true));
-    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08"]);
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
     await jump("4");
     expect(app.state.location.pathname).toBe("/observatory");
   });
