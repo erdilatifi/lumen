@@ -133,7 +133,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
         {developerTools && <span className="text-xs text-faint">from configs/providers.yaml; keys from .env</span>}
       </CardHeader>
       <ul className="divide-y divide-line">
-        {providers.map((p) => (
+        {providers.filter((p) => developerTools || !p.named_only).map((p) => (
           <li key={p.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               {p.name}
@@ -246,7 +246,7 @@ function CollectionPolicy() {
         </Select>
         {developerTools ? (
           <p className="text-xs text-muted">
-            With local only, only a local provider may answer a question on this collection; if none can while another model is connected, the answer copies sentences from the sources, and with no model connected at all, asking reports that. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
+            With “this computer only”, only a local provider may answer a question on this collection; if none can while another model is connected, the answer copies sentences from the sources, and with no model connected at all, asking reports that. With “no AI writing”, no provider is ever called, local or hosted, and asking for one is refused. Use “online services allowed” only for public documents.
           </p>
         ) : (
           <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
@@ -352,7 +352,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>}
             <CollectionPolicy />
-            <ReviewBudget />
+            {developerTools && <ReviewBudget />}
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> When Lumen declines to answer</CardTitle></CardHeader>
               <CardBody>

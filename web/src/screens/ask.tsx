@@ -37,6 +37,10 @@ const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
   unsupported_answer: "Your documents do not support this answer well enough to show it.",
 };
 
+const PLAIN_PROBLEM: Partial<Record<string, string>> = {
+  "/problems/no-model-connected": "No AI model is set up yet. Start one on this computer, or set up an online AI service, then try again.",
+};
+
 const PRINCIPLES = [
   { icon: Quote, title: "Cited", body: "Every sentence shows which of your documents it came from, and those sources appear first." },
   { icon: ShieldCheck, title: "Checked", body: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
@@ -246,7 +250,7 @@ export function AnswerPanel({
       suspect={state.retrieval?.suspect ?? []}
     />
   );
-  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? state.error : null;
+  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PLAIN_PROBLEM[state.problem ?? ""]) || state.error : null;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
@@ -353,9 +357,9 @@ export function AnswerPanel({
           </ol>
         </section>
       )}
-      {state.done && fallbackHint(state.done.generator) && (
+      {state.done && fallbackHint(state.done.generator, developerTools) && (
         <p className="border-l-2 border-line pl-3 text-[12px] text-muted" data-testid="fallback-hint">
-          {hintParts(fallbackHint(state.done.generator) ?? "").map((part, i) =>
+          {hintParts(fallbackHint(state.done.generator, developerTools) ?? "").map((part, i) =>
             part.code ? (
               <code key={i} className="whitespace-nowrap font-mono text-fg">
                 {part.text}
