@@ -98,6 +98,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::create_project_collection,
         projects::link_collection,
         projects::unlink_collection,
+        projects::unlink_hidden_collections,
         conversations::list_conversations,
         conversations::create_conversation,
         conversations::get_conversation,
@@ -317,6 +318,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/collections/{collection}",
             axum::routing::put(projects::link_collection).delete(projects::unlink_collection),
+        )
+        .route(
+            "/v1/projects/{id}/hidden-collections",
+            axum::routing::delete(projects::unlink_hidden_collections),
         )
         .route(
             "/v1/conversations",

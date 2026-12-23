@@ -8,8 +8,8 @@ use lumen_core::events::StageTimings;
 use lumen_core::types::LlmPolicy;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
-    DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus, NewMessage, Part, Role,
-    TraceRecord,
+    ConnectionMethod, DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus, NewConnection,
+    NewMessage, Part, Role, TraceRecord,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -103,6 +103,27 @@ async fn listed(engine: &Arc<Engine>, key: Option<&str>, uri: &str) -> Vec<Strin
         .collect();
     ids.sort();
     ids
+}
+
+async fn status(
+    engine: &Arc<Engine>,
+    key: Option<&str>,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> u16 {
+    call(engine, key, method, uri, body).await.0.as_u16()
+}
+
+fn trace(id: &str, collection: Option<&str>) -> TraceRecord {
+    serde_json::from_value(json!({
+        "id": id, "collection_id": collection, "index_id": null, "kind": "answer", "origin": "api",
+        "query": "why?", "answer": "because", "model": null, "provider": null,
+        "prompt_version": null, "prompt_text": null, "timings": StageTimings::default(), "tokens_in": 0,
+        "tokens_out": 0, "confidence": null, "abstained": false, "status": "verified",
+        "hits": [], "sources": [], "claims": [], "created_at": 1
+    }))
+    .unwrap()
 }
 
 #[tokio::test]
@@ -232,15 +253,7 @@ async fn messages_come_back_in_order_with_their_answers_and_traces() {
     };
     let first = add(answer(MessageStatus::Stopped));
     let second = add(answer(MessageStatus::Done));
-    let trace: TraceRecord = serde_json::from_value(json!({
-        "id": "t1", "collection_id": null, "index_id": null, "kind": "answer", "origin": "api",
-        "query": "why?", "answer": "because", "model": null, "provider": null,
-        "prompt_version": null, "prompt_text": null, "timings": StageTimings::default(), "tokens_in": 0,
-        "tokens_out": 0, "confidence": null, "abstained": false, "status": "verified",
-        "hits": [], "sources": [], "claims": [], "created_at": 1
-    }))
-    .unwrap();
-    e.store.insert_trace(&trace).unwrap();
+    e.store.insert_trace(&trace("t1", None)).unwrap();
     e.store
         .link_trace(LOCAL_WORKSPACE, &second.id, "t1")
         .unwrap();
@@ -256,7 +269,10 @@ async fn messages_come_back_in_order_with_their_answers_and_traces() {
         .collect();
     assert_eq!(ids, [&question.id, &first.id, &second.id]);
     assert_eq!(messages[0]["role"], "user");
-    assert_eq!(messages[0]["parts"][0]["text"], "why?");
+    assert_eq!(
+        messages[0]["parts"],
+        json!([{"type": "text", "version": 1, "text": "why?"}])
+    );
     assert_eq!(messages[1]["status"], "stopped");
     assert_eq!(messages[1]["trace_ids"], json!([]));
     assert_eq!(messages[2]["parent_id"], json!(question.id));
@@ -405,7 +421,8 @@ async fn a_project_links_only_collections_its_caller_may_read() {
     let (status, _) = call(&e, root, "PUT", &format!("{links}/hr"), read).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let names = |list: Value| -> Vec<String> {
-        list.as_array()
+        list["collections"]
+            .as_array()
             .unwrap()
             .iter()
             .map(|l| l["collection"]["name"].as_str().unwrap().to_owned())
@@ -413,6 +430,9 @@ async fn a_project_links_only_collections_its_caller_may_read() {
     };
     assert_eq!(names(call(&e, ana, "GET", &links, None).await.1), ["open"]);
     assert_eq!(names(call(&e, root, "GET", &links, None).await.1).len(), 2);
+    let (_, seen) = call(&e, ana, "GET", &links, None).await;
+    assert_eq!(seen["hidden"], 1);
+    assert!(!seen.to_string().contains("hr"), "{seen}");
 
     let (status, _) = call(&e, ana, "DELETE", &format!("{links}/open"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -453,10 +473,330 @@ async fn a_collection_made_for_a_project_is_in_no_other_project_and_keeps_its_ru
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call(&e, bob, "GET", &collection, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let named = json!({"display_name": "Open", "llm_policy": "local_only"});
-    let (_, named) = call(&e, ana, "POST", &uri, Some(named)).await;
-    assert_eq!(named["collection"]["llm_policy"], "local_only");
     let nameless = Some(json!({"display_name": " "}));
     let (status, _) = call(&e, ana, "POST", &uri, nameless).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_archived_project_takes_nothing_new_and_leaves_the_active_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    e.store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let project = made(&e, None, "/v1/projects", json!({"name": "Old"})).await;
+    let named = json!({"project_id": project});
+    let chat = made(&e, None, "/v1/conversations", named.clone()).await;
+    let uri = format!("/v1/projects/{project}");
+    let links = format!("{uri}/collections");
+    let docs = format!("{links}/docs");
+    let read = Some(json!({"access": "read"}));
+    let files = Some(json!({"display_name": "Files"}));
+    let set = |to: &str| Some(json!({"status": to}));
+    assert_eq!(status(&e, None, "PUT", &docs, read.clone()).await, 204);
+
+    assert_eq!(status(&e, None, "PATCH", &uri, set("archived")).await, 200);
+    for (method, uri, body) in [
+        ("POST", "/v1/conversations", Some(named.clone())),
+        ("POST", links.as_str(), files.clone()),
+        ("PUT", docs.as_str(), read),
+    ] {
+        let (status, problem) = call(&e, None, method, uri, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method} {uri}");
+        let detail = problem["detail"].as_str().unwrap();
+        assert!(detail.contains("is archived"), "{detail}");
+    }
+    let active = "/v1/conversations?status=active";
+    let archived = "/v1/conversations?status=archived";
+    assert!(listed(&e, None, active).await.is_empty());
+    assert_eq!(listed(&e, None, archived).await, [chat.as_str()]);
+    assert_eq!(listed(&e, None, "/v1/conversations").await, [chat.as_str()]);
+    assert_eq!(status(&e, None, "DELETE", &docs, None).await, 204);
+
+    assert_eq!(status(&e, None, "PATCH", &uri, set("active")).await, 200);
+    assert_eq!(listed(&e, None, active).await, [chat.as_str()]);
+    assert!(listed(&e, None, archived).await.is_empty());
+    assert_eq!(status(&e, None, "POST", &links, files).await, 201);
+}
+
+#[tokio::test]
+async fn a_collection_is_never_looser_than_its_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    for (name, policy) in [
+        ("remote", LlmPolicy::RemoteAllowed),
+        ("local", LlmPolicy::LocalOnly),
+        ("closed", LlmPolicy::NoLlm),
+    ] {
+        e.store.create_collection(name, policy).unwrap();
+    }
+    let new = json!({"name": "P", "llm_policy": "local_only"});
+    let project = made(&e, None, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}");
+    let links = format!("{uri}/collections");
+    let read = Some(json!({"access": "read"}));
+    let files = |policy: &str| Some(json!({"display_name": policy, "llm_policy": policy}));
+    for (policy, expected) in [
+        ("remote_allowed", 403),
+        ("local_only", 201),
+        ("no_llm", 201),
+    ] {
+        let got = status(&e, None, "POST", &links, files(policy)).await;
+        assert_eq!(got, expected, "{policy}");
+    }
+    for (name, expected) in [("remote", 403), ("local", 204), ("closed", 204)] {
+        let got = status(&e, None, "PUT", &format!("{links}/{name}"), read.clone()).await;
+        assert_eq!(got, expected, "{name}");
+    }
+
+    let policies = async || -> Vec<(String, String)> {
+        let (_, list) = call(&e, None, "GET", &links, None).await;
+        list["collections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| ["local", "closed"].contains(&l["display_name"].as_str().unwrap()))
+            .map(|l| {
+                (
+                    l["collection"]["llm_policy"].as_str().unwrap().to_owned(),
+                    l["llm_policy"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let pair = |own: &str, valid: &str| (own.to_owned(), valid.to_owned());
+    assert_eq!(
+        policies().await,
+        [pair("local_only", "local_only"), pair("no_llm", "no_llm")]
+    );
+    let tighter = Some(json!({"llm_policy": "no_llm"}));
+    assert_eq!(status(&e, None, "PATCH", &uri, tighter).await, 200);
+    assert_eq!(
+        policies().await,
+        [pair("local_only", "no_llm"), pair("no_llm", "no_llm")],
+        "the stricter policy counts once the project is tightened"
+    );
+}
+
+#[tokio::test]
+async fn the_owner_of_a_project_removes_links_it_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    for name in ["open", "hr", "pay", "unlinked"] {
+        let c = e
+            .store
+            .create_collection(name, LlmPolicy::LocalOnly)
+            .unwrap();
+        if name != "open" {
+            e.store.set_read_groups(&c.id, &["hr".into()]).unwrap();
+        }
+    }
+    let ana = key(&e, "ana", &["team"], Role::Editor);
+    let bob = key(&e, "bob", &["hr"], Role::Admin);
+    let root = key(&e, "root", &["*"], Role::Admin);
+    let (ana, bob, root) = (Some(&*ana), Some(&*bob), Some(&*root));
+    let project = made(&e, ana, "/v1/projects", json!({"name": "P"})).await;
+    let links = format!("/v1/projects/{project}/collections");
+    let hidden = format!("/v1/projects/{project}/hidden-collections");
+    let link = async |name: &str| {
+        let body = Some(json!({"access": "read"}));
+        let got = status(&e, root, "PUT", &format!("{links}/{name}"), body).await;
+        assert_eq!(got, 204, "{name}");
+    };
+    let left = async || {
+        e.store
+            .project_collections(LOCAL_WORKSPACE, &project)
+            .unwrap()
+    };
+    for name in ["open", "hr", "pay"] {
+        link(name).await;
+    }
+
+    let hr = format!("{links}/hr");
+    assert_eq!(status(&e, bob, "DELETE", &hr, None).await, 404);
+    assert_eq!(status(&e, bob, "DELETE", &hidden, None).await, 404);
+    assert_eq!(left().await.len(), 3);
+    assert_eq!(status(&e, ana, "DELETE", &hr, None).await, 204);
+    assert_eq!(left().await.len(), 2);
+    let detail = async |name: &str| {
+        let (status, problem) = call(&e, ana, "DELETE", &format!("{links}/{name}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+        problem["detail"].as_str().unwrap().replace(name, "NAME")
+    };
+    assert_eq!(detail("unlinked").await, detail("nothing").await);
+
+    link("hr").await;
+    assert_eq!(status(&e, ana, "DELETE", &hidden, None).await, 204);
+    let kept: Vec<String> = left()
+        .await
+        .into_iter()
+        .map(|l| l.collection.name)
+        .collect();
+    assert_eq!(kept, ["open"]);
+    assert!(e.store.collection("hr").unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_key_that_lost_its_rights_sees_neither_the_conversation_nor_the_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (ana, root) = (
+        key(&e, "ana", &["team"], Role::Editor),
+        key(&e, "root", &["*"], Role::Editor),
+    );
+    let root_prefix = &root[..12];
+    let (ana, root) = (Some(&*ana), Some(&*root));
+    let project = made(&e, ana, "/v1/projects", json!({"name": "P"})).await;
+    let elsewhere = made(
+        &e,
+        root,
+        "/v1/conversations",
+        json!({"project_id": project}),
+    )
+    .await;
+    let own = made(&e, root, "/v1/projects", json!({"name": "Own"})).await;
+    let chat = made(&e, root, "/v1/conversations", json!({"project_id": own})).await;
+    let hr = e
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap();
+    e.store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
+    let open = e
+        .store
+        .create_collection("open", LlmPolicy::LocalOnly)
+        .unwrap();
+    let answer = e
+        .store
+        .add_message(LOCAL_WORKSPACE, &chat, &NewMessage::default(), "owner")
+        .unwrap();
+    for (id, collection) in [("t-hr", &hr.id), ("t-open", &open.id)] {
+        e.store.insert_trace(&trace(id, Some(collection))).unwrap();
+        e.store.link_trace(LOCAL_WORKSPACE, &answer.id, id).unwrap();
+    }
+    let messages = format!("/v1/conversations/{chat}/messages");
+    let (_, before) = call(&e, root, "GET", &messages, None).await;
+    assert_eq!(before[0]["trace_ids"], json!(["t-hr", "t-open"]));
+    assert_eq!(listed(&e, root, "/v1/conversations").await.len(), 2);
+
+    e.store
+        .set_key_groups(root_prefix, &["team".into()])
+        .unwrap();
+    let (_, after) = call(&e, root, "GET", &messages, None).await;
+    assert_eq!(after[0]["trace_ids"], json!(["t-open"]));
+    assert_eq!(status(&e, root, "GET", "/v1/traces/t-hr", None).await, 404);
+    let lost = format!("/v1/conversations/{elsewhere}");
+    assert_eq!(status(&e, root, "GET", &lost, None).await, 404);
+    assert_eq!(status(&e, root, "DELETE", &lost, None).await, 404);
+    assert_eq!(listed(&e, root, "/v1/conversations").await, [chat.as_str()]);
+}
+
+#[tokio::test]
+async fn a_list_holds_at_most_a_thousand_conversations() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    for _ in 0..1001 {
+        e.store
+            .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "", "owner")
+            .unwrap();
+    }
+    for (uri, expected) in [
+        ("/v1/conversations?limit=5000", 1000),
+        ("/v1/conversations", 100),
+    ] {
+        assert_eq!(listed(&e, None, uri).await.len(), expected, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_that_changes_nothing_or_is_misspelt_leaves_the_order_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = made(&e, None, "/v1/projects", json!({"name": "P"})).await;
+    let chat = made(&e, None, "/v1/conversations", json!({"title": "C"})).await;
+    for uri in [
+        format!("/v1/projects/{project}"),
+        format!("/v1/conversations/{chat}"),
+    ] {
+        let (_, before) = call(&e, None, "GET", &uri, None).await;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        for (body, expected) in [
+            (json!({}), 200),
+            (json!({"titel": "x"}), 422),
+            (json!({"status": "lost"}), 422),
+        ] {
+            let (got, answer) = call(&e, None, "PATCH", &uri, Some(body.clone())).await;
+            assert_eq!(got.as_u16(), expected, "{uri} {body}");
+            if expected == 422 {
+                assert_eq!(answer["status"], 422, "{uri} {body}");
+            }
+        }
+        assert_eq!(call(&e, None, "GET", &uri, None).await.1, before);
+    }
+}
+
+#[tokio::test]
+async fn a_project_that_asks_each_time_keeps_looser_collections_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let new = json!({"name": "P", "llm_policy": "ask_each_time"});
+    let project = made(&e, None, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}");
+    let (_, kept) = call(&e, None, "GET", &uri, None).await;
+    assert_eq!(kept["llm_policy"], "ask_each_time");
+    let links = format!("{uri}/collections");
+    let files = Some(json!({"display_name": "Files"}));
+    let (_, files) = call(&e, None, "POST", &links, files).await;
+    assert_eq!(files["collection"]["llm_policy"], "ask_each_time");
+    for (policy, expected) in [("remote_allowed", 403), ("local_only", 201)] {
+        let body = Some(json!({"display_name": "Files", "llm_policy": policy}));
+        let got = status(&e, None, "POST", &links, body).await;
+        assert_eq!(got, expected, "{policy}");
+    }
+}
+
+#[tokio::test]
+async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let ana = key(&e, "ana", &["team"], Role::Editor);
+    let ana = Some(&*ana);
+    let connection = |label: &str, by: &str| {
+        let new = NewConnection {
+            provider: "ollama".into(),
+            method: ConnectionMethod::Local,
+            label: label.into(),
+            base_url: None,
+            secret_ref: None,
+        };
+        e.store
+            .create_connection(LOCAL_WORKSPACE, &new, by)
+            .unwrap()
+            .id
+    };
+    let own = connection("own", "owner");
+    let new = json!({"name": "P", "default_connection_id": own});
+    let root = key(&e, "root", &["*"], Role::Editor);
+    let root = Some(&*root);
+    let project = made(&e, root, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}");
+    let current =
+        async || call(&e, root, "GET", &uri, None).await.1["default_connection_id"].clone();
+    assert_eq!(current().await, json!(own));
+
+    let set = |id: Value| Some(json!({"default_connection_id": id}));
+    let renamed = Some(json!({"name": "Q"}));
+    assert_eq!(status(&e, root, "PATCH", &uri, renamed).await, 200);
+    assert_eq!(current().await, json!(own));
+    assert_eq!(status(&e, root, "PATCH", &uri, set(json!("no"))).await, 404);
+    assert_eq!(current().await, json!(own));
+    assert_eq!(status(&e, root, "PATCH", &uri, set(Value::Null)).await, 200);
+    assert_eq!(current().await, Value::Null);
+
+    let hers = json!({"name": "Hers", "default_connection_id": own});
+    let (refused, problem) = call(&e, ana, "POST", "/v1/projects", Some(hers)).await;
+    assert_eq!(refused, StatusCode::NOT_FOUND, "{problem}");
+    let hers = made(&e, ana, "/v1/projects", json!({"name": "Hers"})).await;
+    let hers = format!("/v1/projects/{hers}");
+    assert_eq!(status(&e, ana, "PATCH", &hers, set(json!(own))).await, 404);
 }

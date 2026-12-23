@@ -37,6 +37,7 @@ pub struct CreateConversation {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateConversation {
     pub title: Option<String>,
     pub status: Option<ConversationStatus>,
@@ -52,9 +53,10 @@ pub struct ConversationMessage {
 #[utoipa::path(get, path = "/v1/conversations",
     params(("project_id" = Option<String>, Query, description = "only conversations of this project"),
         ("q" = Option<String>, Query, description = "part of the title, in any case"),
-        ("status" = Option<ConversationStatus>, Query),
+        ("status" = Option<ConversationStatus>, Query, description = "every conversation of an archived project counts as archived"),
         ("limit" = Option<usize>, Query, description = "100 by default, at most 1000")),
     responses((status = 200, description = "the conversations this caller may use, last changed first", body = Vec<Conversation>),
+        (status = 400, description = "`status` or `limit` has a value it cannot have", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem)))]
 pub async fn list_conversations(
     State(e): S,
@@ -76,10 +78,12 @@ pub async fn list_conversations(
 }
 
 #[utoipa::path(post, path = "/v1/conversations", request_body = CreateConversation,
-    responses((status = 201, description = "created in the project, or in the default project when none is named", body = Conversation),
-        (status = 400, description = "the title is too long", body = Problem),
+    responses((status = 201, description = "created in the project, or in the default project when none is named; only the owner and keys in group `*` may use the default project", body = Conversation),
+        (status = 400, description = "the body is not JSON, or the title is too long", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
-        (status = 404, description = "no project this caller may use", body = Problem)))]
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the project is archived", body = Problem),
+        (status = 422, description = "a field has a value it cannot have", body = Problem)))]
 pub async fn create_conversation(
     State(e): S,
     Extension(caller): C,
@@ -112,9 +116,10 @@ pub async fn get_conversation(
 
 #[utoipa::path(patch, path = "/v1/conversations/{id}", params(("id" = String, Path)), request_body = UpdateConversation,
     responses((status = 200, body = Conversation),
-        (status = 400, description = "the title is too long", body = Problem),
+        (status = 400, description = "the body is not JSON, or the title is too long", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
-        (status = 404, description = "no conversation this caller may use", body = Problem)))]
+        (status = 404, description = "no conversation this caller may use", body = Problem),
+        (status = 422, description = "an unknown field, or a value a field cannot have", body = Problem)))]
 pub async fn update_conversation(
     State(e): S,
     Extension(caller): C,
@@ -157,14 +162,19 @@ pub async fn list_messages(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<ConversationMessage>>> {
     let conversation = e.readable_conversation(&caller, &id)?;
+    let messages = e.store.messages(LOCAL_WORKSPACE, &conversation.id)?;
     let mut traces: HashMap<String, Vec<String>> = HashMap::new();
-    for (message, trace) in e
+    for link in e
         .store
         .conversation_traces(LOCAL_WORKSPACE, &conversation.id)?
     {
-        traces.entry(message).or_default().push(trace);
+        if e.sees(&caller, link.collection_id.as_deref()) {
+            traces
+                .entry(link.message_id)
+                .or_default()
+                .push(link.trace_id);
+        }
     }
-    let messages = e.store.messages(LOCAL_WORKSPACE, &conversation.id)?;
     Ok(Json(
         messages
             .into_iter()

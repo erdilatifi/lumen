@@ -35,7 +35,7 @@ pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
-    MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+    MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
