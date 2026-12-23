@@ -36,6 +36,7 @@ flate2 = "1"
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 futures = "0.3"
 hex = "0.4"
+keyring-core = "1.1"
 ort = { version = "=2.0.0-rc.15" }
 pdf-extract = "0.12"
 proptest = "1"
@@ -68,6 +69,7 @@ url = "2"
 utoipa = "6"
 uuid = { version = "1", features = ["v7"] }
 ignore = "0.4"
+zeroize = "1"
 
 [profile.dev]
 debug = "line-tables-only"
