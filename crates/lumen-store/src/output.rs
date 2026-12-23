@@ -43,6 +43,7 @@ pub struct OutputVersion {
     pub number: u32,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
+    pub created_by: String,
     pub created_at: i64,
 }
 
@@ -85,7 +86,8 @@ fn version_row(r: &Row) -> rusqlite::Result<OutputVersion> {
         number: r.get(2)?,
         made_by: MadeBy::parse(&r.get::<_, String>(3)?)?,
         message_id: r.get(4)?,
-        created_at: r.get(5)?,
+        created_by: r.get(5)?,
+        created_at: r.get(6)?,
     })
 }
 
@@ -103,37 +105,48 @@ fn need_output(conn: &Connection, workspace: &str, id: &str) -> Result<Output> {
     find_output(conn, workspace, id)?.ok_or_else(|| Error::NotFound(format!("output '{id}'")))
 }
 
-fn need_in_project(
+fn need_conversation(conn: &Connection, workspace: &str, project: &str, id: &str) -> Result<()> {
+    conn.query_row(
+        "SELECT 1 FROM conversations
+         WHERE workspace_id = ?1 AND project_id = ?2 AND id = ?3 AND deleted_at IS NULL",
+        [workspace, project, id],
+        |_| Ok(()),
+    )
+    .optional()
+    .map_err(db)?
+    .ok_or_else(|| Error::NotFound(format!("conversation '{id}'")))
+}
+
+fn need_message(
     conn: &Connection,
-    what: &str,
-    sql: &str,
     workspace: &str,
     project: &str,
+    conversation: Option<&str>,
     id: &str,
 ) -> Result<()> {
-    conn.query_row(sql, [workspace, project, id], |_| Ok(()))
-        .optional()
-        .map_err(db)?
-        .ok_or_else(|| Error::NotFound(format!("{what} '{id}'")))
-}
-
-fn need_message(conn: &Connection, workspace: &str, project: &str, id: &str) -> Result<()> {
-    need_in_project(
-        conn,
-        "message",
-        "SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
-         WHERE m.workspace_id = ?1 AND c.project_id = ?2 AND m.id = ?3 AND c.deleted_at IS NULL",
-        workspace,
-        project,
-        id,
-    )
-}
-
-fn stored_text(conn: &Connection, output: &str, version: &str) -> Result<Option<String>> {
     conn.query_row(
-        "SELECT content FROM output_versions WHERE output_id = ?1 AND id = ?2",
+        "SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.workspace_id = ?1 AND c.project_id = ?2 AND m.id = ?3 AND c.deleted_at IS NULL
+         AND (?4 IS NULL OR c.id = ?4)",
+        params![workspace, project, id, conversation],
+        |_| Ok(()),
+    )
+    .optional()
+    .map_err(db)?
+    .ok_or_else(|| Error::NotFound(format!("message '{id}'")))
+}
+
+fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Option<NewVersion>> {
+    conn.query_row(
+        "SELECT content, made_by, message_id FROM output_versions WHERE output_id = ?1 AND id = ?2",
         [output, version],
-        |r| r.get(0),
+        |r| {
+            Ok(NewVersion {
+                content: r.get(0)?,
+                made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
+                message_id: r.get(2)?,
+            })
+        },
     )
     .optional()
     .map_err(db)
@@ -144,11 +157,12 @@ fn insert_version(
     id: &str,
     output: &str,
     new: &NewVersion,
+    created_by: &str,
     now: i64,
 ) -> Result<()> {
     conn.execute(
-        "INSERT INTO output_versions (id, output_id, number, content, made_by, message_id, created_at)
-         SELECT ?1, ?2, COALESCE(MAX(number), 0) + 1, ?3, ?4, ?5, ?6
+        "INSERT INTO output_versions (id, output_id, number, content, made_by, message_id, created_by, created_at)
+         SELECT ?1, ?2, COALESCE(MAX(number), 0) + 1, ?3, ?4, ?5, ?6, ?7
          FROM output_versions WHERE output_id = ?2",
         params![
             id,
@@ -156,6 +170,7 @@ fn insert_version(
             new.content,
             new.made_by.as_str(),
             new.message_id,
+            created_by,
             now
         ],
     )
@@ -163,10 +178,16 @@ fn insert_version(
     Ok(())
 }
 
-fn append(conn: &Connection, workspace: &str, output: &str, new: &NewVersion) -> Result<Output> {
+fn append(
+    conn: &Connection,
+    workspace: &str,
+    output: &str,
+    new: &NewVersion,
+    created_by: &str,
+) -> Result<Output> {
     let version = new_id();
     let now = now_ms();
-    insert_version(conn, &version, output, new, now)?;
+    insert_version(conn, &version, output, new, created_by, now)?;
     conn.execute(
         "UPDATE outputs SET current_version_id = ?3, updated_at = ?4 WHERE workspace_id = ?1 AND id = ?2",
         params![workspace, output, version, now],
@@ -187,18 +208,16 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let project = &new.project_id;
         if let Some(conversation) = &new.conversation_id {
-            need_in_project(
-                &tx,
-                "conversation",
-                "SELECT 1 FROM conversations
-                 WHERE workspace_id = ?1 AND project_id = ?2 AND id = ?3 AND deleted_at IS NULL",
-                workspace,
-                project,
-                conversation,
-            )?;
+            need_conversation(&tx, workspace, project, conversation)?;
         }
         if let Some(message) = &new.first.message_id {
-            need_message(&tx, workspace, project, message)?;
+            need_message(
+                &tx,
+                workspace,
+                project,
+                new.conversation_id.as_deref(),
+                message,
+            )?;
         }
         let (id, version) = (new_id(), new_id());
         let now = now_ms();
@@ -224,7 +243,7 @@ impl Store {
         if added == 0 {
             return Err(Error::NotFound(format!("project '{project}'")));
         }
-        insert_version(&tx, &version, &id, &new.first, now)?;
+        insert_version(&tx, &version, &id, &new.first, created_by, now)?;
         let made = need_output(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(made)
@@ -235,6 +254,7 @@ impl Store {
         workspace: &str,
         output: &str,
         new: &NewVersion,
+        created_by: &str,
     ) -> Result<Output> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
@@ -247,9 +267,9 @@ impl Store {
             ));
         }
         if let Some(message) = &new.message_id {
-            need_message(&tx, workspace, &found.project_id, message)?;
+            need_message(&tx, workspace, &found.project_id, None, message)?;
         }
-        let changed = append(&tx, workspace, output, new)?;
+        let changed = append(&tx, workspace, output, new, created_by)?;
         tx.commit().map_err(db)?;
         Ok(changed)
     }
@@ -259,6 +279,7 @@ impl Store {
         workspace: &str,
         output: &str,
         version: &str,
+        created_by: &str,
     ) -> Result<Output> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
@@ -267,13 +288,9 @@ impl Store {
                 "this version is already the current one".into(),
             ));
         }
-        let content = stored_text(&tx, output, version)?
+        let again = stored_version(&tx, output, version)?
             .ok_or_else(|| Error::NotFound(format!("version '{version}'")))?;
-        let again = NewVersion {
-            content,
-            ..NewVersion::default()
-        };
-        let changed = append(&tx, workspace, output, &again)?;
+        let changed = append(&tx, workspace, output, &again, created_by)?;
         tx.commit().map_err(db)?;
         Ok(changed)
     }
@@ -306,7 +323,7 @@ impl Store {
         need_output(&conn, workspace, output)?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, output_id, number, made_by, message_id, created_at
+                "SELECT id, output_id, number, made_by, message_id, created_by, created_at
                  FROM output_versions WHERE output_id = ?1 ORDER BY number",
             )
             .map_err(db)?;
@@ -321,7 +338,7 @@ impl Store {
     ) -> Result<Option<String>> {
         let conn = self.read();
         need_output(&conn, workspace, output)?;
-        stored_text(&conn, output, version)
+        Ok(stored_version(&conn, output, version)?.map(|found| found.content))
     }
 
     pub fn delete_output(&self, workspace: &str, id: &str) -> Result<()> {
@@ -442,7 +459,9 @@ mod tests {
             message_id: Some(said.clone()),
             ..text("two")
         };
-        let changed = s.add_output_version(HERE, &made.id, &by_model).unwrap();
+        let changed = s
+            .add_output_version(HERE, &made.id, &by_model, "key:7")
+            .unwrap();
         drop(s);
         let s = store(dir.path());
         assert_eq!(s.output(HERE, &made.id).unwrap(), Some(changed.clone()));
@@ -452,6 +471,8 @@ mod tests {
         assert_eq!(versions[1].id, changed.current_version_id);
         assert_eq!(versions[1].made_by, MadeBy::Model);
         assert_eq!(versions[1].message_id, Some(said));
+        assert_eq!(versions[0].created_by, "owner");
+        assert_eq!(versions[1].created_by, "key:7");
         assert_eq!(texts(&s, &made.id), [(1, "one".into()), (2, "two".into())]);
         assert_eq!(s.outputs(HERE, DEFAULT_PROJECT, None).unwrap().len(), 5);
         assert_eq!(
@@ -465,10 +486,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let made = make(&s, &plan(DEFAULT_PROJECT));
-        s.add_output_version(HERE, &made.id, &text("two")).unwrap();
+        s.add_output_version(HERE, &made.id, &text("two"), "owner")
+            .unwrap();
         let before = s.output_versions(HERE, &made.id).unwrap();
         let restored = s
-            .restore_output_version(HERE, &made.id, &made.current_version_id)
+            .restore_output_version(HERE, &made.id, &made.current_version_id, "owner")
             .unwrap();
         let after = s.output_versions(HERE, &made.id).unwrap();
         assert_eq!(after[..2], before);
@@ -479,11 +501,11 @@ mod tests {
         );
         let current = &restored.current_version_id;
         assert!(matches!(
-            s.restore_output_version(HERE, &made.id, current),
+            s.restore_output_version(HERE, &made.id, current, "owner"),
             Err(Error::Invalid(_))
         ));
         let other = make(&s, &plan(DEFAULT_PROJECT));
-        not_found(s.restore_output_version(HERE, &made.id, &other.current_version_id));
+        not_found(s.restore_output_version(HERE, &made.id, &other.current_version_id, "owner"));
         assert_eq!(
             s.output_text(HERE, &made.id, &other.current_version_id)
                 .unwrap(),
@@ -503,17 +525,112 @@ mod tests {
         };
         let first = made.current_version_id;
         let second = s
-            .add_output_version(HERE, &made.id, &after(&first, "two"))
+            .add_output_version(HERE, &made.id, &after(&first, "two"), "owner")
             .unwrap()
             .current_version_id;
         assert!(matches!(
-            s.add_output_version(HERE, &made.id, &after(&first, "lost")),
+            s.add_output_version(HERE, &made.id, &after(&first, "lost"), "owner"),
             Err(Error::Conflict(_))
         ));
-        s.add_output_version(HERE, &made.id, &after(&second, "three"))
+        s.add_output_version(HERE, &made.id, &after(&second, "three"), "owner")
             .unwrap();
         let kept: Vec<String> = texts(&s, &made.id).into_iter().map(|(_, t)| t).collect();
         assert_eq!(kept, ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn a_restored_version_keeps_its_source_and_names_who_restored_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let (_, said) = message(&s, HERE, DEFAULT_PROJECT);
+        let first = NewVersion {
+            made_by: MadeBy::Model,
+            message_id: Some(said.clone()),
+            ..text("one")
+        };
+        let made = make(
+            &s,
+            &NewOutput {
+                first,
+                ..plan(DEFAULT_PROJECT)
+            },
+        );
+        s.add_output_version(HERE, &made.id, &text("two"), "owner")
+            .unwrap();
+        s.restore_output_version(HERE, &made.id, &made.current_version_id, "key:7")
+            .unwrap();
+        let versions = s.output_versions(HERE, &made.id).unwrap();
+        assert_eq!(versions[2].made_by, MadeBy::Model);
+        assert_eq!(versions[2].message_id, Some(said));
+        assert_eq!(versions[2].created_by, "key:7");
+        assert_eq!(versions[0].created_by, "owner");
+    }
+
+    #[test]
+    fn a_new_output_and_its_first_message_come_from_one_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let (chat, said) = message(&s, HERE, DEFAULT_PROJECT);
+        let (_, elsewhere) = message(&s, HERE, DEFAULT_PROJECT);
+        let from = |message: &str| NewOutput {
+            conversation_id: Some(chat.clone()),
+            first: NewVersion {
+                message_id: Some(message.into()),
+                ..text("one")
+            },
+            ..plan(DEFAULT_PROJECT)
+        };
+        not_found(s.create_output(HERE, &from(&elsewhere), "owner"));
+        let made = make(&s, &from(&said));
+        let later = NewVersion {
+            message_id: Some(elsewhere),
+            ..text("two")
+        };
+        s.add_output_version(HERE, &made.id, &later, "owner")
+            .unwrap();
+    }
+
+    #[test]
+    fn a_deleted_conversation_gives_no_new_output_or_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let (chat, said) = message(&s, HERE, DEFAULT_PROJECT);
+        let made = make(&s, &plan(DEFAULT_PROJECT));
+        s.delete_conversation(HERE, &chat).unwrap();
+        let said = NewVersion {
+            message_id: Some(said),
+            ..text("x")
+        };
+        not_found(s.add_output_version(HERE, &made.id, &said, "owner"));
+        let in_deleted = NewOutput {
+            conversation_id: Some(chat),
+            ..plan(DEFAULT_PROJECT)
+        };
+        not_found(s.create_output(HERE, &in_deleted, "owner"));
+        assert_eq!(s.outputs(HERE, DEFAULT_PROJECT, None).unwrap(), [made]);
+    }
+
+    #[test]
+    fn the_output_changed_last_comes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let ids = [(); 2].map(|()| make(&s, &plan(DEFAULT_PROJECT)).id);
+        for (at, id) in (1..).zip(&ids) {
+            s.write()
+                .execute(
+                    "UPDATE outputs SET updated_at = ?2 WHERE id = ?1",
+                    params![id, at],
+                )
+                .unwrap();
+        }
+        let listed = || {
+            let all = s.outputs(HERE, DEFAULT_PROJECT, None).unwrap();
+            all.into_iter().map(|output| output.id).collect::<Vec<_>>()
+        };
+        assert_eq!(listed(), [ids[1].clone(), ids[0].clone()]);
+        s.add_output_version(HERE, &ids[0], &text("two"), "owner")
+            .unwrap();
+        assert_eq!(listed(), ids);
     }
 
     #[test]
@@ -526,7 +643,8 @@ mod tests {
             for s in [&first, &second] {
                 scope.spawn(|| {
                     for _ in 0..20 {
-                        s.add_output_version(HERE, &made.id, &text("more")).unwrap();
+                        s.add_output_version(HERE, &made.id, &text("more"), "owner")
+                            .unwrap();
                     }
                 });
             }
@@ -544,11 +662,12 @@ mod tests {
         let s = store(dir.path());
         add_workspace(&s);
         let made = make(&s, &plan(DEFAULT_PROJECT));
-        s.add_output_version(HERE, &made.id, &text("two")).unwrap();
+        s.add_output_version(HERE, &made.id, &text("two"), "owner")
+            .unwrap();
         let (id, first) = (&made.id, &made.current_version_id);
         not_found(s.create_output("far", &plan(DEFAULT_PROJECT), "owner"));
-        not_found(s.add_output_version("far", id, &text("x")));
-        not_found(s.restore_output_version("far", id, first));
+        not_found(s.add_output_version("far", id, &text("x"), "owner"));
+        not_found(s.restore_output_version("far", id, first, "owner"));
         not_found(s.output_versions("far", id));
         not_found(s.output_text("far", id, first));
         not_found(s.delete_output("far", id));
@@ -570,7 +689,7 @@ mod tests {
                 message_id: Some(said),
                 ..text("x")
             };
-            not_found(s.add_output_version(HERE, &made.id, &version));
+            not_found(s.add_output_version(HERE, &made.id, &version, "owner"));
             let refused = NewOutput {
                 first: version,
                 ..plan(DEFAULT_PROJECT)
@@ -606,7 +725,7 @@ mod tests {
         for id in [&gone.id, &in_closed.id] {
             assert!(s.output(HERE, id).unwrap().is_none());
             not_found(s.output_versions(HERE, id));
-            not_found(s.add_output_version(HERE, id, &text("x")));
+            not_found(s.add_output_version(HERE, id, &text("x"), "owner"));
             not_found(s.delete_output(HERE, id));
         }
         not_found(s.create_output(HERE, &plan(&closed), "owner"));

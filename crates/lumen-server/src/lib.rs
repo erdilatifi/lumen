@@ -27,6 +27,7 @@ pub mod proxy;
 pub mod redaction;
 mod repair;
 pub mod rerank;
+pub mod restore;
 pub mod retrieve;
 pub mod review;
 pub mod secrets;
