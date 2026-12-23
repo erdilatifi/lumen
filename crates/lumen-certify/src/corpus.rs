@@ -496,9 +496,6 @@ impl CorpusDir {
         now_ms: i64,
     ) -> Result<CorpusCertificate, CertifyError> {
         let mut file = self.certificate()?;
-        if file.state() == CertificateState::Withdrawn {
-            return Ok(file);
-        }
         let issued = self.corpus(&file.corpus_sha256)?;
         file.lifecycle
             .review((&file.setup, &issued), (running, corpus), now_ms);
