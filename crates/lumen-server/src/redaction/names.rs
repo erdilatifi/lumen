@@ -504,4 +504,104 @@ mod tests {
             assert!(refined(text, &[(part, label, 0.99)]).is_empty(), "{text}");
         }
     }
+
+    #[test]
+    fn a_tagged_name_decides_which_signs_may_drop_a_candidate() {
+        type Case = (
+            &'static str,
+            &'static [(&'static str, &'static str)],
+            &'static [&'static str],
+        );
+        let cases: [Case; 8] = [
+            (
+                "then Anna Hill called",
+                &[("Anna", "first_name"), ("Hill", "last_name")],
+                &["Anna Hill"],
+            ),
+            (
+                "ask John Smith, Park Lane today",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Park Lane", "street_address"),
+                ],
+                &["John Smith, Park Lane"],
+            ),
+            (
+                "please book John Smith, Park Lane today",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Park Lane", "street_address"),
+                ],
+                &["John Smith, Park Lane"],
+            ),
+            (
+                "ask Smith, Kestrel today",
+                &[("Smith", "last_name"), ("Kestrel", "street_address")],
+                &["Smith, Kestrel"],
+            ),
+            (
+                "then John Smith & Anna Jones called",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Anna", "first_name"),
+                    ("Jones", "last_name"),
+                ],
+                &["John Smith", "Anna Jones"],
+            ),
+            (
+                "then John Smith, As agreed",
+                &[("John", "first_name"), ("Smith", "last_name")],
+                &["John Smith, As"],
+            ),
+            (
+                "paid by Hearn Holdings today",
+                &[("Hearn", "last_name")],
+                &[],
+            ),
+            (
+                "we met on Hearn Street today",
+                &[("Hearn Street", "street_address")],
+                &[],
+            ),
+        ];
+        for (text, tags, hidden) in cases {
+            let tags: Vec<_> = tags
+                .iter()
+                .map(|(part, label)| (*part, *label, 0.99))
+                .collect();
+            let found: Vec<String> = refined(text, &tags).into_iter().map(|f| f.0).collect();
+            assert_eq!(found, hidden, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_first_name_survives_every_sign_that_drops_other_candidates() {
+        for (text, part, other) in [
+            ("paid by Hearn Holdings today", "Hearn", "last_name"),
+            ("paid by Hearn, LLC; today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn & Voss", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Voss", "last_name"),
+            ("he bought shares of Hearn today", "Hearn", "last_name"),
+            (
+                "she finished the novel Hearn today",
+                "Hearn",
+                "street_address",
+            ),
+            (
+                "she lives at Old Mill Hearn Street now",
+                "Hearn",
+                "street_address",
+            ),
+            ("she lives at Hearn road now", "Hearn", "street_address"),
+            ("we saw Hearn today", "Hearn", "street_address"),
+        ] {
+            assert!(refined(text, &[(part, other, 0.99)]).is_empty(), "{text}");
+            let found = refined(text, &[(part, "first_name", 0.99)]);
+            assert!(found.iter().any(|f| f.0.contains(part)), "{text}");
+        }
+    }
 }
