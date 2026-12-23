@@ -11,6 +11,7 @@ use std::io;
 use std::path::PathBuf;
 
 use logs::Logs;
+use server::Folders;
 use session::Session;
 use supervisor::Supervisor;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -61,13 +62,12 @@ fn main() {
                     }
                 })
                 .build()?;
-            let supervisor = Supervisor::start(
-                app.handle().clone(),
-                program_dir()?,
-                data_dir,
-                logs,
-                session,
-            );
+            let folders = Folders {
+                program: program_dir()?,
+                shipped: app.path().resource_dir()?,
+                data: data_dir,
+            };
+            let supervisor = Supervisor::start(app.handle().clone(), folders, logs, session);
             app.manage(supervisor);
             Ok(())
         })
