@@ -113,6 +113,27 @@ impl Engine {
         Ok(self.store.collection(&c.id)?.unwrap_or(c))
     }
 
+    pub fn requires_key(&self) -> bool {
+        self.config.require_auth || self.store.active_key_count().unwrap_or(0) > 0
+    }
+
+    pub fn current(&self, caller: &Caller) -> Option<Caller> {
+        match caller {
+            Caller::Owner => (!self.requires_key()).then_some(Caller::Owner),
+            Caller::Key { id, .. } => self
+                .store
+                .api_keys()
+                .ok()?
+                .into_iter()
+                .find(|k| &k.id == id && !k.revoked)
+                .map(|k| Caller::Key {
+                    id: k.id,
+                    groups: k.groups,
+                    role: k.role,
+                }),
+        }
+    }
+
     pub fn readable_collections(&self, caller: &Caller) -> Result<Vec<Collection>> {
         Ok(self
             .store

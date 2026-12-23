@@ -605,6 +605,29 @@
         }
       }
     },
+    "/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "events",
+        "responses": {
+          "200": {
+            "description": "text/event-stream of AppEvent; resync means: read the present state again",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppEvent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "this key already holds its limit of open streams"
+          }
+        }
+      }
+    },
     "/v1/experiments/{id}/frontier": {
       "get": {
         "tags": [],
@@ -1606,6 +1629,61 @@
             "$ref": "#/components/schemas/Role"
           }
         }
+      },
+      "AppEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "resync"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "job_id",
+              "kind",
+              "status",
+              "progress",
+              "type"
+            ],
+            "properties": {
+              "collection_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "job_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "number",
+                "format": "double"
+              },
+              "status": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "job"
+                ]
+              }
+            }
+          }
+        ]
       },
       "Assignment": {
         "type": "object",
