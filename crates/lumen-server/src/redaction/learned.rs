@@ -5,6 +5,8 @@ use lumen_core::traits::TagSpan;
 use lumen_core::{Error, Result};
 use lumen_models::Tagger;
 
+use super::names::{sign_word, tagged_names};
+use super::spread::Value;
 use super::{Found, RULES_VERSION, View, merge, refine, repeat, values};
 
 pub const TAGGER_ENV: &str = "LUMEN_TAGGER";
@@ -65,6 +67,32 @@ fn in_view(view: &View, tags: Vec<TagSpan>) -> Vec<TagSpan> {
         .collect()
 }
 
+fn spread_names(
+    views: &[View],
+    tags: &[Vec<TagSpan>],
+    tagged: &[Option<Vec<Found>>],
+) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    let mut repeated = Vec::new();
+    let mut named = HashSet::new();
+    for ((view, tags), found) in views.iter().zip(tags).zip(tagged) {
+        let Some(found) = found else { continue };
+        let names = tagged_names(view, tags, found);
+        named.extend(
+            names
+                .iter()
+                .flat_map(|f| view.text()[f.start..f.end].split(|c: char| !c.is_alphanumeric()))
+                .map(str::to_lowercase),
+        );
+        repeated.extend(values(view.text(), found, &mut seen));
+        repeated.extend(values(view.text(), &names, &mut seen));
+    }
+    repeated.retain(|v| {
+        named.contains(&v.text.to_lowercase()) || matches!(sign_word(&v.text), Ok(false))
+    });
+    repeated
+}
+
 pub(super) fn add(
     tagger: &dyn Tagger,
     texts: &[&str],
@@ -72,6 +100,7 @@ pub(super) fn add(
 ) -> Result<()> {
     let views: Vec<View> = texts.iter().map(|t| View::new(t)).collect();
     let mut tagged = Vec::with_capacity(texts.len());
+    let mut in_views = Vec::with_capacity(texts.len());
     for (text, view) in texts.iter().zip(&views) {
         let tags = tagger
             .tag(text)
@@ -84,15 +113,11 @@ pub(super) fn add(
                 "the tagger returned a span outside the text, so nothing is shared".into(),
             ));
         }
-        tagged.push(refine(view, &in_view(view, tags)).ok());
+        let tags = in_view(view, tags);
+        tagged.push(refine(view, &tags).ok());
+        in_views.push(tags);
     }
-    let mut seen = HashSet::new();
-    let mut repeated = Vec::new();
-    for (view, found) in views.iter().zip(&tagged) {
-        if let Some(found) = found {
-            repeated.extend(values(view.text(), found, &mut seen));
-        }
-    }
+    let repeated = spread_names(&views, &in_views, &tagged);
     for ((view, found), slot) in views.iter().zip(tagged).zip(spans) {
         let (Some(mut all), Some(mut extra)) = (slot.take(), found) else {
             *slot = None;
@@ -205,6 +230,72 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    struct Tags(&'static [(&'static str, &'static str, &'static str)]);
+
+    impl Tagger for Tags {
+        fn id(&self) -> &str {
+            "tags"
+        }
+
+        fn sha256(&self) -> &str {
+            ""
+        }
+
+        fn tag(&self, text: &str) -> Result<Vec<TagSpan>> {
+            Ok(self
+                .0
+                .iter()
+                .filter(|(of, _, _)| *of == text)
+                .map(|(_, part, label)| {
+                    let start = text.find(part).unwrap();
+                    TagSpan {
+                        start,
+                        end: start + part.len(),
+                        label: (*label).into(),
+                        score: 0.99,
+                    }
+                })
+                .collect())
+        }
+    }
+
+    #[test]
+    fn a_name_joined_to_an_address_is_still_repeated() {
+        const FIRST: &str = "ask John Smithers, Park Lane today";
+        let tags = Tags(&[
+            (FIRST, "John", "first_name"),
+            (FIRST, "Smithers", "last_name"),
+            (FIRST, "Park Lane", "street_address"),
+        ]);
+        assert_eq!(
+            redacted(Some(&tags), &[FIRST, "then Smithers left the Lane"])[1],
+            "then [NAME] left the Lane"
+        );
+    }
+
+    #[test]
+    fn a_street_or_company_word_is_repeated_only_when_tagged() {
+        const STREET: &str = "we met on Hearn Street today";
+        const HOLDINGS: &str = "call John Voss Holdings now";
+        const PERSON: &str = "then Anna Hall came";
+        let tags = Tags(&[
+            (STREET, "Hearn", "last_name"),
+            (HOLDINGS, "John", "first_name"),
+            (PERSON, "Anna", "first_name"),
+            (PERSON, "Hall", "last_name"),
+        ]);
+        let shown = redacted(
+            Some(&tags),
+            &[
+                STREET,
+                HOLDINGS,
+                PERSON,
+                "Hearn saw the Street and the Holdings by Hall",
+            ],
+        );
+        assert_eq!(shown[3], "[NAME] saw the Street and the Holdings by [NAME]");
     }
 
     #[test]

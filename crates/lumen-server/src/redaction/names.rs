@@ -396,19 +396,46 @@ fn trap(text: &str, found: &Found, name: NamePart) -> Result<bool, Unchecked> {
                 && !p.address_before.is_match(before)?)))
 }
 
-pub fn refine(view: &View, tags: &[TagSpan]) -> Result<Vec<Found>, Unchecked> {
-    let text = view.text();
-    let mut found = select(text, tags);
-    found.sort_by_key(|c| (c.found.start, c.found.end));
-    let words = found
+fn words(text: &str, mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+    candidates.sort_by_key(|c| (c.found.start, c.found.end));
+    candidates
         .into_iter()
         .filter_map(|c| {
             let found = whole_words(text, c.found)?;
             Some(Candidate { found, ..c })
         })
-        .collect();
+        .collect()
+}
+
+pub(super) fn tagged_names(view: &View, tags: &[TagSpan], hidden: &[Found]) -> Vec<Found> {
+    let text = view.text();
+    let mut names = select(text, tags);
+    names.retain(|c| c.name != NamePart::Absent);
+    join(text, words(text, names))
+        .into_iter()
+        .map(|c| c.found)
+        .filter(|name| {
+            hidden
+                .iter()
+                .any(|f| f.start <= name.start && name.end <= f.end)
+        })
+        .collect()
+}
+
+pub(super) fn sign_word(word: &str) -> Result<bool, Unchecked> {
+    let p = patterns();
+    for sign in [&p.street_end, &p.org_end] {
+        if sign.find(word)?.is_some_and(|m| m.start() == 0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn refine(view: &View, tags: &[TagSpan]) -> Result<Vec<Found>, Unchecked> {
+    let text = view.text();
     let mut out = Vec::new();
-    for joined in join(text, words) {
+    for joined in join(text, words(text, select(text, tags))) {
         let grown = grow(text, joined.found)?;
         if !trap(text, &grown, joined.name)? {
             out.push(grown);
