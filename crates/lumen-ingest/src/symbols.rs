@@ -1,16 +1,52 @@
 use lumen_core::text::CharMap;
-use lumen_core::types::{Symbol, SymbolKind};
-use tree_sitter::{Node, Parser};
+use lumen_core::types::{DocKind, SourceDoc, Symbol, SymbolKind};
+use tree_sitter::{Language, Node, Parser};
+
+mod python;
+mod typescript;
 
 const NESTED: &[&str] = &["impl_item", "trait_item", "mod_item"];
 const MAX_DEPTH: usize = 64;
 
 pub fn rust_symbols(text: &str) -> Vec<Symbol> {
+    parsed(text, tree_sitter_rust::LANGUAGE.into(), walk)
+}
+
+pub fn python_symbols(text: &str) -> Vec<Symbol> {
+    parsed(text, tree_sitter_python::LANGUAGE.into(), python::walk)
+}
+
+pub fn typescript_symbols(text: &str, jsx: bool) -> Vec<Symbol> {
+    let language = if jsx {
+        tree_sitter_typescript::LANGUAGE_TSX
+    } else {
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT
+    };
+    parsed(text, language.into(), typescript::walk)
+}
+
+pub fn document_symbols(doc: &SourceDoc) -> Option<Vec<Symbol>> {
+    if doc.kind != DocKind::Code {
+        return None;
+    }
+    match doc.language.as_deref()? {
+        "rust" => Some(rust_symbols(&doc.text)),
+        "python" => Some(python_symbols(&doc.text)),
+        "typescript" => {
+            let jsx = doc.uri.to_ascii_lowercase().ends_with(".tsx");
+            Some(typescript_symbols(&doc.text, jsx))
+        }
+        _ => None,
+    }
+}
+
+fn parsed(
+    text: &str,
+    language: Language,
+    walk: fn(Node, &str, &mut Vec<Raw>, usize),
+) -> Vec<Symbol> {
     let mut parser = Parser::new();
-    if parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .is_err()
-    {
+    if parser.set_language(&language).is_err() {
         return Vec::new();
     }
     let Some(tree) = parser.parse(text, None) else {
