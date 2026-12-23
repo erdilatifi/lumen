@@ -7,6 +7,7 @@ on:
       - desktop/**
       - crates/lumen-cli/**
       - crates/lumen-server/src/api/**
+      - crates/lumen-core/src/crash.rs
       - .github/workflows/desktop.yml
       - .github/workflows/release.yml
       - deploy/release/sign_windows.ps1
@@ -16,6 +17,7 @@ on:
       - desktop/**
       - crates/lumen-cli/**
       - crates/lumen-server/src/api/**
+      - crates/lumen-core/src/crash.rs
       - .github/workflows/desktop.yml
       - .github/workflows/release.yml
       - deploy/release/sign_windows.ps1

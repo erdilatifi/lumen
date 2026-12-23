@@ -901,6 +901,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         _ => {}
     }
     let mut config = ServerConfig::load(cli.data_dir.as_deref())?;
+    lumen_core::crash::record_panics(&config.data_dir, "lumen");
     config.no_llm |= cli.no_llm;
     if let Some(path) = &cli.glossary {
         config.glossary = Arc::new(lumen_verify::typed::Glossary::load(path)?);
