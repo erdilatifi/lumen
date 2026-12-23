@@ -1,5 +1,6 @@
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const DOC: &str = "# Borrowing\n\nAt any given time, you can have either one mutable reference or any number of immutable references. References must always be valid.\n";
 const QUESTION: &str = "How many mutable references can exist at a time?";
@@ -17,8 +18,9 @@ fn workspace(root: &Path) {
     std::fs::write(docs.join("borrowing.md"), DOC).unwrap();
 }
 
-fn lumen(root: &Path, data: &str, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lumen"))
+fn command(root: &Path, data: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lumen"));
+    command
         .args(args)
         .current_dir(root)
         .env("LUMEN_DATA_DIR", root.join(data))
@@ -28,8 +30,12 @@ fn lumen(root: &Path, data: &str, args: &[&str]) -> Output {
         .env("LUMEN_NO_LLM", "true")
         .env_remove("LUMEN_LLM_PROVIDER")
         .env_remove("LUMEN_PIPELINE")
-        .output()
-        .unwrap()
+        .env_remove("LUMEN_BACKUP_DIR");
+    command
+}
+
+fn lumen(root: &Path, data: &str, args: &[&str]) -> Output {
+    command(root, data, args).output().unwrap()
 }
 
 fn ok(output: &Output) -> String {
@@ -98,4 +104,53 @@ fn a_restored_backup_answers_like_the_original() {
     let over = lumen(root, "data", &["restore", backup.to_str().unwrap()]);
     assert!(!over.status.success());
     assert!(String::from_utf8_lossy(&over.stderr).contains("already holds a database"));
+}
+
+fn finished_backup(folder: &Path) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(folder)
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .find(|path| path.extension().is_none())
+}
+
+#[test]
+fn a_daily_backup_of_a_running_server_restores_elsewhere_without_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    workspace(root);
+    let docs = root.join("docs");
+    ok(&lumen(
+        root,
+        "data",
+        &["ingest", docs.to_str().unwrap(), "--collection", "docs"],
+    ));
+    let before = answer(root, "data");
+    for key in ["share.key", "proxy.token"] {
+        std::fs::write(root.join("data").join(key), "secret").unwrap();
+    }
+
+    let saved = root.join("saved");
+    let mut server = command(root, "data", &["serve", "--port", "0", "--supervised"])
+        .env("LUMEN_BACKUP_DIR", &saved)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while finished_backup(&saved).is_none() && started.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    drop(server.stdin.take());
+    server.wait().unwrap();
+    let backup = finished_backup(&saved).expect("no daily backup was written");
+
+    assert!(!backup.join("share.key").exists());
+    assert!(!backup.join("proxy.token").exists());
+    ok(&lumen(
+        root,
+        "second",
+        &["restore", backup.to_str().unwrap()],
+    ));
+    assert_eq!(answer(root, "second"), before);
 }
