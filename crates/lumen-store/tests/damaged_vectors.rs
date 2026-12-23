@@ -160,3 +160,44 @@ async fn damage_is_still_counted_after_an_interrupted_change() {
     assert_eq!(found(&reopened).await.len(), 2);
     assert_eq!(reopened.lost_rows().await.unwrap(), 2);
 }
+
+#[tokio::test]
+async fn a_cut_is_counted_from_the_checksums_when_no_entry_count_was_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = filled(dir.path()).await.path().to_path_buf();
+    for added_later in ["sums", "rows"] {
+        std::fs::remove_file(path.with_extension(added_later)).unwrap();
+    }
+    drop(FlatIndex::open(dir.path(), 8).unwrap());
+    let file = OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_len(8 + 8 * 4).unwrap();
+
+    for _ in 0..2 {
+        let index = FlatIndex::open(dir.path(), 8).unwrap();
+        assert_eq!(found(&index).await, [1]);
+        assert_eq!(index.lost_rows().await.unwrap(), 2);
+    }
+    let index = FlatIndex::open(dir.path(), 8).unwrap();
+    index.upsert(&[(4, unit(3))]).await.unwrap();
+    let reopened = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(reopened.lost_rows().await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn checksums_cut_short_while_first_written_are_completed_on_the_next_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = filled(dir.path()).await.path().to_path_buf();
+    let sums = path.with_extension("sums");
+    OpenOptions::new()
+        .write(true)
+        .open(&sums)
+        .unwrap()
+        .set_len(2 * 8)
+        .unwrap();
+    drop(FlatIndex::open(dir.path(), 8).unwrap());
+    change_bytes_of_entry(&path, 2);
+
+    let index = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(found(&index).await, [1, 2]);
+    assert_eq!(index.lost_rows().await.unwrap(), 1);
+}

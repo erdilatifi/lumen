@@ -290,7 +290,12 @@ impl FlatIndex {
     fn seal_if_unsealed(&self) -> Result<()> {
         {
             let _shared = self.current(false)?;
-            if !self.sealed(self.generation()).is_empty() {
+            let sealed = self.sealed(self.generation()).len();
+            let inner = self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?;
+            if sealed > 0 && sealed >= inner.ids.len() {
                 return Ok(());
             }
         }
@@ -400,7 +405,11 @@ impl FlatIndex {
         let outside = inner.stamp.is_some() && self.seen.load(Ordering::Acquire) == generation;
         let (expected, known) = match outside {
             true => (inner.sums.clone(), inner.ids.len() + inner.lost),
-            false => (self.sealed(generation), 0),
+            false => {
+                let sealed = self.sealed(generation);
+                let rows = sealed.len();
+                (sealed, rows)
+            }
         };
         let mut fresh = Inner {
             ids: Vec::with_capacity(count),
