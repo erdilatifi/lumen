@@ -5,9 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use lumen_core::{Error, Result};
-use lumen_server::secrets::{
-    Keychain, MemorySecrets, Secret, SecretPlace, SecretStore, Secrets,
-};
+use lumen_server::secrets::{Keychain, MemorySecrets, Secret, SecretPlace, SecretStore, Secrets};
 use lumen_store::{
     ConnectionMethod, ConnectionStatus, LOCAL_WORKSPACE, NewConnection, SecretRef, Store,
 };
@@ -143,18 +141,60 @@ fn a_key_goes_to_the_keychain_when_there_is_one() {
 
 #[test]
 fn without_a_keychain_the_key_lasts_until_lumen_closes_and_the_user_is_told() {
-    for open in [
-        Secrets::in_memory as fn() -> Secrets,
-        || Secrets::with_keychain(Box::new(Refusing)),
-    ] {
+    for open in [Secrets::in_memory as fn() -> Secrets, || {
+        Secrets::with_keychain(Box::new(Refusing))
+    }] {
         let secrets = open();
         let (name, place) = secrets.keep(&marked()).unwrap();
         assert_eq!(place, SecretPlace::UntilClosed);
         assert!(place.notice().unwrap().contains("until Lumen closes"));
         assert_eq!(secrets.read(&name).unwrap().unwrap().expose(), MARKED);
         drop(secrets);
-        assert!(!matches!(open().read(&name), Ok(Some(_))));
+        assert!(open().read(&name).is_err());
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_computer_without_a_keychain_says_so_and_writes_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let nowhere = format!("unix:path={}", dir.path().join("no-bus").display());
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_computer_without_a_keychain",
+            "--ignored",
+            "--nocapture",
+        ])
+        .current_dir(dir.path())
+        .env("DBUS_SESSION_BUS_ADDRESS", nowhere)
+        .env("HOME", dir.path())
+        .env("XDG_DATA_HOME", dir.path())
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "{text}");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "started by a_computer_without_a_keychain_says_so_and_writes_no_file"]
+fn a_computer_without_a_keychain() {
+    let error = Keychain::open().err().unwrap().to_string();
+    assert!(
+        error.contains("could not use the keychain of this computer"),
+        "{error}"
+    );
+    let secrets = Secrets::open();
+    let (name, place) = secrets.keep(&marked()).unwrap();
+    assert_eq!(place, SecretPlace::UntilClosed);
+    assert_eq!(secrets.read(&name).unwrap().unwrap().expose(), MARKED);
+    let later = Secrets::open().read(&name).unwrap_err().to_string();
+    assert!(later.contains("keychain"), "{later}");
+    assert!(!later.contains(MARKED), "{later}");
 }
 
 #[test]

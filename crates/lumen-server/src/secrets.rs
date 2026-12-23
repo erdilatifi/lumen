@@ -71,7 +71,9 @@ pub struct Keychain {
 }
 
 fn refused(e: keyring_core::Error) -> Error {
-    Error::Storage(format!("the keychain of this computer: {e}"))
+    Error::Storage(format!(
+        "Lumen could not use the keychain of this computer: {e}"
+    ))
 }
 
 impl Keychain {
@@ -207,7 +209,10 @@ impl Secrets {
         }
         match &self.keychain {
             Some(keychain) => keychain.read(name),
-            None => Ok(None),
+            None => Err(Error::Storage(
+                "the keychain of this computer cannot be used now, so a key saved in it earlier cannot be read"
+                    .into(),
+            )),
         }
     }
 

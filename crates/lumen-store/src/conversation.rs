@@ -874,6 +874,6 @@ mod tests {
         for table in &before {
             assert!(after.contains(table), "{}", table.0);
         }
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 23);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 24);
     }
 }

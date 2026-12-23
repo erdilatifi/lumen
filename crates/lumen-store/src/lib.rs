@@ -31,9 +31,7 @@ pub use artefacts::{
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
-pub use connection::{
-    Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef,
-};
+pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
     MessageStatus, NewMessage, PART_VERSION, Part, PartContent,

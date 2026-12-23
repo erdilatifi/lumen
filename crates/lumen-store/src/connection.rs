@@ -259,19 +259,16 @@ impl Store {
         id: &str,
         secret_ref: Option<&SecretRef>,
     ) -> Result<Option<SecretRef>> {
-        let conn = self.write();
-        let old = need(&conn, workspace, id)?.secret_ref;
-        conn.execute(
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let old = need(&tx, workspace, id)?.secret_ref;
+        tx.execute(
             "UPDATE connections SET secret_ref = ?3, status = 'unchecked', last_checked_at = NULL,
              capabilities = '{}', updated_at = ?4 WHERE workspace_id = ?1 AND id = ?2",
-            params![
-                workspace,
-                id,
-                secret_ref.map(SecretRef::as_str),
-                now_ms()
-            ],
+            params![workspace, id, secret_ref.map(SecretRef::as_str), now_ms()],
         )
         .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(old.filter(|old| Some(old) != secret_ref))
     }
 
@@ -492,10 +489,7 @@ mod tests {
         );
         missing(s.delete_connection("w2", &made.id).map(drop));
         missing(s.create_connection("w3", &new(None), "owner").map(drop));
-        assert_eq!(
-            s.connection(LOCAL_WORKSPACE, &made.id).unwrap(),
-            Some(made)
-        );
+        assert_eq!(s.connection(LOCAL_WORKSPACE, &made.id).unwrap(), Some(made));
     }
 
     #[test]
