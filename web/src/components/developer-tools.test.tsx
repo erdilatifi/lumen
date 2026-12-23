@@ -87,9 +87,16 @@ describe("Developer tools", { timeout: 20_000 }, () => {
     expect(app.state.location.pathname).toBe("/observatory");
   });
 
-  it("redraws with every frame only while switched on", async () => {
+  describe("frame counter", () => {
     let queued: FrameRequestCallback[] = [];
-    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => queued.push(callback));
+    beforeEach(() => {
+      queued = [];
+      const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => queued.push(callback));
+      return () => {
+        frames.mockRestore();
+        delete window.lumenStartSecret;
+      };
+    });
     const draw = () =>
       act(async () => {
         for (let round = 0; round < 5; round++) {
@@ -98,14 +105,27 @@ describe("Developer tools", { timeout: 20_000 }, () => {
           due.forEach((callback) => callback(performance.now()));
         }
       });
-    await open("/share");
-    await screen.findByRole("heading", { name: "Share" }, { timeout: 8000 });
-    await draw();
-    expect(queued).toHaveLength(0);
-    act(() => useApp.getState().setDeveloperTools(true));
-    await draw();
-    expect(queued).not.toHaveLength(0);
-    frames.mockRestore();
+    const openShare = async () => {
+      await open("/share");
+      await screen.findByRole("heading", { name: "Share" }, { timeout: 8000 });
+      await draw();
+    };
+
+    it("redraws with every frame only while switched on", async () => {
+      await openShare();
+      expect(queued).toHaveLength(0);
+      act(() => useApp.getState().setDeveloperTools(true));
+      await draw();
+      expect(queued).not.toHaveLength(0);
+    });
+
+    it("never redraws with every frame in the desktop app", async () => {
+      window.lumenStartSecret = Promise.resolve("secret");
+      act(() => useApp.getState().setDeveloperTools(true));
+      await openShare();
+      expect(queued).toHaveLength(0);
+      expect(screen.queryByTitle("Measured frame time of this page")).toBeNull();
+    });
   });
 
   it("remembers the choice on the device", async () => {

@@ -1,7 +1,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Moon, Radio, Search, Sun } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
-import { backend, replayOnly, switchMode } from "@/api/backend-context";
+import { backend, replayOnly, signedInByApp, switchMode } from "@/api/backend-context";
 import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
@@ -208,7 +208,7 @@ function StatusBar() {
         </>
       )}
       <span className="ml-auto" />
-      {developerTools && <FrameRate />}
+      {developerTools && !signedInByApp() && <FrameRate />}
       <Cell className="tabular hidden border-l text-muted sm:flex">{now.toLocaleTimeString([], { hour12: false })}</Cell>
     </footer>
   );
