@@ -173,9 +173,9 @@ pub async fn add_version(
         after: Some(body.after),
         ..NewVersion::default()
     };
-    let changed = e
-        .store
-        .add_output_version(LOCAL_WORKSPACE, &output.id, &new, &caller.principal())?;
+    let changed =
+        e.store
+            .add_output_version(LOCAL_WORKSPACE, &output.id, &new, &caller.principal())?;
     let current = changed.current_version_id.clone();
     Ok((StatusCode::CREATED, shown(&e, changed, &current)?))
 }
@@ -205,9 +205,12 @@ pub async fn restore_version(
     Path((id, version)): Path<(String, String)>,
 ) -> ApiResult<Json<OutputText>> {
     let output = e.writable_output(&caller, &id)?;
-    let changed = e
-        .store
-        .restore_output_version(LOCAL_WORKSPACE, &output.id, &version, &caller.principal())?;
+    let changed = e.store.restore_output_version(
+        LOCAL_WORKSPACE,
+        &output.id,
+        &version,
+        &caller.principal(),
+    )?;
     let current = changed.current_version_id.clone();
     shown(&e, changed, &current)
 }

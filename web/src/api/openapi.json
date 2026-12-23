@@ -10,6 +10,84 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/backup": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "backup_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/export": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "export_everything",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/restore": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "prepare_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "cancel_restore",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/v1/certify/items": {
       "get": {
         "tags": [
@@ -3233,6 +3311,54 @@
           }
         }
       },
+      "BackupFolder": {
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupStatus": {
+        "type": "object",
+        "required": [
+          "saved",
+          "restore_pending",
+          "previous"
+        ],
+        "properties": {
+          "daily_folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restore_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restore_pending": {
+            "type": "boolean"
+          },
+          "saved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Calibrated": {
         "type": "object",
         "required": [
@@ -4724,6 +4850,17 @@
           "csv"
         ]
       },
+      "Exported": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "Feedback": {
         "type": "object",
         "required": [
@@ -5854,12 +5991,16 @@
           "output_id",
           "number",
           "made_by",
+          "created_by",
           "created_at"
         ],
         "properties": {
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
           },
           "id": {
             "type": "string"

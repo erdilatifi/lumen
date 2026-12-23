@@ -245,7 +245,7 @@ async fn a_key_without_rights_sees_and_changes_no_result() {
     let (foreign, _) = saved(&e, project, OutputKind::Table, "| b |", "owner");
     let second = e
         .store
-        .add_output_version(LOCAL_WORKSPACE, &id, &NewVersion::default())
+        .add_output_version(LOCAL_WORKSPACE, &id, &NewVersion::default(), "owner")
         .unwrap()
         .current_version_id;
 
