@@ -284,6 +284,28 @@ pub fn remap(
     }
 }
 
+pub fn follow(diff: Option<&DiffMap>, old: &str, new: &str, start: usize, end: usize) -> Remap {
+    if let Some(found @ (Remap::Exact { .. } | Remap::Moved { .. })) =
+        diff.map(|d| d.span(start, end))
+    {
+        return found;
+    }
+    let anchor = Anchor::capture(old, start, end);
+    match remap(diff, new, &anchor, start, end) {
+        Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e }
+            if !same_neighbour(&anchor, &Anchor::capture(new, s, e)) =>
+        {
+            Remap::Stale
+        }
+        found => found,
+    }
+}
+
+fn same_neighbour(old: &Anchor, new: &Anchor) -> bool {
+    let same = |a: &str, b: &str| !a.trim().is_empty() && a == b;
+    same(&old.prefix, &new.prefix) || same(&old.suffix, &new.suffix)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,5 +475,48 @@ T
             remap_text(old, new, "Tea is free."),
             Remap::Moved { start: ns, end: ne }
         );
+    }
+
+    fn followed(old: &str, new: &str, part: &str) -> Remap {
+        let (start, end) = find(old, part);
+        let diff = DiffMap::new(old, new);
+        follow(diff.as_ref(), old, new, start, end)
+    }
+
+    #[test]
+    fn follow_keeps_a_place_that_only_shifted() {
+        let new = OLD.replace("# Limits\n", "# Räume 🏠\n\nAdded.\n");
+        let (start, end) = find(&new, "Caches expire hourly.");
+        assert_eq!(
+            followed(OLD, &new, "Caches expire hourly."),
+            Remap::Moved { start, end }
+        );
+    }
+
+    #[test]
+    fn follow_never_returns_a_place_with_other_text() {
+        let new = OLD.replace("thirty", "sixty");
+        assert!(matches!(
+            followed(OLD, &new, "The default timeout is thirty seconds."),
+            Remap::Changed { .. }
+        ));
+        let new = OLD.replace("Caches expire hourly.\n", "");
+        assert_eq!(followed(OLD, &new, "Caches expire hourly."), Remap::Stale);
+    }
+
+    #[test]
+    fn a_place_found_by_its_text_alone_needs_a_neighbour_it_had_before() {
+        let rule = "Refunds take 30 days.";
+        let old = format!("In the EU the law is strict. {rule} Ask the desk.");
+        let (start, end) = find(&old, rule);
+        let kept = format!("Totally new opening words here. {rule} Ask the desk.");
+        let (s, e) = find(&kept, rule);
+        assert_eq!(
+            follow(None, &old, &kept, start, end),
+            Remap::Moved { start: s, end: e }
+        );
+        let other = format!("This was true until 2019: {rule} It no longer is.");
+        assert_eq!(follow(None, &old, &other, start, end), Remap::Stale);
+        assert_eq!(follow(None, rule, &other, 0, end - start), Remap::Stale);
     }
 }

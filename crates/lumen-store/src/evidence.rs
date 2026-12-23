@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use lumen_core::remap::{DiffMap, Remap, follow};
 use lumen_core::span::Anchor;
 use lumen_core::text::CharMap;
 use lumen_core::{Error, Result, content_hash, now_ms};
@@ -20,6 +23,7 @@ stored_names!(EvidenceRole {
 stored_names!(VerdictState { Dirty = "dirty", Live = "live", Withdrawn = "withdrawn" });
 stored_names!(VerdictReason {
     Checked = "checked",
+    DocumentChanged = "document_changed",
     PlaceChanged = "place_changed",
     PlaceVanished = "place_vanished",
     DocumentRemoved = "document_removed"
@@ -79,11 +83,11 @@ pub struct VerdictEvent {
     pub created_at: i64,
 }
 
-struct Change<'a> {
-    from: Option<VerdictState>,
-    to: VerdictState,
-    reason: VerdictReason,
-    document: Option<(&'a str, u32)>,
+struct LinkedSpan {
+    id: String,
+    workspace: String,
+    start: usize,
+    end: usize,
 }
 
 fn verdict_row(r: &Row) -> rusqlite::Result<Verdict> {
@@ -143,24 +147,6 @@ fn first_verdict(conn: &Connection, workspace: &str, claim: &str) -> Result<Stri
     .optional()
     .map_err(db)?
     .ok_or_else(|| missing_claim(claim))
-}
-
-fn add_event(conn: &Connection, claim: &str, change: &Change, now: i64) -> Result<()> {
-    conn.execute(
-        "INSERT INTO verdict_events (claim_id, old_state, new_state, reason, document_id, document_revision, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            claim,
-            change.from.map(VerdictState::as_str),
-            change.to.as_str(),
-            change.reason.as_str(),
-            change.document.map(|d| d.0),
-            change.document.map(|d| d.1),
-            now
-        ],
-    )
-    .map_err(db)?;
-    Ok(())
 }
 
 fn add_span(
@@ -275,13 +261,116 @@ fn decide(
         ],
     )
     .map_err(db)?;
-    let change = Change {
-        from,
-        to,
-        reason: VerdictReason::Checked,
-        document: None,
-    };
-    add_event(conn, claim, &change, now)
+    conn.execute(
+        "INSERT INTO verdict_events (claim_id, old_state, new_state, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            claim,
+            from.map(VerdictState::as_str),
+            to.as_str(),
+            VerdictReason::Checked.as_str(),
+            now
+        ],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+fn live_spans(conn: &Connection, document: &str) -> Result<Vec<LinkedSpan>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT s.id, s.workspace_id, s.start, s.\"end\" FROM spans s
+             JOIN claim_evidence e ON e.span_id = s.id JOIN verdict_state v ON v.claim_id = e.claim_id
+             WHERE s.document_id = ?1 AND v.state = 'live' ORDER BY s.start, s.\"end\"",
+        )
+        .map_err(db)?;
+    collect(
+        stmt.query_map([document], |r| {
+            Ok(LinkedSpan {
+                id: r.get(0)?,
+                workspace: r.get(1)?,
+                start: r.get::<_, i64>(2)? as usize,
+                end: r.get::<_, i64>(3)? as usize,
+            })
+        })
+        .map_err(db)?,
+    )
+}
+
+fn mark_dirty(
+    conn: &Connection,
+    span: &str,
+    reason: VerdictReason,
+    (document, revision): (&str, u32),
+    now: i64,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO verdict_events (claim_id, old_state, new_state, reason, document_id, document_revision, created_at)
+         SELECT claim_id, state, 'dirty', ?2, ?3, ?4, ?5 FROM verdict_state
+         WHERE state = 'live' AND claim_id IN (SELECT claim_id FROM claim_evidence WHERE span_id = ?1)",
+        params![span, reason.as_str(), document, revision, now],
+    )
+    .map_err(db)?;
+    conn.execute(
+        "UPDATE verdict_state SET state = 'dirty', reason = ?2, decided_at = ?3
+         WHERE state = 'live' AND claim_id IN (SELECT claim_id FROM claim_evidence WHERE span_id = ?1)",
+        params![span, reason.as_str(), now],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+pub(crate) fn follow_revision(
+    conn: &Connection,
+    document: &str,
+    revision: u32,
+    text: &str,
+    now: i64,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO verdict_events (claim_id, old_state, new_state, reason, document_id, document_revision, created_at)
+         SELECT claim_id, state, state, ?2, ?1, ?3, ?4 FROM verdict_state
+         WHERE state = 'dirty' AND claim_id IN (SELECT e.claim_id FROM spans s
+             JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = ?1)",
+        params![document, VerdictReason::DocumentChanged.as_str(), revision, now],
+    )
+    .map_err(db)?;
+    let spans = live_spans(conn, document)?;
+    if spans.is_empty() {
+        return Ok(());
+    }
+    let old: String = conn
+        .query_row(
+            "SELECT text FROM document_revisions WHERE document_id = ?1 AND revision = ?2",
+            params![document, revision - 1],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    let diff = DiffMap::new(&old, text);
+    let mut kept = Vec::new();
+    let mut taken = HashSet::new();
+    for span in &spans {
+        let reason = match follow(diff.as_ref(), &old, text, span.start, span.end) {
+            Remap::Exact { start, end } | Remap::Moved { start, end }
+                if taken.insert((start, end)) =>
+            {
+                kept.push((span, (start, end)));
+                continue;
+            }
+            Remap::Changed { .. } => VerdictReason::PlaceChanged,
+            _ => VerdictReason::PlaceVanished,
+        };
+        mark_dirty(conn, &span.id, reason, (document, revision), now)?;
+    }
+    for (span, range) in kept {
+        let id = add_span(conn, &span.workspace, document, revision, range, text)?;
+        conn.execute(
+            "UPDATE claim_evidence SET span_id = ?2 WHERE span_id = ?1
+             AND claim_id IN (SELECT claim_id FROM verdict_state WHERE state = 'live')",
+            [&span.id, &id],
+        )
+        .map_err(db)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn drop_unused_spans(conn: &Connection) -> Result<()> {

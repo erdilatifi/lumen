@@ -47,3 +47,15 @@ CREATE TABLE verdict_events (
 CREATE INDEX verdict_events_by_claim ON verdict_events (claim_id, id);
 CREATE TRIGGER verdict_events_never_change BEFORE UPDATE ON verdict_events
 BEGIN SELECT RAISE(ABORT, 'a verdict event is never changed'); END;
+
+CREATE TRIGGER removed_documents_need_checks AFTER UPDATE OF removed_at ON documents
+WHEN OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL
+BEGIN
+    INSERT INTO verdict_events (claim_id, old_state, new_state, reason, document_id, document_revision, created_at)
+    SELECT claim_id, state, 'dirty', 'document_removed', NEW.id, NEW.revision, NEW.removed_at FROM verdict_state
+    WHERE state IN ('live', 'dirty') AND claim_id IN (SELECT e.claim_id FROM spans s
+        JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = NEW.id);
+    UPDATE verdict_state SET state = 'dirty', reason = 'document_removed', decided_at = NEW.removed_at
+    WHERE state = 'live' AND claim_id IN (SELECT e.claim_id FROM spans s
+        JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = NEW.id);
+END;

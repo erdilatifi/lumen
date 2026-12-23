@@ -1,12 +1,18 @@
 use super::*;
 use crate::meta::tests::answer_trace;
 use crate::workspace::tests::{assert_rows_kept, dump, older_database};
-use crate::{ClaimDraft, ClaimRecord, LOCAL_WORKSPACE, Sampling};
+use crate::{
+    ClaimDraft, ClaimRecord, DEFAULT_PROJECT, ItemState, LOCAL_WORKSPACE, NewSource, Sampling,
+    SeenFile, SourceItem, SourceListing,
+};
 use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const HERE: &str = LOCAL_WORKSPACE;
 const RULE: &str = "Refunds take 30 days.";
+const NOON: &str = "Parcels leave at noon.";
 const TEXT: &str = "# Räume 🏠\n\nRefunds take 30 days.\n\nParcels leave at noon.\n";
 
 struct Desk {
@@ -114,6 +120,44 @@ impl Desk {
                 [claim],
             )
             .unwrap();
+    }
+
+    fn last_event(&self, claim: &str) -> VerdictEvent {
+        let events = self.store.verdict_events(HERE, claim).unwrap();
+        events.last().unwrap().clone()
+    }
+
+    fn path(&self) -> std::path::PathBuf {
+        self.dir.path().join("lumen.db")
+    }
+
+    fn started_sync(&self, document: &Document) -> String {
+        let s = &self.store;
+        let new = NewSource {
+            project_id: DEFAULT_PROJECT.into(),
+            collection_id: self.collection.clone(),
+            location: "/notes".into(),
+            ..NewSource::default()
+        };
+        let source = s.create_source(HERE, &new, "owner").unwrap().id;
+        let run = s.start_sync(HERE, &source).unwrap();
+        let listing = SourceListing {
+            files: vec![SeenFile {
+                path: document.uri.clone(),
+                uri: document.uri.clone(),
+                ..SeenFile::default()
+            }],
+            ..SourceListing::default()
+        };
+        s.apply_listing(HERE, &run, &listing).unwrap();
+        let item = SourceItem {
+            path: document.uri.clone(),
+            document_id: Some(document.id.clone()),
+            state: ItemState::Ok,
+            ..SourceItem::default()
+        };
+        s.record_item(HERE, &run, &item).unwrap();
+        run
     }
 
     fn count(&self, table: &str) -> i64 {
@@ -318,7 +362,7 @@ fn deleting_an_answer_removes_its_rows_and_keeps_those_of_others() {
     let d = desk();
     let doc = d.write("a.md", TEXT);
     let rule = place(&doc, TEXT, RULE);
-    let noon = place(&doc, TEXT, "Parcels leave at noon.");
+    let noon = place(&doc, TEXT, NOON);
     d.live("t1", &[rule.clone(), noon]);
     let kept = d.live("t2", &[rule]);
     d.store.forget_trace("t1", 5).unwrap().unwrap();
@@ -330,6 +374,302 @@ fn deleting_an_answer_removes_its_rows_and_keeps_those_of_others() {
     for table in ["spans", "claim_evidence", "verdict_state", "verdict_events"] {
         assert_eq!(d.count(table), 0, "{table}");
     }
+}
+
+#[test]
+fn a_place_that_only_moved_is_linked_again_and_stays_live() {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let context = Place {
+        role: EvidenceRole::Context,
+        score: 0.4,
+        ..place(&doc, TEXT, NOON)
+    };
+    let claim = d.live("t1", &[place(&doc, TEXT, RULE), context.clone()]);
+    let other = d.live("t2", &[place(&doc, TEXT, RULE)]);
+    let before = d.verdict(&claim);
+    let text = TEXT.replace("Räume 🏠\n", "Räume 🏠🏠\n\nAn added line.\n");
+    let doc = d.write("a.md", &text);
+    assert_eq!(doc.revision, 2);
+    assert_eq!(d.support(&claim), Support::Supported);
+    assert_eq!(d.support(&other), Support::Supported);
+    assert_eq!(d.verdict(&claim), before);
+    let moved = Place {
+        role: EvidenceRole::Context,
+        score: 0.4,
+        ..place(&doc, &text, NOON)
+    };
+    assert_ne!(moved.start, context.start);
+    assert_eq!(
+        d.store.claim_places(HERE, &claim).unwrap(),
+        [place(&doc, &text, RULE), moved]
+    );
+    let hashes: Vec<String> = collect(
+        d.store
+            .read()
+            .prepare("SELECT text_hash FROM spans WHERE revision = 2 ORDER BY start")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(hashes, [content_hash(RULE), content_hash(NOON)]);
+    assert_eq!(d.count("spans"), 4);
+}
+
+#[test]
+fn a_changed_or_vanished_place_makes_only_its_sentences_dirty() {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let same = d.write("b.md", TEXT);
+    let changed = d.live("t1", &[place(&doc, TEXT, RULE)]);
+    let kept = d.live("t2", &[place(&doc, TEXT, NOON)]);
+    let elsewhere = d.live("t3", &[place(&same, TEXT, RULE)]);
+    let both = d.live("t4", &[place(&doc, TEXT, RULE), place(&doc, TEXT, NOON)]);
+    let text = TEXT.replace("30 days", "14 days");
+    d.write("a.md", &text);
+    for claim in [&changed, &both] {
+        assert_eq!(d.support(claim), Support::NeedsCheck);
+        assert_eq!(d.verdict(claim).state, VerdictState::Dirty);
+        assert_eq!(d.verdict(claim).reason, VerdictReason::PlaceChanged);
+        let event = d.last_event(claim);
+        assert_eq!(event.old_state, Some(VerdictState::Live));
+        assert_eq!(event.new_state, VerdictState::Dirty);
+        assert_eq!(event.reason, VerdictReason::PlaceChanged);
+        assert_eq!(event.document_id.as_deref(), Some(doc.id.as_str()));
+        assert_eq!(event.document_revision, Some(2));
+        assert_eq!(d.store.verdict_events(HERE, claim).unwrap().len(), 2);
+    }
+    assert_eq!(d.support(&kept), Support::Supported);
+    assert_eq!(d.support(&elsewhere), Support::Supported);
+    d.write("a.md", &text.replace(NOON, ""));
+    assert_eq!(d.support(&kept), Support::NeedsCheck);
+    assert_eq!(d.verdict(&kept).reason, VerdictReason::PlaceVanished);
+    assert_eq!(d.support(&elsewhere), Support::Supported);
+}
+
+#[test]
+fn a_change_of_a_place_with_any_role_makes_the_sentence_dirty() {
+    for role in [EvidenceRole::Context, EvidenceRole::Contradict] {
+        let d = desk();
+        let doc = d.write("a.md", TEXT);
+        let noon = Place {
+            role,
+            ..place(&doc, TEXT, NOON)
+        };
+        let claim = d.live("t1", &[place(&doc, TEXT, RULE), noon]);
+        d.write("a.md", &TEXT.replace("noon", "dusk"));
+        assert_eq!(d.support(&claim), Support::NeedsCheck, "{role:?}");
+        assert_eq!(d.verdict(&claim).state, VerdictState::Dirty, "{role:?}");
+    }
+}
+
+#[test]
+fn two_places_that_end_up_as_one_make_the_sentence_dirty() {
+    let d = desk();
+    let part = format!("{RULE} Ask the desk on the ground floor before you send a parcel.");
+    let filler = |word: &str| format!("{word} ").repeat(400);
+    let before = format!("{part} {} {part}", filler("alpha"));
+    let doc = d.write("a.md", &before);
+    let first = place(&doc, &before, RULE);
+    let start = before.rfind(RULE).unwrap();
+    let second = Place {
+        start,
+        end: start + RULE.len(),
+        ..first.clone()
+    };
+    let both = d.live("t1", &[first.clone(), second]);
+    let one = d.live("t2", &[first]);
+    let after = format!("{} {part} {}", filler("bravo"), filler("gamma"));
+    let doc = d.write("a.md", &after);
+    assert_eq!(d.verdict(&both).state, VerdictState::Dirty);
+    assert_eq!(d.support(&one), Support::Supported);
+    assert_eq!(
+        d.store.claim_places(HERE, &one).unwrap(),
+        [place(&doc, &after, RULE)]
+    );
+}
+
+#[test]
+fn dirty_ends_only_with_a_check_that_saw_the_newest_text() {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let claim = d.live("t1", &[place(&doc, TEXT, RULE)]);
+    d.write("a.md", &TEXT.replace("30 days", "14 days"));
+    let seen = d.verdict(&claim).last_event;
+    let back = d.write("a.md", TEXT);
+    assert_eq!(d.support(&claim), Support::NeedsCheck);
+    assert_eq!(d.last_event(&claim).reason, VerdictReason::DocumentChanged);
+    let by = by("second");
+    refused(
+        d.store
+            .finish_check(HERE, &claim, seen, &CheckResult::NotSupported, &by),
+    );
+    let seen = d.verdict(&claim).last_event;
+    let supported = CheckResult::Supported(vec![place(&back, TEXT, RULE)]);
+    d.store
+        .finish_check(HERE, &claim, seen, &supported, &by)
+        .unwrap();
+    assert_eq!(d.support(&claim), Support::Supported);
+    d.write("a.md", "Nothing is left.");
+    let seen = d.verdict(&claim).last_event;
+    d.store
+        .finish_check(HERE, &claim, seen, &CheckResult::NotSupported, &by)
+        .unwrap();
+    let events = d.store.verdict_events(HERE, &claim).unwrap().len();
+    d.write("a.md", TEXT);
+    assert_eq!(d.support(&claim), Support::Withdrawn);
+    assert_eq!(d.store.verdict_events(HERE, &claim).unwrap().len(), events);
+}
+
+#[test]
+fn removing_a_document_makes_its_sentences_dirty_and_bringing_it_back_does_not_help() {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let same = d.write("b.md", TEXT);
+    let claim = d.live("t1", &[place(&doc, TEXT, RULE)]);
+    let changed = d.live("t2", &[place(&doc, TEXT, NOON), place(&same, TEXT, NOON)]);
+    let elsewhere = d.live("t3", &[place(&same, TEXT, RULE)]);
+    d.write("b.md", &TEXT.replace("noon", "dusk"));
+    let seen = d.verdict(&changed).last_event;
+    let run = d.started_sync(&doc);
+    d.store
+        .apply_listing(HERE, &run, &SourceListing::default())
+        .unwrap();
+    assert_eq!(d.verdict(&claim).state, VerdictState::Dirty);
+    assert_eq!(d.verdict(&claim).reason, VerdictReason::DocumentRemoved);
+    let event = d.last_event(&claim);
+    assert_eq!(event.old_state, Some(VerdictState::Live));
+    assert_eq!(event.document_id.as_deref(), Some(doc.id.as_str()));
+    assert_eq!(event.document_revision, Some(1));
+    assert_eq!(
+        d.last_event(&changed).reason,
+        VerdictReason::DocumentRemoved
+    );
+    refused(d.store.finish_check(
+        HERE,
+        &changed,
+        seen,
+        &CheckResult::NotSupported,
+        &by("second"),
+    ));
+    assert_eq!(d.support(&elsewhere), Support::Supported);
+    assert_eq!(d.write("a.md", TEXT).revision, 1);
+    assert_eq!(d.support(&claim), Support::NeedsCheck);
+}
+
+const CHILD_DATABASE: &str = "LUMEN_TEST_EVIDENCE_DATABASE";
+const CHILD_STOP: &str = "LUMEN_TEST_EVIDENCE_STOP";
+const CHILD_RUN: &str = "LUMEN_TEST_EVIDENCE_RUN";
+
+fn change_documents(s: &Store, run: Option<&str>) {
+    if let Some(run) = run {
+        s.apply_listing(HERE, run, &SourceListing::default())
+            .unwrap();
+        return;
+    }
+    let doc = SourceDoc {
+        uri: "a.md".into(),
+        title: "a.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: format!("Added.\n\n{}", TEXT.replace("30 days", "14 days")),
+    };
+    let collection = s.collection("docs").unwrap().unwrap().id;
+    s.upsert_document(&collection, &doc).unwrap();
+}
+
+fn at_each_row(s: &Store, mut act: impl FnMut(usize) + Send + 'static) {
+    let mut rows = 0;
+    s.write()
+        .update_hook(Some(move |_, _: &str, _: &str, _| {
+            act(rows);
+            rows += 1;
+        }))
+        .unwrap();
+}
+
+#[test]
+fn child_that_is_stopped() {
+    let (Ok(path), Ok(stop)) = (std::env::var(CHILD_DATABASE), std::env::var(CHILD_STOP)) else {
+        return;
+    };
+    let stop: usize = stop.parse().unwrap();
+    let reached = Path::new(&path).with_extension("reached");
+    let s = Store::open(Path::new(&path)).unwrap();
+    at_each_row(&s, move |row| {
+        if row == stop {
+            std::fs::write(&reached, "").unwrap();
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    });
+    change_documents(&s, std::env::var(CHILD_RUN).ok().as_deref());
+}
+
+fn killed_at(path: &Path, stop: usize, run: Option<&str>) {
+    let reached = path.with_extension("reached");
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", "evidence::tests::child_that_is_stopped"])
+        .env(CHILD_DATABASE, path)
+        .env(CHILD_STOP, stop.to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(run) = run {
+        command.env(CHILD_RUN, run);
+    }
+    let mut child = command.spawn().unwrap();
+    while !reached.exists() {
+        assert!(child.try_wait().unwrap().is_none(), "ended before {stop}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::fs::remove_file(reached).unwrap();
+}
+
+fn stopped_at_every_row(removal: bool) {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let changed = d.live("t1", &[place(&doc, TEXT, RULE)]);
+    let moved = d.live("t2", &[place(&doc, TEXT, NOON)]);
+    let run = removal.then(|| d.started_sync(&doc));
+    let before = dump(&d.path());
+    let copy = d.dir.path().join("copy.db");
+    d.store.backup_into(&copy).unwrap();
+    let rows = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = rows.clone();
+    let s = Store::open(&copy).unwrap();
+    at_each_row(&s, move |row| {
+        counted.store(row + 1, std::sync::atomic::Ordering::SeqCst);
+    });
+    change_documents(&s, run.as_deref());
+    let rows = rows.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(rows >= 6, "{rows}");
+    for stop in 0..rows {
+        killed_at(&d.path(), stop, run.as_deref());
+        assert_eq!(dump(&d.path()), before, "stop {stop}");
+        assert_eq!(d.support(&changed), Support::Supported);
+        assert_eq!(d.support(&moved), Support::Supported);
+    }
+    change_documents(&d.store, run.as_deref());
+    assert_eq!(d.verdict(&changed).state, VerdictState::Dirty);
+    let expected = if removal {
+        Support::NeedsCheck
+    } else {
+        Support::Supported
+    };
+    assert_eq!(d.support(&moved), expected);
+}
+
+#[test]
+fn a_new_revision_stopped_at_any_row_leaves_the_old_text_and_the_old_verdicts() {
+    stopped_at_every_row(false);
+}
+
+#[test]
+fn a_removal_stopped_at_any_row_leaves_the_document_and_the_old_verdicts() {
+    stopped_at_every_row(true);
 }
 
 fn upgraded_from(version: i64) {
@@ -362,5 +702,66 @@ fn upgraded_from(version: i64) {
 fn an_upgrade_from_an_older_schema_keeps_every_row_and_old_answers_are_unknown() {
     for version in [9, 21, 24, 25, 26] {
         upgraded_from(version);
+    }
+}
+
+#[test]
+#[ignore = "run by hand in release mode to measure marking"]
+fn marking_a_document_with_a_thousand_linked_sentences_takes_under_a_second() {
+    const SENTENCES: usize = 1000;
+    const RUNS: usize = 40;
+    let line = |i: usize, run: usize| {
+        format!(
+            "Rule {i} of version {run} says that parcel number {i} leaves the building on day {i} of the plan."
+        )
+    };
+    let text = |run: usize, joint: &str| {
+        let lines: Vec<_> = (0..SENTENCES).map(|i| line(i, run)).collect();
+        lines.join(joint)
+    };
+    let few = |run: usize, joint: &str| {
+        let changed = text(0, joint).replace(&line(500, 0), &line(500, run));
+        format!("Added in {run}.{joint}{changed}")
+    };
+    for (name, joint, whole) in [
+        ("one sentence changed, all moved", "\n", false),
+        ("one sentence changed, one long line", " ", false),
+        ("every sentence changed", "\n", true),
+        ("every sentence changed, one long line", " ", true),
+    ] {
+        let mut times = Vec::new();
+        let mut plain = Vec::new();
+        for run in 1..=RUNS {
+            let d = desk();
+            let before = text(0, joint);
+            let after = if whole {
+                text(run, joint)
+            } else {
+                few(run, joint)
+            };
+            d.write("plain.md", &before);
+            let started = Instant::now();
+            d.write("plain.md", &after);
+            plain.push(started.elapsed());
+            let doc = d.write("a.md", &before);
+            for i in 0..SENTENCES {
+                d.live(&format!("t{i}"), &[place(&doc, &before, &line(i, 0))]);
+            }
+            let started = Instant::now();
+            d.write("a.md", &after);
+            times.push(started.elapsed());
+            let dirty = d.store.dirty_claims(HERE, SENTENCES).unwrap().len();
+            assert_eq!(dirty, if whole { SENTENCES } else { 1 }, "{name}");
+        }
+        times.sort();
+        plain.sort();
+        let p95 = times[RUNS * 95 / 100 - 1];
+        println!(
+            "{name}: median {:?}, 95% under {p95:?}, slowest {:?}; without links median {:?}",
+            times[RUNS / 2],
+            times[RUNS - 1],
+            plain[RUNS / 2]
+        );
+        assert!(p95 < Duration::from_secs(1), "{name}");
     }
 }
