@@ -150,10 +150,9 @@ async fn fetch(
     let mut bytes = Vec::new();
     let mut attempt = 0;
     loop {
-        let resumed = !bytes.is_empty();
         let failure = match receive(client, spec, url, target, &mut bytes).await {
-            Ok(()) => match checked(url, &bytes, sha256) {
-                Err(_) if resumed => {
+            Ok(kept) => match checked(url, &bytes, sha256) {
+                Err(_) if kept > 0 => {
                     bytes.clear();
                     Failure::passing("the resumed file did not match its checksum".into())
                 }
@@ -257,7 +256,7 @@ async fn receive(
     url: &str,
     target: &Path,
     bytes: &mut Vec<u8>,
-) -> std::result::Result<(), Failure> {
+) -> std::result::Result<usize, Failure> {
     let mut request = client.get(url);
     if !bytes.is_empty() {
         request = request.header(RANGE, format!("bytes={}-", bytes.len()));
@@ -275,6 +274,7 @@ async fn receive(
             return Err(Failure::passing("the server sent the wrong part".into()));
         }
     }
+    let kept = bytes.len();
     let total = response
         .content_length()
         .map(|rest| rest + bytes.len() as u64)
@@ -290,7 +290,7 @@ async fn receive(
             }
         }
     }
-    Ok(())
+    Ok(kept)
 }
 
 fn client(idle: Duration) -> Result<reqwest::Client> {
@@ -507,6 +507,15 @@ mod tests {
         let error = done.unwrap_err().to_string();
         assert!(error.contains("checksum mismatch"), "{error}");
         assert_eq!(requests.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_whole_file_after_a_cut_is_not_tried_again() {
+        let wrong = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 3\r\n\r\nxyz";
+        let (done, requests) = fetched(vec![CUT, wrong]).await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("checksum mismatch"), "{error}");
+        assert_eq!(requests.len(), 2);
     }
 
     #[tokio::test]
