@@ -6,6 +6,7 @@ mod restarts;
 mod server;
 mod session;
 mod supervisor;
+mod update;
 
 use std::io;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             bring_forward(app);
         }))
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = data_dir(app.handle())?;
             let logs = Logs::start(&data_dir)?;
@@ -67,8 +69,10 @@ fn main() {
                 shipped: app.path().resource_dir()?,
                 data: data_dir,
             };
-            let supervisor = Supervisor::start(app.handle().clone(), folders, logs, session);
+            let supervisor =
+                Supervisor::start(app.handle().clone(), folders.clone(), logs, session);
             app.manage(supervisor);
+            update::set_up(app.handle(), folders)?;
             Ok(())
         })
         .build(tauri::generate_context!())

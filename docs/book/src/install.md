@@ -30,6 +30,8 @@ The desktop app is Lumen in its own window, with no terminal and no browser. Its
 
 Your documents and settings are in `%LOCALAPPDATA%\app.lumen.desktop\data` on Windows and `~/.local/share/app.lumen.desktop/data` on Linux. Models are in `~/.cache/lumen/models`, which the command line program also uses.
 
+A build that has an update key has an **Updates** menu. It asks before it installs, can skip a version or ask again in a day, and can update from a signed file on a computer without internet. A download that breaks continues where it stopped, and anything that fails leaves the installed version as it was. The Debian package is downloaded and checked, and you install it yourself. No published build has a key yet. Docker and PyPI installs do not update themselves: pin a version, and change the pin to upgrade or go back.
+
 Removing the app keeps your data. On Windows the uninstaller has a box, "Delete the application data", that is empty unless you tick it; `uninstall.exe /S /DELETEAPPDATA` does the same without a window. It does not remove the models. On Linux, remove the folders above yourself if you do not want them.
 
 ## Python wheel
