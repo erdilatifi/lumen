@@ -110,7 +110,7 @@ function TopBar() {
       <label className="sr-only" htmlFor="collection">Collection</label>
       <Select
         id="collection"
-        className="h-7 w-44 min-w-0 shrink border-transparent bg-transparent px-1 font-mono text-xs hover:border-line"
+        className="h-7 w-44 min-w-0 shrink border-transparent bg-transparent pl-2 pr-5 font-mono text-xs hover:border-line"
         value={collection?.name ?? ""}
         onChange={(e) => setCollection(e.target.value)}
       >
