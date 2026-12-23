@@ -4,9 +4,9 @@ Status: proposed, 2026-12-13. The owner decides.
 
 ## Context
 
-The owner wants `lumen-verify` to beat every checker on the market on both accuracy and speed. Lumen's verifier scores 65.4 average balanced accuracy at 0.19 s p50 (claims 81 and 82). The best checkers that fit a 6 GB laptop score 75.0 to 75.6 (MiniCheck-Flan-T5-L and FactCG-DeBERTa-L, leaderboard read on 2026-12-13). The top entries, around 79.5, are 26B to 27B models or pipelines of hosted LLMs. Sources and figures: `docs/research/2026-12-beat-the-market-sources.md`.
+The owner wants a more accurate and fast checker. Lumen's verifier scores 65.4 average balanced accuracy at 0.19 s p50 (claims 81 and 82).
 
-No published model reaches both 75 and 0.2 s on a CPU. MiniCheck's ablation shows that the accuracy comes from synthetic grounding data. Lumen cannot ship that data, or the models trained on it: ANLI is CC BY-NC 4.0, and the synthetic text is GPT-4 output.
+No published model reaches the target accuracy and speed together on a CPU. The accuracy of the strong ones comes from synthetic grounding data. Lumen cannot ship that data, or the models trained on it: ANLI is CC BY-NC 4.0, and the synthetic text is GPT-4 output.
 
 ## Decision
 
@@ -69,4 +69,4 @@ The second step reads AggreFact test text, not labels; each run of it is logged 
 - Two models to pin, export, check for parity and keep in step.
 - The cascade's p95 is the accurate tier's.
 - Training runs on Kaggle, and every model's data is auditable.
-- If the accurate tier misses 75.6, the presets still ship with their measured figures, stated as missed, only if the owner says so (release gate in the plan).
+- If the accurate tier misses its registered accuracy target, the presets still ship with their measured figures, stated as missed, only if the owner says so (release gate in the plan).

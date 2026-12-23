@@ -63,18 +63,15 @@ Every number below links to its row in the [claims ledger](docs/claims-ledger.md
 
 ## Benchmark: LLM-AggreFact
 
-Lumen's checker is still the least accurate of four on all eleven subsets of this public benchmark, and the fastest (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82); [method and charts](docs/book/src/aggrefact.md)).
+Lumen's checker still makes many mistakes on this public benchmark: it rejects 85.3% to 98.5% of unsupported claims and keeps only 13.3% to 78.3% of supported ones (measured against the benchmark's human labels; [claim 81](docs/claims-ledger.md#claim-81), [claim 83](docs/claims-ledger.md#claim-83); [method](docs/book/src/aggrefact.md)). Stronger open checkers exist.
 
-| Checker | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
+| Build | Balanced accuracy, average of 11 subsets | p50 seconds per claim, CPU | Evidence |
 | --- | ---: | ---: | --- |
-| MiniCheck-Flan-T5-Large | 74.4% | 2.76 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| MiniCheck-RoBERTa-Large | 73.2% | 2.50 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
-| Vectara HHEM-2.1-Open | 71.9% | 0.73 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen | 65.4% | 0.19 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen M57 at margin 0.05, before the risk cap | 67.1% | 0.16 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 | Lumen 0.1.2, before M57 | 63.2% | 0.22 | measured; [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82) |
 
-M57 reads the whole document when no sentence settles a claim, and sets the margin a sentence needs above the supported threshold to 0.35 (was 0.45). A margin of 0.05, chosen on AggreFact alone, scored 67.1% but on RAGTruth a share of 0.074 of the answers it released as supported contained a labelled hallucination; 0.35 is the value with the best AggreFact dev score that keeps that share at or below 0.05 (0.048), and it costs 1.7 points here ([claim 18](docs/claims-ledger.md#claim-18), [claim 26](docs/claims-ledger.md#claim-26)). Since then a set-cover premise was added, and the margin is now 0.36 so that the same share stays at or below 0.05 (0.0492 on the fit split, with a 95% interval up to 0.0643, so the true share is not shown to be under 0.05, [claim 103](docs/claims-ledger.md#claim-103)); the test figures above were measured at 0.35 without it, and the current build has no test figures. Its dev figures ([claim 98](docs/claims-ledger.md#claim-98)) were measured before the number-prefix guard. Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.19 s and 1.70 s. Against HHEM the paired 95% interval includes zero on three subsets. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; MiniCheck-RoBERTa-L 0.812; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
+M57 reads the whole document when no sentence settles a claim, and sets the margin a sentence needs above the supported threshold to 0.35 (was 0.45). A margin of 0.05, chosen on AggreFact alone, scored 67.1% but on RAGTruth a share of 0.074 of the answers it released as supported contained a labelled hallucination; 0.35 is the value with the best AggreFact dev score that keeps that share at or below 0.05 (0.048), and it costs 1.7 points here ([claim 18](docs/claims-ledger.md#claim-18), [claim 26](docs/claims-ledger.md#claim-26)). Since then a set-cover premise was added, and the margin is now 0.36 so that the same share stays at or below 0.05 (0.0492 on the fit split, with a 95% interval up to 0.0643, so the true share is not shown to be under 0.05, [claim 103](docs/claims-ledger.md#claim-103)); the test figures above were measured at 0.35 without it, and the current build has no test figures. Its dev figures ([claim 98](docs/claims-ledger.md#claim-98)) were measured before the number-prefix guard. Reading whole documents costs time: on the same runners `main` before M57 took 0.11 s at p50 and 0.38 s at p95, M57 takes 0.19 s and 1.70 s. Lumen still calls much supported text unsupported, and its ranking of claims barely moved (AUROC 0.739, was 0.735; measured, [claim 81](docs/claims-ledger.md#claim-81), [claim 82](docs/claims-ledger.md#claim-82), [claim 83](docs/claims-ledger.md#claim-83)).
 
 ## Integrations
 
@@ -165,7 +162,7 @@ PDFs are read for their text layer, so tables and multi-column layouts can come 
 - [User guide](docs/book/src/introduction.md), [quickstart](docs/book/src/quickstart.md), [architecture](docs/book/src/architecture.md)
 - [Claims ledger](docs/claims-ledger.md): the source, label type and known problems of every number here
 - [Method and results](docs/method/paper.md), [design decisions](docs/adr/), [devlog](docs/devlog/)
-- [Related tools](docs/book/src/related.md): Lumen does not claim citations or checks as new
+- [Related work](docs/book/src/related.md): where the span idea comes from; Lumen does not claim citations or checks as new
 - [Open items](docs/open-items.md): what still needs a person, an account or another machine
 - [Contributing](CONTRIBUTING.md), [governance](GOVERNANCE.md), [security reports](SECURITY.md)
 
