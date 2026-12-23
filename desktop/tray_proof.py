@@ -1,9 +1,10 @@
 import argparse
 import ctypes
 import os
+import subprocess
+import sys
 import tempfile
 import threading
-import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -29,10 +30,15 @@ class Tray:
     def __init__(self) -> None:
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.host = False
+        self.answers = 0
         self.items: list[tuple[str, str]] = []
         interface = Gio.DBusNodeInfo.new_for_xml(WATCHER_XML).interfaces[0]
         self.bus.register_object(WATCHER_PATH, interface, self.registered, self.read, None)
-        Gio.bus_own_name_on_connection(self.bus, WATCHER, Gio.BusNameOwnerFlags.NONE, None, None)
+        request = GLib.Variant("(su)", (WATCHER, 4))
+        bus = "org.freedesktop.DBus"
+        self.bus.call_sync(
+            bus, "/org/freedesktop/DBus", bus, "RequestName", request, None, Gio.DBusCallFlags.NONE, 5000, None
+        )
         threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
 
     def registered(self, _bus, sender, _path, _interface, _method, parameters, invocation) -> None:
@@ -41,8 +47,13 @@ class Tray:
 
     def read(self, _bus, _sender, _path, _interface, name) -> GLib.Variant:
         if name == "IsStatusNotifierHostRegistered":
+            GLib.idle_add(self.answered)
             return GLib.Variant("b", self.host)
         return GLib.Variant("as", []) if name == "RegisteredStatusNotifierItems" else GLib.Variant("i", 0)
+
+    def answered(self) -> bool:
+        self.answers += 1
+        return GLib.SOURCE_REMOVE
 
     def show(self, host: bool) -> None:
         self.host = host
@@ -54,13 +65,22 @@ class Tray:
         answer = self.bus.call_sync(name, path, interface, method, parameters, None, Gio.DBusCallFlags.NONE, 5000, None)
         return answer.unpack()
 
-    def click(self, label: str) -> None:
-        wait_until("the tray icon", 30, lambda: bool(self.items))
+    def show_and_let_lumen_notice(self) -> None:
+        before = self.answers
+        self.show(True)
+        wait_until("Lumen to ask for the host", 10, lambda: self.answers > before)
+        self.entries()
+
+    def entries(self) -> tuple[str, dict[str, int]]:
         question = GLib.Variant("(ss)", ("org.kde.StatusNotifierItem", "Menu"))
         (menu,) = self.call(self.items[-1][1], "org.freedesktop.DBus.Properties", "Get", question)
         layout = GLib.Variant("(iias)", (0, -1, []))
         _, (_, _, entries) = self.call(menu, "com.canonical.dbusmenu", "GetLayout", layout)
-        found = {properties.get("label", "").replace("_", ""): number for number, properties, _ in entries}
+        return menu, {properties.get("label", "").replace("_", ""): number for number, properties, _ in entries}
+
+    def click(self, label: str) -> None:
+        wait_until("the tray icon", 30, lambda: bool(self.items))
+        menu, found = self.entries()
         event = GLib.Variant("(isvu)", (found[label], "clicked", GLib.Variant("i", 0), 0))
         self.call(menu, "com.canonical.dbusmenu", "Event", event)
 
@@ -153,8 +173,9 @@ def stays_in_the_tray(program: Path, data: Path, tray: Tray, screen: Screen) -> 
         hidden(screen, app)
         tray.show(False)
         visible(screen, "back when the tray is gone")
-        tray.show(True)
-        time.sleep(1)
+        subprocess.run([program], env=app.environment, check=True, timeout=30)
+        tray.show_and_let_lumen_notice()
+        assert len(screen.windows()) == 1, "a window in use was hidden when the tray returned"
         screen.close_window()
         hidden(screen, app)
         tray.click("Open Lumen")
@@ -166,6 +187,33 @@ def stays_in_the_tray(program: Path, data: Path, tray: Tray, screen: Screen) -> 
         print("tray: closing hides, a lost tray brings the window back, open and quit work")
     finally:
         app.end()
+
+
+def hold_a_tray() -> None:
+    Tray().show(True)
+    print("ready", flush=True)
+    sys.stdin.read()
+
+
+def killed_tray(program: Path, data: Path, screen: Screen) -> None:
+    command = [sys.executable, "-c", "import tray_proof; tray_proof.hold_a_tray()"]
+    here = Path(__file__).resolve().parent
+    pipe = subprocess.PIPE
+    with subprocess.Popen(command, cwd=here, stdin=pipe, stdout=pipe) as holder:
+        assert holder.stdout.readline() == b"ready\n"
+        (data / "desktop-settings").write_text("keep-running=true\n")
+        app = App(program, data, "--background")
+        try:
+            app.wait_for("page http", 1)
+            hidden(screen, app)
+            holder.kill()
+            visible(screen, "back after the tray was killed")
+            screen.close_window()
+            ended(app, "closing the only way in")
+            print("killed tray: the hidden window comes back and closing ends Lumen")
+        finally:
+            holder.kill()
+            app.end()
 
 
 def closing_ends(program: Path, data: Path, screen: Screen, **environment: str) -> App:
@@ -215,7 +263,10 @@ def main() -> None:
     parser.add_argument("program", type=Path)
     program = parser.parse_args().program.resolve()
     assert servers() == 0, "a lumen process already runs on this computer"
-    tray, screen = Tray(), Screen()
+    screen = Screen()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
+        killed_tray(program, Path(data), screen)
+    tray = Tray()
     for scenario in (stays_in_the_tray, starts_hidden, without_a_host, without_the_library):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             scenario(program, Path(data), tray, screen)
