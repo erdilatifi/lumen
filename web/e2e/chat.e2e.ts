@@ -22,6 +22,13 @@ async function ask(page: Page, text: string) {
   await question(page).press("Enter");
 }
 
+const STATUS_LINE = /Writing…|Looking for an answer…|This answer is being written in another window\./i;
+
+async function someWords(page: Page) {
+  const written = async () => (await answers(page).last().innerText()).replace(STATUS_LINE, "").trim().split(/\s+/).length;
+  await expect.poll(written, { timeout: 20_000 }).toBeGreaterThan(5);
+}
+
 async function answered(page: Page, count: number) {
   await expect(answers(page)).toHaveCount(count);
   await expect(answers(page).last().getByRole("button", { name: "Try again" })).toBeEnabled({ timeout: 20_000 });
@@ -73,7 +80,7 @@ test("a conversation is asked, continued, renamed, found, saved and deleted", as
 test("a stopped answer keeps what was written", async ({ page, server }) => {
   await page.goto(`${server.url}/chat`);
   await ask(page, "Tell me a long story");
-  await expect(answers(page)).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s, { timeout: 20_000 });
+  await someWords(page);
   await page.keyboard.press("Escape");
   await expect(answers(page)).toContainText("Stopped.");
   await page.reload();
@@ -116,10 +123,11 @@ test("a restart in the middle of an answer loses nothing that was written", asyn
   test.setTimeout(LEASE_ENDS_MS + 60_000);
   await page.goto(`${server.url}/chat`);
   await ask(page, "Tell me a long story");
-  await expect(answers(page)).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s, { timeout: 20_000 });
+  await someWords(page);
   await page.waitForTimeout(600);
   await server.crash();
   await expect(answers(page).getByRole("alert")).toContainText("The connection to Lumen was lost");
+  await expect(answers(page)).toContainText("This part was written and not checked.");
   await server.start();
   await page.reload();
   await expect(page.getByRole("article", { name: "Your question" })).toHaveText([/Tell me a long story/]);
@@ -139,7 +147,7 @@ test("two windows show the same conversation", async ({ page, context, server })
   await ask(page, "Tell me a long story");
   await expect(answers(other)).toHaveCount(2);
   await expect(answers(other).last()).toContainText("being written in another window");
-  await expect(answers(other).last()).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s);
+  await someWords(other);
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(answers(other).last()).toContainText("Stopped.", { timeout: LEASE_ENDS_MS });
 
@@ -199,12 +207,11 @@ test("a small window shows the chat and opens the list on request", async ({ pag
 });
 
 test("files are added to the project and pictures are refused in plain words", async ({ page, server }) => {
-  test.skip(realServer, "needs a model to read the files");
-  await page.goto(`${server.url}/chat`);
+    await page.goto(`${server.url}/chat`);
   await page.getByLabel("Files to add").setInputFiles([
     { name: "beds.md", mimeType: "text/markdown", buffer: Buffer.from("# Beds") },
     { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") },
   ]);
-  await expect(page.getByText("Added to docs: beds.md")).toBeVisible();
+  await expect(page.getByText(/^Added to (docs|Files): beds.md/)).toBeVisible();
   await expect(page.getByText("Pictures cannot be added yet.")).toBeVisible();
 });

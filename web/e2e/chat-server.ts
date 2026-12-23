@@ -136,7 +136,7 @@ class StandIn implements ChatServer {
     if (kind === "projects" && part === "collections") return json({ collections: [{ collection: COLLECTION, display_name: "docs", access: "write", llm_policy: "local_only" }], hidden: 0 });
     if (kind === "projects") return json({ id, name: "My work" });
     if (kind === "collections" && part === "upload") {
-      const job = { id: this.id(), kind: "ingest", status: "done", progress: 1, created_at: 1, updated_at: 1 };
+      const job = { id: this.id(), kind: "ingest", status: "succeeded", progress: 1, created_at: 1, updated_at: 1 };
       this.jobs.push(job);
       return json(job, 202);
     }

@@ -145,6 +145,7 @@ export function AnswerMessage({
         )
       )}
       {message.status === "stopped" && <Note>{written.length ? "Stopped. This part was written and not checked." : "Stopped before anything was written."}</Note>}
+      {message.status === "failed" && written.length > 0 && <Note>This part was written and not checked.</Note>}
       {message.status === "failed" && (
         <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? "Something went wrong while this answer was written."}</p>
       )}

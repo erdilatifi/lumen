@@ -39,7 +39,10 @@ async function attach(files: File[], project: string, selected: string | undefin
   return { names: sent.names, jobs: sent.jobs, place: place.display_name, problems: problemsWith({ pictures, ...sent }) };
 }
 
-const reading = (jobs: Job[]) => jobs.some((j) => j.status === "queued" || j.status === "running");
+type Status = Pick<Job, "status">;
+
+export const reading = (jobs: Status[]) => jobs.some((j) => j.status === "queued" || j.status === "running");
+export const unread = (jobs: Status[]) => jobs.some((j) => j.status !== "succeeded" && !reading([j]));
 
 export function useAttachments(project: string | undefined, selected: string | undefined) {
   const client = useQueryClient();
@@ -58,6 +61,6 @@ export function useAttachments(project: string | undefined, selected: string | u
     refetchInterval: (query) => (!query.state.data || reading(query.state.data) ? POLL_MS : false),
   });
   const waiting = sending.isPending || (ids.length > 0 && (!jobs.data || reading(jobs.data)));
-  const failed = !!jobs.data?.some((j) => j.status !== "done" && !reading([j]));
+  const failed = !!jobs.data && unread(jobs.data);
   return { attached: sending.data, add: sending.mutate, clear: sending.reset, waiting, failed, error: sending.error };
 }

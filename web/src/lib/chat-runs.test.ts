@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/backend";
 import type { ChatEvent, ChatMessage } from "./chat";
-import { begin, follow, leave, LOST, problemOf, withRun, type Run } from "./chat-runs";
+import { begin, follow, leave, LOST, problemOf, startRun, stopRun, useRuns, withRun, type Ask, type Run } from "./chat-runs";
+
+const ask = vi.fn();
+vi.mock("@/api/backend-context", () => ({ backend: () => ({ mode: "live", ask }) }));
 
 const done = (over: object = {}) =>
   ({ type: "done", trace_id: "t", answer: "raw", verified_answer: null, abstained: false, confidence: 1, coverage: null, generator: "m", timings: {}, status: "verified", ...over }) as unknown as ChatEvent;
@@ -48,5 +52,44 @@ describe("a run beside the stored messages", () => {
     const refused = leave(play(), { status: "failed", problem: "no" });
     expect(withRun([], refused)).toHaveLength(2);
     expect(withRun(stored(play(start)), refused).map((m) => m.id)).toEqual(["q", "a"]);
+  });
+});
+
+describe("asking", () => {
+  const client = new QueryClient();
+  const asked: Ask = { query: "Beans?", mode: "auto", parentId: "before", stored: 2 };
+  const token = (text: string): ChatEvent => ({ type: "token", text });
+  const answer = () => useRuns.getState().runs.c!;
+  beforeEach(() => {
+    useRuns.setState({ runs: {} });
+    ask.mockReset();
+  });
+
+  it("sends the conversation, the place in it and the way to answer", async () => {
+    ask.mockImplementation(async function* () { yield start; yield token("Hi"); yield done(); });
+    await startRun(client, "c", asked);
+    expect(ask).toHaveBeenCalledWith({ collection: "", query: "Beans?", conversation_id: "c", mode: "auto", parent_id: "before" }, expect.any(AbortSignal));
+    expect(answer()).toMatchObject({ active: false, answer: { status: "done" } });
+  });
+
+  it("stops on request and asks nothing twice at once", async () => {
+    ask.mockImplementation(async function* (_: unknown, signal: AbortSignal) {
+      yield start;
+      yield token("Warm");
+      await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("", "AbortError"))));
+    });
+    const running = startRun(client, "c", asked);
+    await vi.waitFor(() => expect(answer().answer.parts).toHaveLength(1));
+    await startRun(client, "c", asked);
+    expect(ask).toHaveBeenCalledTimes(1);
+    stopRun("c");
+    await running;
+    expect(answer().answer).toMatchObject({ status: "stopped", parts: [{ text: "Warm" }] });
+  });
+
+  it("says plainly that the connection was lost", async () => {
+    ask.mockImplementation(async function* () { yield start; yield token("Warm"); });
+    await startRun(client, "c", asked);
+    expect(answer().answer).toMatchObject({ status: "failed", problem: LOST });
   });
 });
