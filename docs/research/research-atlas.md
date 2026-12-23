@@ -224,7 +224,7 @@ Measure false abstains on answerable dev questions before turning it on.
 
 Source: https://arxiv.org/abs/2404.10774 (Verified abstract)
 
-- **Model.** Small checkers trained on synthetic data built to need reasoning across several sentences. They reach GPT-4-level accuracy at over 400× lower cost. MiniCheck-FT5 (770M) scores 74.7% balanced accuracy on LLM-AggreFact. **Reported.**
+- **Model.** Small checkers trained on synthetic data built to need reasoning across several sentences. They reach GPT-4-level accuracy at over 400× lower cost. **Reported.**
 - **Benchmark.** LLM-AggreFact unifies human-labelled grounded factuality datasets.
 - **Negative result.** Explicit claim decomposition and decontextualization did not consistently help.
 
@@ -1028,7 +1028,7 @@ Sources:
   - 11 mutation operators at two levels: before chunking (the index) and after (the retrieved context).
   - More than 28,000 mutants over 5 datasets.
   - Metamorphic violation rates of 4.9–10.2%.
-  - Their oracle reaches F1 0.927–1.000, against 0.570 for the best RAGAS metric (**Reported**).
+  - Their oracle reaches F1 0.927–1.000 against ground truth (**Reported**).
 - Du, "What Would Fix This RAG Failure? … Paired Evidence Interventions", arXiv 2608.08944 (Verified). Holds query, retrieval and reader fixed, then adds missing support or deletes non-support:
   - addition repaired 197/600 failures (0.328, CI 0.292–0.367);
   - deletion repaired 162/1190 (0.136);
