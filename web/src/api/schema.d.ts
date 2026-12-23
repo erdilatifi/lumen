@@ -1678,8 +1678,8 @@ export interface components {
             threshold?: number | null;
         };
         /** @enum {string} */
-        /** @enum {string} */
         RiskKind: "marginal" | "selective";
+        /** @enum {string} */
         Role: "reader" | "editor" | "admin";
         RunResult: {
             config: unknown;
