@@ -53,5 +53,82 @@
       "onnxruntime-LICENSE.txt",
       "onnxruntime-ThirdPartyNotices.txt"
     ]
+  },
+  "webview2-com 0.39.1": {
+    "source": "https://github.com/wravery/webview2-rs",
+    "files": [
+      "webview2-rs-LICENSE.txt"
+    ],
+    "desktop": true,
+    "note": "The package carries no licence text. This is the file of its repository."
+  },
+  "webview2-com-sys 0.39.1": {
+    "source": "https://github.com/wravery/webview2-rs and https://www.nuget.org/packages/Microsoft.Web.WebView2",
+    "files": [
+      "webview2-rs-LICENSE.txt",
+      "webview2-sdk-LICENSE.txt"
+    ],
+    "desktop": true,
+    "note": "The second text covers the Microsoft WebView2 loader that is built into the window program."
+  },
+  "dlopen2 0.8.2": {
+    "source": "https://github.com/OpenByteDev/dlopen2",
+    "files": [
+      "dlopen2-LICENSE.txt"
+    ],
+    "desktop": true,
+    "note": "The package carries no licence text. This is the file of its repository."
+  },
+  "libappindicator-sys 0.10.0": {
+    "source": "https://github.com/tauri-apps/libappindicator-rs",
+    "files": [
+      "libappindicator-rs-LICENSE-MIT.txt",
+      "libappindicator-rs-LICENSE-APACHE.txt"
+    ],
+    "desktop": true,
+    "note": "The package carries no licence text. This is the file of its repository."
+  },
+  "NSIS 3.13": {
+    "source": "https://github.com/kichik/nsis",
+    "files": [
+      "nsis-COPYING.txt"
+    ],
+    "desktop": true
+  },
+  "nsis-tauri-utils 0.6.1": {
+    "source": "https://github.com/tauri-apps/nsis-tauri-utils",
+    "files": [
+      "nsis-tauri-utils-LICENSE-MIT.txt"
+    ],
+    "desktop": true
+  },
+  "Microsoft redistributables 2022": {
+    "source": "https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files",
+    "files": [
+      "microsoft-redistributables.txt"
+    ],
+    "desktop": true
+  },
+  "AppImage runtime continuous": {
+    "source": "https://github.com/AppImage/type2-runtime",
+    "files": [
+      "appimage-runtime-LICENSE.txt"
+    ],
+    "desktop": true,
+    "note": "The terms of the libraries built into it are in APPIMAGE-LIBRARY-LICENSES.txt, inside the AppImage."
+  },
+  "AppRun old": {
+    "source": "https://github.com/AppImage/AppImageKit",
+    "files": [
+      "appimagekit-LICENSE.txt"
+    ],
+    "desktop": true
+  },
+  "linuxdeploy-plugin-gtk master": {
+    "source": "https://github.com/linuxdeploy/linuxdeploy-plugin-gtk",
+    "files": [
+      "linuxdeploy-plugin-gtk-LICENSE.txt"
+    ],
+    "desktop": true
   }
 }

@@ -2029,6 +2029,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
+name = "lumen-actions"
+version = "0.1.2"
+dependencies = [
+ "blake3",
+ "fastrand",
+ "thiserror",
+ "url",
+]
+
+[[package]]
 name = "lumen-certify"
 version = "0.1.2"
 dependencies = [
@@ -2051,6 +2061,8 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "fs4",
+ "hex",
  "lumen-certify",
  "lumen-core",
  "lumen-ingest",
@@ -2060,8 +2072,11 @@ dependencies = [
  "lumen-store",
  "lumen-verify",
  "reqwest",
+ "ring",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "tokio",
  "tower",
@@ -3452,6 +3467,10 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+dependencies = [
+ "serde",
+ "serde_core",
+]
 
 [[package]]
 name = "serde"

@@ -23,6 +23,11 @@ it with `python/lumen_lab/licence_texts.py`. Where a package carries no text of 
 own, the text comes from another package of the same repository, or from `python/lumen_lab/licences`, which
 names where each one was read.
 
+The Windows installer and the Linux packages of the desktop app carry the same file, which there also has the
+crates of the window and the texts of the installer and runtime parts that are put into the package. The AppImage
+also carries `APPIMAGE-LIBRARY-LICENSES.txt`, with the package, source and licence of every system library inside
+it and of the libraries built into its runtime.
+
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 
 ## Rust crates in the `lumen` binary
@@ -286,6 +291,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework/3.7.0 |
 | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework-sys/2.17.0 |
 | selectors | 0.41.0 | MPL-2.0 | https://crates.io/crates/selectors/0.41.0 |
+| semver | 1.0.28 | MIT OR Apache-2.0 | https://crates.io/crates/semver/1.0.28 |
 | serde | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde/1.0.230 |
 | serde-tuple-vec-map | 1.0.1 | MIT | https://crates.io/crates/serde-tuple-vec-map/1.0.1 |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde_core/1.0.230 |
@@ -414,6 +420,177 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | --- | --- | --- | --- |
 | ONNX Runtime | 1.31.0 | MIT | https://github.com/microsoft/onnxruntime/tree/v1.31.0 |
 | SQLite | 3.54.1 | public domain (source header) | https://sqlite.org |
+
+## Rust crates only in the desktop window
+
+| name | version | licence | source |
+| --- | --- | --- | --- |
+| alloc-no-stdlib | 3.0.0 | BSD-3-Clause | https://crates.io/crates/alloc-no-stdlib/3.0.0 |
+| alloc-stdlib | 0.3.0 | BSD-3-Clause | https://crates.io/crates/alloc-stdlib/0.3.0 |
+| anyhow | 1.0.105 | MIT OR Apache-2.0 | https://crates.io/crates/anyhow/1.0.105 |
+| async-broadcast | 0.7.2 | MIT OR Apache-2.0 | https://crates.io/crates/async-broadcast/0.7.2 |
+| async-channel | 2.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/async-channel/2.5.0 |
+| async-executor | 1.14.1 | Apache-2.0 OR MIT | https://crates.io/crates/async-executor/1.14.1 |
+| async-io | 2.7.0 | Apache-2.0 OR MIT | https://crates.io/crates/async-io/2.7.0 |
+| async-lock | 3.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/async-lock/3.5.0 |
+| async-process | 2.6.0 | Apache-2.0 OR MIT | https://crates.io/crates/async-process/2.6.0 |
+| async-signal | 0.2.15 | Apache-2.0 OR MIT | https://crates.io/crates/async-signal/0.2.15 |
+| async-task | 4.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/async-task/4.8.0 |
+| atk | 0.19.0 | MIT | https://crates.io/crates/atk/0.19.0 |
+| atk-sys | 0.19.0 | MIT | https://crates.io/crates/atk-sys/0.19.0 |
+| bit-set | 0.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/bit-set/0.11.1 |
+| bit-vec | 0.10.2 | Apache-2.0 OR MIT | https://crates.io/crates/bit-vec/0.10.2 |
+| block-buffer | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer/0.12.3 |
+| blocking | 1.7.0 | Apache-2.0 OR MIT | https://crates.io/crates/blocking/1.7.0 |
+| brotli | 9.1.6 | BSD-3-Clause AND MIT | https://crates.io/crates/brotli/9.1.6 |
+| brotli-decompressor | 6.4.2 | BSD-3-Clause/MIT | https://crates.io/crates/brotli-decompressor/6.4.2 |
+| bytes | 1.12.2 | MIT | https://crates.io/crates/bytes/1.12.2 |
+| cairo-rs | 0.22.11 | MIT | https://crates.io/crates/cairo-rs/0.22.11 |
+| cairo-sys-rs | 0.22.9 | MIT | https://crates.io/crates/cairo-sys-rs/0.22.9 |
+| camino | 1.2.6 | MIT OR Apache-2.0 | https://crates.io/crates/camino/1.2.6 |
+| cargo-platform | 0.3.3 | MIT OR Apache-2.0 | https://crates.io/crates/cargo-platform/0.3.3 |
+| cargo_metadata | 0.23.1 | MIT | https://crates.io/crates/cargo_metadata/0.23.1 |
+| cfb | 0.14.0 | MIT | https://crates.io/crates/cfb/0.14.0 |
+| concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/concurrent-queue/2.5.0 |
+| cookie | 0.18.4 | MIT OR Apache-2.0 | https://crates.io/crates/cookie/0.18.4 |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.2 |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.6 |
+| ctor | 1.0.15 | Apache-2.0 OR MIT | https://crates.io/crates/ctor/1.0.15 |
+| dbus | 0.9.12 | Apache-2.0/MIT | https://crates.io/crates/dbus/0.9.12 |
+| dirs | 7.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/dirs/7.0.0 |
+| dirs-sys | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/dirs-sys/0.5.0 |
+| dlopen2 | 0.8.2 | MIT | https://crates.io/crates/dlopen2/0.8.2 |
+| dom_query | 0.30.1 | MIT | https://crates.io/crates/dom_query/0.30.1 |
+| dpi | 0.1.2 | Apache-2.0 AND MIT | https://crates.io/crates/dpi/0.1.2 |
+| dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://crates.io/crates/dunce/1.0.5 |
+| dyn-clone | 1.0.20 | MIT OR Apache-2.0 | https://crates.io/crates/dyn-clone/1.0.20 |
+| endi | 1.1.1 | MIT | https://crates.io/crates/endi/1.1.1 |
+| enumflags2 | 0.7.12 | MIT OR Apache-2.0 | https://crates.io/crates/enumflags2/0.7.12 |
+| erased-serde | 0.4.12 | MIT OR Apache-2.0 | https://crates.io/crates/erased-serde/0.4.12 |
+| event-listener | 5.4.2 | Apache-2.0 OR MIT | https://crates.io/crates/event-listener/5.4.2 |
+| event-listener-strategy | 0.5.4 | Apache-2.0 OR MIT | https://crates.io/crates/event-listener-strategy/0.5.4 |
+| fdeflate | 0.3.7 | MIT OR Apache-2.0 | https://crates.io/crates/fdeflate/0.3.7 |
+| field-offset | 0.3.7 | MIT OR Apache-2.0 | https://crates.io/crates/field-offset/0.3.7 |
+| futures-lite | 2.7.0 | Apache-2.0 OR MIT | https://crates.io/crates/futures-lite/2.7.0 |
+| gdk | 0.19.0 | MIT | https://crates.io/crates/gdk/0.19.0 |
+| gdk-pixbuf | 0.22.11 | MIT | https://crates.io/crates/gdk-pixbuf/0.22.11 |
+| gdk-pixbuf-sys | 0.22.9 | MIT | https://crates.io/crates/gdk-pixbuf-sys/0.22.9 |
+| gdk-sys | 0.19.0 | MIT | https://crates.io/crates/gdk-sys/0.19.0 |
+| gdkwayland-sys | 0.19.0 | MIT | https://crates.io/crates/gdkwayland-sys/0.19.0 |
+| gdkx11 | 0.19.0 | MIT | https://crates.io/crates/gdkx11/0.19.0 |
+| gdkx11-sys | 0.19.0 | MIT | https://crates.io/crates/gdkx11-sys/0.19.0 |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 | https://crates.io/crates/getrandom/0.4.4 |
+| gio | 0.22.11 | MIT | https://crates.io/crates/gio/0.22.11 |
+| gio-sys | 0.22.11 | MIT | https://crates.io/crates/gio-sys/0.22.11 |
+| glib | 0.22.11 | MIT | https://crates.io/crates/glib/0.22.11 |
+| glib-sys | 0.22.11 | MIT | https://crates.io/crates/glib-sys/0.22.11 |
+| glob | 0.3.4 | MIT OR Apache-2.0 | https://crates.io/crates/glob/0.3.4 |
+| gobject-sys | 0.22.9 | MIT | https://crates.io/crates/gobject-sys/0.22.9 |
+| gtk | 0.19.0 | MIT | https://crates.io/crates/gtk/0.19.0 |
+| gtk-sys | 0.19.0 | MIT | https://crates.io/crates/gtk-sys/0.19.0 |
+| hashbrown | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.12.3 |
+| hashbrown | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 |
+| heck | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck/0.5.0 |
+| http | 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 |
+| hybrid-array | 0.4.16 | MIT OR Apache-2.0 | https://crates.io/crates/hybrid-array/0.4.16 |
+| indexmap | 1.9.3 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/1.9.3 |
+| indexmap | 2.15.0 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.15.0 |
+| infer | 0.22.0 | MIT | https://crates.io/crates/infer/0.22.0 |
+| javascriptcore-rs | 2.1.0 | MIT | https://crates.io/crates/javascriptcore-rs/2.1.0 |
+| javascriptcore-rs-sys | 2.1.0 | MIT | https://crates.io/crates/javascriptcore-rs-sys/2.1.0 |
+| json-patch | 5.0.0 | MIT/Apache-2.0 | https://crates.io/crates/json-patch/5.0.0 |
+| jsonptr | 0.8.2 | MIT OR Apache-2.0 | https://crates.io/crates/jsonptr/0.8.2 |
+| keyboard-types | 0.8.3 | MIT OR Apache-2.0 | https://crates.io/crates/keyboard-types/0.8.3 |
+| libappindicator | 0.10.0 | Apache-2.0 OR MIT | https://crates.io/crates/libappindicator/0.10.0 |
+| libappindicator-sys | 0.10.0 | Apache-2.0 OR MIT | https://crates.io/crates/libappindicator-sys/0.10.0 |
+| libc | 0.2.192 | MIT OR Apache-2.0 | https://crates.io/crates/libc/0.2.192 |
+| libdbus-sys | 0.2.7 | Apache-2.0/MIT | https://crates.io/crates/libdbus-sys/0.2.7 |
+| libloading | 0.9.1 | ISC | https://crates.io/crates/libloading/0.9.1 |
+| memchr | 2.8.4 | Unlicense OR MIT | https://crates.io/crates/memchr/2.8.4 |
+| memoffset | 0.9.1 | MIT | https://crates.io/crates/memoffset/0.9.1 |
+| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | https://crates.io/crates/miniz_oxide/0.8.9 |
+| mio | 1.2.6 | MIT | https://crates.io/crates/mio/1.2.6 |
+| muda | 0.22.3 | Apache-2.0 OR MIT | https://crates.io/crates/muda/0.22.3 |
+| option-ext | 0.2.0 | MPL-2.0 | https://crates.io/crates/option-ext/0.2.0 |
+| ordered-stream | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/ordered-stream/0.2.1 |
+| pango | 0.22.9 | MIT | https://crates.io/crates/pango/0.22.9 |
+| pango-sys | 0.22.11 | MIT | https://crates.io/crates/pango-sys/0.22.11 |
+| parking | 2.2.1 | Apache-2.0 OR MIT | https://crates.io/crates/parking/2.2.1 |
+| piper | 0.2.5 | MIT OR Apache-2.0 | https://crates.io/crates/piper/0.2.5 |
+| plist | 1.11.0 | MIT | https://crates.io/crates/plist/1.11.0 |
+| png | 0.18.1 | MIT OR Apache-2.0 | https://crates.io/crates/png/0.18.1 |
+| polling | 3.12.0 | Apache-2.0 OR MIT | https://crates.io/crates/polling/3.12.0 |
+| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://crates.io/crates/proc-macro2/1.0.107 |
+| quick-xml | 0.42.0 | MIT | https://crates.io/crates/quick-xml/0.42.0 |
+| quote | 1.0.47 | MIT OR Apache-2.0 | https://crates.io/crates/quote/1.0.47 |
+| raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/raw-window-handle/0.6.2 |
+| regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
+| regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
+| regex-syntax | 0.8.12 | MIT OR Apache-2.0 | https://crates.io/crates/regex-syntax/0.8.12 |
+| rfd | 0.18.0 | MIT | https://crates.io/crates/rfd/0.18.0 |
+| rustc-hash | 2.1.5 | Apache-2.0 OR MIT | https://crates.io/crates/rustc-hash/2.1.5 |
+| rustix | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://crates.io/crates/rustix/1.1.7 |
+| schemars | 0.8.22 | MIT | https://crates.io/crates/schemars/0.8.22 |
+| serde-untagged | 0.1.9 | MIT OR Apache-2.0 | https://crates.io/crates/serde-untagged/0.1.9 |
+| serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://crates.io/crates/serde_spanned/1.1.3 |
+| serde_with | 3.25.0 | MIT OR Apache-2.0 | https://crates.io/crates/serde_with/3.25.0 |
+| serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 | https://crates.io/crates/serialize-to-javascript/0.1.2 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | https://crates.io/crates/sha2/0.11.3 |
+| signal-hook-registry | 1.4.9 | MIT OR Apache-2.0 | https://crates.io/crates/signal-hook-registry/1.4.9 |
+| siphasher | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/siphasher/1.0.5 |
+| smallvec | 1.16.7 | MIT OR Apache-2.0 | https://crates.io/crates/smallvec/1.16.7 |
+| socket2 | 0.6.7 | MIT OR Apache-2.0 | https://crates.io/crates/socket2/0.6.7 |
+| soup3 | 0.9.0 | MIT | https://crates.io/crates/soup3/0.9.0 |
+| soup3-sys | 0.9.0 | MIT | https://crates.io/crates/soup3-sys/0.9.0 |
+| syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
+| tao | 0.38.0 | Apache-2.0 | https://crates.io/crates/tao/0.38.0 |
+| tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
+| tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-dialog/2.9.0 |
+| tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-fs/2.8.0 |
+| tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-single-instance/2.5.5 |
+| tauri-runtime | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime/2.13.1 |
+| tauri-runtime-wry | 2.14.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime-wry/2.14.0 |
+| tauri-utils | 2.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-utils/2.11.1 |
+| tokio | 1.55.0 | MIT | https://crates.io/crates/tokio/1.55.0 |
+| toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml/1.2.3+spec-1.1.0 |
+| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0 |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0 |
+| toml_writer | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0 |
+| tracing | 0.1.45 | MIT | https://crates.io/crates/tracing/0.1.45 |
+| tracing-core | 0.1.37 | MIT | https://crates.io/crates/tracing-core/0.1.37 |
+| tray-icon | 0.27.0 | MIT OR Apache-2.0 | https://crates.io/crates/tray-icon/0.27.0 |
+| unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://crates.io/crates/unicode-ident/1.0.27 |
+| unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/unicode-segmentation/1.14.0 |
+| urlpattern | 0.6.0 | MIT | https://crates.io/crates/urlpattern/0.6.0 |
+| uuid | 1.29.3 | Apache-2.0 OR MIT | https://crates.io/crates/uuid/1.29.3 |
+| walkdir | 2.5.1 | Unlicense/MIT | https://crates.io/crates/walkdir/2.5.1 |
+| web-time | 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/web-time/1.1.0 |
+| webkit2gtk | 3.1.0 | MIT | https://crates.io/crates/webkit2gtk/3.1.0 |
+| webkit2gtk-sys | 3.1.0 | MIT | https://crates.io/crates/webkit2gtk-sys/3.1.0 |
+| webview2-com | 0.39.1 | MIT | https://crates.io/crates/webview2-com/0.39.1 |
+| webview2-com-sys | 0.39.1 | MIT | https://crates.io/crates/webview2-com-sys/0.39.1 |
+| window-vibrancy | 0.8.1 | Apache-2.0 OR MIT | https://crates.io/crates/window-vibrancy/0.8.1 |
+| windows | 0.62.2 | MIT OR Apache-2.0 | https://crates.io/crates/windows/0.62.2 |
+| windows-collections | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/windows-collections/0.3.2 |
+| windows-core | 0.62.2 | MIT OR Apache-2.0 | https://crates.io/crates/windows-core/0.62.2 |
+| windows-future | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/windows-future/0.3.2 |
+| windows-link | 0.101.0 | MIT OR Apache-2.0 | https://crates.io/crates/windows-link/0.101.0 |
+| windows-numerics | 0.3.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-numerics/0.3.1 |
+| windows-result | 0.4.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-result/0.4.1 |
+| windows-strings | 0.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-strings/0.5.1 |
+| windows-sys | 0.101.0 | MIT OR Apache-2.0 | https://crates.io/crates/windows-sys/0.101.0 |
+| windows-threading | 0.2.1 | MIT OR Apache-2.0 | https://crates.io/crates/windows-threading/0.2.1 |
+| windows-version | 0.1.7 | MIT OR Apache-2.0 | https://crates.io/crates/windows-version/0.1.7 |
+| winnow | 1.0.5 | MIT | https://crates.io/crates/winnow/1.0.5 |
+| wry | 0.58.2 | Apache-2.0 OR MIT | https://crates.io/crates/wry/0.58.2 |
+| x11 | 2.21.0 | MIT | https://crates.io/crates/x11/2.21.0 |
+| x11-dl | 2.21.0 | MIT | https://crates.io/crates/x11-dl/2.21.0 |
+| zbus | 5.19.0 | MIT | https://crates.io/crates/zbus/5.19.0 |
+| zbus_names | 4.3.5 | MIT | https://crates.io/crates/zbus_names/4.3.5 |
+| zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
+| zlib-rs | 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 |
+| zvariant | 5.15.1 | MIT | https://crates.io/crates/zvariant/5.15.1 |
+| zvariant_utils | 4.2.0 | MIT | https://crates.io/crates/zvariant_utils/4.2.0 |
 
 ## Web packages in the web interface
 

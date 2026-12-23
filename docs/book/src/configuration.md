@@ -77,6 +77,7 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | --- | --- | --- |
 | `LUMEN_ACCEL` | detected | `none` or `cuda`. Same as `--accel`. See [Hardware tiers](#hardware-tiers). |
 | `LUMEN_DATA_DIR` | `./.lumen` | SQLite database, indexes, scratch space. Same as `--data-dir`. |
+| `LUMEN_BACKUP_DIR` | unset | A folder outside the data directory. When it is set, `lumen serve` saves a [daily backup](operations.md#daily-backup) there. |
 | `LUMEN_CONFIGS_DIR` | found by searching upwards from the working directory and the binary | Pipelines, prompts and providers. |
 | `LUMEN_MODELS_DIR` | `~/.cache/lumen/models` | Downloaded ONNX models. |
 | `LUMEN_TAGGER` | unset | A token tagger that adds name and address redactions before claims are shared: `onnx:<folder>`, or a folder name under `taggers/` in the models directory. If it is set and cannot load or run, nothing is shared. See [learned redaction](cli.md#learned-redaction). |

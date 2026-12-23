@@ -28,6 +28,12 @@ To go back to the older version: stop Lumen, move `lumen.db`, `lumen.db-wal` and
 
 Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` and `owners/` folders are left out, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
+### Daily backup
+
+It is off until `LUMEN_BACKUP_DIR` names a folder outside the data directory. `lumen serve` then saves one backup for each day (UTC) as `lumen-<year>-<month>-<day>` in that folder. It looks at the start and then every 10 minutes. While an index is being written it waits and tries again. A failed copy is logged and removed, so a folder with a dated name is a complete backup. Each backup carries a `lumen-daily-backup` file naming its data directory. The newest 7 are kept, and only folders with that file for this data directory are ever deleted. A folder in the place of today's backup that the daily backup did not make is left as it is and a warning is logged. Use one folder for each data directory.
+
+The daily backup holds the database, `indexes/`, `calibration.json` and `calibrations.json`, and nothing else from the data directory. So it holds no key: `share.key` and `proxy.token` are left out, and provider keys are read from the environment, so set them again on the other machine. A new signing key is made at the next share, and `lumen share verify` then reports older packages as not signed by this deployment. API keys are in the database as hashes only and keep working. With Qdrant the vectors are not in the data directory and are not in the backup. Restore it with `lumen restore <folder>/lumen-<year>-<month>-<day>`.
+
 The server stops on Ctrl-C or SIGTERM. It stops taking new connections and lets running requests finish, including answers that are still streaming.
 
 ## Health and metrics

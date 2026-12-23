@@ -148,3 +148,28 @@ def test_a_licence_that_cannot_be_read_here_keeps_the_committed_one(repo: Path) 
     third_party.main([], repo)
     (repo / "web/node_modules/.pnpm/inner@3.0.0/node_modules/inner/package.json").unlink()
     assert third_party.main(["--check"], repo) == 0
+
+
+def test_the_desktop_window_has_its_own_table(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = {
+        "packages": [crate("lumen-desktop") | {"source": None}, crate("shipped"), crate("toolkit")],
+        "resolve": {
+            "nodes": [
+                {"id": "lumen-desktop", "deps": [edge("shipped"), edge("toolkit")]},
+                {"id": "shipped", "deps": []},
+                {"id": "toolkit", "deps": []},
+            ]
+        },
+    }
+    (repo / "desktop").mkdir()
+    monkeypatch.setattr(
+        third_party,
+        "cargo_metadata",
+        lambda root, targets=(): [window] if root.name == "desktop" else [METADATA],
+    )
+    assert third_party.main([], repo) == 0
+    page = (repo / third_party.PAGE).read_text(encoding="utf-8")
+    section = page.split(f"## {third_party.WINDOW}")[1].split("\n## ")[0]
+    assert "| toolkit | 1.0.0 | MIT |" in section
+    assert "shipped" not in section
+    assert "lumen-desktop |" not in page

@@ -1,0 +1,9 @@
+The Windows installer carries these files from Microsoft. They are not under an open-source licence. Microsoft lets
+applications redistribute them unchanged, and keeps every right to them.
+
+Microsoft Visual C++ runtime files (the msvcp140 and vcruntime140 libraries):
+https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+
+Microsoft Edge WebView2 Evergreen Bootstrapper, run by the installer only when WebView2 is missing:
+https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution
