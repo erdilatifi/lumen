@@ -3,10 +3,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use lumen_core::{Error, Result};
+use reqwest::StatusCode;
+use reqwest::header::{CONTENT_RANGE, RANGE, RETRY_AFTER};
 
 use crate::registry::Spec;
 
-const IDLE: Duration = Duration::from_secs(60);
+const CONNECT: Duration = Duration::from_secs(15);
+const IDLE: Duration = Duration::from_secs(30);
+const PAUSES: [Duration; 3] = if cfg!(test) {
+    [Duration::from_millis(1); 3]
+} else {
+    [
+        Duration::from_secs(1),
+        Duration::from_secs(2),
+        Duration::from_secs(4),
+    ]
+};
+const LONGEST_PAUSE: Duration = Duration::from_secs(30);
 const HUB: &str = "https://huggingface.co";
 
 pub fn models_dir() -> PathBuf {
@@ -134,34 +147,37 @@ async fn fetch(
         file = %target.display(),
         "downloading once; later runs use the cached copy"
     );
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| offline(url, &e.to_string(), target))?;
-    if !response.status().is_success() {
-        return Err(offline(url, &format!("HTTP {}", response.status()), target));
-    }
-    let total = response
-        .content_length()
-        .filter(|total| *total > 20_000_000);
     let mut bytes = Vec::new();
-    let mut next = 10;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| offline(url, &e.to_string(), target))?
-    {
-        bytes.extend_from_slice(&chunk);
-        if let Some(total) = total {
-            let percent = bytes.len() as u64 * 100 / total;
-            if percent >= next {
-                tracing::info!(model = spec.id, file = %target.display(), percent, "downloading");
-                next = percent - percent % 10 + 10;
-            }
-        }
+    let mut attempt = 0;
+    loop {
+        let resumed = !bytes.is_empty();
+        let failure = match receive(client, spec, url, target, &mut bytes).await {
+            Ok(()) => match checked(url, &bytes, sha256) {
+                Err(_) if resumed => {
+                    bytes.clear();
+                    Failure::passing("the resumed file did not match its checksum".into())
+                }
+                done => {
+                    done?;
+                    break;
+                }
+            },
+            Err(failure) => failure,
+        };
+        let pause = PAUSES.get(attempt).filter(|_| failure.passing);
+        attempt += 1;
+        let Some(pause) = pause else {
+            return Err(offline(url, &failure.cause, attempt, target));
+        };
+        tracing::warn!(
+            model = spec.id,
+            file = %target.display(),
+            cause = failure.cause,
+            received = bytes.len(),
+            "the download was interrupted; trying again"
+        );
+        tokio::time::sleep(failure.wait.unwrap_or_default().max(*pause)).await;
     }
-    checked(url, &bytes, sha256)?;
     place(target, &bytes).await?;
     tracing::info!(
         model = spec.id,
@@ -172,10 +188,115 @@ async fn fetch(
     Ok(())
 }
 
+struct Failure {
+    cause: String,
+    passing: bool,
+    wait: Option<Duration>,
+}
+
+impl Failure {
+    fn passing(cause: String) -> Self {
+        Self {
+            cause,
+            passing: true,
+            wait: None,
+        }
+    }
+
+    fn network(error: reqwest::Error) -> Self {
+        let plain = match (error.is_connect(), error.is_timeout()) {
+            (true, true) => "no connection in time",
+            (true, false) => "could not connect",
+            (false, true) => "the server stopped answering",
+            (false, false) => "the connection broke",
+        };
+        let error = error.without_url();
+        let mut chain = vec![error.to_string()];
+        let mut source = std::error::Error::source(&error);
+        while let Some(cause) = source {
+            chain.push(cause.to_string());
+            source = cause.source();
+        }
+        chain.dedup();
+        Self::passing(format!("{plain} ({})", chain.join(": ")))
+    }
+
+    fn status(response: &reqwest::Response) -> Self {
+        let status = response.status();
+        let wait = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|value| value.to_str().ok()?.parse().ok())
+            .map(|seconds| Duration::from_secs(seconds).min(LONGEST_PAUSE));
+        Self {
+            cause: format!("HTTP {status}"),
+            passing: status.is_server_error()
+                || matches!(
+                    status,
+                    StatusCode::REQUEST_TIMEOUT
+                        | StatusCode::TOO_MANY_REQUESTS
+                        | StatusCode::RANGE_NOT_SATISFIABLE
+                ),
+            wait,
+        }
+    }
+}
+
+fn continues(response: &reqwest::Response, from: usize) -> bool {
+    response.status() == StatusCode::PARTIAL_CONTENT
+        && response
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with(&format!("bytes {from}-")))
+}
+
+async fn receive(
+    client: &reqwest::Client,
+    spec: &Spec,
+    url: &str,
+    target: &Path,
+    bytes: &mut Vec<u8>,
+) -> std::result::Result<(), Failure> {
+    let mut request = client.get(url);
+    if !bytes.is_empty() {
+        request = request.header(RANGE, format!("bytes={}-", bytes.len()));
+    }
+    let mut response = request.send().await.map_err(Failure::network)?;
+    if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+        bytes.clear();
+    }
+    if !response.status().is_success() {
+        return Err(Failure::status(&response));
+    }
+    if !continues(&response, bytes.len()) {
+        bytes.clear();
+        if response.status() == StatusCode::PARTIAL_CONTENT {
+            return Err(Failure::passing("the server sent the wrong part".into()));
+        }
+    }
+    let total = response
+        .content_length()
+        .map(|rest| rest + bytes.len() as u64)
+        .filter(|total| *total > 20_000_000);
+    let mut next = 10;
+    while let Some(chunk) = response.chunk().await.map_err(Failure::network)? {
+        bytes.extend_from_slice(&chunk);
+        if let Some(total) = total {
+            let percent = bytes.len() as u64 * 100 / total;
+            if percent >= next {
+                tracing::info!(model = spec.id, file = %target.display(), percent, "downloading");
+                next = percent - percent % 10 + 10;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn client(idle: Duration) -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent("lumen")
-        .connect_timeout(idle)
+        .connect_timeout(CONNECT.min(idle))
         .read_timeout(idle)
         .build()
         .map_err(|e| Error::Model(e.to_string()))
@@ -204,9 +325,10 @@ async fn place(target: &Path, bytes: &[u8]) -> Result<()> {
     }
 }
 
-fn offline(url: &str, cause: &str, target: &Path) -> Error {
+fn offline(url: &str, cause: &str, attempts: usize, target: &Path) -> Error {
     Error::Model(format!(
-        "cannot download {url}: {cause}; check the network and HTTPS_PROXY, or copy the file to {} by hand, see {}#no-network",
+        "cannot download {url}: {cause}, attempt {attempts} of {}; check the network and HTTPS_PROXY, or copy the file to {} by hand, see {}#no-network",
+        PAUSES.len() + 1,
         target.display(),
         lumen_core::TROUBLESHOOTING
     ))
@@ -303,6 +425,135 @@ mod tests {
             String::from_utf8_lossy(&read[..n]).into_owned()
         });
         (hub, request)
+    }
+
+    async fn scripted(
+        answers: Vec<&'static str>,
+    ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        let requests = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for answer in answers {
+                let (mut peer, _) = listener.accept().await.unwrap();
+                let mut read = [0; 1024];
+                let n = peer.read(&mut read).await.unwrap();
+                requests.push(String::from_utf8_lossy(&read[..n]).to_lowercase());
+                peer.write_all(answer.as_bytes()).await.unwrap();
+            }
+            requests
+        });
+        (url, requests)
+    }
+
+    async fn fetched(answers: Vec<&'static str>) -> (Result<Vec<u8>>, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.onnx");
+        let (url, requests) = scripted(answers).await;
+        let done = fetch(&client(IDLE).unwrap(), &PINNED, &url, &target, ABC).await;
+        assert_eq!(target.exists(), done.is_ok());
+        let requests = tokio::time::timeout(Duration::from_secs(20), requests)
+            .await
+            .expect("fewer requests than expected")
+            .unwrap();
+        (done.map(|()| std::fs::read(&target).unwrap()), requests)
+    }
+
+    const WHOLE: &str = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 3\r\n\r\nabc";
+    const CUT: &str = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 3\r\n\r\na";
+    const BUSY: &str =
+        "HTTP/1.1 503 Busy\r\nconnection: close\r\nretry-after: 0\r\ncontent-length: 0\r\n\r\n";
+    const GONE: &str = "HTTP/1.1 404 Gone\r\nconnection: close\r\ncontent-length: 0\r\n\r\n";
+
+    #[tokio::test]
+    async fn a_download_survives_a_broken_connection_and_a_busy_server() {
+        let (done, requests) = fetched(vec!["", BUSY, WHOLE]).await;
+        assert_eq!(done.unwrap(), b"abc");
+        assert_eq!(requests.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_cut_download_goes_on_where_it_stopped() {
+        let rest = "HTTP/1.1 206 Partial Content\r\nconnection: close\r\ncontent-range: bytes 1-2/3\r\ncontent-length: 2\r\n\r\nbc";
+        let (done, requests) = fetched(vec![CUT, rest]).await;
+        assert_eq!(done.unwrap(), b"abc");
+        assert!(!requests[0].contains("range:"), "{}", requests[0]);
+        assert!(
+            requests[1].contains("range: bytes=1-\r\n"),
+            "{}",
+            requests[1]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_sends_the_whole_file_again_is_accepted() {
+        let (done, _) = fetched(vec![CUT, WHOLE]).await;
+        assert_eq!(done.unwrap(), b"abc");
+    }
+
+    #[tokio::test]
+    async fn a_wrong_rest_is_thrown_away_and_the_file_is_fetched_whole() {
+        let rest = "HTTP/1.1 206 Partial Content\r\nconnection: close\r\ncontent-range: bytes 1-2/3\r\ncontent-length: 2\r\n\r\nxx";
+        let (done, requests) = fetched(vec![CUT, rest, WHOLE]).await;
+        assert_eq!(done.unwrap(), b"abc");
+        assert!(!requests[2].contains("range:"), "{}", requests[2]);
+    }
+
+    #[tokio::test]
+    async fn a_whole_file_with_a_wrong_checksum_is_not_tried_again() {
+        let wrong = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 3\r\n\r\nxyz";
+        let (done, requests) = fetched(vec![wrong]).await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("checksum mismatch"), "{error}");
+        assert_eq!(requests.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn attempts_end_and_the_message_names_the_cause() {
+        let (done, _) = fetched(vec![BUSY, BUSY, BUSY, BUSY]).await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("503"), "{error}");
+        assert!(error.contains("attempt 4 of 4"), "{error}");
+        let (done, _) = fetched(vec![GONE]).await;
+        let error = done.unwrap_err().to_string();
+        assert!(error.contains("404"), "{error}");
+        assert!(error.contains("attempt 1 of 4"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_is_named_with_its_whole_cause() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        drop(listener);
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.onnx");
+        let error = fetch(&client(IDLE).unwrap(), &PINNED, &url, &target, ABC)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("could not connect"), "{error}");
+        assert!(error.contains("os error"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_is_left_and_asked_again() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (_silent, _) = listener.accept().await.unwrap();
+            let (mut peer, _) = listener.accept().await.unwrap();
+            let _ = peer.read(&mut [0; 1024]).await;
+            peer.write_all(WHOLE.as_bytes()).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.onnx");
+        let client = client(Duration::from_millis(300)).unwrap();
+        fetch(&client, &PINNED, &url, &target, ABC).await.unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"abc");
+        server.abort();
     }
 
     #[tokio::test]

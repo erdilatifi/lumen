@@ -32,6 +32,15 @@ jobs:
         run: python3 deploy/verify/openapi_page.py --check
       - name: Install the validator
         run: python3 -m pip install --break-system-packages jsonschema==4.25.1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/lumen/models
+          key: nli-xsmall-${{ hashFiles('crates/lumen-models/src/registry.rs') }}
+      - name: The pinned verifier in the volume the documented command mounts
+        run: |
+          python3 deploy/verify/pinned_model.py nli-deberta-v3-xsmall ~/.cache/lumen/models
+          chmod -R a+rwX ~/.cache/lumen/models
+          docker volume create --opt type=none --opt o=bind --opt device="$HOME/.cache/lumen/models" lumen-models
       - name: The documented command against the published image
         run: |
           command=$(python3 deploy/verify/smoke.py command)
