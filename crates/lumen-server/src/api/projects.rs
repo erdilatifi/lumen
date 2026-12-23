@@ -5,8 +5,8 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_core::types::LlmPolicy;
 use lumen_store::{
-    LOCAL_WORKSPACE, NewProject, Project, ProjectAccess, ProjectChange, ProjectCollection,
-    ProjectStatus, Role,
+    LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
+    ProjectCollection, ProjectStatus, Role,
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -36,6 +36,12 @@ pub struct UpdateProject {
     pub instructions: Option<String>,
     pub llm_policy: Option<LlmPolicy>,
     pub status: Option<ProjectStatus>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateProjectCollection {
+    pub display_name: String,
+    pub llm_policy: Option<LlmPolicy>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -137,6 +143,29 @@ pub async fn list_project_collections(
     let mut linked = e.store.project_collections(LOCAL_WORKSPACE, &project.id)?;
     linked.retain(|l| caller.can_read(&l.collection));
     Ok(Json(linked))
+}
+
+#[utoipa::path(post, path = "/v1/projects/{id}/collections", params(("id" = String, Path)), request_body = CreateProjectCollection,
+    responses((status = 201, description = "a new collection of this project only, with the LLM policy of the project when none is named", body = ProjectCollection),
+        (status = 400, description = "the name is empty or too long", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn create_project_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(body): Json<CreateProjectCollection>,
+) -> ApiResult<(StatusCode, Json<ProjectCollection>)> {
+    let project = e.writable_project(&caller, &id)?;
+    let new = NewProjectCollection {
+        display_name: body.display_name,
+        llm_policy: body.llm_policy.unwrap_or(project.llm_policy),
+        read_groups: caller.groups_for_new_collection(),
+    };
+    let created = e
+        .store
+        .create_project_collection(LOCAL_WORKSPACE, &project.id, &new)?;
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 #[utoipa::path(put, path = "/v1/projects/{id}/collections/{collection}",

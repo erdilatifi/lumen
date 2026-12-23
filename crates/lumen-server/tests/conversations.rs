@@ -309,6 +309,12 @@ async fn a_key_without_rights_sees_and_changes_nothing() {
         (bob, "GET", format!("{p}/collections"), None),
         (
             bob,
+            "POST",
+            format!("{p}/collections"),
+            Some(json!({"display_name": "Files"})),
+        ),
+        (
+            bob,
             "PUT",
             format!("{p}/collections/docs"),
             Some(json!({"access": "read"})),
@@ -361,6 +367,11 @@ async fn a_reader_reads_everything_it_may_and_writes_nothing() {
         ("DELETE", c.as_str(), None),
         ("POST", "/v1/projects", Some(json!({"name": "x"}))),
         ("PATCH", p.as_str(), Some(json!({"name": "x"}))),
+        (
+            "POST",
+            &format!("{p}/collections"),
+            Some(json!({"display_name": "Files"})),
+        ),
         ("DELETE", p.as_str(), None),
     ] {
         let (status, _) = call(&e, reader, method, uri, body).await;
@@ -413,4 +424,39 @@ async fn a_project_links_only_collections_its_caller_may_read() {
     let uri = format!("/v1/projects/{project}");
     let (status, _) = call(&e, ana, "PATCH", &uri, policy).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_collection_made_for_a_project_is_in_no_other_project_and_keeps_its_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let ana = key(&e, "ana", &["team"], Role::Editor);
+    let bob = key(&e, "bob", &["sales"], Role::Editor);
+    let (ana, bob) = (Some(ana.as_str()), Some(bob.as_str()));
+    let new = json!({"name": "P", "llm_policy": "no_llm"});
+    let project = made(&e, ana, "/v1/projects", new).await;
+    let uri = format!("/v1/projects/{project}/collections");
+    let files = Some(json!({"display_name": " Files "}));
+    let (status, files) = call(&e, ana, "POST", &uri, files).await;
+    assert_eq!(status, StatusCode::CREATED, "{files}");
+    assert_eq!(files["display_name"], "Files");
+    assert_eq!(files["access"], "write");
+    assert_eq!(files["collection"]["llm_policy"], "no_llm");
+    let id = files["collection"]["id"].as_str().unwrap();
+    let in_my_work = e
+        .store
+        .project_collections(LOCAL_WORKSPACE, DEFAULT_PROJECT)
+        .unwrap();
+    assert!(in_my_work.is_empty());
+    let collection = format!("/v1/collections/{id}");
+    let (status, _) = call(&e, ana, "GET", &collection, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&e, bob, "GET", &collection, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let named = json!({"display_name": "Open", "llm_policy": "local_only"});
+    let (_, named) = call(&e, ana, "POST", &uri, Some(named)).await;
+    assert_eq!(named["collection"]["llm_policy"], "local_only");
+    let nameless = Some(json!({"display_name": " "}));
+    let (status, _) = call(&e, ana, "POST", &uri, nameless).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

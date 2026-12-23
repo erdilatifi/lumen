@@ -89,6 +89,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::update_project,
         projects::delete_project,
         projects::list_project_collections,
+        projects::create_project_collection,
         projects::link_collection,
         projects::unlink_collection,
         conversations::list_conversations,
@@ -295,7 +296,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route(
             "/v1/projects/{id}/collections",
-            get(projects::list_project_collections),
+            get(projects::list_project_collections).post(projects::create_project_collection),
         )
         .route(
             "/v1/projects/{id}/collections/{collection}",

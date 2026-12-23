@@ -525,7 +525,7 @@ export interface paths {
         };
         get: operations["list_project_collections"];
         put?: never;
-        post?: never;
+        post: operations["create_project_collection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1079,6 +1079,10 @@ export interface components {
             instructions?: string;
             llm_policy?: components["schemas"]["LlmPolicy"];
             name: string;
+        };
+        CreateProjectCollection: {
+            display_name: string;
+            llm_policy?: components["schemas"]["LlmPolicy"] | null;
         };
         CurvePoint: {
             /** Format: float */
@@ -3577,6 +3581,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectCollection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_project_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectCollection"];
+            };
+        };
+        responses: {
+            /** @description a new collection of this project only, with the LLM policy of the project when none is named */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCollection"];
+                };
+            };
+            /** @description the name is empty or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description no project this caller may use */
