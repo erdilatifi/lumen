@@ -1101,25 +1101,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 "{} is not empty",
                 dir.display()
             );
-            std::fs::create_dir_all(&dir)?;
-            anyhow::ensure!(
-                !dir.canonicalize()?
-                    .starts_with(config.data_dir.canonicalize()?),
-                "{} is inside the data directory",
-                dir.display()
-            );
-            lumen_store::Store::open(&db)?.backup_into(&dir.join("lumen.db"))?;
-            let files = copy_tree(
-                &config.data_dir,
-                &dir,
-                &[
-                    "lumen.db",
-                    "lumen.db-wal",
-                    "lumen.db-shm",
-                    "backups",
-                    "owners",
-                ],
-            )?;
+            let store = lumen_store::Store::open(&db)?;
+            let files = lumen_server::backup::copy(&store, &config.data_dir, &dir)?;
             println!(
                 "backed up {} and {files} index and calibration files into {}",
                 db.display(),
@@ -1138,7 +1121,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 "{} already holds a database; restore into an empty data directory",
                 config.data_dir.display()
             );
-            let files = copy_tree(&dir, &config.data_dir, &[])?;
+            let files = lumen_server::backup::copy_tree(&dir, &config.data_dir, &|path| {
+                path == dir.join(lumen_server::backup::MARKER)
+            })?;
             println!("restored {files} files into {}", config.data_dir.display());
             Ok(())
         }
@@ -1874,27 +1859,6 @@ async fn ask(engine: Arc<Engine>, req: AnswerRequest, json: bool) -> Result<i32>
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
     Ok(rendered.code)
-}
-
-fn copy_tree(from: &Path, to: &Path, skip: &[&str]) -> Result<u64> {
-    std::fs::create_dir_all(to)?;
-    let mut files = 0;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if skip.iter().any(|s| name.to_str() == Some(*s)) {
-            continue;
-        }
-        let target = to.join(&name);
-        if entry.file_type()?.is_dir() {
-            files += copy_tree(&entry.path(), &target, &[])?;
-        } else {
-            std::fs::copy(entry.path(), &target)
-                .with_context(|| format!("copy {}", entry.path().display()))?;
-            files += 1;
-        }
-    }
-    Ok(files)
 }
 
 #[cfg(test)]
