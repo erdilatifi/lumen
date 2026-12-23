@@ -5,6 +5,7 @@ import { Moon, Radio, ScrollText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { backend, replayOnly, switchMode } from "@/api/backend-context";
 import { useCollection, useTraces } from "@/api/queries";
+import { docsLabel } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { visibleScreens } from "./screens";
 
@@ -74,7 +75,7 @@ export function CommandPalette() {
                 {collections.map((c) => (
                   <Command.Item key={c.id} value={`collection ${c.name}`} onSelect={() => run(() => setCollection(c.name))} className={item}>
                     <span className="font-mono text-xs">{c.name}</span>
-                    <span className="ml-auto text-[11px] text-faint">{c.document_count} docs</span>
+                    <span className="ml-auto text-[11px] text-faint">{c.document_count} {docsLabel(c.document_count)}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

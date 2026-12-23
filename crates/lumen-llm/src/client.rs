@@ -88,6 +88,7 @@ pub struct ProviderStatus {
     pub base_url: String,
     pub model: String,
     pub local: bool,
+    pub named_only: bool,
     pub has_key: bool,
     pub available: bool,
     pub breaker: BreakerState,
@@ -388,6 +389,7 @@ impl LlmClient {
                 base_url: p.config.base_url.clone(),
                 model: p.config.model.clone(),
                 local: p.local,
+                named_only: p.config.named_only,
                 has_key: p.api_key.is_some(),
                 available: p.api_key.is_some() || p.config.api_key_env.is_none(),
                 breaker: p.breaker.state(),
@@ -733,6 +735,7 @@ pub(super) mod tests {
         ));
         assert!(client.require_connected("stand-in").await.is_ok());
         assert!(client.pick("stand-in", LlmPolicy::LocalOnly).is_ok());
+        assert!(client.statuses()[0].named_only);
     }
 
     #[tokio::test]

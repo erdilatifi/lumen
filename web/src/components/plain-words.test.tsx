@@ -35,12 +35,13 @@ function points() {
   return buffer;
 }
 
-const provider = { name: "groq", base_url: "https://api.groq.com/openai/v1", model: "llama", local: false, has_key: false, available: false, breaker: "half_open" };
+const provider = { name: "groq", base_url: "https://api.groq.com/openai/v1", model: "llama", local: false, has_key: false, available: false, breaker: "half_open", named_only: false };
+const standIn = { ...provider, name: "mock", base_url: "http://127.0.0.1:7701/v1", local: true, available: true, breaker: "closed", named_only: true };
 const settings = {
   version: "0.0.0",
   auth_required: false,
   uptime_s: 60,
-  providers: [provider],
+  providers: [standIn, provider],
   vector_backend: "sqlite",
   calibration: { calibrated: false, target_risk: 0.05, threshold: 0.5, source: "default" },
   pipeline: {
@@ -162,10 +163,23 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     expect(document.body).not.toHaveTextContent("generator");
   });
 
+  it("says in plain words that no model is set up", async () => {
+    const problem = { type: "/problems/no-model-connected", status: 503, detail: "no model connected: add a provider API key to .env or start a local model server, then try again" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(JSON.stringify(problem), { status: 503 }) : answer(url))));
+    open("/");
+    const question = await screen.findByRole("textbox", { name: "Question" }, slow);
+    await screen.findByPlaceholderText("Ask notes a question", {}, slow);
+    fireEvent.change(question, { target: { value: trace.query } });
+    fireEvent.keyDown(question, { key: "Enter" });
+    await screen.findByText(/No AI model is set up yet/, {}, slow);
+    expect(words()).toEqual([]);
+  });
+
   it("manages documents", async () => {
     open("/corpus");
     fireEvent.click(await screen.findByRole("button", { name: /garden\.md/ }, slow));
     await screen.findByText("soil", {}, slow);
+    expect(screen.getByRole("option", { name: "notes · 1 doc" })).toBeInTheDocument();
     expect(words()).toEqual([]);
     tab("Add files");
     const summary = await screen.findByText(/new or changed/, {}, slow);
@@ -186,6 +200,8 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByText("Answers only quote your documents. No AI model writes them.", {}, slow);
     expect(words()).toEqual([]);
     expect(document.body).not.toHaveTextContent(/api\.groq\.com|Default pipeline|Threads/);
+    expect(screen.queryByText("mock")).toBeNull();
+    expect(screen.queryByText("Review budget")).toBeNull();
   });
 
   it("keeps the engineering settings behind the switch", async () => {
@@ -196,6 +212,10 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByText("breaker half open", {}, slow);
     await screen.findByText(/api\.groq\.com/, {}, slow);
     await screen.findByText("Target risk", {}, slow);
+    await screen.findByText("mock", {}, slow);
+    await screen.findByText("Review budget", {}, slow);
+    await screen.findByText(/With “this computer only”/, {}, slow);
+    expect(document.body).not.toHaveTextContent(/local only|no LLM|remote allowed/i);
   });
 
   it("says in plain words who may read a collection", async () => {
@@ -211,6 +231,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await screen.findByRole("dialog", {}, slow);
     await waitFor(() => expect(screen.getByRole("option", { name: /^Documents/ })).toBeInTheDocument(), slow);
+    expect(screen.getByRole("option", { name: "notes 1 doc" })).toBeInTheDocument();
     expect(words()).toEqual([]);
   });
 });
