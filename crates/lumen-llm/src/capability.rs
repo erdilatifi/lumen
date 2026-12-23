@@ -167,6 +167,11 @@ impl Reply {
         self.text.trim().is_empty()
     }
 
+    fn says_nothing(&self) -> bool {
+        let called = matches!(&self.end, End::Complete(turn) if turn.calls().next().is_some());
+        self.is_blank() && !called
+    }
+
     fn calls_the_tool(&self) -> bool {
         let End::Complete(turn) = &self.end else {
             return false;
@@ -305,7 +310,7 @@ fn judge_extra(
     match reply {
         Ok(reply) if passes(&reply) => Ok(Ability::Works),
         Ok(reply) => match reply.end {
-            End::Complete(_) if reply.is_blank() => Ok(Ability::NotKnown),
+            End::Complete(_) if reply.says_nothing() => Ok(Ability::NotKnown),
             End::Complete(_) | End::Unfinished => Ok(Ability::DoesNotWork),
             End::CutAtLimit => Ok(Ability::NotKnown),
             End::Lost(problem) => Err(problem),
