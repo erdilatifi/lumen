@@ -149,7 +149,8 @@ class Screen:
 
 def hidden(screen: Screen, app: App) -> None:
     wait_until("the window to hide", 10, lambda: not screen.windows())
-    assert app.process.poll() is None and servers() == 1, "Lumen ended instead of staying in the tray"
+    wait_until("one server", 5, lambda: servers() == 1)
+    assert app.process.poll() is None, "Lumen ended instead of staying in the tray"
 
 
 def visible(screen: Screen, why: str) -> None:
