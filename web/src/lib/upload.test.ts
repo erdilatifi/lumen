@@ -49,5 +49,6 @@ describe("jobSummary", () => {
     expect(jobSummary(report)).toBe("3 docs · 2 new or changed · 1 unchanged · 1,200 chunks · 2.5 s");
     expect(jobSummary("loading sources")).toBe("loading sources");
     expect(jobSummary(null)).toBe("");
+    expect(jobSummary(JSON.stringify({ documents: 1, inserted: 1, updated: 0, unchanged: 0, chunks: 4, elapsed_ms: 100 }), false)).toBe("1 doc · 1 new or changed · 0 unchanged · 0.1 s");
   });
 });
