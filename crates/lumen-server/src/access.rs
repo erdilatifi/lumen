@@ -1,7 +1,7 @@
 use lumen_core::types::LlmPolicy;
 use lumen_core::types::{Collection, Document, IndexInfo};
 use lumen_core::{Error, Result};
-use lumen_store::{EvalSet, Job, LOCAL_WORKSPACE, Project, Role, TraceRecord};
+use lumen_store::{Conversation, EvalSet, Job, LOCAL_WORKSPACE, Project, Role, TraceRecord};
 
 use crate::engine::Engine;
 
@@ -174,6 +174,24 @@ impl Engine {
         let p = self.readable_project(caller, id)?;
         caller.require(Role::Editor)?;
         Ok(p)
+    }
+
+    pub fn readable_conversation(&self, caller: &Caller, id: &str) -> Result<Conversation> {
+        let missing = || Error::NotFound(format!("conversation '{id}'"));
+        let c = self
+            .store
+            .conversation(LOCAL_WORKSPACE, id)?
+            .filter(|c| caller.owns(&c.created_by))
+            .ok_or_else(missing)?;
+        self.readable_project(caller, &c.project_id)
+            .map_err(|_| missing())?;
+        Ok(c)
+    }
+
+    pub fn writable_conversation(&self, caller: &Caller, id: &str) -> Result<Conversation> {
+        let c = self.readable_conversation(caller, id)?;
+        caller.require(Role::Editor)?;
+        Ok(c)
     }
 
     pub fn readable_document(&self, caller: &Caller, id: &str) -> Result<Document> {

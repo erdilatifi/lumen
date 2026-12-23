@@ -196,6 +196,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_conversations"];
+        put?: never;
+        post: operations["create_conversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_conversation"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_conversation"];
+        options?: never;
+        head?: never;
+        patch: operations["update_conversation"];
+        trace?: never;
+    };
+    "/v1/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_messages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/{id}": {
         parameters: {
             query?: never;
@@ -741,6 +789,8 @@ export interface components {
             suffix: string;
             text: string;
         };
+        /** @enum {string} */
+        AnswerKind: "model" | "checked" | "not_found";
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
@@ -993,6 +1043,23 @@ export interface components {
         };
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
+        Conversation: {
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            project_id: string;
+            status: components["schemas"]["ConversationStatus"];
+            title: string;
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
+        ConversationMessage: components["schemas"]["Message"] & {
+            trace_ids: string[];
+        };
+        /** @enum {string} */
+        ConversationStatus: "active" | "archived";
         CrashReport: {
             /** Format: int64 */
             at_ms: number;
@@ -1002,6 +1069,10 @@ export interface components {
         CreateCollection: {
             llm_policy?: components["schemas"]["LlmPolicy"];
             name: string;
+        };
+        CreateConversation: {
+            project_id?: string | null;
+            title?: string;
         };
         CreateProject: {
             goal?: string;
@@ -1359,6 +1430,27 @@ export interface components {
             updated_at: number;
             wins: number;
         };
+        Message: {
+            answer_kind?: components["schemas"]["AnswerKind"] | null;
+            connection_id?: string | null;
+            conversation_id: string;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            model?: string | null;
+            parent_id?: string | null;
+            parts: components["schemas"]["PartContent"][];
+            role: components["schemas"]["MessageRole"];
+            status: components["schemas"]["MessageStatus"];
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
+        /** @enum {string} */
+        MessageRole: "user" | "assistant";
+        /** @enum {string} */
+        MessageStatus: "done" | "streaming" | "stopped" | "failed";
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -1389,6 +1481,35 @@ export interface components {
         };
         /** @enum {string} */
         PackObjective: "rank" | "mmr" | "submodular";
+        PartContent: {
+            text: string;
+            /** @enum {string} */
+            type: "text";
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "image";
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "file";
+        } | {
+            arguments: unknown;
+            call_id: string;
+            name: string;
+            /** @enum {string} */
+            type: "tool_call";
+        } | {
+            call_id: string;
+            content: string;
+            failed: boolean;
+            /** @enum {string} */
+            type: "tool_result";
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "output";
+        };
         Passage: {
             after: string;
             before: string;
@@ -2164,6 +2285,10 @@ export interface components {
             /** Format: double */
             total_ms: number;
         };
+        UpdateConversation: {
+            status?: components["schemas"]["ConversationStatus"] | null;
+            title?: string | null;
+        };
         UpdateProject: {
             goal?: string | null;
             instructions?: string | null;
@@ -2655,6 +2780,245 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    list_conversations: {
+        parameters: {
+            query?: {
+                /** @description only conversations of this project */
+                project_id?: string;
+                /** @description part of the title, in any case */
+                q?: string;
+                status?: components["schemas"]["ConversationStatus"];
+                /** @description 100 by default, at most 1000 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the conversations this caller may use, last changed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConversation"];
+            };
+        };
+        responses: {
+            /** @description created in the project, or in the default project when none is named */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description the title is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description no conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the conversation and its messages are no longer shown */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConversation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description the title is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every message in the order it was added; `parent_id` links a message to the one it follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationMessage"][];
+                };
+            };
+            /** @description no conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

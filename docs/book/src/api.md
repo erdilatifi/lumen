@@ -29,6 +29,11 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy` and `status` (`active` or `archived`). A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
+| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `project_id` (the default project when left out) and `title`. |
+| `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. |
+| `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
@@ -56,6 +61,12 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 | `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
 | `GET /v1/certify/items?reviewer=`, `PUT /v1/certify/labels/{reviewer}` | Blind labelling for a certification run mounted with `lumen serve --certify <run-dir>`: the items in the reviewer's own order with no verdict, score or control marker, and an atomic write of the reviewer's whole label file. Without a mounted run both answer `404 certify/no-run`; a reviewer name outside `[a-z0-9-]{1,32}` is `400 certify/invalid`. |
+
+## Projects and conversations
+
+A key uses the projects and conversations it made, and a key in group `*` uses all of them. Every other project or conversation answers `404`, as if it did not exist, and is left out of the lists. A conversation that another key made inside your project stays hidden too. Changes need the editor role, and changing the LLM policy of a project needs an admin.
+
+A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
 
 ## Live events
 

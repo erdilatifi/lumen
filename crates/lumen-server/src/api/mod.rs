@@ -1,4 +1,5 @@
 pub mod certify;
+pub mod conversations;
 pub mod error;
 pub mod events;
 pub mod guard;
@@ -89,7 +90,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::delete_project,
         projects::list_project_collections,
         projects::link_collection,
-        projects::unlink_collection
+        projects::unlink_collection,
+        conversations::list_conversations,
+        conversations::create_conversation,
+        conversations::get_conversation,
+        conversations::update_conversation,
+        conversations::delete_conversation,
+        conversations::list_messages
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -293,6 +300,20 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/collections/{collection}",
             axum::routing::put(projects::link_collection).delete(projects::unlink_collection),
+        )
+        .route(
+            "/v1/conversations",
+            get(conversations::list_conversations).post(conversations::create_conversation),
+        )
+        .route(
+            "/v1/conversations/{id}",
+            get(conversations::get_conversation)
+                .patch(conversations::update_conversation)
+                .delete(conversations::delete_conversation),
+        )
+        .route(
+            "/v1/conversations/{id}/messages",
+            get(conversations::list_messages),
         )
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
