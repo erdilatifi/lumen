@@ -1411,7 +1411,7 @@ fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Exper
         .ok_or_else(|| ApiError::not_found("experiment"))
 }
 
-fn owner_only(caller: &Caller) -> ApiResult<()> {
+pub(super) fn owner_only(caller: &Caller) -> ApiResult<()> {
     Ok(caller.require_everything()?)
 }
 
@@ -1593,6 +1593,8 @@ pub struct Settings {
 
 #[utoipa::path(get, path = "/v1/settings", responses((status = 200, body = Settings)))]
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
+    let mut providers = e.llm.statuses();
+    providers.retain(|p| !p.connection);
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
         auth_required: e.config.require_auth
@@ -1600,7 +1602,7 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
             || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
-        providers: e.llm.statuses(),
+        providers,
         calibration: e.calibration(),
         uptime_s: e.started_at.elapsed().as_secs(),
     }))
@@ -1819,7 +1821,7 @@ pub async fn metrics(State(e): S) -> Response {
     ];
     for p in e.llm.statuses() {
         extra.push((
-            format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
+            format!("llm_breaker_open{{provider=\"{}\"}}", p.id),
             f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
         ));
     }

@@ -196,6 +196,12 @@ fn need(conn: &rusqlite::Connection, workspace: &str, id: &str) -> Result<Connec
     find(conn, workspace, id)?.ok_or_else(|| missing(id))
 }
 
+impl Connection {
+    pub fn model(&self) -> Option<&str> {
+        self.capabilities["model"].as_str()
+    }
+}
+
 impl Store {
     pub fn create_connection(
         &self,
@@ -270,6 +276,23 @@ impl Store {
         .map_err(db)?;
         tx.commit().map_err(db)?;
         Ok(old.filter(|old| Some(old) != secret_ref))
+    }
+
+    pub fn set_connection_model(
+        &self,
+        workspace: &str,
+        id: &str,
+        model: &str,
+    ) -> Result<Connection> {
+        let capabilities = serde_json::json!({ "model": checked_name("model", model)? });
+        let conn = self.write();
+        conn.execute(
+            "UPDATE connections SET status = 'unchecked', last_checked_at = NULL, capabilities = ?3,
+             updated_at = ?4 WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace, id, to_json(&capabilities), now_ms()],
+        )
+        .map_err(db)?;
+        need(&conn, workspace, id)
     }
 
     pub fn record_connection_check(
@@ -436,6 +459,31 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn a_new_model_is_saved_and_clears_the_last_check() {
+        let (_dir, s) = store();
+        let made = s
+            .create_connection(LOCAL_WORKSPACE, &new(None), "owner")
+            .unwrap();
+        assert_eq!(made.model(), None);
+        s.record_connection_check(
+            LOCAL_WORKSPACE,
+            &made.id,
+            ConnectionStatus::Working,
+            &serde_json::json!({"model": "old", "text": "works"}),
+        )
+        .unwrap();
+        let now = s
+            .set_connection_model(LOCAL_WORKSPACE, &made.id, " new ")
+            .unwrap();
+        assert_eq!(now.model(), Some("new"));
+        assert_eq!(now.status, ConnectionStatus::Unchecked);
+        assert_eq!(now.last_checked_at, None);
+        assert_eq!(now.capabilities, serde_json::json!({"model": "new"}));
+        let empty = s.set_connection_model(LOCAL_WORKSPACE, &made.id, " ");
+        assert!(matches!(empty, Err(Error::Invalid(_))));
     }
 
     #[test]

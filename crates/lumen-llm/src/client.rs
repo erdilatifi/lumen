@@ -110,7 +110,9 @@ pub struct ChatRequest {
 #[derive(Debug, Clone, Serialize)]
 pub struct ProviderStatus {
     #[serde(skip)]
-    pub connection_id: Option<String>,
+    pub id: String,
+    #[serde(skip)]
+    pub connection: bool,
     pub name: String,
     pub base_url: String,
     pub model: String,
@@ -478,7 +480,8 @@ impl LlmClient {
         self.all()
             .iter()
             .map(|p| ProviderStatus {
-                connection_id: p.connection.then(|| p.id.clone()),
+                id: p.id.clone(),
+                connection: p.connection,
                 name: p.config.name.clone(),
                 base_url: p.config.base_url.clone(),
                 model: p.config.model.clone(),
@@ -489,6 +492,10 @@ impl LlmClient {
                 breaker: p.breaker.state(),
             })
             .collect()
+    }
+
+    pub fn has_connection(&self, id: &str) -> bool {
+        self.all().iter().any(|p| p.connection && p.id == id)
     }
 
     pub fn cache_stats(&self) -> (u64, u64) {

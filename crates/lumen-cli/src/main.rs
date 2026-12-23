@@ -1805,6 +1805,15 @@ fn render(events: &[QueryEvent]) -> Rendered {
                     c.score
                 ));
             }
+            QueryEvent::ModelFailed { message, next } => {
+                stderr.push_str(&format!("{message}\n"));
+                if let Some(next) = next {
+                    stderr.push_str(&format!(
+                        "to ask the next model, {}/{}, add --provider {}\n",
+                        next.name, next.model, next.provider
+                    ));
+                }
+            }
             QueryEvent::Abstain {
                 reason, message, ..
             } => stderr.push_str(&format!("abstain ({}): {message}\n", reason.name())),

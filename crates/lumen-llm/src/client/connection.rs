@@ -37,6 +37,10 @@ impl fmt::Debug for Connection {
 }
 
 impl Connection {
+    pub fn check(&self) -> Result<()> {
+        self.open().map(drop)
+    }
+
     pub async fn test(&self, listed: Option<&CatalogueEntry>) -> Result<ModelAbilities> {
         let provider = self.open()?;
         let key = self.key.as_ref().map(|k| k.as_str());
