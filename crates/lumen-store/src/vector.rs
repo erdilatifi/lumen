@@ -299,7 +299,7 @@ impl FlatIndex {
             scales: Vec::with_capacity(count),
             slacks: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
-            lost: self.recorded().saturating_sub(count),
+            lost: self.recorded(generation).saturating_sub(count),
         };
         file.seek(SeekFrom::Start(0)).map_err(io)?;
         let mut reader = BufReader::with_capacity(1 << 20, &mut *file);
@@ -317,16 +317,20 @@ impl FlatIndex {
         Ok(())
     }
 
-    fn recorded(&self) -> usize {
+    fn recorded(&self, generation: u64) -> usize {
         std::fs::read_to_string(self.path.with_extension("rows"))
             .ok()
-            .and_then(|rows| rows.parse().ok())
+            .and_then(|record| {
+                let (rows, written_at) = record.split_once(' ')?;
+                (written_at.parse() == Ok(generation)).then(|| rows.parse().ok())?
+            })
             .unwrap_or(0)
     }
 
     fn record(&self, inner: &Inner) -> Result<()> {
         let rows = inner.ids.len() + inner.lost;
-        std::fs::write(self.path.with_extension("rows"), rows.to_string()).map_err(io)
+        let record = format!("{rows} {}", self.generation() + 1);
+        std::fs::write(self.path.with_extension("rows"), record).map_err(io)
     }
 
     fn width(&self) -> usize {
@@ -759,6 +763,21 @@ pub mod conformance {
         open().upsert(&[(4, vector(4, 16))]).await.unwrap();
         open().delete(&[1]).await.unwrap();
         assert_eq!(open().lost_rows().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn rows_removed_by_a_writer_that_keeps_no_record_are_not_called_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = FlatIndex::open(dir.path(), 16).unwrap();
+        index
+            .upsert(&[(1, vector(1, 16)), (2, vector(2, 16))])
+            .await
+            .unwrap();
+        let file = OpenOptions::new().write(true).open(index.path()).unwrap();
+        file.set_len(index.row_bytes() as u64).unwrap();
+        index.advance().unwrap();
+        let reopened = FlatIndex::open(dir.path(), 16).unwrap();
+        assert_eq!(reopened.lost_rows().await.unwrap(), 0);
     }
 
     #[tokio::test]

@@ -445,6 +445,15 @@ impl Engine {
                 return Err(self.damaged(&index.info, &format!("has lost {rows} vector entries")));
             }
         }
+        if !no_words_found && !no_vectors_found {
+            return Ok(());
+        }
+        let Some(info) = self.store.index(&index.info.id)? else {
+            return Ok(());
+        };
+        if info.status != IndexStatus::Ready || info.chunk_count == 0 {
+            return Ok(());
+        }
         let lost = if no_words_found && index.keyword.is_empty() {
             "keyword"
         } else if no_vectors_found && index.vector.len().await? == 0 {
@@ -452,17 +461,13 @@ impl Engine {
         } else {
             return Ok(());
         };
-        match self.store.index(&index.info.id)? {
-            Some(info) if info.status == IndexStatus::Ready && info.chunk_count > 0 => Err(self
-                .damaged(
-                    &info,
-                    &format!(
-                        "has no {lost} entries although the database holds {} chunks for it",
-                        info.chunk_count
-                    ),
-                )),
-            _ => Ok(()),
-        }
+        Err(self.damaged(
+            &info,
+            &format!(
+                "has no {lost} entries although the database holds {} chunks for it",
+                info.chunk_count
+            ),
+        ))
     }
 
     fn damaged(&self, info: &IndexInfo, problem: &str) -> Error {

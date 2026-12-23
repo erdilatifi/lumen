@@ -282,7 +282,7 @@ impl KeywordIndex {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.refresh().is_ok() && self.len() == 0
     }
 }
 
@@ -300,6 +300,18 @@ mod tests {
         let folder = format!("cannot read the files in {}", dir.path().display());
         assert!(error.contains(&folder), "{error}");
         assert_eq!(std::fs::read(&meta).unwrap(), b"damaged");
+    }
+
+    #[test]
+    fn a_commit_by_another_handle_is_not_read_as_an_empty_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let reader = KeywordIndex::open(dir.path()).unwrap();
+        let writer = KeywordIndex::open(dir.path()).unwrap();
+        writer
+            .replace_document("d", &[(1, "alpha".into())])
+            .unwrap();
+        writer.commit().unwrap();
+        assert!(!reader.is_empty());
     }
 
     #[test]
