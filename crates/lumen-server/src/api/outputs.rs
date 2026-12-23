@@ -78,13 +78,13 @@ fn text_of(e: &Engine, output: &Output, version: &str) -> ApiResult<(OutputVersi
     Ok((found, content))
 }
 
-fn shown(e: &Engine, output: Output, version: &str) -> ApiResult<Json<OutputText>> {
+pub fn shown(e: &Engine, output: Output, version: &str) -> ApiResult<OutputText> {
     let (version, content) = text_of(e, &output, version)?;
-    Ok(Json(OutputText {
+    Ok(OutputText {
         output,
         version,
         content,
-    }))
+    })
 }
 
 #[utoipa::path(get, path = "/v1/outputs",
@@ -122,7 +122,7 @@ pub async fn get_output(
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
     let current = output.current_version_id.clone();
-    shown(&e, output, &current)
+    Ok(Json(shown(&e, output, &current)?))
 }
 
 #[utoipa::path(delete, path = "/v1/outputs/{id}", params(("id" = String, Path)),
@@ -177,7 +177,7 @@ pub async fn add_version(
         .store
         .add_output_version(LOCAL_WORKSPACE, &output.id, &new)?;
     let current = changed.current_version_id.clone();
-    Ok((StatusCode::CREATED, shown(&e, changed, &current)?))
+    Ok((StatusCode::CREATED, Json(shown(&e, changed, &current)?)))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/versions/{version}",
@@ -190,7 +190,7 @@ pub async fn get_version(
     Path((id, version)): Path<(String, String)>,
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
-    shown(&e, output, &version)
+    Ok(Json(shown(&e, output, &version)?))
 }
 
 #[utoipa::path(post, path = "/v1/outputs/{id}/versions/{version}/restore",
@@ -209,7 +209,7 @@ pub async fn restore_version(
         .store
         .restore_output_version(LOCAL_WORKSPACE, &output.id, &version)?;
     let current = changed.current_version_id.clone();
-    shown(&e, changed, &current)
+    Ok(Json(shown(&e, changed, &current)?))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/compare",

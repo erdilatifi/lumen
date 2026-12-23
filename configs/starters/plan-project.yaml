@@ -1,0 +1,22 @@
+id: plan-project
+order: 6
+title: Plan a project
+summary: Turn a goal into a list of steps that you can tick off.
+way: write
+kind: checklist
+files: optional
+max_tokens: 1500
+fields:
+  - name: goal
+    label: What do you want to get done?
+    example: Move the office to a new building
+    required: true
+  - name: limits
+    label: Until when, and with what?
+    example: By the end of June, with two people
+result: "Plan: {goal}"
+instructions: |
+  Plan the project as a checklist.
+  - Group the steps under short headings, in the order they are done.
+  - Each step is one action that can be finished, and starts with a verb.
+  - Keep to the limits the user names. If they are too tight, say so in the first step.

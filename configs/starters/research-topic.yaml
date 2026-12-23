@@ -1,0 +1,23 @@
+id: research-topic
+order: 2
+title: Research a topic
+summary: Read the web pages you name and get a short overview with sources.
+way: write
+kind: document
+files: links
+max_tokens: 2000
+fields:
+  - name: topic
+    label: What is the topic?
+    example: How heat pumps work in old houses
+    required: true
+  - name: question
+    label: Is there one question that matters most?
+    example: Are they worth it without new windows?
+result: "Research: {topic}"
+instructions: |
+  Write an overview of the topic from the sources.
+  - Start with a summary of two or three sentences.
+  - Then write one section for each important point, with a short heading.
+  - Say where the sources disagree.
+  - End with a section named "Open questions" for what the sources do not answer.
