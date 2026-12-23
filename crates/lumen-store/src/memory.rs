@@ -403,13 +403,19 @@ impl Store {
     }
 
     pub fn try_lease(&self, name: &str, owner: &str, now: i64, ttl_ms: i64) -> Result<bool> {
-        let changed = self
-            .write()
+        let latest = now.saturating_add(ttl_ms);
+        let conn = self.write();
+        conn.execute(
+            "UPDATE leases SET expires_at = ?2 WHERE name = ?1 AND expires_at > ?2",
+            params![name, latest],
+        )
+        .map_err(db)?;
+        let changed = conn
             .execute(
                 "INSERT INTO leases (name, owner, expires_at) VALUES (?1, ?2, ?3)
                  ON CONFLICT (name) DO UPDATE SET owner = ?2, expires_at = ?3
                  WHERE leases.expires_at <= ?4 OR leases.owner = ?2",
-                params![name, owner, now.saturating_add(ttl_ms), now],
+                params![name, owner, latest, now],
             )
             .map_err(db)?;
         Ok(changed == 1)

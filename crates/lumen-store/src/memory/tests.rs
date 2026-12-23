@@ -489,6 +489,15 @@ fn one_consolidation_lease_is_held_at_a_time_across_processes() {
     assert!(!s.heavy_work_running().unwrap());
 }
 
+#[test]
+fn a_clock_set_back_blocks_a_dead_consolidation_for_one_lease_only() {
+    let (_dir, s) = store();
+    assert!(s.try_lease("consolidation", "a", 10_000, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 0, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 99, 100).unwrap());
+    assert!(s.try_lease("consolidation", "b", 100, 100).unwrap());
+}
+
 fn disagreement(
     s: &Store,
     n: usize,

@@ -536,6 +536,16 @@ impl Store {
 
     pub fn expire_leases(&self, now: i64) -> Result<usize> {
         let conn = self.write();
+        conn.execute(
+            "UPDATE jobs SET heartbeat_at = ?1 WHERE status IN ('queued', 'running') AND heartbeat_at > ?1",
+            [now],
+        )
+        .map_err(db)?;
+        conn.execute(
+            "UPDATE indexes SET heartbeat_at = ?1 WHERE status = 'building' AND heartbeat_at > ?1",
+            [now],
+        )
+        .map_err(db)?;
         let jobs = conn
             .execute(
                 "UPDATE jobs SET status = 'interrupted', updated_at = ?1,
@@ -2305,6 +2315,39 @@ mod tests {
         let later = now_ms() + LEASE_MS * 10;
         owner.renew_leases(later).unwrap();
         assert_eq!(other.expire_leases(later + LEASE_MS - 1).unwrap(), 0);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+    }
+
+    #[test]
+    fn a_dead_owner_is_still_expired_after_the_clock_is_set_back() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let back = now_ms() - LEASE_MS * 1000;
+        assert_eq!(other.expire_leases(back).unwrap(), 0);
+        assert_eq!(other.expire_leases(back + LEASE_MS + 1).unwrap(), 2);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("interrupted".into(), IndexStatus::Interrupted)
+        );
+        let (again, claimed) = other.create_job("ingest", Some(&c), Some("k")).unwrap();
+        assert!(claimed);
+        assert_eq!(again.id, job.id);
+    }
+
+    #[test]
+    fn a_live_owner_is_not_stolen_from_when_the_clock_is_set_back() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let back = now_ms() - LEASE_MS * 1000;
+        assert_eq!(other.expire_leases(back).unwrap(), 0);
+        owner.renew_leases(back + LEASE_MS - 1).unwrap();
+        assert_eq!(other.expire_leases(back + LEASE_MS + 1).unwrap(), 0);
         assert_eq!(
             states(&other, &c, &job.id),
             ("running".into(), IndexStatus::Building)
