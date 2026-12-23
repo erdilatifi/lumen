@@ -3801,6 +3801,28 @@ async fn a_start_secret_closes_the_api_to_callers_without_it() {
 }
 
 #[tokio::test]
+async fn what_an_idle_desktop_window_asks_does_not_count_as_use() {
+    use std::sync::atomic::Ordering;
+
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let bearer = format!("Bearer {START_SECRET}");
+    let with = [
+        ("host", "127.0.0.1:7700"),
+        ("authorization", bearer.as_str()),
+    ];
+    engine.last_request.store(1, Ordering::Relaxed);
+    for uri in ["/v1/jobs", "/health"] {
+        let (status, _) = send(&engine, "GET", uri, &with).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(engine.last_request.load(Ordering::Relaxed), 1, "{uri}");
+    }
+    let (status, _) = send(&engine, "GET", "/v1/collections", &with).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(engine.last_request.load(Ordering::Relaxed) > 1);
+}
+
+#[tokio::test]
 async fn a_start_secret_does_not_open_the_api_to_other_sites() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine_started_with_secret(dir.path()).await;
