@@ -2,12 +2,18 @@ import { LiveBackend, ReplayBackend, type Backend } from "./backend";
 
 declare const __REPLAY__: boolean;
 
+declare global {
+  interface Window {
+    lumenStartSecret?: Promise<string>;
+  }
+}
+
 const API_KEY = "lumen.apiKey";
 
 const replayRequested = (): boolean =>
   __REPLAY__ || new URLSearchParams(window.location.search).has("replay") || localStorage.getItem("lumen.mode") === "replay";
 
-const live = () => new LiveBackend("", localStorage.getItem(API_KEY) ?? undefined);
+const live = () => new LiveBackend("", localStorage.getItem(API_KEY) ?? undefined, window.lumenStartSecret);
 
 let current: Backend = replayRequested() ? new ReplayBackend() : live();
 
@@ -17,6 +23,8 @@ export function switchMode(mode: "live" | "replay") {
   localStorage.setItem("lumen.mode", mode);
   current = mode === "replay" ? new ReplayBackend() : live();
 }
+
+export const signedInByApp = () => window.lumenStartSecret !== undefined;
 
 export const storedApiKey = (): string | null => localStorage.getItem(API_KEY);
 

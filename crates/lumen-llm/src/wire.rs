@@ -1,8 +1,12 @@
+mod write;
+
+use lumen_core::Result;
 use reqwest::RequestBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::client::{ChatRequest, Message, ProviderConfig};
+use crate::content::Tools;
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const AZURE_API_VERSION: &str = "2024-10-21";
@@ -62,7 +66,7 @@ impl ProviderKind {
         match self {
             Self::Openai | Self::Azure => json!({
                 "model": model,
-                "messages": request.messages,
+                "messages": write::openai(&request.messages),
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "stream": true,
@@ -72,7 +76,7 @@ impl ProviderKind {
                 let mut body = json!({
                     "model": model,
                     "max_tokens": request.max_tokens,
-                    "messages": turns,
+                    "messages": write::anthropic(&turns),
                     "stream": true,
                 });
                 if !system.is_empty() {
@@ -82,19 +86,8 @@ impl ProviderKind {
             }
             Self::Gemini => {
                 let (system, turns) = split_system(&request.messages);
-                let contents: Vec<Value> = turns
-                    .iter()
-                    .map(|m| {
-                        let role = if m.role == "assistant" {
-                            "model"
-                        } else {
-                            "user"
-                        };
-                        json!({"role": role, "parts": [{"text": m.content}]})
-                    })
-                    .collect();
                 let mut body = json!({
-                    "contents": contents,
+                    "contents": write::gemini(&turns),
                     "generationConfig": {
                         "maxOutputTokens": request.max_tokens,
                         "temperature": request.temperature,
@@ -107,7 +100,7 @@ impl ProviderKind {
             }
             Self::Ollama => json!({
                 "model": model,
-                "messages": request.messages,
+                "messages": write::ollama(&request.messages),
                 "stream": true,
                 "options": {
                     "temperature": request.temperature,
@@ -117,14 +110,19 @@ impl ProviderKind {
         }
     }
 
+    pub fn turn_body(self, model: &str, request: &ChatRequest, tools: &Tools) -> Result<Value> {
+        write::images_come_from_users(request)?;
+        let mut body = self.body(model, request);
+        if matches!(self, Self::Openai | Self::Azure) {
+            body["stream_options"] = json!({"include_usage": true});
+        }
+        write::add_tools(self, &mut body, tools)?;
+        Ok(body)
+    }
+
     pub fn parse(self, line: &str) -> StreamLine {
-        let line = line.trim();
-        let data = match self {
-            Self::Ollama => line,
-            _ => match line.strip_prefix("data:") {
-                Some(data) => data.trim(),
-                None => return StreamLine::Skip,
-            },
+        let Some(data) = self.data(line) else {
+            return StreamLine::Skip;
         };
         if data == "[DONE]" {
             return StreamLine::Done;
@@ -158,8 +156,16 @@ impl ProviderKind {
         }
     }
 
-    fn stop(self, value: &Value) -> Option<Stop> {
-        let reason = match self {
+    pub(crate) fn data(self, line: &str) -> Option<&str> {
+        let line = line.trim();
+        match self {
+            Self::Ollama => Some(line),
+            _ => line.strip_prefix("data:").map(str::trim),
+        }
+    }
+
+    pub(crate) fn stop_reason(self, value: &Value) -> Option<&str> {
+        match self {
             Self::Openai | Self::Azure => value["choices"][0]["finish_reason"].as_str(),
             Self::Anthropic => value["delta"]["stop_reason"].as_str(),
             Self::Gemini => value["candidates"][0]["finishReason"].as_str(),
@@ -167,8 +173,11 @@ impl ProviderKind {
                 Some(value["done_reason"].as_str().unwrap_or("stop"))
             }
             Self::Ollama => None,
-        }?;
-        match reason {
+        }
+    }
+
+    fn stop(self, value: &Value) -> Option<Stop> {
+        match self.stop_reason(value)? {
             "stop" | "STOP" | "end_turn" | "stop_sequence" | "FINISH_REASON_UNSPECIFIED" => {
                 Some(Stop::Complete)
             }
@@ -191,7 +200,7 @@ fn split_system(messages: &[Message]) -> (String, Vec<&Message>) {
         messages.iter().partition(|m| m.role == "system");
     let system = system
         .iter()
-        .map(|m| m.content.as_str())
+        .map(|m| m.content.text())
         .collect::<Vec<_>>()
         .join("\n\n");
     (system, turns)
@@ -231,6 +240,30 @@ mod tests {
 
     fn config(base_url: &str) -> ProviderConfig {
         serde_json::from_value(json!({"name": "p", "base_url": base_url, "model": "m"})).unwrap()
+    }
+
+    #[test]
+    fn a_plain_text_body_keeps_its_exact_bytes() {
+        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"temperature":0.20000000298023224}"#;
+        for (kind, expected) in [
+            (ProviderKind::Openai, openai),
+            (ProviderKind::Azure, openai),
+            (
+                ProviderKind::Anthropic,
+                r#"{"max_tokens":64,"messages":[{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"system":"cite"}"#,
+            ),
+            (
+                ProviderKind::Gemini,
+                r#"{"contents":[{"parts":[{"text":"q"}],"role":"user"},{"parts":[{"text":"a"}],"role":"model"}],"generationConfig":{"maxOutputTokens":64,"temperature":0.20000000298023224},"systemInstruction":{"parts":[{"text":"cite"}]}}"#,
+            ),
+            (
+                ProviderKind::Ollama,
+                r#"{"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","options":{"num_predict":64,"temperature":0.20000000298023224},"stream":true}"#,
+            ),
+        ] {
+            let sent = serde_json::to_string(&kind.body("m", &request())).unwrap();
+            assert_eq!(sent, expected, "{kind:?}");
+        }
     }
 
     #[test]

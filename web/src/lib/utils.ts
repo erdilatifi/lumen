@@ -32,4 +32,6 @@ const POLICY_NAME: Record<string, string> = {
   no_llm: "no AI writing",
 };
 
+export const docsLabel = (count: number) => (count === 1 ? "doc" : "docs");
+
 export const policyName = (policy: string) => POLICY_NAME[policy] ?? policy;

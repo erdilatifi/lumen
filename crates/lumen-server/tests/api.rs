@@ -4042,6 +4042,7 @@ async fn a_job_taken_over_by_another_process_is_announced_as_it_is_stored() {
         .unwrap();
     statuses(&mut window, &job.id, "running").await;
     let other = lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap();
+    std::fs::remove_dir_all(dir.path().join("owners")).unwrap();
     other.expire_leases(i64::MAX).unwrap();
     let (_, retried) = other
         .create_job("ingest", Some(&collection.id), Some("retry"))

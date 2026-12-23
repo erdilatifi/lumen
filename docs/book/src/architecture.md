@@ -67,7 +67,7 @@ flowchart TB
 | `lumen-store` | SQLite schema and migrations, brute-force and Qdrant vector backends, BM25, document revisions, traces, keys |
 | `lumen-ingest` | Loaders for files, git repositories and web pages; chunkers; hidden-text and injection screening; code-symbol graph |
 | `lumen-models` | ONNX Runtime models on the CPU, downloaded and checksummed on first use; hardware profiles |
-| `lumen-llm` | OpenAI-compatible streaming client, provider order and failover, per-collection policy, circuit breaker, generation cache |
+| `lumen-llm` | Streaming client for OpenAI-style, Anthropic, Gemini and Ollama APIs, provider order and failover, per-collection policy, circuit breaker, generation cache, tool definitions, tool calls and token counts |
 | `lumen-server` | Retrieval, answering, verification and abstention; HTTP API with `RFC 7807` errors; MCP; OpenAI routes; web app hosting |
 | `lumen-stats` | Clopper-Pearson bounds, reviewer miss bounds from hidden controls, fixed-sequence Learn-then-Test, grounding certificates, confidence sequences and drift alarms; pure Rust |
 | `lumen-cli` | The `lumen` binary: `serve`, `ingest`, `query`, `ask`, `mcp`, `mock-llm`, keys, collections, indexes, lab tools |

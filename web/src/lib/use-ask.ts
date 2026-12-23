@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import type { AskRequest } from "@/api/backend";
+import { ApiError, type AskRequest } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import type { CheckedClaim, EventOf, QueryEvent } from "@/api/types";
 import { type FinalAnswer, settle } from "./final-answer";
@@ -16,6 +16,7 @@ export interface AskState {
   done: EventOf<"done"> | null;
   final: FinalAnswer | null;
   error: string | null;
+  problem?: string;
   events: QueryEvent[];
 }
 
@@ -85,7 +86,7 @@ export function useAsk() {
         setState(current);
         client.invalidateQueries({ queryKey: ["traces"] });
       } catch (e) {
-        if (!controller.signal.aborted) setState({ ...current, status: "error", error: e instanceof Error ? e.message : String(e) });
+        if (!controller.signal.aborted) setState({ ...current, status: "error", error: e instanceof Error ? e.message : String(e), problem: e instanceof ApiError ? e.problem.type : undefined });
       }
     },
     [client],

@@ -1,3 +1,5 @@
+import { docsLabel } from "./utils";
+
 const SUPPORTED = new Set([
   "pdf", "docx", "md", "markdown", "mdx", "html", "htm", "txt", "rst", "adoc",
   "rs", "py", "ts", "tsx", "js", "jsx", "mjs", "go", "java", "c", "h", "cc", "cpp", "hpp", "toml", "yaml", "yml",
@@ -80,7 +82,7 @@ export function jobSummary(message: string | null | undefined, detail = true) {
     const r = JSON.parse(message) as IngestReport;
     const changed = r.inserted + r.updated;
     const skipped = r.skipped?.length ? ` · ${r.skipped.length} skipped` : "";
-    return `${r.documents} docs · ${changed} new or changed · ${r.unchanged} unchanged${detail ? ` · ${r.chunks.toLocaleString()} chunks` : ""} · ${(r.elapsed_ms / 1000).toFixed(1)} s${skipped}`;
+    return `${r.documents} ${docsLabel(r.documents)} · ${changed} new or changed · ${r.unchanged} unchanged${detail ? ` · ${r.chunks.toLocaleString()} chunks` : ""} · ${(r.elapsed_ms / 1000).toFixed(1)} s${skipped}`;
   } catch {
     return message;
   }

@@ -24,7 +24,10 @@ pub struct MockOptions {
     pub generation_ms: u64,
     pub reply_model: Option<String>,
     pub append: Option<String>,
+    pub calls: Vec<(String, String)>,
 }
+
+const PIECE: usize = 4;
 
 pub struct MockState {
     options: MockOptions,
@@ -121,9 +124,17 @@ async fn chat(
         .unwrap_or_default();
     let (question, sources) = parse_prompt(prompt);
     let options = &state.options;
+    let tools = body["tools"].as_array().map_or(&[][..], Vec::as_slice);
+    let results = if tools.is_empty() {
+        None
+    } else {
+        tool_results(&body)
+    };
+    let calling = !tools.is_empty() && results.is_none();
     let answer = options
         .reply
         .clone()
+        .or(results)
         .unwrap_or_else(|| extractive_answer(&question, &sources));
     let answer = match &options.append {
         Some(extra) => format!("{answer} {extra}"),
@@ -150,13 +161,22 @@ async fn chat(
         .into_response();
     }
     let (fail_after, drop_after) = (options.fail_after, options.drop_after);
-    let words: Vec<String> = answer.split_inclusive(' ').map(String::from).collect();
+    let (deltas, finish) = if calling {
+        (call_deltas(n, &options.calls, tools), "tool_calls")
+    } else {
+        let words = answer.split_inclusive(' ');
+        (words.map(|w| json!({ "content": w })).collect(), "stop")
+    };
+    let usage = (body["stream_options"]["include_usage"] == true).then(
+        || json!({ "prompt_tokens": prompt_words(&body), "completion_tokens": deltas.len() }),
+    );
     let delay = match options.generation_ms {
         0 => options.delay_ms,
-        total => total / words.len().max(1) as u64,
+        total => total / deltas.len().max(1) as u64,
     };
     let stream = async_stream::stream! {
-        for (i, w) in words.into_iter().enumerate() {
+        let chunk = |choices: Value| json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": choices });
+        for (i, mut delta) in deltas.into_iter().enumerate() {
             if fail_after == Some(i) {
                 yield Ok::<_, Infallible>(Event::default().data(json!({ "error": { "message": "mock failure" } }).to_string()));
                 return;
@@ -167,18 +187,67 @@ async fn chat(
             if delay > 0 {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
-            let delta = match i {
-                0 => json!({ "role": "assistant", "content": w }),
-                _ => json!({ "content": w }),
-            };
-            let chunk = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": delta, "finish_reason": null }] });
-            yield Ok(Event::default().data(chunk.to_string()));
+            if i == 0 {
+                delta["role"] = json!("assistant");
+            }
+            let piece = chunk(json!([{ "index": 0, "delta": delta, "finish_reason": null }]));
+            yield Ok(Event::default().data(piece.to_string()));
         }
-        let stop = json!({ "id": "mock", "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }] });
+        let stop = chunk(json!([{ "index": 0, "delta": {}, "finish_reason": finish }]));
         yield Ok(Event::default().data(stop.to_string()));
+        if let Some(usage) = usage {
+            let mut counted = chunk(json!([]));
+            counted["usage"] = usage;
+            yield Ok(Event::default().data(counted.to_string()));
+        }
         yield Ok(Event::default().data("[DONE]"));
     };
     Sse::new(stream).into_response()
+}
+
+fn tool_results(body: &Value) -> Option<String> {
+    let messages = body["messages"].as_array()?;
+    let mut results: Vec<&str> = messages
+        .iter()
+        .rev()
+        .take_while(|m| m["role"] == "tool")
+        .filter_map(|m| m["content"].as_str())
+        .collect();
+    results.reverse();
+    (!results.is_empty()).then(|| format!("The tool said: {}", results.join(" ")))
+}
+
+fn call_deltas(request: u64, calls: &[(String, String)], tools: &[Value]) -> Vec<Value> {
+    let first = tools[0]["function"]["name"].as_str().unwrap_or_default();
+    let default = [(first.to_string(), "{}".to_string())];
+    let calls = if calls.is_empty() { &default } else { calls };
+    let mut deltas = Vec::new();
+    for (index, (name, arguments)) in calls.iter().enumerate() {
+        deltas.push(json!({ "tool_calls": [{
+            "index": index,
+            "id": format!("call_{request}_{index}"),
+            "type": "function",
+            "function": { "name": name, "arguments": "" },
+        }] }));
+        let characters: Vec<char> = arguments.chars().collect();
+        for piece in characters.chunks(PIECE) {
+            let piece: String = piece.iter().collect();
+            deltas.push(
+                json!({ "tool_calls": [{ "index": index, "function": { "arguments": piece } }] }),
+            );
+        }
+    }
+    deltas
+}
+
+fn prompt_words(body: &Value) -> usize {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["content"].as_str())
+        .map(|content| content.split_whitespace().count())
+        .sum()
 }
 
 #[cfg(test)]
