@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, BufReader, Read};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -62,14 +62,14 @@ impl Server {
         self.secret.clone()
     }
 
-    pub fn exited(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+    pub fn ended(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().ok().flatten()
     }
 
     pub fn stop(mut self) {
         drop(self.child.stdin.take());
         let asked = Instant::now();
-        while !self.exited() && asked.elapsed() < STOP_LIMIT {
+        while self.ended().is_none() && asked.elapsed() < STOP_LIMIT {
             std::thread::sleep(POLL);
         }
         let _ = self.child.kill();

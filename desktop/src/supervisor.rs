@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url};
 
+use crate::crash;
 use crate::desk::Desk;
 use crate::logs::Logs;
 use crate::notices::Notice;
@@ -149,8 +150,10 @@ impl Keeper {
                     return Some(Duration::ZERO);
                 }
             }
-            if server.exited() {
+            if let Some(status) = server.ended() {
                 self.logs.note("server exited");
+                let what = format!("the server stopped by itself, {status}");
+                let _ = crash::write(&self.folders.data, "lumen-server", &what);
                 return Some(ready.map_or(Duration::ZERO, |ready| ready.elapsed()));
             }
         }

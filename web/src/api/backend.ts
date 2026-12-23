@@ -35,6 +35,7 @@ import type {
   LearnStatus,
   Settings,
   SystemInfo,
+  HelpInfo,
   TraceDetail,
   TraceRecord,
   TraceSummary,
@@ -86,6 +87,7 @@ export interface Backend {
   frontier(id: string, metric?: string): Promise<FrontierPoint[]>;
   settings(): Promise<Settings>;
   system(): Promise<SystemInfo | null>;
+  help(): Promise<HelpInfo | null>;
   calibration(collection?: string): Promise<Calibration>;
   keys(): Promise<ApiKey[]>;
   createKey(name: string): Promise<ApiKey & { key: string }>;
@@ -226,6 +228,7 @@ export class LiveBackend implements Backend {
     this.request<FrontierPoint[]>("GET", `/v1/experiments/${id}/frontier${qs({ metric })}`);
   settings = () => this.request<Settings>("GET", "/v1/settings");
   system = () => this.request<SystemInfo>("GET", "/v1/system");
+  help = () => this.request<HelpInfo>("GET", "/v1/help");
   calibration = (collection?: string) => this.request<Calibration>("GET", `/v1/calibration${qs({ collection })}`);
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
@@ -479,6 +482,7 @@ export class ReplayBackend implements Backend {
   frontier = (id: string) => this.file<FrontierPoint[]>(`experiments/${id}.frontier.json`);
   settings = async () => (await this.manifest()).settings;
   system = async () => (await this.manifest()).system ?? null;
+  help = async () => null;
   calibration = async () => (await this.manifest()).settings.calibration;
   keys = async () => [] as ApiKey[];
   createKey = async (): Promise<ApiKey & { key: string }> => {
