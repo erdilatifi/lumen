@@ -1,0 +1,50 @@
+# 0034. The model proposes an action, fixed rules decide
+
+Status: accepted (built 2026-12-23; nothing calls it yet)
+
+## Context
+
+A model that can open pages, write files or use connected tools reads text that other people wrote. Such text can carry hidden instructions, and no filter finds all of them. So the decision whether an action may run cannot depend on the model behaving well, on what it says about the action, or on how a tool describes itself.
+
+## Decision
+
+The crate `lumen-actions` decides. It is pure logic: no network, files, database or clock. The caller passes the time in.
+
+1. **Four classes.** An action gets the strictest class that applies to it.
+
+   | Class | Example | Default | A yes can cover |
+   | --- | --- | --- | --- |
+   | `ReadInside` | read a project file | no question | |
+   | `ReadOutside` | web page, file outside the project, connected tool that only reads | ask | this action, this place for the task, this place for the project |
+   | `Undoable` | write or move a project file | preview, then ask | this action, changes by this tool for the task |
+   | `Irreversible` | send, publish, delete for ever, pay, run a command | always ask | this action, once |
+
+2. **The class comes from three sources, joined.** They are the class Lumen gives the tool, the claim of the tool's maker, and the target. A tool without a class from Lumen is `Irreversible`, whatever its maker claims. Joining never gives a looser class. An action that both changes something and reaches outside the project is `Irreversible`, so a write tool pointed at a web address is asked every time.
+3. **The place is derived, not stated.** The site of a web page is its parsed origin, so `https://a.example@b.example/` belongs to `b.example`. A project path with `..`, an absolute path, a backslash or a colon is refused.
+4. **A yes for one action is bound to all of it.** It holds the task, the class and a BLAKE3 hash of the kind of target and of tool, target and content, each with its length in front. It is removed when used and ends five minutes after it was given.
+5. **Longer permissions** hold the tool and the task or project, and for reads the place. They can have an end. A permission whose start lies in the future, because the clock was set back, does not count.
+6. **After outside text was read in a task**, a permission for the task no longer covers places outside the project. The mark cannot be taken off. Changes to project files stay covered. A place remembered for the project stays covered too, because the user chose it for longer than one task.
+7. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
+
+## Alternatives
+
+- **Let the model judge the risk.** The model is the part that can be fooled.
+- **Trust the hints of a connected tool.** They are written by the maker of the tool. They can raise the class, but not lower it.
+- **Compare the parts of an action without a hash.** Also exact, but every pending yes would keep a copy of the content.
+- **End remembered places as well once outside text was read.** Stricter, but every remembered place would work for one page per task.
+
+## Consequences
+
+The rules hold only if the caller does its part:
+
+- it names each tool uniquely, connected service included, and gives the class itself, never from model output;
+- it resolves links in the file system before it calls a path a project path;
+- it calls `outside_text_was_read` before the model sees text from outside, which includes imported documents and the results of connected tools;
+- it shows the target and the content from the question, and for a change a preview, before it takes a yes;
+- it runs the action from the permit and nothing else.
+
+Known limits:
+
+- A web address can carry data. A fooled model can put text into an address on a site that is remembered for the project, and that site receives it. Remembering a site means trusting it with that.
+- Permission to change project files covers all of them. A file that another program runs, such as a git hook or a build script, needs a stricter class from the caller.
+- Permissions live in memory and end with the process. Storing and withdrawing them needs its own decision.

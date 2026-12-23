@@ -1,0 +1,163 @@
+use crate::class::Class;
+use thiserror::Error;
+use url::Url;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum TargetError {
+    #[error("not a plain path inside the project")]
+    NotAProjectPath,
+    #[error("not an http or https address")]
+    NotAWebAddress,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectPath(String);
+
+impl ProjectPath {
+    pub fn new(path: &str) -> Result<Self, TargetError> {
+        let unsafe_char = |c: char| matches!(c, '\\' | ':') || c.is_control();
+        let unsafe_part = |part: &str| part.is_empty() || part.ends_with(['.', ' ']);
+        if path.contains(unsafe_char) || path.split('/').any(unsafe_part) {
+            return Err(TargetError::NotAProjectPath);
+        }
+        Ok(Self(path.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebAddress(Url);
+
+impl WebAddress {
+    pub fn new(address: &str) -> Result<Self, TargetError> {
+        Url::parse(address)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+            .map(Self)
+            .ok_or(TargetError::NotAWebAddress)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    fn site(&self) -> String {
+        self.0.origin().ascii_serialization()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Project(ProjectPath),
+    ProjectMove { from: ProjectPath, to: ProjectPath },
+    Web(WebAddress),
+    OutsideFile(String),
+    Service { name: String, address: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    Project,
+    Site(String),
+    OutsideFile(String),
+    Service(String),
+}
+
+impl Target {
+    pub fn place(&self) -> Place {
+        match self {
+            Target::Project(_) | Target::ProjectMove { .. } => Place::Project,
+            Target::Web(address) => Place::Site(address.site()),
+            Target::OutsideFile(path) => Place::OutsideFile(path.clone()),
+            Target::Service { name, .. } => Place::Service(name.clone()),
+        }
+    }
+
+    pub(crate) fn least_class(&self) -> Class {
+        match self {
+            Target::Project(_) => Class::ReadInside,
+            Target::ProjectMove { .. } => Class::Undoable,
+            Target::Web(_) | Target::OutsideFile(_) | Target::Service { .. } => Class::ReadOutside,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_paths_are_project_paths() {
+        for path in ["a", "notes/a.md", ".gitignore", "a b/..c", "日本/é.txt"] {
+            assert_eq!(ProjectPath::new(path).unwrap().as_str(), path);
+        }
+    }
+
+    #[test]
+    fn paths_that_can_leave_the_project_are_refused() {
+        for path in [
+            "",
+            "/etc/passwd",
+            "..",
+            "../a",
+            "a/../../b",
+            "a/./b",
+            "a//b",
+            "a/",
+            "a/.. /b",
+            "a/.../b",
+            "..\\a",
+            "\\\\host\\share",
+            "C:/a",
+            "C:a",
+            "a.md:stream",
+            "a\0b",
+            "a\nb",
+        ] {
+            assert_eq!(
+                ProjectPath::new(path),
+                Err(TargetError::NotAProjectPath),
+                "{path:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_place_of_a_page_is_the_site_that_is_really_contacted() {
+        for (address, site) in [
+            ("https://a.example/x?y=1", "https://a.example"),
+            ("https://A.example:443/", "https://a.example"),
+            ("https://a.example:8443/", "https://a.example:8443"),
+            ("http://a.example/", "http://a.example"),
+            ("https://a.example@b.example/", "https://b.example"),
+            ("https://a.example\\@b.example/", "https://a.example"),
+            (
+                "https://a.example.b.example/",
+                "https://a.example.b.example",
+            ),
+        ] {
+            let target = Target::Web(WebAddress::new(address).unwrap());
+            assert_eq!(target.place(), Place::Site(site.to_owned()), "{address}");
+        }
+    }
+
+    #[test]
+    fn only_web_addresses_are_web_addresses() {
+        for address in [
+            "",
+            "a.example",
+            "file:///etc/passwd",
+            "data:,x",
+            "javascript:x",
+        ] {
+            assert_eq!(
+                WebAddress::new(address),
+                Err(TargetError::NotAWebAddress),
+                "{address}"
+            );
+        }
+    }
+}
