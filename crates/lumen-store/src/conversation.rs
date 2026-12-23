@@ -1,0 +1,778 @@
+use lumen_core::{Error, Result, now_ms};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
+use crate::meta::{Store, collect, db};
+use crate::new_id;
+
+pub const PART_VERSION: u64 = 1;
+const MAX_TITLE_CHARS: usize = 200;
+
+const CONVERSATION_SQL: &str =
+    "SELECT c.id, c.workspace_id, c.project_id, c.title, c.status, c.created_by,
+    c.created_at, c.updated_at FROM conversations c JOIN projects p ON p.id = c.project_id
+    WHERE c.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL";
+const MESSAGE_SQL: &str = "SELECT m.id, m.workspace_id, m.conversation_id, m.parent_id, m.role, m.parts,
+    m.answer_kind, m.connection_id, m.model, m.status, m.created_by, m.created_at, m.updated_at
+    FROM messages m JOIN conversations c ON c.id = m.conversation_id JOIN projects p ON p.id = c.project_id
+    WHERE m.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL";
+
+macro_rules! stored_names {
+    ($name:ident { $($variant:ident = $text:literal),+ }) => {
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $name {
+            #[default]
+            $($variant),+
+        }
+
+        impl $name {
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $text),+
+                }
+            }
+
+            fn parse(s: &str) -> rusqlite::Result<Self> {
+                match s {
+                    $($text => Ok(Self::$variant),)+
+                    _ => Err(rusqlite::Error::InvalidParameterName(format!(
+                        "unknown {}: {s}",
+                        stringify!($name)
+                    ))),
+                }
+            }
+        }
+    };
+}
+
+stored_names!(ConversationStatus { Active = "active", Archived = "archived" });
+stored_names!(Role { User = "user", Assistant = "assistant" });
+stored_names!(AnswerKind { Model = "model", Checked = "checked", NotFound = "not_found" });
+stored_names!(MessageStatus {
+    Done = "done",
+    Streaming = "streaming",
+    Stopped = "stopped",
+    Failed = "failed"
+});
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PartContent {
+    Text {
+        text: String,
+    },
+    Image {
+        id: String,
+    },
+    File {
+        id: String,
+    },
+    ToolCall {
+        call_id: String,
+        name: String,
+        arguments: Value,
+    },
+    ToolResult {
+        call_id: String,
+        content: String,
+        failed: bool,
+    },
+    Output {
+        id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    Known(PartContent),
+    Newer(Value),
+}
+
+impl Part {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self::Known(PartContent::Text { text: text.into() })
+    }
+}
+
+impl Serialize for Part {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        match self {
+            Self::Known(content) => {
+                let mut value = serde_json::to_value(content).map_err(serde::ser::Error::custom)?;
+                value["version"] = PART_VERSION.into();
+                value.serialize(serializer)
+            }
+            Self::Newer(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Part {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let known = (value["version"] == PART_VERSION)
+            .then(|| PartContent::deserialize(&value).ok())
+            .flatten();
+        Ok(known.map_or(Self::Newer(value), Self::Known))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conversation {
+    pub id: String,
+    pub workspace_id: String,
+    pub project_id: String,
+    pub title: String,
+    pub status: ConversationStatus,
+    pub created_by: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ConversationChange {
+    pub title: Option<String>,
+    pub status: Option<ConversationStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Message {
+    pub id: String,
+    pub workspace_id: String,
+    pub conversation_id: String,
+    pub parent_id: Option<String>,
+    pub role: Role,
+    pub parts: Vec<Part>,
+    pub answer_kind: Option<AnswerKind>,
+    pub connection_id: Option<String>,
+    pub model: Option<String>,
+    pub status: MessageStatus,
+    pub created_by: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NewMessage {
+    pub parent_id: Option<String>,
+    pub role: Role,
+    pub parts: Vec<Part>,
+    pub answer_kind: Option<AnswerKind>,
+    pub connection_id: Option<String>,
+    pub model: Option<String>,
+    pub status: MessageStatus,
+}
+
+fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
+    Ok(Conversation {
+        id: r.get(0)?,
+        workspace_id: r.get(1)?,
+        project_id: r.get(2)?,
+        title: r.get(3)?,
+        status: ConversationStatus::parse(&r.get::<_, String>(4)?)?,
+        created_by: r.get(5)?,
+        created_at: r.get(6)?,
+        updated_at: r.get(7)?,
+    })
+}
+
+fn message_row(r: &Row) -> rusqlite::Result<Message> {
+    let parts: String = r.get(5)?;
+    let answer_kind: Option<String> = r.get(6)?;
+    Ok(Message {
+        id: r.get(0)?,
+        workspace_id: r.get(1)?,
+        conversation_id: r.get(2)?,
+        parent_id: r.get(3)?,
+        role: Role::parse(&r.get::<_, String>(4)?)?,
+        parts: serde_json::from_str(&parts).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(e))
+        })?,
+        answer_kind: answer_kind.as_deref().map(AnswerKind::parse).transpose()?,
+        connection_id: r.get(7)?,
+        model: r.get(8)?,
+        status: MessageStatus::parse(&r.get::<_, String>(9)?)?,
+        created_by: r.get(10)?,
+        created_at: r.get(11)?,
+        updated_at: r.get(12)?,
+    })
+}
+
+fn checked_title(title: &str) -> Result<&str> {
+    let title = title.trim();
+    if title.chars().count() > MAX_TITLE_CHARS {
+        return Err(Error::Invalid(format!(
+            "a title can have at most {MAX_TITLE_CHARS} characters"
+        )));
+    }
+    Ok(title)
+}
+
+fn stored_parts(parts: &[Part]) -> Result<String> {
+    serde_json::to_string(parts).map_err(|e| Error::Storage(e.to_string()))
+}
+
+fn missing_conversation(id: &str) -> Error {
+    Error::NotFound(format!("conversation '{id}'"))
+}
+
+fn missing_message(id: &str) -> Error {
+    Error::NotFound(format!("message '{id}'"))
+}
+
+fn find_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Conversation>> {
+    conn.query_row(
+        &format!("{CONVERSATION_SQL} AND c.id = ?2"),
+        [workspace, id],
+        conversation_row,
+    )
+    .optional()
+    .map_err(db)
+}
+
+fn need_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Conversation> {
+    find_conversation(conn, workspace, id)?.ok_or_else(|| missing_conversation(id))
+}
+
+fn find_message(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Message>> {
+    conn.query_row(
+        &format!("{MESSAGE_SQL} AND m.id = ?2"),
+        [workspace, id],
+        message_row,
+    )
+    .optional()
+    .map_err(db)
+}
+
+fn need_message(conn: &Connection, workspace: &str, id: &str) -> Result<Message> {
+    find_message(conn, workspace, id)?.ok_or_else(|| missing_message(id))
+}
+
+impl Store {
+    pub fn create_conversation(
+        &self,
+        workspace: &str,
+        project: &str,
+        title: &str,
+        created_by: &str,
+    ) -> Result<Conversation> {
+        let title = checked_title(title)?;
+        let conn = self.write();
+        let id = new_id();
+        let added = conn
+            .execute(
+                "INSERT INTO conversations (id, workspace_id, project_id, title, created_by, created_at, updated_at)
+                 SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?6 FROM projects
+                 WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
+                params![id, workspace, project, title, created_by, now_ms()],
+            )
+            .map_err(db)?;
+        if added == 0 {
+            return Err(Error::NotFound(format!("project '{project}'")));
+        }
+        need_conversation(&conn, workspace, &id)
+    }
+
+    pub fn conversation(&self, workspace: &str, id: &str) -> Result<Option<Conversation>> {
+        find_conversation(&self.read(), workspace, id)
+    }
+
+    pub fn conversations(&self, workspace: &str, project: &str) -> Result<Vec<Conversation>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{CONVERSATION_SQL} AND c.project_id = ?2 ORDER BY c.updated_at DESC, c.id DESC"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map([workspace, project], conversation_row)
+                .map_err(db)?,
+        )
+    }
+
+    pub fn update_conversation(
+        &self,
+        workspace: &str,
+        id: &str,
+        change: &ConversationChange,
+    ) -> Result<Conversation> {
+        let title = change.title.as_deref().map(checked_title).transpose()?;
+        let conn = self.write();
+        need_conversation(&conn, workspace, id)?;
+        conn.execute(
+            "UPDATE conversations SET title = COALESCE(?3, title), status = COALESCE(?4, status), updated_at = ?5
+             WHERE workspace_id = ?1 AND id = ?2",
+            params![
+                workspace,
+                id,
+                title,
+                change.status.map(ConversationStatus::as_str),
+                now_ms()
+            ],
+        )
+        .map_err(db)?;
+        need_conversation(&conn, workspace, id)
+    }
+
+    pub fn delete_conversation(&self, workspace: &str, id: &str) -> Result<()> {
+        let conn = self.write();
+        need_conversation(&conn, workspace, id)?;
+        conn.execute(
+            "UPDATE conversations SET deleted_at = ?3, updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
+            params![workspace, id, now_ms()],
+        )
+        .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn add_message(
+        &self,
+        workspace: &str,
+        conversation: &str,
+        new: &NewMessage,
+        created_by: &str,
+    ) -> Result<Message> {
+        let parts = stored_parts(&new.parts)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_conversation(&tx, workspace, conversation)?;
+        if let Some(parent) = &new.parent_id
+            && need_message(&tx, workspace, parent)?.conversation_id != conversation
+        {
+            return Err(Error::Invalid(
+                "the parent message belongs to another conversation".into(),
+            ));
+        }
+        let id = new_id();
+        let now = now_ms();
+        let streaming = new.status == MessageStatus::Streaming;
+        tx.execute(
+            "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
+             connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
+            params![
+                id,
+                workspace,
+                conversation,
+                new.parent_id,
+                new.role.as_str(),
+                parts,
+                new.answer_kind.map(AnswerKind::as_str),
+                new.connection_id,
+                new.model,
+                new.status.as_str(),
+                streaming.then_some(&self.owner),
+                streaming.then_some(now),
+                created_by,
+                now
+            ],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
+            params![conversation, now],
+        )
+        .map_err(db)?;
+        let added = need_message(&tx, workspace, &id)?;
+        tx.commit().map_err(db)?;
+        Ok(added)
+    }
+
+    pub fn message(&self, workspace: &str, id: &str) -> Result<Option<Message>> {
+        find_message(&self.read(), workspace, id)
+    }
+
+    pub fn messages(&self, workspace: &str, conversation: &str) -> Result<Vec<Message>> {
+        let conn = self.read();
+        need_conversation(&conn, workspace, conversation)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{MESSAGE_SQL} AND m.conversation_id = ?2 ORDER BY m.rowid"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map([workspace, conversation], message_row)
+                .map_err(db)?,
+        )
+    }
+
+    pub fn save_message_parts(&self, workspace: &str, id: &str, parts: &[Part]) -> Result<()> {
+        self.write_streaming(workspace, id, parts, MessageStatus::Streaming, None)
+    }
+
+    pub fn finish_message(
+        &self,
+        workspace: &str,
+        id: &str,
+        parts: &[Part],
+        status: MessageStatus,
+        answer_kind: Option<AnswerKind>,
+    ) -> Result<()> {
+        if status == MessageStatus::Streaming {
+            return Err(Error::Invalid("a finished message is not streaming".into()));
+        }
+        self.write_streaming(workspace, id, parts, status, answer_kind)
+    }
+
+    fn write_streaming(
+        &self,
+        workspace: &str,
+        id: &str,
+        parts: &[Part],
+        status: MessageStatus,
+        answer_kind: Option<AnswerKind>,
+    ) -> Result<()> {
+        let parts = stored_parts(parts)?;
+        let conn = self.write();
+        need_message(&conn, workspace, id)?;
+        let written = conn
+            .execute(
+                "UPDATE messages SET parts = ?3, status = ?4, answer_kind = COALESCE(?5, answer_kind),
+                 heartbeat_at = ?6, updated_at = ?6
+                 WHERE workspace_id = ?1 AND id = ?2 AND status = 'streaming' AND owner_id = ?7",
+                params![
+                    workspace,
+                    id,
+                    parts,
+                    status.as_str(),
+                    answer_kind.map(AnswerKind::as_str),
+                    now_ms(),
+                    self.owner
+                ],
+            )
+            .map_err(db)?;
+        if written == 0 {
+            return Err(Error::Invalid(format!(
+                "message '{id}' is not being written by this process"
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn link_trace(&self, workspace: &str, message: &str, trace: &str) -> Result<()> {
+        let conn = self.write();
+        need_message(&conn, workspace, message)?;
+        conn.query_row("SELECT 1 FROM traces WHERE id = ?1", [trace], |_| Ok(()))
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("trace '{trace}'")))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
+            [message, trace],
+        )
+        .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn message_traces(&self, workspace: &str, message: &str) -> Result<Vec<String>> {
+        let conn = self.read();
+        need_message(&conn, workspace, message)?;
+        let mut stmt = conn
+            .prepare("SELECT trace_id FROM message_traces WHERE message_id = ?1 ORDER BY rowid")
+            .map_err(db)?;
+        collect(stmt.query_map([message], |r| r.get(0)).map_err(db)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::meta::MIGRATIONS;
+    use crate::meta::tests::answer_trace;
+    use crate::workspace::tests::{dump, older_database};
+    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject};
+    use serde_json::json;
+    use std::path::Path;
+
+    const HERE: &str = LOCAL_WORKSPACE;
+    const AFTER_THE_LEASE: i64 = 3_600_000;
+
+    fn store(dir: &Path) -> Store {
+        Store::open(&dir.join("lumen.db")).unwrap()
+    }
+
+    fn chat(s: &Store) -> Conversation {
+        s.create_conversation(HERE, DEFAULT_PROJECT, " First ", "owner")
+            .unwrap()
+    }
+
+    fn say(s: &Store, c: &Conversation, text: &str, parent: Option<&str>) -> Message {
+        let new = NewMessage {
+            parent_id: parent.map(str::to_owned),
+            parts: vec![Part::text(text)],
+            ..NewMessage::default()
+        };
+        s.add_message(HERE, &c.id, &new, "owner").unwrap()
+    }
+
+    fn begin_answer(s: &Store, c: &Conversation) -> Message {
+        let new = NewMessage {
+            role: Role::Assistant,
+            status: MessageStatus::Streaming,
+            model: Some("m".into()),
+            ..NewMessage::default()
+        };
+        s.add_message(HERE, &c.id, &new, "owner").unwrap()
+    }
+
+    fn read(s: &Store, id: &str) -> Message {
+        s.message(HERE, id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn conversations_and_messages_are_there_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        assert_eq!(c.title, "First");
+        let question = say(&s, &c, "why?", None);
+        let first = say(&s, &c, "one", Some(&question.id));
+        let edited = say(&s, &c, "why not?", None);
+        drop(s);
+        let s = store(dir.path());
+        assert_eq!(s.conversations(HERE, DEFAULT_PROJECT).unwrap().len(), 1);
+        let all = s.messages(HERE, &c.id).unwrap();
+        assert_eq!(all, [question.clone(), first, edited]);
+        assert_eq!(all[1].parent_id.as_ref(), Some(&question.id));
+    }
+
+    #[test]
+    fn an_answer_cut_off_in_the_middle_is_stopped_and_keeps_its_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        let answer = begin_answer(&s, &c);
+        s.save_message_parts(HERE, &answer.id, &[Part::text("half an ans")])
+            .unwrap();
+        drop(s);
+        let s = store(dir.path());
+        assert_eq!(read(&s, &answer.id).status, MessageStatus::Streaming);
+        s.expire_leases(now_ms() + AFTER_THE_LEASE).unwrap();
+        let cut = read(&s, &answer.id);
+        assert_eq!(cut.status, MessageStatus::Stopped);
+        assert_eq!(cut.parts, [Part::text("half an ans")]);
+        assert!(s.save_message_parts(HERE, &answer.id, &[]).is_err());
+        assert_eq!(read(&s, &answer.id), cut);
+    }
+
+    #[test]
+    fn opening_the_database_stops_an_answer_whose_process_is_long_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        let answer = begin_answer(&s, &c);
+        s.write()
+            .execute("UPDATE messages SET heartbeat_at = 0", [])
+            .unwrap();
+        drop(s);
+        let s = store(dir.path());
+        assert_eq!(read(&s, &answer.id).status, MessageStatus::Stopped);
+    }
+
+    #[test]
+    fn a_running_answer_is_kept_alive_and_only_its_writer_changes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = store(dir.path());
+        let c = chat(&writer);
+        let answer = begin_answer(&writer, &c);
+        let other = store(dir.path());
+        assert!(other.save_message_parts(HERE, &answer.id, &[]).is_err());
+        let later = now_ms() + AFTER_THE_LEASE;
+        writer.renew_leases(later).unwrap();
+        other.expire_leases(later + 1).unwrap();
+        assert_eq!(read(&other, &answer.id).status, MessageStatus::Streaming);
+        writer
+            .finish_message(
+                HERE,
+                &answer.id,
+                &[Part::text("done")],
+                MessageStatus::Done,
+                Some(AnswerKind::Checked),
+            )
+            .unwrap();
+        let done = read(&other, &answer.id);
+        assert_eq!(done.status, MessageStatus::Done);
+        assert_eq!(done.answer_kind, Some(AnswerKind::Checked));
+        assert_eq!(done.model.as_deref(), Some("m"));
+        assert!(writer.save_message_parts(HERE, &answer.id, &[]).is_err());
+        other.expire_leases(later + AFTER_THE_LEASE).unwrap();
+        assert_eq!(read(&other, &answer.id), done);
+    }
+
+    #[test]
+    fn a_part_from_a_newer_version_is_kept_as_it_was() {
+        let stored = json!([
+            {"type": "text", "version": 1, "text": "hi"},
+            {"type": "tool_call", "version": 1, "call_id": "c", "name": "n", "arguments": {"a": 1}},
+            {"type": "text", "version": 2, "text": "hi", "style": "bold"},
+            {"type": "hologram", "version": 1, "id": "h"},
+        ]);
+        let parts: Vec<Part> = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(parts[0], Part::text("hi"));
+        assert!(matches!(
+            parts[1],
+            Part::Known(PartContent::ToolCall { .. })
+        ));
+        assert!(matches!(parts[2], Part::Newer(_)));
+        assert!(matches!(parts[3], Part::Newer(_)));
+        assert_eq!(serde_json::to_value(&parts).unwrap(), stored);
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        let new = NewMessage {
+            parts: parts.clone(),
+            ..NewMessage::default()
+        };
+        let added = s.add_message(HERE, &c.id, &new, "owner").unwrap();
+        assert_eq!(read(&s, &added.id).parts, parts);
+    }
+
+    #[test]
+    fn a_parent_must_belong_to_the_same_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let (one, two) = (chat(&s), chat(&s));
+        let question = say(&s, &one, "why?", None);
+        let new = NewMessage {
+            parent_id: Some(question.id),
+            ..NewMessage::default()
+        };
+        assert!(matches!(
+            s.add_message(HERE, &two.id, &new, "owner"),
+            Err(Error::Invalid(_))
+        ));
+        assert!(s.messages(HERE, &two.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn another_workspace_sees_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.write()
+            .execute_batch(
+                "INSERT INTO workspaces (id, name, created_by, created_at, updated_at)
+                 VALUES ('far', 'Far', 'owner', 1, 1)",
+            )
+            .unwrap();
+        let c = chat(&s);
+        let answer = begin_answer(&s, &c);
+        let new = NewMessage::default();
+        assert!(
+            s.create_conversation("far", DEFAULT_PROJECT, "", "x")
+                .is_err()
+        );
+        assert!(s.conversation("far", &c.id).unwrap().is_none());
+        assert!(s.conversations("far", DEFAULT_PROJECT).unwrap().is_empty());
+        assert!(
+            s.update_conversation("far", &c.id, &ConversationChange::default())
+                .is_err()
+        );
+        assert!(s.delete_conversation("far", &c.id).is_err());
+        assert!(s.add_message("far", &c.id, &new, "x").is_err());
+        assert!(s.message("far", &answer.id).unwrap().is_none());
+        assert!(s.messages("far", &c.id).is_err());
+        assert!(s.save_message_parts("far", &answer.id, &[]).is_err());
+        assert!(s.link_trace("far", &answer.id, "t").is_err());
+        assert!(s.message_traces("far", &answer.id).is_err());
+        assert!(s.conversation(HERE, &c.id).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_deleted_conversation_or_project_hides_its_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let project = s
+            .create_project(
+                HERE,
+                &NewProject {
+                    name: "p".into(),
+                    ..NewProject::default()
+                },
+                "owner",
+            )
+            .unwrap();
+        let in_project = s
+            .create_conversation(HERE, &project.id, "", "owner")
+            .unwrap();
+        let gone = chat(&s);
+        let kept = chat(&s);
+        let messages = [say(&s, &in_project, "a", None), say(&s, &gone, "b", None)];
+        s.delete_conversation(HERE, &gone.id).unwrap();
+        s.delete_project(HERE, &project.id).unwrap();
+        for message in &messages {
+            assert!(s.message(HERE, &message.id).unwrap().is_none());
+            assert!(s.messages(HERE, &message.conversation_id).is_err());
+        }
+        assert!(s.delete_conversation(HERE, &gone.id).is_err());
+        assert!(
+            s.create_conversation(HERE, &project.id, "", "owner")
+                .is_err()
+        );
+        assert_eq!(s.conversations(HERE, DEFAULT_PROJECT).unwrap(), [kept]);
+    }
+
+    #[test]
+    fn the_newest_conversation_is_first_and_a_title_has_a_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let older = chat(&s);
+        let newer = chat(&s);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        say(&s, &older, "again", None);
+        let ids: Vec<_> = s
+            .conversations(HERE, DEFAULT_PROJECT)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(ids, [older.id.clone(), newer.id]);
+        let change = ConversationChange {
+            title: Some(" Renamed ".into()),
+            status: Some(ConversationStatus::Archived),
+        };
+        let changed = s.update_conversation(HERE, &older.id, &change).unwrap();
+        assert_eq!(changed.title, "Renamed");
+        assert_eq!(changed.status, ConversationStatus::Archived);
+        let long = "x".repeat(MAX_TITLE_CHARS + 1);
+        assert!(
+            s.create_conversation(HERE, DEFAULT_PROJECT, &long, "owner")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_trace_is_linked_once_and_goes_when_it_is_pruned() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        let answer = say(&s, &c, "a", None);
+        assert!(matches!(
+            s.link_trace(HERE, &answer.id, "t1"),
+            Err(Error::NotFound(_))
+        ));
+        s.insert_trace(&answer_trace("t1", false)).unwrap();
+        for _ in 0..2 {
+            s.link_trace(HERE, &answer.id, "t1").unwrap();
+        }
+        assert_eq!(s.message_traces(HERE, &answer.id).unwrap(), ["t1"]);
+        s.write()
+            .execute("DELETE FROM traces WHERE id = 't1'", [])
+            .unwrap();
+        assert!(s.message_traces(HERE, &answer.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_upgrade_to_conversations_keeps_every_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 22);
+        let before = dump(&path);
+        Store::open(&path).unwrap().close().unwrap();
+        let after = dump(&path);
+        for table in &before {
+            assert!(after.contains(table), "{}", table.0);
+        }
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 23);
+    }
+}

@@ -16,7 +16,9 @@ A collection was the largest unit in the database. Nothing could group collectio
    - `workspaces` is the root and has no `workspace_id`;
    - the rows `local` and `default` have fixed ids, so that code can name them;
    - `project_collections` only links two rows and takes the workspace from its project;
-   - a history that is only added to may take the workspace from its parent row. The record that adds such a table names it.
+   - a history that is only added to may take the workspace from its parent row. The record that adds such a table names it;
+   - a message (`0023_conversations.sql`) has no `deleted_at`, because it is removed only with its conversation;
+   - `message_traces` only links a message to a trace and takes the workspace from the message.
 6. **The workspace is an argument.** Every store function on projects, and on user content added later, takes the workspace id. A row of another workspace is answered as "not found", the same as a missing one.
 7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it.
 
