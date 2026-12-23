@@ -186,6 +186,11 @@ enum Command {
             help = "Append every /v1/verify request and report to a local lumen-record/1 log"
         )]
         record: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Run for a parent program: print the address on standard output when ready and stop when standard input closes"
+        )]
+        supervised: bool,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -995,7 +1000,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             on_alarm,
             certify,
             record,
+            supervised,
         } => {
+            let stop = supervised.then(stdin_closed);
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1003,6 +1010,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 .or_else(|| std::env::var("LUMEN_HOST").ok().filter(|h| !h.is_empty()))
                 .unwrap_or_else(|| "127.0.0.1".into());
             let addr = listen_address(&host, port).await?;
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
             let mount = lumen_server::certify::Mount {
@@ -1019,7 +1028,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 }
                 Err(e) => return Err(e.into()),
             }
-            lumen_server::api::serve(engine, addr).await?;
+            if stop.is_some() {
+                println!("{addr}");
+            }
+            let stop = async {
+                match stop {
+                    Some(closed) => closed.await,
+                    None => std::future::pending().await,
+                }
+            };
+            lumen_server::api::serve(engine, listener, stop).await?;
             Ok(())
         }
         Command::Mcp => {
@@ -1610,6 +1628,21 @@ fn profile_line() -> String {
         cpu.total,
         cpu.ort
     )
+}
+
+const SUPERVISED_STOP_LIMIT: Duration = Duration::from_secs(5);
+
+fn stdin_closed() -> impl Future<Output = ()> + Send + 'static {
+    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        let _ = closed.send(());
+        std::thread::sleep(SUPERVISED_STOP_LIMIT);
+        std::process::exit(0);
+    });
+    async {
+        let _ = wait.await;
+    }
 }
 
 async fn listen_address(host: &str, port: u16) -> Result<SocketAddr> {

@@ -333,8 +333,12 @@ async fn unknown_route(uri: Uri) -> ApiError {
     ApiError::not_found(format!("no API route {}", uri.path()))
 }
 
-pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()> {
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+pub async fn serve(
+    engine: Arc<Engine>,
+    listener: tokio::net::TcpListener,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let addr = listener.local_addr()?;
     let sys = lumen_models::system();
     let hw = &sys.hardware;
     tracing::info!(
@@ -365,7 +369,12 @@ pub async fn serve(engine: Arc<Engine>, addr: SocketAddr) -> std::io::Result<()>
         listener,
         router(engine).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal())
+    .with_graceful_shutdown(async {
+        tokio::select! {
+            () = shutdown_signal() => {}
+            () = stop => {}
+        }
+    })
     .await
 }
 
