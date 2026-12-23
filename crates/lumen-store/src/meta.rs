@@ -460,9 +460,17 @@ fn owners_dir(db_path: &Path) -> PathBuf {
     db_path.with_file_name(OWNERS_DIR)
 }
 
+fn holding(owners: &Path, id: &str) -> Option<Alive> {
+    Alive::hold(owners, id)
+        .inspect_err(
+            |error| tracing::warn!(%error, "no lock file, so a clock change can end running work"),
+        )
+        .ok()
+}
+
 impl Store {
-    pub fn hold(&self, id: &str) -> Result<Alive> {
-        Ok(Alive::hold(&self.owners, id)?)
+    pub fn hold(&self, id: &str) -> Option<Alive> {
+        holding(&self.owners, id)
     }
 
     pub(crate) fn held(&self, id: &str) -> bool {
@@ -486,7 +494,7 @@ impl Store {
         let store = Self {
             conns,
             next: AtomicUsize::new(0),
-            _alive: Alive::hold(&owners, &owner).ok(),
+            _alive: holding(&owners, &owner),
             owner,
             owners,
             host: host_name(),
@@ -574,23 +582,24 @@ impl Store {
     }
 
     pub fn expire_leases(&self, now: i64) -> Result<usize> {
-        let conn = self.write();
-        conn.execute(
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
             "UPDATE jobs SET heartbeat_at = ?1 WHERE status IN ('queued', 'running') AND heartbeat_at > ?1",
             [now],
         )
         .map_err(db)?;
-        conn.execute(
+        tx.execute(
             "UPDATE indexes SET heartbeat_at = ?1 WHERE status = 'building' AND heartbeat_at > ?1",
             [now],
         )
         .map_err(db)?;
-        for owner in silent_owners(&conn, now - LEASE_MS)? {
+        for owner in silent_owners(&tx, now - LEASE_MS)? {
             if self.held(&owner) {
-                self.renew(&conn, &owner, now)?;
+                self.renew(&tx, &owner, now)?;
             }
         }
-        let jobs = conn
+        let jobs = tx
             .execute(
                 "UPDATE jobs SET status = 'interrupted', updated_at = ?1,
                  message = 'interrupted: ' || COALESCE('process ' || pid || ' on ' || host, 'its owner')
@@ -599,13 +608,14 @@ impl Store {
                 params![now, now - LEASE_MS],
             )
             .map_err(db)?;
-        let indexes = conn
+        let indexes = tx
             .execute(
                 "UPDATE indexes SET status = 'interrupted'
                  WHERE status = 'building' AND COALESCE(heartbeat_at, 0) < ?1",
                 [now - LEASE_MS],
             )
             .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(jobs + indexes)
     }
 
@@ -2410,6 +2420,26 @@ mod tests {
         );
         drop(owner);
         assert_eq!(other.expire_leases(now_ms() + LEASE_MS * 2000).unwrap(), 2);
+    }
+
+    #[test]
+    fn leases_expire_all_at_once_or_not_at_all() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        other
+            .write()
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE UPDATE OF status ON indexes
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        assert!(other.expire_leases(now_ms() + LEASE_MS + 1).is_err());
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
     }
 
     #[test]

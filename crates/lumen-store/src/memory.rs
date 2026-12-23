@@ -404,8 +404,9 @@ impl Store {
 
     pub fn try_lease(&self, name: &str, owner: &str, now: i64, ttl_ms: i64) -> Result<bool> {
         let latest = now.saturating_add(ttl_ms);
-        let conn = self.write();
-        let holder: Option<String> = conn
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let holder: Option<String> = tx
             .query_row("SELECT owner FROM leases WHERE name = ?1", [name], |r| {
                 r.get(0)
             })
@@ -414,12 +415,12 @@ impl Store {
         if holder.is_some_and(|holder| holder != owner && self.held(&holder)) {
             return Ok(false);
         }
-        conn.execute(
+        tx.execute(
             "UPDATE leases SET expires_at = ?2 WHERE name = ?1 AND expires_at > ?2",
             params![name, latest],
         )
         .map_err(db)?;
-        let changed = conn
+        let changed = tx
             .execute(
                 "INSERT INTO leases (name, owner, expires_at) VALUES (?1, ?2, ?3)
                  ON CONFLICT (name) DO UPDATE SET owner = ?2, expires_at = ?3
@@ -427,6 +428,7 @@ impl Store {
                 params![name, owner, latest, now],
             )
             .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(changed == 1)
     }
 

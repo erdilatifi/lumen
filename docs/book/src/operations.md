@@ -10,7 +10,7 @@
 | `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
 | `indexes/<id>/keyword/` | the tantivy keyword index of one index |
 | `backups/` | copies of `lumen.db` made before an upgrade, see below |
-| `owners/` | one empty locked file for each running Lumen process, so that no other process takes over its work while it runs |
+| `owners/` | one empty locked file for each running Lumen process, so that no other process takes over its work while it runs. Keep the data directory on a local disk: the database and these locks are not reliable on a network share |
 
 ### Upgrades of the database
 
