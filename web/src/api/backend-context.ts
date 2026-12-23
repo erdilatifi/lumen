@@ -24,6 +24,8 @@ export function switchMode(mode: "live" | "replay") {
   current = mode === "replay" ? new ReplayBackend() : live();
 }
 
+export const signedInByApp = () => window.lumenStartSecret !== undefined;
+
 export const storedApiKey = (): string | null => localStorage.getItem(API_KEY);
 
 export function setApiKey(key: string) {

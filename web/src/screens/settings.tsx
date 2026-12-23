@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Cpu, KeyRound, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { backend, setApiKey, storedApiKey } from "@/api/backend-context";
+import { backend, setApiKey, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { KeyForm } from "@/components/key-prompt";
 import { keys, useCollection, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
@@ -162,7 +162,7 @@ function ApiKeys() {
   const create = useMutation({
     mutationFn: () => backend().createKey(name.trim()),
     onSuccess: (k) => {
-      if (!storedApiKey()) setApiKey(k.key);
+      if (!signedInByApp() && !storedApiKey()) setApiKey(k.key);
       setCreated(k.key);
       setName("");
       client.invalidateQueries({ queryKey: keys.keys });
@@ -198,10 +198,14 @@ function ApiKeys() {
           </div>
         )}
         <ErrorNote error={create.error ?? revoke.error} />
-        <div className="space-y-2">
-          <p className="text-xs text-muted">{storedApiKey() ? "This browser sends a saved key. Replace it:" : "This browser sends no key. Save one to use a server with keys:"}</p>
-          <KeyForm label="Save key" />
-        </div>
+        {signedInByApp() ? (
+          <p className="text-xs text-muted">This app signs in by itself. Keys are for other programs.</p>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-muted">{storedApiKey() ? "This browser sends a saved key. Replace it:" : "This browser sends no key. Save one to use a server with keys:"}</p>
+            <KeyForm label="Save key" />
+          </div>
+        )}
         {list.data?.length ? (
           <ul className="divide-y divide-line border border-line">
             {list.data.map((k) => (
@@ -217,7 +221,7 @@ function ApiKeys() {
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-faint">No keys. The server accepts requests from anyone who can reach it; keep it on this computer.</p>
+          <p className="text-xs text-faint">{signedInByApp() ? "No keys. Only this app can use the server." : "No keys. The server accepts requests from anyone who can reach it; keep it on this computer."}</p>
         )}
       </CardBody>
     </Card>
@@ -324,7 +328,7 @@ export default function SettingsScreen() {
           <>
             <Stat label="Version" value={s.version} />
             <Stat label="Mode" value={backend().mode} hint={backend().mode === "replay" ? "recorded data, read-only" : "connected to the server"} />
-            <Stat label="Access" value={s.auth_required ? "required" : "open"} hint={s.auth_required ? "API key needed" : "no keys yet"} />
+            <Stat label="Access" value={s.auth_required ? "required" : "open"} hint={signedInByApp() ? "this app signs in by itself" : s.auth_required ? "API key needed" : "no keys yet"} />
             <Stat label="Uptime" value={`${Math.round(s.uptime_s / 60)} min`} />
           </>
         )}
