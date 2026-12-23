@@ -907,6 +907,26 @@
         }
       }
     },
+    "/v1/local-servers": {
+      "get": {
+        "tags": [],
+        "operationId": "local_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocalServer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/query": {
       "post": {
         "tags": [],
@@ -3728,6 +3748,28 @@
           "remote_allowed",
           "no_llm"
         ]
+      },
+      "LocalServer": {
+        "type": "object",
+        "required": [
+          "name",
+          "base_url",
+          "models"
+        ],
+        "properties": {
+          "base_url": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "MemoryGate": {
         "type": "object",
