@@ -1,0 +1,75 @@
+import type { OutputKind } from "@/api/types";
+
+export const kindName: Record<OutputKind, string> = { document: "Document", table: "Table", checklist: "Checklist", code: "Code" };
+
+export type TextBlock =
+  | { type: "heading"; level: number; text: string }
+  | { type: "table"; rows: string[][] }
+  | { type: "list"; ordered: boolean; items: { text: string; done?: boolean }[] }
+  | { type: "paragraph"; text: string };
+
+export interface Inline {
+  text: string;
+  style?: "strong" | "code";
+}
+
+const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
+const ITEM = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/;
+const TICK = /^\[([ xX])\]\s*(.*)$/;
+const DIVIDER = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
+
+function cells(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll("\\|", "|"));
+}
+
+export function textBlocks(text: string): TextBlock[] {
+  const out: TextBlock[] = [];
+  let open = false;
+  for (const line of text.split("\n")) {
+    const last = out.at(-1);
+    if (!line.trim()) {
+      open = false;
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    const item = ITEM.exec(line);
+    if (heading) {
+      out.push({ type: "heading", level: heading[1]!.length, text: heading[2]! });
+      open = false;
+    } else if (line.trim().startsWith("|")) {
+      if (open && last?.type === "table") {
+        if (last.rows.length > 1 || !DIVIDER.test(line.trim())) last.rows.push(cells(line));
+      } else out.push({ type: "table", rows: [cells(line)] });
+      open = true;
+    } else if (item) {
+      const ordered = item[1] !== undefined;
+      const tick = TICK.exec(item[2]!);
+      const entry = tick ? { text: tick[2]!, done: tick[1] !== " " } : { text: item[2]! };
+      if (last?.type === "list" && last.ordered === ordered) last.items.push(entry);
+      else out.push({ type: "list", ordered, items: [entry] });
+      open = true;
+    } else if (open && last?.type === "paragraph") last.text += `\n${line}`;
+    else if (open && last?.type === "list") last.items.at(-1)!.text += ` ${line.trim()}`;
+    else {
+      out.push({ type: "paragraph", text: line });
+      open = true;
+    }
+  }
+  return out;
+}
+
+export function inline(text: string): Inline[] {
+  const out: Inline[] = [];
+  let cursor = 0;
+  for (const m of text.matchAll(/\*\*(\S(?:.*?\S)?)\*\*|`([^`\n]+)`/g)) {
+    if (m.index > cursor) out.push({ text: text.slice(cursor, m.index) });
+    out.push(m[1] !== undefined ? { text: m[1], style: "strong" } : { text: m[2]!, style: "code" });
+    cursor = m.index + m[0].length;
+  }
+  if (cursor < text.length) out.push({ text: text.slice(cursor) });
+  return out;
+}

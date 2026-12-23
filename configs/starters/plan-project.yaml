@@ -1,7 +1,7 @@
 id: plan-project
 order: 6
 title: Plan a project
-summary: Turn a goal into a list of steps that you can tick off.
+summary: Turn a goal into a checklist of steps, in order.
 way: write
 kind: checklist
 files: optional

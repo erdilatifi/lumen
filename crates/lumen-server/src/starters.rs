@@ -255,6 +255,10 @@ fn strictest(policies: impl IntoIterator<Item = LlmPolicy>) -> LlmPolicy {
         .unwrap_or(LlmPolicy::NoLlm)
 }
 
+fn shown_name(uri: &str) -> String {
+    uri.strip_prefix("upload/").unwrap_or(uri).to_owned()
+}
+
 fn enclosed(name: &str, text: &str) -> String {
     let end = format!("</{name}>");
     format!("<{name}>\n{}\n{end}", text.trim().replace(&end, ""))
@@ -436,7 +440,10 @@ impl Engine {
                             .map(|s| {
                                 let hit =
                                     hits.iter().find(|h| h.chunk.document_id == s.document_id);
-                                (s.tag, hit.map_or(s.document_id, |h| h.document_uri.clone()))
+                                (
+                                    s.tag,
+                                    hit.map_or(s.document_id, |h| shown_name(&h.document_uri)),
+                                )
                             })
                             .collect();
                     }
@@ -602,7 +609,7 @@ impl Engine {
             }
             material.policy = strictest([material.policy, collection.llm_policy]);
             material.passages.push(Passage {
-                name: document.uri,
+                name: shown_name(&document.uri),
                 text: part.to_owned(),
             });
         }
@@ -640,7 +647,7 @@ impl Engine {
                     .hits
                     .iter()
                     .find(|h| h.chunk.document_id == source.document_id)
-                    .map_or(source.document_id, |h| h.document_uri.clone());
+                    .map_or(source.document_id, |h| shown_name(&h.document_uri));
                 material.passages.push(Passage {
                     name,
                     text: source.text,

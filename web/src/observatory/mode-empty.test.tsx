@@ -11,7 +11,7 @@ function renderAt(mode: "replay" | "eval") {
 
 it("points an empty query replay at the ask page", async () => {
   renderAt("replay");
-  expect(await screen.findByRole("link", { name: "Ask one" })).toHaveAttribute("href", "/");
+  expect(await screen.findByRole("link", { name: "Ask one" })).toHaveAttribute("href", "/ask");
 });
 
 it("points an empty eval overlay at the lab", async () => {

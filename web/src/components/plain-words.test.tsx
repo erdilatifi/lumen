@@ -93,7 +93,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/ask" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -146,7 +146,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
   });
 
   it("asks, answers and opens the details", async () => {
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     expect(words()).toEqual([]);
@@ -169,7 +169,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     ];
     const stream = unanswered.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(stream) : answer(url))));
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     fireEvent.change(question, { target: { value: trace.query } });
@@ -181,7 +181,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
   it("says in plain words that no model is set up", async () => {
     const problem = { type: "/problems/no-model-connected", status: 503, detail: "no model connected: add a provider API key to .env or start a local model server, then try again" };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(JSON.stringify(problem), { status: 503 }) : answer(url))));
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     fireEvent.change(question, { target: { value: trace.query } });

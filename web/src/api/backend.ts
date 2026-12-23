@@ -6,6 +6,7 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  Comparison,
   Conversation,
   ConversationMessage,
   DocumentDetail,
@@ -21,6 +22,10 @@ import type {
   InlineJudgementResult,
   Job,
   Labels,
+  LocalServer,
+  Output,
+  OutputText,
+  OutputVersion,
   Passage,
   Problem,
   Project,
@@ -42,6 +47,9 @@ import type {
   HelpInfo,
   TraceDetail,
   TraceRecord,
+  Starter,
+  StarterResult,
+  StarterRun,
   TraceSummary,
   UpdateConversation,
 } from "./types";
@@ -130,6 +138,19 @@ export interface Backend {
   project(id: string): Promise<Project>;
   projectCollections(id: string): Promise<ProjectCollection[]>;
   createProjectCollection(id: string, displayName: string): Promise<ProjectCollection>;
+  projects(): Promise<Project[]>;
+  localServers(): Promise<LocalServer[]>;
+  starters(): Promise<Starter[]>;
+  runStarter(id: string, run: StarterRun, signal: AbortSignal): Promise<StarterResult>;
+  outputs(project: string): Promise<Output[]>;
+  output(id: string, version?: string): Promise<OutputText>;
+  outputVersions(id: string): Promise<OutputVersion[]>;
+  addOutputVersion(id: string, after: string, content: string): Promise<OutputText>;
+  reviseOutput(id: string, after: string, request: string, signal: AbortSignal): Promise<OutputText>;
+  restoreOutput(id: string, version: string): Promise<OutputText>;
+  compareOutput(id: string, from: string, to: string): Promise<Comparison>;
+  exportOutput(id: string, version: string, format: "markdown" | "csv"): Promise<{ name: string; text: string }>;
+  deleteOutput(id: string): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -166,11 +187,12 @@ export class LiveBackend implements Backend {
     return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const response = await fetch(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({ title: response.statusText }));
@@ -290,6 +312,33 @@ export class LiveBackend implements Backend {
   projectCollections = (id: string) => this.request<ProjectCollection[]>("GET", `/v1/projects/${id}/collections`);
   createProjectCollection = (id: string, display_name: string) =>
     this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
+  projects = () => this.request<Project[]>("GET", "/v1/projects");
+  localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
+  starters = () => this.request<Starter[]>("GET", "/v1/starters");
+  runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
+    this.request<StarterResult>("POST", `/v1/starters/${encodeURIComponent(id)}/run`, run, signal);
+  outputs = (project_id: string) => this.request<Output[]>("GET", `/v1/outputs${qs({ project_id })}`);
+  output = (id: string, version?: string) =>
+    this.request<OutputText>("GET", `/v1/outputs/${encodeURIComponent(id)}${version ? `/versions/${encodeURIComponent(version)}` : ""}`);
+  outputVersions = (id: string) => this.request<OutputVersion[]>("GET", `/v1/outputs/${encodeURIComponent(id)}/versions`);
+  addOutputVersion = (id: string, after: string, content: string) =>
+    this.request<OutputText>("POST", `/v1/outputs/${id}/versions`, { after, content });
+  reviseOutput = (id: string, after: string, request: string, signal: AbortSignal) =>
+    this.request<OutputText>("POST", `/v1/outputs/${id}/revise`, { after, request }, signal);
+  restoreOutput = (id: string, version: string) => this.request<OutputText>("POST", `/v1/outputs/${id}/versions/${version}/restore`);
+  compareOutput = (id: string, from: string, to: string) =>
+    this.request<Comparison>("GET", `/v1/outputs/${id}/compare${qs({ from, to })}`);
+  deleteOutput = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/outputs/${id}`);
+  };
+
+  async exportOutput(id: string, version: string, format: "markdown" | "csv") {
+    const response = await fetch(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
+    if (!response.ok) throw new ApiError(response.status, { title: "The file could not be made." });
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { name: name ?? "result", text: await response.text() };
+  }
+
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -318,6 +367,10 @@ function similarity(a: string, b: string) {
   wa.forEach((w) => wb.has(w) && shared++);
   return shared / Math.max(1, Math.max(wa.size, wb.size));
 }
+
+const refused = async (): Promise<never> => {
+  throw new ReadOnlyError();
+};
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -589,4 +642,17 @@ export class ReplayBackend implements Backend {
   createProjectCollection = async (): Promise<ProjectCollection> => {
     throw new ReadOnlyError();
   };
+  projects = async () => [] as Project[];
+  localServers = async () => [] as LocalServer[];
+  starters = async () => [] as Starter[];
+  runStarter = refused;
+  outputs = async () => [] as Output[];
+  output = refused;
+  outputVersions = refused;
+  addOutputVersion = refused;
+  reviseOutput = refused;
+  restoreOutput = refused;
+  compareOutput = refused;
+  exportOutput = refused;
+  deleteOutput = refused;
 }

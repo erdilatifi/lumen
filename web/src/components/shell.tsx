@@ -17,7 +17,7 @@ function useActiveScreen() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   const found = path.startsWith(base) ? path.slice(base.length) || "/" : path;
-  const local = found === "/help" ? "/settings" : found;
+  const local = found === "/help" ? "/settings" : found === "/" && backend().mode === "replay" ? "/ask" : found;
   return screens.find((s) => (s.to === "/" ? local === "/" : local.startsWith(s.to))) ?? screens[0];
 }
 

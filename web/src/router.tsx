@@ -2,6 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter } from "@
 import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
+import { HomeScreen } from "@/screens/home";
 import { CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, LabScreen, ObservatoryScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
@@ -12,8 +13,24 @@ export interface ObservatorySearch {
   view?: "3d" | "2d" | "table";
 }
 
+export interface HomeSearch {
+  project?: string;
+  starter?: string;
+  result?: string;
+}
+
 const routes = [
-  createRoute({ getParentRoute: () => root, path: "/", component: AskScreen }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/",
+    validateSearch: (s: Record<string, unknown>): HomeSearch => ({
+      project: typeof s.project === "string" ? s.project : undefined,
+      starter: typeof s.starter === "string" ? s.starter : undefined,
+      result: typeof s.result === "string" ? s.result : undefined,
+    }),
+    component: HomeScreen,
+  }),
+  createRoute({ getParentRoute: () => root, path: "/ask", component: AskScreen }),
   createRoute({
     getParentRoute: () => root,
     path: "/observatory",
