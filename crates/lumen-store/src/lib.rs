@@ -3,6 +3,7 @@ mod alive;
 mod artefacts;
 mod claim_feedback;
 mod connection;
+mod conversation;
 mod forget;
 mod influence;
 mod keyword;
@@ -32,6 +33,10 @@ pub use artefacts::{
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{
     Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef,
+};
+pub use conversation::{
+    AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
+    MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
