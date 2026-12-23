@@ -83,6 +83,11 @@ const bodies: Record<string, unknown> = {
   [`/v1/traces/${trace.id}`]: trace,
   "/v1/jobs": [{ id: "j", kind: "ingest", status: "done", progress: 1, message: '{"documents":1,"chunks":2,"skipped":0,"failed":0}' }],
   "/v1/pipelines": ["default"],
+  "/v1/sources": [
+    { id: "s", collection_id: "c", name: "papers", location: "/home/me/papers", state: "ready", counts: { ok: 3, partial: 0, skipped: 0, failed: 1 }, last_sync_at: 1 },
+  ],
+  "/v1/sources/s/files": [{ path: "locked.pdf", reason: "The file is locked with a password." }],
+  "/v1/sources/estimate": { location: "/home/me/more", files: 2, bytes: 2000, seconds: 5, left_out: [] },
   "/v1/indexes/i/projection/meta": meta,
 };
 
@@ -93,7 +98,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/knowledge" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -190,6 +195,17 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     expect(words()).toEqual([]);
   });
 
+  it("adds and watches folders", async () => {
+    open("/knowledge");
+    await screen.findByText("up to date", {}, slow);
+    fireEvent.click(screen.getByRole("button", { name: "1 failed" }));
+    await screen.findByText("The file is locked with a password.", {}, slow);
+    fireEvent.change(screen.getByRole("textbox", { name: "Folder to add" }), { target: { value: "/home/me/more" } });
+    fireEvent.click(screen.getByRole("button", { name: "Look at folder" }));
+    await screen.findByText("Time on this computer", {}, slow);
+    expect(words()).toEqual([]);
+  });
+
   it("manages documents", async () => {
     open("/corpus");
     fireEvent.click(await screen.findByRole("button", { name: /garden\.md/ }, slow));
@@ -245,7 +261,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByRole("navigation", { name: "Screens" }, slow);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await screen.findByRole("dialog", {}, slow);
-    await waitFor(() => expect(screen.getByRole("option", { name: /^Documents/ })).toBeInTheDocument(), slow);
+    await waitFor(() => expect(screen.getByRole("option", { name: /^Knowledge/ })).toBeInTheDocument(), slow);
     expect(screen.getByRole("option", { name: "notes 1 doc" })).toBeInTheDocument();
     expect(words()).toEqual([]);
   });

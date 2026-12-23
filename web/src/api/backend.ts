@@ -2,16 +2,21 @@ import { readSse } from "@/lib/sse";
 import { verifiedText } from "@/lib/verified";
 import type {
   ApiKey,
+  BackupStatus,
   Assignment,
   Calibration,
   ClaimRef,
   Collection,
+  ConnectedFolder,
   DocumentDetail,
   Document,
   EvalCase,
   EvalSet,
   Experiment,
   ExperimentDetail,
+  FileState,
+  FolderEstimate,
+  FolderFile,
   FrontierPoint,
   GapReport,
   IndexInfo,
@@ -41,6 +46,8 @@ import type {
   TraceSummary,
 } from "./types";
 
+export const FOLDER_FILES = 50;
+
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
 
 export interface AskRequest {
@@ -69,6 +76,12 @@ export interface Backend {
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
+  folders(collection: string): Promise<ConnectedFolder[]>;
+  estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
+  addFolder(collection: string, location: string): Promise<ConnectedFolder>;
+  syncFolder(id: string): Promise<ConnectedFolder>;
+  removeFolder(id: string): Promise<void>;
+  folderFiles(id: string, state: FileState, offset: number): Promise<FolderFile[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
   trace(id: string): Promise<TraceRecord & Partial<TraceDetail>>;
@@ -92,6 +105,10 @@ export interface Backend {
   keys(): Promise<ApiKey[]>;
   createKey(name: string): Promise<ApiKey & { key: string }>;
   revokeKey(id: string): Promise<void>;
+  backupStatus(): Promise<BackupStatus>;
+  exportAll(folder: string): Promise<{ path: string }>;
+  prepareRestore(folder: string): Promise<void>;
+  cancelRestore(): Promise<void>;
   prompts(): Promise<Prompt[]>;
   pipelines(): Promise<string[]>;
   certifyItems(reviewer: string): Promise<Assignment>;
@@ -182,6 +199,15 @@ export class LiveBackend implements Backend {
   upload = (c: string, files: UploadFile[], pipeline?: string) =>
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+  folders = (collection: string) => this.request<ConnectedFolder[]>("GET", `/v1/sources${qs({ collection })}`);
+  estimateFolder = (collection: string, location: string) =>
+    this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
+  addFolder = (collection: string, location: string) =>
+    this.request<ConnectedFolder>("POST", "/v1/sources", { collection, location });
+  syncFolder = (id: string) => this.request<ConnectedFolder>("POST", `/v1/sources/${id}/sync`);
+  removeFolder = (id: string) => this.request<undefined>("DELETE", `/v1/sources/${id}`);
+  folderFiles = (id: string, state: FileState, offset: number) =>
+    this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const response = await fetch(`${this.base}/v1/query`, {
@@ -233,6 +259,10 @@ export class LiveBackend implements Backend {
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
+  backupStatus = () => this.request<BackupStatus>("GET", "/v1/backup");
+  exportAll = (folder: string) => this.request<{ path: string }>("POST", "/v1/backup/export", { folder });
+  prepareRestore = (folder: string) => this.request<undefined>("POST", "/v1/backup/restore", { folder });
+  cancelRestore = () => this.request<undefined>("DELETE", "/v1/backup/restore");
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   judgeClaim = (claimId: string, body: InlineJudgementBody) =>
@@ -416,6 +446,20 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];
+  folders = async () => [] as ConnectedFolder[];
+  estimateFolder = async (): Promise<FolderEstimate> => {
+    throw new ReadOnlyError();
+  };
+  addFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  syncFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  removeFolder = async () => {
+    throw new ReadOnlyError();
+  };
+  folderFiles = async () => [] as FolderFile[];
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const m = await this.manifest();
@@ -489,6 +533,18 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   revokeKey = async () => {
+    throw new ReadOnlyError();
+  };
+  backupStatus = async (): Promise<BackupStatus> => {
+    throw new ReadOnlyError();
+  };
+  exportAll = async (): Promise<{ path: string }> => {
+    throw new ReadOnlyError();
+  };
+  prepareRestore = async () => {
+    throw new ReadOnlyError();
+  };
+  cancelRestore = async () => {
     throw new ReadOnlyError();
   };
   prompts = async () => (await this.manifest()).prompts ?? [];

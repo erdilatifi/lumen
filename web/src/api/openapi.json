@@ -10,6 +10,84 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/backup": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "backup_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/export": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "export_everything",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/restore": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "prepare_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "cancel_restore",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/v1/certify/items": {
       "get": {
         "tags": [
@@ -1244,6 +1322,371 @@
         }
       }
     },
+    "/v1/sources": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_sources",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedFolder"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "create_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the folder is connected and is being read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/estimate": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "estimate_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "what adding the folder would read; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEstimate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "get_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "documents that only this source holds are out of search; the files on disk are not touched"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/files": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_source_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FileState"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files that were not or not fully read, with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FolderFile"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/sync": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "sync_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "the folder is checked again; files that were not read are tried again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/system": {
       "get": {
         "tags": [],
@@ -1777,6 +2220,54 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "BackupFolder": {
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupStatus": {
+        "type": "object",
+        "required": [
+          "saved",
+          "restore_pending",
+          "previous"
+        ],
+        "properties": {
+          "daily_folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restore_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restore_pending": {
+            "type": "boolean"
+          },
+          "saved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -2551,6 +3042,62 @@
           "missing"
         ]
       },
+      "ConnectedFolder": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "state",
+          "counts"
+        ],
+        "properties": {
+          "collection_id": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ItemCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_sync_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/FolderState"
+          }
+        }
+      },
       "CrashReport": {
         "type": "object",
         "required": [
@@ -3097,6 +3644,17 @@
           }
         }
       },
+      "Exported": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "Feedback": {
         "type": "object",
         "required": [
@@ -3147,6 +3705,91 @@
             "type": "string"
           }
         }
+      },
+      "FileState": {
+        "type": "string",
+        "enum": [
+          "partial",
+          "skipped",
+          "failed"
+        ]
+      },
+      "FolderBody": {
+        "type": "object",
+        "required": [
+          "collection",
+          "location"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderEstimate": {
+        "type": "object",
+        "required": [
+          "location",
+          "files",
+          "bytes",
+          "left_out"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutGroup"
+            }
+          },
+          "location": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "FolderFile": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FolderState": {
+        "type": "string",
+        "enum": [
+          "reading",
+          "ready",
+          "stopped",
+          "not_reachable"
+        ]
       },
       "FrontierPoint": {
         "type": "object",
@@ -3686,6 +4329,37 @@
         },
         "additionalProperties": false
       },
+      "ItemCounts": {
+        "type": "object",
+        "required": [
+          "ok",
+          "partial",
+          "skipped",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Job": {
         "type": "object",
         "required": [
@@ -3864,6 +4538,29 @@
             "items": {
               "$ref": "#/components/schemas/ScopeStatus"
             }
+          }
+        }
+      },
+      "LeftOutGroup": {
+        "type": "object",
+        "required": [
+          "reason",
+          "count",
+          "examples"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -4659,6 +5356,23 @@
           },
           "span": {
             "$ref": "#/components/schemas/EvidenceSpan"
+          }
+        }
+      },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

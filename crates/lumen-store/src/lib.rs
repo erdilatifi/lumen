@@ -25,7 +25,7 @@ mod vector;
 mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
-pub use alive::Alive;
+pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
     Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
@@ -65,8 +65,8 @@ pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use source::{
-    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
-    SourceListing, SourceStatus, SyncRun, Trust,
+    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
+    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{

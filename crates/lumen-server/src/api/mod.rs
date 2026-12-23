@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod certify;
 pub mod error;
 pub mod events;
@@ -8,6 +9,7 @@ pub mod openai;
 pub mod review;
 pub mod routes;
 pub mod share;
+pub mod sources;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -37,6 +39,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         description = "A RAG engine that links every answer sentence to its evidence."
     ),
     paths(
+        backup::backup_status,
+        backup::export_everything,
+        backup::prepare_restore,
+        backup::cancel_restore,
         list_collections,
         create_collection,
         get_collection,
@@ -80,10 +86,18 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         share::share_claims,
         share::share_preview,
         share::share_consent,
-        share::share_withdraw
+        share::share_withdraw,
+        sources::list_sources,
+        sources::create_source,
+        sources::estimate_source,
+        sources::get_source,
+        sources::delete_source,
+        sources::list_source_files,
+        sources::sync_source
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        sources::FileState,
         lumen_core::events::AppEvent,
         lumen_verify::Request,
         lumen_verify::format::PassageInput,
@@ -267,6 +281,17 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/claims/{id}/consent",
             axum::routing::put(share::share_consent).delete(share::share_withdraw),
         )
+        .route(
+            "/v1/sources",
+            get(sources::list_sources).post(sources::create_source),
+        )
+        .route("/v1/sources/estimate", post(sources::estimate_source))
+        .route(
+            "/v1/sources/{id}",
+            get(sources::get_source).delete(sources::delete_source),
+        )
+        .route("/v1/sources/{id}/files", get(sources::list_source_files))
+        .route("/v1/sources/{id}/sync", post(sources::sync_source))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(
@@ -302,6 +327,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
+        .route("/v1/backup", get(backup::backup_status))
+        .route("/v1/backup/export", post(backup::export_everything))
+        .route(
+            "/v1/backup/restore",
+            post(backup::prepare_restore).delete(backup::cancel_restore),
+        )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))

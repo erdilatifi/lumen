@@ -43,3 +43,12 @@ export function fileSize(bytes: number) {
   const step = fitting < 0 ? units.length - 1 : fitting;
   return `${rounded[step]} ${units[step]}`;
 }
+
+export function roughTime(seconds: number) {
+  if (seconds < 60) return "less than a minute";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 90) return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `about ${Math.round(seconds / 3600)} hours`;
+}
+
+export const filesLabel = (count: number) => `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;

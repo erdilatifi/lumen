@@ -119,7 +119,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 25] = [
     ),
 ];
 const LEASE_MS: i64 = 60_000;
-const OWNERS_DIR: &str = "owners";
+pub(crate) const OWNERS_DIR: &str = "owners";
 const RETENTION_EVERY_MS: i64 = 3_600_000;
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
@@ -2084,6 +2084,17 @@ impl Store {
             .to_str()
             .ok_or_else(|| Error::Invalid(format!("{} is not valid UTF-8", dest.display())))?;
         self.read().execute("VACUUM INTO ?1", [dest]).map_err(db)?;
+        Ok(())
+    }
+
+    pub fn ensure_undamaged(&self) -> Result<()> {
+        let found: String = self
+            .read()
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
+            .map_err(db)?;
+        if found != "ok" {
+            return Err(Error::Storage(format!("the database is damaged: {found}")));
+        }
         Ok(())
     }
 
