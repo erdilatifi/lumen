@@ -116,7 +116,9 @@ impl Engine {
 
     pub fn current(&self, caller: &Caller) -> Option<Caller> {
         match caller {
-            Caller::Owner => (!self.requires_key()).then_some(Caller::Owner),
+            Caller::Owner => {
+                (!self.requires_key() || self.start_secret.get().is_some()).then_some(Caller::Owner)
+            }
             Caller::Key { id, .. } => self
                 .store
                 .api_keys()

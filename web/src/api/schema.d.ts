@@ -2552,6 +2552,13 @@ export interface operations {
                     "text/event-stream": components["schemas"]["AppEvent"];
                 };
             };
+            /** @description a page of another site asked for the stream */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description this key already holds its limit of open streams */
             429: {
                 headers: {

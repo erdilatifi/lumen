@@ -3628,6 +3628,189 @@ async fn a_checker_that_does_not_load_is_not_replaced_by_the_lexical_one() {
     failed_answer(&engine).await;
 }
 
+const START_SECRET: &str = "start-secret-0123456789abcdefghijklmnop";
+
+async fn send(
+    engine: &Arc<Engine>,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+) -> (StatusCode, String) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let app = lumen_server::api::router(engine.clone());
+    let response = app
+        .oneshot(request.body(Body::from("{}")).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+async fn engine_started_with_secret(dir: &std::path::Path) -> Arc<Engine> {
+    let engine = engine(dir).await;
+    engine
+        .start_secret
+        .get_or_init(|| lumen_server::api::guard::StartSecret::new(START_SECRET).unwrap());
+    engine
+}
+
+#[tokio::test]
+async fn a_start_secret_closes_the_api_to_callers_without_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let bearer = format!("Bearer {START_SECRET}");
+    let local = ("host", "127.0.0.1:7700");
+
+    let near = [
+        format!("Bearer {}", &START_SECRET[1..]),
+        format!("Bearer {START_SECRET}x"),
+        format!("Bearer {}", START_SECRET.to_uppercase()),
+        format!("Basic {START_SECRET}"),
+        START_SECRET.to_string(),
+    ];
+    for (method, uri) in [
+        ("GET", "/v1/collections"),
+        ("GET", "/v1/settings"),
+        ("GET", "/v1/keys"),
+        ("POST", "/v1/keys"),
+        ("POST", "/v1/query"),
+        ("POST", "/mcp"),
+        ("GET", "/v1/no-such-route"),
+    ] {
+        let (status, body) = send(&engine, method, uri, &[local]).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri} {body}");
+        for wrong in &near {
+            let (status, body) =
+                send(&engine, method, uri, &[local, ("authorization", wrong)]).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri} {wrong}");
+            assert!(!body.contains(START_SECRET));
+        }
+    }
+
+    for uri in [
+        format!("/v1/collections?secret={START_SECRET}"),
+        format!("/v1/collections?access_token={START_SECRET}"),
+        format!("/v1/collections?api_key={START_SECRET}"),
+    ] {
+        let (status, body) = send(&engine, "GET", &uri, &[local]).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
+        assert!(!body.contains(START_SECRET));
+    }
+    let cookie = format!("lumen.apiKey={START_SECRET}; secret={START_SECRET}");
+    let (status, _) = send(
+        &engine,
+        "GET",
+        "/v1/collections",
+        &[local, ("cookie", &cookie)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    assert_eq!(
+        send(&engine, "GET", "/health", &[local]).await.0,
+        StatusCode::OK
+    );
+    assert!(
+        !send(&engine, "GET", "/metrics", &[local])
+            .await
+            .1
+            .contains(START_SECRET)
+    );
+
+    let with = [local, ("authorization", bearer.as_str())];
+    let (status, _) = send(&engine, "GET", "/v1/collections", &with).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, settings) = send(&engine, "GET", "/v1/settings", &with).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(settings.contains("\"auth_required\":true"), "{settings}");
+    assert!(!settings.contains(START_SECRET));
+}
+
+#[tokio::test]
+async fn a_start_secret_does_not_open_the_api_to_other_sites() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let bearer = format!("Bearer {START_SECRET}");
+    let auth = ("authorization", bearer.as_str());
+    let local = ("host", "127.0.0.1:7700");
+    let rebound = ("host", "evil.example:7700");
+
+    for headers in [
+        vec![local, ("origin", "https://evil.example"), auth],
+        vec![local, ("origin", "http://127.0.0.1:8000"), auth],
+        vec![local, ("origin", "null"), auth],
+        vec![rebound, ("origin", "http://evil.example:7700"), auth],
+        vec![rebound, auth],
+        vec![rebound, ("origin", "http://evil.example:7700")],
+    ] {
+        let (status, _) = send(&engine, "GET", "/v1/collections", &headers).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{headers:?}");
+    }
+    let page = [local, ("origin", "http://127.0.0.1:7700"), auth];
+    let (status, _) = send(&engine, "GET", "/v1/collections", &page).await;
+    assert_eq!(status, StatusCode::OK);
+
+    key_in(&engine, "network", &["*"]);
+    let headers = [rebound, ("origin", "http://evil.example:7700")];
+    let (status, _) = send(&engine, "GET", "/v1/collections", &headers).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn api_keys_keep_working_beside_a_start_secret() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let admin = key_in(&engine, "admin", &["*"]);
+    let reader = key_as(&engine, "reader", &["*"], Some(lumen_store::Role::Reader));
+
+    for key in [&admin, &reader, &START_SECRET.to_string()] {
+        let (status, _) = call_as(&engine, key, "GET", "/v1/collections", None).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _) = call_as(&engine, &reader, "GET", "/v1/keys", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let body = Some(json!({ "name": "made-by-the-window" }));
+    let (status, _) = call_as(&engine, START_SECRET, "POST", "/v1/keys", body).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let audit = engine.store.audit_events(10, None).unwrap();
+    let audit = serde_json::to_string(&audit).unwrap();
+    assert!(audit.contains("\"owner\""), "{audit}");
+    assert!(!audit.contains(START_SECRET));
+
+    for key in engine.store.api_keys().unwrap() {
+        engine.store.revoke_api_key(&key.id).unwrap();
+    }
+    let (status, _) = call_as(&engine, &admin, "GET", "/v1/collections", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = send(&engine, "GET", "/v1/collections", &[("host", "127.0.0.1")]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn without_a_start_secret_nothing_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let local = ("host", "127.0.0.1:7700");
+    let (status, settings) = send(&engine, "GET", "/v1/settings", &[local]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(settings.contains("\"auth_required\":false"), "{settings}");
+    let bearer = format!("Bearer {START_SECRET}");
+    let with = [local, ("authorization", bearer.as_str())];
+    let (status, body) = send(&engine, "GET", "/v1/collections", &with).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.contains("unknown or revoked API key"), "{body}");
+}
+
 fn key(engine: &Engine, name: &str, groups: &[&str]) -> (String, String) {
     let secret = format!("lmn_{name}");
     let groups: Vec<String> = groups.iter().map(|g| (*g).to_string()).collect();
@@ -4026,5 +4209,21 @@ async fn another_site_cannot_take_the_owners_streams() {
             StatusCode::OK,
             "{site:?}"
         );
+    }
+}
+
+#[tokio::test]
+async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let mut earlier = listen(&engine, Some(START_SECRET)).await;
+    resync(&mut earlier).await;
+    key(&engine, "eng", &["eng"]);
+    let mut later = listen(&engine, Some(START_SECRET)).await;
+    resync(&mut later).await;
+
+    engine.events.publish(job_in(None, "j"));
+    for stream in [&mut earlier, &mut later] {
+        assert_eq!(event(stream).await["job_id"], "j");
     }
 }

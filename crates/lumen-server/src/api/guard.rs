@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use super::error::ApiError;
 use crate::access::Caller;
 use crate::engine::Engine;
+use crate::proxy::gate::same;
 
 pub fn hash_key(key: &str) -> String {
     hex::encode(Sha256::digest(key.as_bytes()))
@@ -24,6 +25,22 @@ pub fn generate_key() -> String {
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     )
+}
+
+const SECRET_LENGTHS: std::ops::RangeInclusive<usize> = 32..=256;
+
+pub struct StartSecret([u8; 32]);
+
+impl StartSecret {
+    pub fn new(secret: &str) -> Option<Self> {
+        let usable =
+            SECRET_LENGTHS.contains(&secret.len()) && secret.bytes().all(|b| b.is_ascii_graphic());
+        usable.then(|| Self(Sha256::digest(secret.as_bytes()).into()))
+    }
+
+    fn matches(&self, token: &str) -> bool {
+        same(&self.0, &Sha256::digest(token.as_bytes()))
+    }
 }
 
 const MAX_BUCKETS: usize = 4096;
@@ -162,8 +179,12 @@ pub async fn guard(
         return next.run(request).await;
     }
     let engine = &state.engine;
+    let secret = engine.start_secret.get();
     let bearer = bearer_token(request.headers());
-    let key = match &bearer {
+    let started_by = bearer
+        .as_deref()
+        .is_some_and(|token| secret.is_some_and(|s| s.matches(token)));
+    let key = match bearer.as_ref().filter(|_| !started_by) {
         Some(token) => match engine.store.api_key_by_hash(&hash_key(token)) {
             Ok(Some(k)) => Some(k),
             Ok(None) => {
@@ -177,7 +198,7 @@ pub async fn guard(
     if let Some(reason) = browser_refusal(request.headers(), request.uri(), required) {
         return ApiError::new(StatusCode::FORBIDDEN, reason).into_response();
     }
-    if required && key.is_none() {
+    if (required || secret.is_some()) && key.is_none() && !started_by {
         return ApiError::new(
             StatusCode::UNAUTHORIZED,
             "this server requires a bearer API key",
@@ -350,6 +371,32 @@ mod tests {
         assert!(browser_refusal(&rebound, &uri, false).is_some());
         assert_eq!(browser_refusal(&rebound, &uri, true), None);
         assert_eq!(browser_refusal(&HeaderMap::new(), &uri, false), None);
+    }
+
+    #[test]
+    fn a_start_secret_is_long_printable_and_matched_whole() {
+        let value = "s".repeat(32);
+        let secret = StartSecret::new(&value).unwrap();
+        assert!(secret.matches(&value));
+        for wrong in [
+            "",
+            &value[1..],
+            &format!("{value}s"),
+            &value.to_uppercase(),
+            &format!(" {value}"),
+        ] {
+            assert!(!secret.matches(wrong), "{wrong:?}");
+        }
+        for unusable in [
+            "",
+            &"s".repeat(31),
+            &"s".repeat(257),
+            &format!("{value} {value}"),
+            &format!("{value}\n"),
+            &"é".repeat(32),
+        ] {
+            assert!(StartSecret::new(unusable).is_none(), "{unusable:?}");
+        }
     }
 
     #[test]

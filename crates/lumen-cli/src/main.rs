@@ -7,6 +7,7 @@ mod learn_engine;
 mod proxy;
 mod settings;
 mod share;
+mod start_input;
 mod stats;
 mod tier;
 mod verify;
@@ -186,6 +187,11 @@ enum Command {
             help = "Append every /v1/verify request and report to a local lumen-record/1 log"
         )]
         record: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Read a secret from the first line of standard input; the API then answers only requests that send it, or an API key, as a bearer token"
+        )]
+        secret_stdin: bool,
         #[arg(
             long,
             help = "Run for a parent program: print the address on standard output when ready and stop when standard input closes"
@@ -1000,9 +1006,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             on_alarm,
             certify,
             record,
+            secret_stdin,
             supervised,
         } => {
-            let stop = supervised.then(stdin_closed);
+            let (secret, input) = start_input::read(secret_stdin)?;
+            let stop = supervised.then(|| input.stop_when_closed());
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1014,6 +1022,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
+            if let Some(secret) = secret {
+                engine.start_secret.get_or_init(|| secret);
+            }
             let mount = lumen_server::certify::Mount {
                 certificate,
                 monitor,
@@ -1637,21 +1648,6 @@ fn profile_line() -> String {
         cpu.total,
         cpu.ort
     )
-}
-
-const SUPERVISED_STOP_LIMIT: Duration = Duration::from_secs(5);
-
-fn stdin_closed() -> impl Future<Output = ()> + Send + 'static {
-    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
-        let _ = closed.send(());
-        std::thread::sleep(SUPERVISED_STOP_LIMIT);
-        std::process::exit(0);
-    });
-    async {
-        let _ = wait.await;
-    }
 }
 
 async fn listen_address(host: &str, port: u16) -> Result<SocketAddr> {

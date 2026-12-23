@@ -622,6 +622,9 @@
               }
             }
           },
+          "403": {
+            "description": "a page of another site asked for the stream"
+          },
           "429": {
             "description": "this key already holds its limit of open streams"
           }

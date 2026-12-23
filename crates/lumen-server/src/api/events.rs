@@ -81,6 +81,7 @@ fn from_another_site(headers: &HeaderMap) -> bool {
 #[utoipa::path(get, path = "/v1/events",
     responses(
         (status = 200, description = "text/event-stream of AppEvent; resync means: read the present state again", body = AppEvent, content_type = "text/event-stream"),
+        (status = 403, description = "a page of another site asked for the stream"),
         (status = 429, description = "this key already holds its limit of open streams")
     ))]
 pub async fn events(
