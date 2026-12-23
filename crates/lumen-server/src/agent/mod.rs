@@ -1,0 +1,159 @@
+mod limits;
+mod model;
+mod record;
+mod run;
+mod stop;
+mod tool;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
+
+use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Task};
+use lumen_core::{Error, Result};
+use tokio::sync::oneshot;
+
+pub use limits::{Limits, Price, Spend, Spent};
+pub use model::{Connected, Model};
+pub use record::{ActionRecord, ActionState, InMemoryRecords, Records};
+pub use run::{Ending, Event, Job, Report};
+pub use stop::Stop;
+pub use tool::{AgentTool, Kit, Outcome, Proposal};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    No,
+    Once,
+    ForTask,
+    ForProject,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    pub record: ActionRecord,
+    pub action: Action,
+    pub reason: AskedBecause,
+    pub answers: Vec<Answer>,
+}
+
+struct Waiting {
+    pending: Pending,
+    question: Question,
+    reply: oneshot::Sender<Option<Approval>>,
+}
+
+pub struct Agent {
+    permissions: Mutex<Permissions>,
+    records: Arc<dyn Records>,
+    waiting: Mutex<HashMap<String, Waiting>>,
+    running: Mutex<HashSet<Task>>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Agent {
+    pub fn open(records: Arc<dyn Records>) -> Result<Self> {
+        for record in records.unsettled()? {
+            if let Some(end) = record.state.when_interrupted() {
+                records.advance(&record.id, end, "Lumen was closed before it ended")?;
+            }
+        }
+        Ok(Self {
+            permissions: Mutex::default(),
+            records,
+            waiting: Mutex::default(),
+            running: Mutex::default(),
+        })
+    }
+
+    pub fn pending(&self, task: &Task) -> Vec<Pending> {
+        let mut pending: Vec<_> = locked(&self.waiting)
+            .values()
+            .filter(|waiting| waiting.pending.record.task == *task)
+            .map(|waiting| waiting.pending.clone())
+            .collect();
+        pending.sort_by(|a, b| a.record.id.cmp(&b.record.id));
+        pending
+    }
+
+    pub fn answer(&self, id: &str, answer: Answer) -> Result<()> {
+        let mut waiting = locked(&self.waiting);
+        let gone = || Error::NotFound(format!("question about action '{id}'"));
+        let offered = &waiting.get(id).ok_or_else(gone)?.pending.answers;
+        if !offered.contains(&answer) {
+            return Err(Error::Invalid(format!(
+                "this answer is not possible for action '{id}'"
+            )));
+        }
+        let Waiting {
+            question, reply, ..
+        } = waiting.remove(id).ok_or_else(gone)?;
+        reply
+            .send(approval(question, answer, SystemTime::now()))
+            .map_err(|_| gone())
+    }
+
+    fn recall(&self, task: &Task) -> Result<()> {
+        let records = self.records.of_task(task)?;
+        let mut permissions = locked(&self.permissions);
+        for record in records.iter().filter(|r| r.state.has_run()) {
+            if matches!(record.state, ActionState::Running | ActionState::Unknown) {
+                permissions.outcome_is_unknown(task, record.fingerprint);
+            }
+            if record.brings_outside_text {
+                permissions.outside_text_was_read(task);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn reason(question: &Question) -> AskedBecause {
+    match question {
+        Question::OutsideRead(request) => request.reason(),
+        Question::PreviewChange(request) => request.reason(),
+        Question::Irreversible(request) => request.reason(),
+    }
+}
+
+fn answers(question: &Question) -> Vec<Answer> {
+    let mut answers = vec![Answer::No, Answer::Once];
+    let reason = reason(question);
+    if reason == AskedBecause::OutcomeUnknown {
+        return answers;
+    }
+    match question {
+        Question::OutsideRead(_) => {
+            if reason != AskedBecause::OutsideTextWasRead {
+                answers.push(Answer::ForTask);
+            }
+            answers.push(Answer::ForProject);
+        }
+        Question::PreviewChange(_) => answers.push(Answer::ForTask),
+        Question::Irreversible(_) => {}
+    }
+    answers
+}
+
+fn approval(question: Question, answer: Answer, now: SystemTime) -> Option<Approval> {
+    match (question, answer) {
+        (_, Answer::No) => None,
+        (Question::OutsideRead(request), Answer::ForTask) => Some(request.yes_for_task(now, None)),
+        (Question::OutsideRead(request), Answer::ForProject) => {
+            Some(request.yes_for_project(now, None))
+        }
+        (Question::OutsideRead(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::PreviewChange(request), Answer::ForTask) => {
+            Some(request.yes_for_task(now, None))
+        }
+        (Question::PreviewChange(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::Irreversible(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::PreviewChange(_), Answer::ForProject)
+        | (Question::Irreversible(_), Answer::ForTask | Answer::ForProject) => None,
+    }
+}

@@ -2058,6 +2058,7 @@ dependencies = [
  "fastrand",
  "futures",
  "hex",
+ "lumen-actions",
  "lumen-certify",
  "lumen-core",
  "lumen-ingest",
