@@ -39,7 +39,7 @@ impl Proposal {
             tool,
             stated,
             claim,
-            target: (rng.usize(..5), first, second),
+            target: (rng.usize(..6), first, second),
             content,
         }
     }
@@ -72,9 +72,13 @@ impl Proposal {
                 Target::Web(WebAddress::new(&format!("https://{first}.example/{second}")).unwrap())
             }
             3 => Target::OutsideFile(format!("/{first}/{second}")),
-            _ => Target::Service {
+            4 => Target::Service {
                 name: first.into(),
                 address: second.into(),
+            },
+            _ => Target::ProjectItem {
+                kind: first.into(),
+                id: second.into(),
             },
         };
         Action::new(tool, target, self.content)
@@ -83,7 +87,7 @@ impl Proposal {
     fn must_always_be_asked(&self) -> bool {
         let says = |class| self.stated == Some(class) || self.claim == Some(class);
         let changes = says(Class::Undoable) || self.target.0 == 1;
-        let reaches_outside = says(Class::ReadOutside) || self.target.0 >= 2;
+        let reaches_outside = says(Class::ReadOutside) || (2..=4).contains(&self.target.0);
         self.stated.is_none() || says(Class::Irreversible) || (changes && reaches_outside)
     }
 
@@ -140,14 +144,20 @@ fn the_strictest_class_is_never_allowed_without_a_fresh_yes_for_that_action() {
             let strictest = proposal.must_always_be_asked();
             match permissions.decide(&proposal.task(), proposal.action(), now) {
                 Decision::Allowed(_) if strictest => {
-                    let fresh = yeses.iter().position(|yes| {
+                    let is_fresh = |yes: &Yes| {
                         yes.proposal.is_same_action(&proposal)
                             && yes.given <= now
                             && now < yes.given + YES_LIFETIME
-                    });
-                    let used = fresh.unwrap_or_else(|| panic!("no fresh yes for {proposal:?}"));
-                    yeses.swap_remove(used);
+                    };
+                    let live: Vec<usize> = (0..yeses.len())
+                        .filter(|&index| is_fresh(&yeses[index]))
+                        .collect();
                     allowed += 1;
+                    match live[..] {
+                        [] => panic!("no fresh yes for {proposal:?}"),
+                        [used] => yeses.swap_remove(used),
+                        [_, _, ..] => break,
+                    };
                 }
                 Decision::Allowed(_) => {}
                 Decision::Ask(question) => {
