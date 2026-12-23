@@ -211,29 +211,29 @@ async fn a_refused_request_names_the_provider_and_the_status() {
         )
         .await;
     assert!(
-        matches!(&refused, Err(Error::Upstream(m)) if m.contains("p: HTTP 400") && !m.contains("no tools here"))
+        matches!(&refused, Err(Error::Upstream(m)) if m.starts_with("p: The provider refused this request.") && m.contains("HTTP 400") && !m.contains("no tools here"))
     );
 }
 
 #[tokio::test]
-async fn a_turn_falls_over_to_the_next_provider() {
+async fn a_failed_turn_does_not_move_to_the_next_provider() {
     let refusing = raw_reply_server(reply("400 Bad Request", "")).await;
-    let (url, _server) = capturing_server(OPENAI).await;
+    let (url, seen) = recording_listener().await;
     let client = LlmClient::new(vec![
         provider("first", &refusing, None),
         provider("second", &url, None),
     ])
     .unwrap();
-    let generation = client
+    let refused = client
         .turn(
-            "default",
+            "first",
             LlmPolicy::LocalOnly,
             request(),
             &tools(ToolChoice::Auto),
         )
-        .await
-        .unwrap();
-    assert_eq!(generation.label(), "second/m");
+        .await;
+    assert!(matches!(&refused, Err(Error::Upstream(m)) if m.starts_with("first: ")));
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

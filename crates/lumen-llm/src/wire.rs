@@ -2,6 +2,7 @@ mod write;
 
 use lumen_core::Result;
 use reqwest::RequestBuilder;
+use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -57,9 +58,9 @@ impl ProviderKind {
         };
         match self {
             Self::Openai | Self::Ollama => request.bearer_auth(key),
-            Self::Anthropic => request.header("x-api-key", key),
-            Self::Gemini => request.header("x-goog-api-key", key),
-            Self::Azure => request.header("api-key", key),
+            Self::Anthropic => key_header(request, "x-api-key", key),
+            Self::Gemini => key_header(request, "x-goog-api-key", key),
+            Self::Azure => key_header(request, "api-key", key),
         }
     }
 
@@ -186,6 +187,16 @@ impl ProviderKind {
             "length" | "max_tokens" | "MAX_TOKENS" => Some(Stop::Cut(CUT_AT_LIMIT.into())),
             other => Some(Stop::Cut(format!("answer cut: {}", other.to_lowercase()))),
         }
+    }
+}
+
+fn key_header(request: RequestBuilder, name: &str, key: &str) -> RequestBuilder {
+    match HeaderValue::from_str(key) {
+        Ok(mut value) => {
+            value.set_sensitive(true);
+            request.header(name, value)
+        }
+        Err(_) => request.header(name, key),
     }
 }
 
