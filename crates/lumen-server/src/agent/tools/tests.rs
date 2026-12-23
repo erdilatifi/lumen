@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use lumen_actions::{AllowedBecause, Decision, Permissions, ProjectId, Task};
@@ -39,7 +39,7 @@ fn folder() -> Folder {
 }
 
 impl Folder {
-    fn path(&self, name: &str) -> std::path::PathBuf {
+    fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 
@@ -61,7 +61,7 @@ fn link_folder(to: &Path, link: &Path) {
 fn link_folder(to: &Path, link: &Path) {
     let made = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
-        .args([link, to])
+        .args([link, to].map(|path| path.components().collect::<PathBuf>()))
         .output()
         .unwrap();
     assert!(made.status.success(), "{made:?}");
