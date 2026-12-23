@@ -1,6 +1,6 @@
 # 0034. The model proposes an action, fixed rules decide
 
-Status: accepted (built 2026-12-23; nothing calls it yet)
+Status: accepted (built 2026-12-23; the tool loop in `lumen-server` calls it, and nothing starts that loop yet)
 
 ## Context
 

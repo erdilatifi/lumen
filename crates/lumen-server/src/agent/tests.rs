@@ -498,9 +498,10 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
             stop.press();
             std::time::Instant::now()
         };
-        let (report, pressed) = tokio::join!(agent.run(&script, job), stopping);
+        let run = tokio::time::timeout(Duration::from_secs(5), agent.run(&script, job));
+        let (report, pressed) = tokio::join!(run, stopping);
         assert!(pressed.elapsed() < Duration::from_secs(1));
-        let report = report.unwrap();
+        let report = report.expect("stop ends the call").unwrap();
         assert_eq!(report.ending, Ending::Stopped);
         assert_eq!(states(&report), [ActionState::Unknown]);
 
@@ -515,28 +516,36 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
 #[tokio::test]
 async fn stop_while_waiting_or_thinking_runs_nothing() {
     let mail = Fake::mail(Behaviour::Works);
-    let script = Script::new(vec![calls("", &[("send_mail", ANN)])]);
     let agent = agent();
-    let (waiting, mut events) = job(kit(&[&mail]));
-    let stop = waiting.stop.clone();
-    let stopping = async {
-        while let Some(event) = events.recv().await {
-            if let Event::Asked(pending) = event {
-                agent.answer(&pending.record.id, Answer::Once).unwrap();
-                stop.press();
+    for answered in [false, true] {
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)])]);
+        let (waiting, mut events) = job(kit(&[&mail]));
+        let stop = waiting.stop.clone();
+        let stopping = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    if answered {
+                        agent.answer(&pending.record.id, Answer::Once).unwrap();
+                    }
+                    stop.press();
+                }
             }
-        }
-    };
-    let (report, ()) = tokio::join!(agent.run(&script, waiting), stopping);
-    let report = report.unwrap();
-    assert_eq!(report.ending, Ending::Stopped);
-    assert_eq!(states(&report), [ActionState::Refused]);
-    assert_eq!(mail.runs(), 0);
+        };
+        let run = tokio::time::timeout(Duration::from_secs(5), agent.run(&script, waiting));
+        let (report, ()) = tokio::join!(run, stopping);
+        let report = report.expect("stop ends the wait").unwrap();
+        assert_eq!(report.ending, Ending::Stopped);
+        assert_eq!(states(&report), [ActionState::Refused]);
+        assert_eq!(mail.runs(), 0);
+        assert!(agent.pending(&task()).is_empty());
+    }
 
     let (thinking, _events) = job(kit(&[&mail]));
     let stop = thinking.stop.clone();
-    let (report, ()) = tokio::join!(agent.run(&Silent, thinking), async { stop.press() });
-    assert_eq!(report.unwrap().ending, Ending::Stopped);
+    let run = tokio::time::timeout(Duration::from_secs(5), agent.run(&Silent, thinking));
+    let (report, ()) = tokio::join!(run, async { stop.press() });
+    let report = report.expect("stop ends the turn").unwrap();
+    assert_eq!(report.ending, Ending::Stopped);
 }
 
 #[tokio::test(start_paused = true)]
