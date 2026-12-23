@@ -22,6 +22,7 @@
 - [Command line](cli.md)
 - [Configuration](configuration.md)
 - [Models and licences](models.md)
+- [Third-party parts](third-party.md)
 - [HTTP API, OpenAI and MCP](api.md)
 - [The /verify endpoint](verify.md)
 - [Verifying proxy](proxy.md)

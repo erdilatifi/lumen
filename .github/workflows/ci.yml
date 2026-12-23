@@ -271,6 +271,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy lumen_lab
       - run: uv run pytest -q
+      - name: Third-party list matches the installed Python packages
+        run: uv run python -m lumen_lab.third_party --check
       - name: Portable trainer, resume equals no resume, on CPU torch
         run: |
           uv pip install torch==2.8.0 transformers==4.57.1 --index https://download.pytorch.org/whl/cpu
@@ -320,6 +322,9 @@ jobs:
       - name: Offset conformance, independent implementation
         run: node ../conformance/run.mjs
       - run: pnpm install --frozen-lockfile
+      - name: Third-party list is up to date
+        working-directory: python
+        run: python3 -m lumen_lab.third_party --check
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
