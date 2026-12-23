@@ -18,6 +18,8 @@ pub fn add(app: &AppHandle, desk: &Desk) -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
     if !crate::tray_host::library_loads() {
         return Err(std::io::Error::other("the AppIndicator library is missing").into());
+    } else if !crate::tray_host::images_are_known() {
+        return Err(std::io::Error::other("the system does not know image files").into());
     }
     let open = MenuItem::with_id(app, OPEN, "Open Lumen", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Quit Lumen", true, None::<&str>)?;

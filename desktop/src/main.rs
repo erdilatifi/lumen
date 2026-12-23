@@ -125,13 +125,8 @@ fn main() {
                 shipped: app.path().resource_dir()?,
                 data: data_dir,
             };
-            let supervisor = Supervisor::start(
-                app.handle().clone(),
-                folders.clone(),
-                logs,
-                session,
-                desk,
-            );
+            let supervisor =
+                Supervisor::start(app.handle().clone(), folders.clone(), logs, session, desk);
             app.manage(supervisor);
             update::set_up(app.handle(), folders)?;
             Ok(())

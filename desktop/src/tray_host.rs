@@ -9,6 +9,7 @@ const LIBRARIES: [&str; 4] = [
     "libayatana-appindicator3.so",
     "libappindicator3.so",
 ];
+const ICON: &[u8] = include_bytes!("../icons/icon.png");
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -17,6 +18,10 @@ const LIMIT_MS: i32 = 1000;
 
 pub fn library_loads() -> bool {
     any_loads(&LIBRARIES)
+}
+
+pub fn images_are_known() -> bool {
+    gio::content_type_guess(None::<&std::path::Path>, ICON).0 == "image/png"
 }
 
 fn any_loads(names: &[&str]) -> bool {

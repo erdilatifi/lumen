@@ -247,6 +247,16 @@ def without_the_library(program: Path, data: Path, tray: Tray, screen: Screen) -
     print("no tray library: Lumen starts without an icon and closing ends it")
 
 
+def without_known_images(program: Path, data: Path, tray: Tray, screen: Screen) -> None:
+    tray.show(False)
+    shared = data / "shared"
+    shared.mkdir()
+    (shared / "glib-2.0").symlink_to("/usr/share/glib-2.0")
+    app = closing_ends(program, data, screen, XDG_DATA_DIRS=str(shared), XDG_DATA_HOME=str(data / "home"))
+    assert app.noted("no tray icon: "), "the unknown images were not noted"
+    print("no image types on the system: Lumen starts without an icon and closing ends it")
+
+
 def starts_hidden(program: Path, data: Path, tray: Tray, screen: Screen) -> None:
     tray.show(True)
     app = App(program, data, "--background")
@@ -267,7 +277,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         killed_tray(program, Path(data), screen)
     tray = Tray()
-    for scenario in (stays_in_the_tray, starts_hidden, without_a_host, without_the_library):
+    for scenario in (stays_in_the_tray, starts_hidden, without_a_host, without_the_library, without_known_images):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             scenario(program, Path(data), tray, screen)
 
