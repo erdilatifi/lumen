@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use lumen_store::{FlatIndex, VectorIndex};
 
@@ -18,24 +19,30 @@ async fn filled(dir: &Path) -> FlatIndex {
     index
 }
 
+fn modified(path: &Path) -> SystemTime {
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
+fn set_modified(path: &Path, at: SystemTime) {
+    let file = OpenOptions::new().write(true).open(path).unwrap();
+    file.set_modified(at).unwrap();
+}
+
 fn change_bytes_of_entry(path: &Path, row: usize) {
+    let written = modified(path);
     let mut bytes = std::fs::read(path).unwrap();
     let start = row * (8 + 8 * 4) + 12;
     bytes[start..start + 4]
         .iter_mut()
         .for_each(|byte| *byte ^= 0x5a);
     std::fs::write(path, bytes).unwrap();
+    set_modified(path, written + Duration::from_secs(1));
 }
 
 fn change_bytes_and_keep_the_time_stamp(path: &Path, row: usize) {
-    let written = std::fs::metadata(path).unwrap().modified().unwrap();
+    let written = modified(path);
     change_bytes_of_entry(path, row);
-    OpenOptions::new()
-        .write(true)
-        .open(path)
-        .unwrap()
-        .set_modified(written)
-        .unwrap();
+    set_modified(path, written);
 }
 
 async fn found(index: &FlatIndex) -> Vec<u64> {

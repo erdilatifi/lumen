@@ -467,9 +467,12 @@ async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
 
 fn change_bytes_of_one_entry(index: &Path) {
     let path = index.join("vectors").join("vectors.f32");
+    let written = std::fs::metadata(&path).unwrap().modified().unwrap();
     let mut bytes = std::fs::read(&path).unwrap();
     bytes[16..24].iter_mut().for_each(|byte| *byte ^= 0x5a);
     std::fs::write(&path, bytes).unwrap();
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_modified(written + Duration::from_secs(1)).unwrap();
 }
 
 fn cut_the_vector_file_in_half(index: &Path) {
