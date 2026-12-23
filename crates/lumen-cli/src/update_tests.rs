@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::*;

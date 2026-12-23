@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,11 +7,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::{ArgGroup, Args, ValueEnum};
+use lumen_models::sha256_file;
 use reqwest::{Client, StatusCode, header};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 const KEY: Option<&str> = option_env!("LUMEN_UPDATE_KEY");
 const URL: Option<&str> = option_env!("LUMEN_UPDATE_URL");
@@ -383,13 +383,10 @@ fn is_hash(text: &str) -> bool {
 }
 
 fn verified(path: &Path, entry: &Entry) -> Result<bool> {
-    let mut file = File::open(path)?;
-    if file.metadata()?.len() != entry.size {
+    if fs::metadata(path)?.len() != entry.size {
         return Ok(false);
     }
-    let mut hash = Sha256::new();
-    io::copy(&mut file, &mut hash)?;
-    Ok(hex::encode(hash.finalize()).eq_ignore_ascii_case(&entry.sha256))
+    Ok(sha256_file(path)?.eq_ignore_ascii_case(&entry.sha256))
 }
 
 fn remove_others(folder: &Path, kept: &[&Path]) -> Result<()> {
