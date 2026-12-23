@@ -18,6 +18,7 @@ TARGETS = (
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
 )
+DESKTOP_TARGETS = ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc")
 SHIPPED_BUILD_TOOLS = ("tailwindcss",)
 ONNX_RUNTIME_LICENCES = {"1.31.0": "MIT"}
 UNKNOWN = "unknown"
@@ -27,6 +28,7 @@ NATIVE = "Native libraries built into the `lumen` binary"
 WEB = "Web packages in the web interface"
 PYTHON = "Python packages `lumen-lab` and `lumen-verify` require"
 MODELS = "Models that `lumen pull` downloads"
+WINDOW = "Rust crates only in the desktop window"
 
 INTRO = """# Third-party parts
 
@@ -53,6 +55,11 @@ it with `python/lumen_lab/licence_texts.py`. Where a package carries no text of 
 own, the text comes from another package of the same repository, or from `python/lumen_lab/licences`, which
 names where each one was read.
 
+The Windows installer and the Linux packages of the desktop app carry the same file, which there also has the
+crates of the window and the texts of the installer and runtime parts that are put into the package. The AppImage
+also carries `APPIMAGE-LIBRARY-LICENSES.txt`, with the package, source and licence of every system library inside
+it.
+
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 """
 
@@ -76,10 +83,10 @@ def cargo_metadata(root: Path, targets: Sequence[str] = TARGETS) -> list[dict[st
     ]
 
 
-def shipped_crates(metadata: dict[str, Any]) -> list[dict[str, Any]]:
+def shipped_crates(metadata: dict[str, Any], program: str = "lumen-cli") -> list[dict[str, Any]]:
     packages = {package["id"]: package for package in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-    pending = [key for key, package in packages.items() if package["name"] == "lumen-cli"]
+    pending = [key for key, package in packages.items() if package["name"] == program]
     seen: set[str] = set()
     while pending:
         key = pending.pop()
@@ -315,6 +322,7 @@ def known_licences(page: str) -> Known:
 def render(
     root: Path,
     metadata: list[dict[str, Any]],
+    window: list[dict[str, Any]],
     node_modules: list[Path],
     python_folders: list[Path],
     known: Known,
@@ -327,6 +335,13 @@ def render(
     sections = {
         RUST: {crate_part(package) for package in crates},
         NATIVE: native_parts(crates),
+        WINDOW: {
+            crate_part(package)
+            for one in window
+            for package in shipped_crates(one, "lumen-desktop")
+            if package["source"]
+        }
+        - {crate_part(package) for package in crates},
         WEB: licensed(
             WEB,
             shipped_npm(read("web/pnpm-lock.yaml")),
@@ -356,9 +371,11 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parser.parse_args(argv)
     page = root / PAGE
     committed = page.read_text(encoding="utf-8") if page.exists() else ""
+    desktop = root / "desktop"
     current = render(
         root,
         cargo_metadata(root),
+        cargo_metadata(desktop, DESKTOP_TARGETS) if desktop.is_dir() else [],
         [root / "web/node_modules"],
         site_packages(root),
         known_licences(committed),
