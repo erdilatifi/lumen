@@ -21,6 +21,7 @@ const MANIFEST_LIMIT: usize = 1 << 20;
 const REMIND_AFTER: u64 = 24 * 60 * 60;
 const STAGING: &str = ".update-staging";
 const PREVIOUS: &str = ".update-previous";
+const COMPLETE: &str = ".complete";
 const SENDS: &str = "A check sends the version, the system and the channel, and nothing about you.";
 
 #[derive(Args)]
@@ -339,7 +340,9 @@ impl Updater {
                 version: self.current.clone(),
             });
         };
-        install_archive(&package.path, &package.sha256, install)?;
+        install_archive(&package.path, &package.sha256, install, |folder| {
+            fs4::available_space(folder)
+        })?;
         Ok(Report::Installed {
             version: package.version,
         })
@@ -429,7 +432,10 @@ fn remove_others(folder: &Path, kept: &[&Path]) -> Result<()> {
 }
 
 fn ensure_space(folder: &Path, needed: u64) -> Result<()> {
-    let free = fs4::available_space(folder)?;
+    ensure_fits(needed, fs4::available_space(folder)?)
+}
+
+fn ensure_fits(needed: u64, free: u64) -> Result<()> {
     ensure!(
         free >= needed,
         "not enough disk space for the update: {} MB are needed and {} MB are free",
@@ -460,10 +466,18 @@ fn ensure_release_folder(folder: &Path) -> Result<()> {
     Ok(())
 }
 
-fn install_archive(archive: &Path, sha256: &str, install: &Path) -> Result<()> {
+fn install_archive(
+    archive: &Path,
+    sha256: &str,
+    install: &Path,
+    free: impl Fn(&Path) -> io::Result<u64>,
+) -> Result<()> {
     let staging = install.join(STAGING);
     remove_folder(&staging)?;
-    ensure_space(install, fs::metadata(archive)?.len().saturating_mul(4))?;
+    ensure_fits(
+        fs::metadata(archive)?.len().saturating_mul(4),
+        free(install)?,
+    )?;
     fs::create_dir(&staging)?;
     let installed = install_through(&staging, archive, sha256, install);
     remove_folder(&staging)?;
@@ -488,7 +502,7 @@ fn install_through(staging: &Path, archive: &Path, sha256: &str, install: &Path)
     let names = fs::read_dir(&package)?
         .map(|entry| Ok(entry?.file_name()))
         .collect::<io::Result<Vec<_>>>()?;
-    swap(&names, &package, install, &install.join(PREVIOUS))
+    swap(&names, &package, install, |old, new| fs::rename(old, new))
 }
 
 fn unpack(archive: &Path, into: &Path) -> Result<()> {
@@ -507,30 +521,81 @@ fn unpack(archive: &Path, into: &Path) -> Result<()> {
     Ok(())
 }
 
-fn swap(names: &[OsString], from: &Path, into: &Path, previous: &Path) -> Result<()> {
-    remove_folder(previous)?;
-    fs::create_dir(previous)?;
+fn swap(
+    names: &[OsString],
+    from: &Path,
+    into: &Path,
+    rename: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<()> {
+    let previous = into.join(PREVIOUS);
+    forget_previous(&previous)?;
+    fs::create_dir(&previous)?;
     let mut moved = Vec::new();
-    let result = names.iter().try_for_each(|name| {
-        let target = into.join(name);
-        if target.exists() {
-            fs::rename(&target, previous.join(name))?;
-        }
-        moved.push(name);
-        fs::rename(from.join(name), target)
-    });
-    if result.is_err() {
-        for name in moved.into_iter().rev() {
-            let (old, target) = (previous.join(name), into.join(name));
+    let result = names
+        .iter()
+        .try_for_each(|name| {
+            let target = into.join(name);
             if target.exists() {
-                fs::rename(&target, from.join(name))?;
+                rename(&target, &previous.join(name))?;
+            }
+            moved.push(name);
+            rename(&from.join(name), &target)
+        })
+        .and_then(|()| fs::write(previous.join(COMPLETE), ""));
+    let Err(error) = result else {
+        return Ok(());
+    };
+    let mut stuck = Vec::new();
+    for name in moved.into_iter().rev() {
+        let (old, target) = (previous.join(name), into.join(name));
+        let put_back = || {
+            if target.exists() {
+                rename(&target, &from.join(name))?;
             }
             if old.exists() {
-                fs::rename(old, target)?;
+                rename(&old, &target)?;
             }
+            io::Result::Ok(())
+        };
+        if let Err(error) = put_back() {
+            stuck.push(format!("{} ({error})", name.display()));
         }
     }
-    result.context("the new version could not be put in place; the old one was kept")
+    let error = anyhow::Error::new(error);
+    if stuck.is_empty() {
+        let _ = fs::remove_dir(&previous);
+        return Err(
+            error.context("the new version could not be put in place; the old one was kept")
+        );
+    }
+    Err(error.context(format!(
+        "the new version could not be put in place, and these files could not be put back: {}; the old ones are in {}",
+        stuck.join(", "),
+        previous.display()
+    )))
+}
+
+fn forget_previous(previous: &Path) -> Result<()> {
+    if previous.join(COMPLETE).exists() {
+        for entry in fs::read_dir(previous)? {
+            let entry = entry?;
+            if entry.file_name() == COMPLETE {
+                continue;
+            }
+            if entry.file_type()?.is_dir() {
+                remove_folder(&entry.path())?;
+            } else {
+                remove_file(&entry.path())?;
+            }
+        }
+    } else if previous.exists() {
+        ensure!(
+            fs::read_dir(previous)?.next().is_none(),
+            "{} holds old files that an earlier update could not put back; move them back into the folder above it, then run this again",
+            previous.display()
+        );
+    }
+    remove_folder(previous)
 }
 
 fn remove_folder(folder: &Path) -> Result<()> {

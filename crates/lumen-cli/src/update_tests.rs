@@ -419,7 +419,10 @@ async fn a_file_changed_after_its_check_is_not_installed() {
     let swapped = lab.folder.path().join("swapped.tar.gz");
     pack(&swapped, &lab.folder.path().join("source"));
     fs::rename(&swapped, &package.path).unwrap();
-    let error = install_archive(&package.path, &package.sha256, &lab.install()).unwrap_err();
+    let error = install_archive(&package.path, &package.sha256, &lab.install(), |_| {
+        Ok(u64::MAX)
+    })
+    .unwrap_err();
     assert!(error.to_string().contains("not the signed one"), "{error}");
     assert_eq!(
         fs::read_to_string(lab.install().join(program_name())).unwrap(),
@@ -546,10 +549,76 @@ fn a_replacement_that_fails_halfway_puts_the_old_files_back() {
         "added".into(),
         "THIRD-PARTY-LICENSES.txt".into(),
     ];
-    let previous = lab.install().join(PREVIOUS);
-    assert!(swap(&names, &new, &lab.install(), &previous).is_err());
+    assert!(
+        swap(&names, &new, &lab.install(), |old, new| fs::rename(
+            old, new
+        ))
+        .is_err()
+    );
     lab.assert_old_version();
     assert!(!lab.install().join("added").exists());
+}
+
+#[test]
+fn an_old_file_that_cannot_be_put_back_is_named_and_never_deleted() {
+    let lab = Lab::new();
+    let new = lab.folder.path().join("new");
+    fs::create_dir(&new).unwrap();
+    let licences = "THIRD-PARTY-LICENSES.txt";
+    fs::write(new.join(program_name()), "new").unwrap();
+    fs::write(new.join(licences), "new").unwrap();
+    let names = [program_name().into(), licences.into(), "missing".into()];
+    let stuck = lab.install().join(PREVIOUS).join(licences);
+    let error = swap(&names, &new, &lab.install(), |old, new| {
+        if old == stuck {
+            return Err(io::Error::other("in use"));
+        }
+        fs::rename(old, new)
+    })
+    .unwrap_err();
+    let read = |file: &Path| fs::read_to_string(file).unwrap();
+    assert_eq!(read(&lab.install().join(program_name())), "old");
+    assert_eq!(read(&stuck), "old");
+    let error = format!("{error:#}");
+    assert!(error.contains(licences), "{error}");
+    assert!(error.contains(PREVIOUS), "{error}");
+    assert!(!error.contains(&format!("{}, ", program_name())), "{error}");
+
+    fs::write(new.join(licences), "newer").unwrap();
+    let again = swap(&[licences.into()], &new, &lab.install(), |old, new| {
+        fs::rename(old, new)
+    });
+    assert!(again.is_err());
+    assert_eq!(read(&stuck), "old");
+}
+
+#[tokio::test]
+async fn a_second_update_replaces_the_files_kept_by_the_first() {
+    let lab = Lab::new();
+    lab.online().apply(&lab.install()).await.unwrap();
+    lab.online().apply(&lab.install()).await.unwrap();
+    let kept = lab.install().join(PREVIOUS).join(program_name());
+    assert_eq!(fs::read_to_string(kept).unwrap(), "new");
+}
+
+#[tokio::test]
+async fn without_disk_space_nothing_is_unpacked() {
+    let lab = Lab::new();
+    let package = lab.online().fetch(Kind::Archive).await.unwrap().unwrap();
+    let needed = fs::metadata(&package.path).unwrap().len() * 4;
+    let install =
+        |free| install_archive(&package.path, &package.sha256, &lab.install(), |_| Ok(free));
+    let error = install(needed - 1).unwrap_err();
+    assert!(
+        error.to_string().contains("not enough disk space"),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read_to_string(lab.install().join(program_name())).unwrap(),
+        "old"
+    );
+    assert!(!lab.install().join(STAGING).exists());
+    install(needed).unwrap();
 }
 
 #[tokio::test]
