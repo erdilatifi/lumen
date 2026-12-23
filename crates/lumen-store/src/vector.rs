@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -202,6 +202,11 @@ impl Inner {
     }
 }
 
+struct Rows<'a> {
+    file: &'a mut File,
+    written: BTreeMap<usize, Vec<u8>>,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rescored {
     pub searches: usize,
@@ -284,10 +289,8 @@ impl FlatIndex {
 
     fn seal_if_unsealed(&self) -> Result<()> {
         {
-            let _shared = self.hold(false)?;
-            let generation = self.generation();
-            self.load(generation)?;
-            if !self.sealed(generation).is_empty() {
+            let _shared = self.current(false)?;
+            if !self.sealed(self.generation()).is_empty() {
                 return Ok(());
             }
         }
@@ -342,18 +345,36 @@ impl FlatIndex {
             .create(true)
             .open(self.path.with_extension("generation"))
             .and_then(|mut f| f.write_all(b"."))
-            .map_err(io)?;
-        self.seen.store(self.generation(), Ordering::Release);
-        Ok(())
+            .map_err(io)
     }
 
     fn current(&self, exclusive: bool) -> Result<File> {
-        let held = self.hold(exclusive)?;
+        let held = loop {
+            let held = self.hold(exclusive)?;
+            if !self.path.with_extension("redo").exists() {
+                break held;
+            }
+            if exclusive {
+                self.recover()?;
+                break held;
+            }
+            drop(held);
+            let _exclusive = self.hold(true)?;
+            self.recover()?;
+        };
         let generation = self.generation();
         if self.seen.load(Ordering::Acquire) != generation || self.touched()? {
             self.load(generation)?;
         }
         Ok(held)
+    }
+
+    fn recover(&self) -> Result<()> {
+        let mut file = self
+            .file
+            .lock()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        self.finish(&mut file)
     }
 
     fn touched(&self) -> Result<bool> {
@@ -426,10 +447,59 @@ impl FlatIndex {
             .unwrap_or(0)
     }
 
-    fn record(&self, inner: &Inner) -> Result<()> {
-        let rows = inner.ids.len() + inner.lost;
-        let record = format!("{rows} {}", self.generation() + 1);
-        std::fs::write(self.path.with_extension("rows"), record).map_err(io)
+    fn stage(&self, inner: &Inner, written: &BTreeMap<usize, Vec<u8>>) -> Result<()> {
+        let rows = inner.ids.len();
+        let head = [self.generation(), rows as u64, inner.lost as u64];
+        let mut redo: Vec<u8> = head
+            .iter()
+            .chain(&inner.sums)
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        for (&row, bytes) in written.range(..rows) {
+            redo.extend((row as u64).to_le_bytes());
+            redo.extend(bytes);
+        }
+        let draft = self.path.with_extension("redo.new");
+        std::fs::write(&draft, redo).map_err(io)?;
+        std::fs::rename(draft, self.path.with_extension("redo")).map_err(io)
+    }
+
+    fn finish(&self, file: &mut File) -> Result<()> {
+        let path = self.path.with_extension("redo");
+        let redo = match std::fs::read(&path) {
+            Ok(redo) => redo,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(io(e)),
+        };
+        let generation = self.generation();
+        if let Some(([written_at, rows, lost], rest)) = redo
+            .as_chunks::<8>()
+            .0
+            .split_first_chunk::<3>()
+            .map(|(head, _)| (head.map(u64::from_le_bytes), &redo[24..]))
+            && written_at == generation
+            && let Some((sums, entries)) = rest.split_at_checked(rows as usize * 8)
+        {
+            for entry in entries.chunks_exact(8 + self.row_bytes()) {
+                let (row, bytes) = entry.split_at(8);
+                let row = u64::from_le_bytes(row.try_into().unwrap_or_default());
+                file.seek(self.offset(row as usize)).map_err(io)?;
+                file.write_all(bytes).map_err(io)?;
+            }
+            file.set_len(rows * self.row_bytes() as u64).map_err(io)?;
+            file.flush().map_err(io)?;
+            let record = format!("{} {}", rows + lost, generation + 1);
+            std::fs::write(self.path.with_extension("rows"), record).map_err(io)?;
+            let sums: Vec<u64> = sums
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|sum| u64::from_le_bytes(*sum))
+                .collect();
+            self.seal(&sums, generation + 1)?;
+            self.advance()?;
+        }
+        std::fs::remove_file(path).map_err(io)
     }
 
     fn width(&self) -> usize {
@@ -452,11 +522,6 @@ impl FlatIndex {
         SeekFrom::Start((row * self.row_bytes()) as u64)
     }
 
-    fn write_row(&self, file: &mut File, row: usize, bytes: &[u8]) -> Result<()> {
-        file.seek(self.offset(row)).map_err(io)?;
-        file.write_all(bytes).map_err(io)
-    }
-
     fn read_bytes(&self, file: &mut File, row: usize) -> Result<Option<Vec<u8>>> {
         let mut buf = vec![0u8; self.row_bytes()];
         file.seek(self.offset(row)).map_err(io)?;
@@ -472,17 +537,20 @@ impl FlatIndex {
         Ok(bytes.filter(|bytes| checksum(bytes) == sum))
     }
 
-    fn drop_row(&self, inner: &mut Inner, file: &mut File, row: usize) -> Result<()> {
+    fn drop_row(&self, inner: &mut Inner, rows: &mut Rows, row: usize) -> Result<()> {
         let last = inner.ids.len() - 1;
         let width = self.width();
         if inner.rows.get(&inner.ids[row]) == Some(&row) {
             inner.rows.remove(&inner.ids[row]);
         }
         if row != last {
-            let moved = self
-                .read_bytes(file, last)?
-                .ok_or_else(|| Error::Storage("the vector file changed while in use".into()))?;
-            self.write_row(file, row, &moved)?;
+            let moved = match rows.written.get(&last) {
+                Some(bytes) => bytes.clone(),
+                None => self
+                    .read_bytes(rows.file, last)?
+                    .ok_or_else(|| Error::Storage("the vector file changed while in use".into()))?,
+            };
+            rows.written.insert(row, moved);
             inner.ids[row] = inner.ids[last];
             inner
                 .codes
@@ -502,7 +570,7 @@ impl FlatIndex {
         Ok(())
     }
 
-    fn change(&self, apply: impl FnOnce(&mut Inner, &mut File) -> Result<()>) -> Result<()> {
+    fn change(&self, apply: impl FnOnce(&mut Inner, &mut Rows) -> Result<()>) -> Result<()> {
         let _exclusive = self.current(true)?;
         let mut inner = self
             .inner
@@ -514,17 +582,20 @@ impl FlatIndex {
             .map_err(|e| Error::Storage(e.to_string()))?;
         let damaged = std::mem::take(&mut *inner.damaged());
         inner.lost += damaged.len();
+        inner.stamp = None;
+        let mut rows = Rows {
+            file: &mut file,
+            written: BTreeMap::new(),
+        };
         for row in damaged.into_iter().rev() {
-            self.drop_row(&mut inner, &mut file, row)?;
+            self.drop_row(&mut inner, &mut rows, row)?;
         }
-        apply(&mut inner, &mut file)?;
-        self.record(&inner)?;
-        file.set_len((inner.ids.len() * self.row_bytes()) as u64)
-            .map_err(io)?;
-        file.flush().map_err(io)?;
-        self.seal(&inner.sums, self.generation() + 1)?;
+        apply(&mut inner, &mut rows)?;
+        self.stage(&inner, &rows.written)?;
+        self.finish(&mut file)?;
         inner.stamp = Some(stamp(&file)?);
-        self.advance()
+        self.seen.store(self.generation(), Ordering::Release);
+        Ok(())
     }
 
     fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
@@ -535,7 +606,7 @@ impl FlatIndex {
                 self.dim
             )));
         }
-        self.change(|inner, file| {
+        self.change(|inner, rows| {
             for (id, v) in items {
                 let code = encode(&self.rotation.apply(v), self.bits);
                 let mut bytes = Vec::with_capacity(self.row_bytes());
@@ -554,17 +625,17 @@ impl FlatIndex {
                         row
                     }
                 };
-                self.write_row(file, row, &bytes)?;
+                rows.written.insert(row, bytes);
             }
             Ok(())
         })
     }
 
     fn delete_sync(&self, ids: &[u64]) -> Result<()> {
-        self.change(|inner, file| {
+        self.change(|inner, rows| {
             for id in ids {
                 if let Some(&row) = inner.rows.get(id) {
-                    self.drop_row(inner, file, row)?;
+                    self.drop_row(inner, rows, row)?;
                 }
             }
             Ok(())

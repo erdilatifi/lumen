@@ -104,3 +104,56 @@ async fn a_delete_that_moves_a_damaged_entry_succeeds_and_keeps_it_counted() {
     assert_eq!(found(&index).await, [2]);
     assert_eq!(index.lost_rows().await.unwrap(), 1);
 }
+
+async fn interrupted_before_the_checksums<T>(path: &Path, change: impl Future<Output = T>) -> T {
+    let sums = path.with_extension("sums");
+    let writable = std::fs::metadata(&sums).unwrap().permissions();
+    let mut locked = writable.clone();
+    locked.set_readonly(true);
+    std::fs::set_permissions(&sums, locked).unwrap();
+    let outcome = change.await;
+    std::fs::set_permissions(&sums, writable).unwrap();
+    outcome
+}
+
+#[tokio::test]
+async fn an_interrupted_rewrite_loses_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    let cut = interrupted_before_the_checksums(index.path(), index.upsert(&[(1, unit(3))])).await;
+    assert!(cut.is_err());
+
+    let reopened = FlatIndex::open(dir.path(), 8).unwrap();
+    for seen_by in [&reopened, &index] {
+        assert_eq!(found(seen_by).await, [1, 2, 3]);
+        assert_eq!(seen_by.lost_rows().await.unwrap(), 0);
+        assert_eq!(seen_by.search(&unit(3), 1).await.unwrap()[0].0, 1);
+    }
+}
+
+#[tokio::test]
+async fn an_interrupted_move_loses_nothing_and_repeats_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    let cut = interrupted_before_the_checksums(index.path(), index.delete(&[1])).await;
+    assert!(cut.is_err());
+
+    assert_eq!(found(&index).await, [2, 3]);
+    assert_eq!(index.lost_rows().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn damage_is_still_counted_after_an_interrupted_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    change_bytes_of_entry(index.path(), 0);
+    let cut = interrupted_before_the_checksums(index.path(), index.upsert(&[(4, unit(3))])).await;
+    assert!(cut.is_err());
+
+    let reopened = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(found(&reopened).await, [2, 3, 4]);
+    assert_eq!(reopened.lost_rows().await.unwrap(), 1);
+    change_bytes_of_entry(reopened.path(), 0);
+    assert_eq!(found(&reopened).await.len(), 2);
+    assert_eq!(reopened.lost_rows().await.unwrap(), 2);
+}
