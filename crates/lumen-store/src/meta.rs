@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -14,6 +14,7 @@ use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Row, TransactionBehavior, params,
 };
 
+use crate::alive::{self, Alive};
 use crate::learning::nominate;
 use crate::new_id;
 use crate::records::*;
@@ -102,6 +103,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 21] = [
     ),
 ];
 const LEASE_MS: i64 = 60_000;
+const OWNERS_DIR: &str = "owners";
 const RETENTION_EVERY_MS: i64 = 3_600_000;
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
@@ -119,6 +121,8 @@ pub struct Store {
     next: AtomicUsize,
     owner: String,
     host: String,
+    owners: PathBuf,
+    _alive: Option<Alive>,
     pub(crate) retention_days: AtomicU32,
 }
 
@@ -439,7 +443,40 @@ pub(crate) fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Res
     rows.collect::<rusqlite::Result<Vec<T>>>().map_err(db)
 }
 
+fn silent_owners(conn: &Connection, since: i64) -> Result<Vec<String>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT owner_id FROM jobs
+             WHERE status IN ('queued', 'running') AND owner_id IS NOT NULL AND COALESCE(heartbeat_at, 0) < ?1
+             UNION
+             SELECT owner_id FROM indexes
+             WHERE status = 'building' AND owner_id IS NOT NULL AND COALESCE(heartbeat_at, 0) < ?1",
+        )
+        .map_err(db)?;
+    collect(stmt.query_map([since], |r| r.get(0)).map_err(db)?)
+}
+
+fn owners_dir(db_path: &Path) -> PathBuf {
+    db_path.with_file_name(OWNERS_DIR)
+}
+
+fn holding(owners: &Path, id: &str) -> Option<Alive> {
+    Alive::hold(owners, id)
+        .inspect_err(
+            |error| tracing::warn!(%error, "no lock file, so a clock change can end running work"),
+        )
+        .ok()
+}
+
 impl Store {
+    pub fn hold(&self, id: &str) -> Option<Alive> {
+        holding(&self.owners, id)
+    }
+
+    pub(crate) fn held(&self, id: &str) -> bool {
+        alive::held(&self.owners, id)
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -451,10 +488,15 @@ impl Store {
         for _ in 0..READERS {
             conns.push(Mutex::new(open(path)?));
         }
+        let owner = new_id();
+        let owners = owners_dir(path);
+        alive::sweep(&owners);
         let store = Self {
             conns,
             next: AtomicUsize::new(0),
-            owner: new_id(),
+            _alive: holding(&owners, &owner),
+            owner,
+            owners,
             host: host_name(),
             retention_days: AtomicU32::new(0),
         };
@@ -483,6 +525,8 @@ impl Store {
             conns,
             next: AtomicUsize::new(0),
             owner: new_id(),
+            owners: owners_dir(path),
+            _alive: None,
             host: host_name(),
             retention_days: AtomicU32::new(0),
         })
@@ -520,23 +564,42 @@ impl Store {
     }
 
     pub fn renew_leases(&self, now: i64) -> Result<()> {
-        let conn = self.write();
+        self.renew(&self.write(), &self.owner, now)
+    }
+
+    fn renew(&self, conn: &Connection, owner: &str, now: i64) -> Result<()> {
         conn.execute(
             "UPDATE jobs SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status IN ('queued', 'running')",
-            params![now, self.owner],
+            params![now, owner],
         )
         .map_err(db)?;
         conn.execute(
             "UPDATE indexes SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status = 'building'",
-            params![now, self.owner],
+            params![now, owner],
         )
         .map_err(db)?;
         Ok(())
     }
 
     pub fn expire_leases(&self, now: i64) -> Result<usize> {
-        let conn = self.write();
-        let jobs = conn
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
+            "UPDATE jobs SET heartbeat_at = ?1 WHERE status IN ('queued', 'running') AND heartbeat_at > ?1",
+            [now],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "UPDATE indexes SET heartbeat_at = ?1 WHERE status = 'building' AND heartbeat_at > ?1",
+            [now],
+        )
+        .map_err(db)?;
+        for owner in silent_owners(&tx, now - LEASE_MS)? {
+            if self.held(&owner) {
+                self.renew(&tx, &owner, now)?;
+            }
+        }
+        let jobs = tx
             .execute(
                 "UPDATE jobs SET status = 'interrupted', updated_at = ?1,
                  message = 'interrupted: ' || COALESCE('process ' || pid || ' on ' || host, 'its owner')
@@ -545,13 +608,14 @@ impl Store {
                 params![now, now - LEASE_MS],
             )
             .map_err(db)?;
-        let indexes = conn
+        let indexes = tx
             .execute(
                 "UPDATE indexes SET status = 'interrupted'
                  WHERE status = 'building' AND COALESCE(heartbeat_at, 0) < ?1",
                 [now - LEASE_MS],
             )
             .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(jobs + indexes)
     }
 
@@ -2311,6 +2375,73 @@ mod tests {
         let later = now_ms() + LEASE_MS * 10;
         owner.renew_leases(later).unwrap();
         assert_eq!(other.expire_leases(later + LEASE_MS - 1).unwrap(), 0);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+    }
+
+    #[test]
+    fn a_dead_owner_is_still_expired_after_the_clock_is_set_back() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let back = now_ms() - LEASE_MS * 1000;
+        assert_eq!(other.expire_leases(back).unwrap(), 0);
+        assert_eq!(other.expire_leases(back + LEASE_MS + 1).unwrap(), 2);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("interrupted".into(), IndexStatus::Interrupted)
+        );
+        let (again, claimed) = other.create_job("ingest", Some(&c), Some("k")).unwrap();
+        assert!(claimed);
+        assert_eq!(again.id, job.id);
+    }
+
+    #[test]
+    fn a_live_owner_is_not_stolen_from_when_the_clock_is_set_back() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let back = now_ms() - LEASE_MS * 1000;
+        assert_eq!(other.expire_leases(back).unwrap(), 0);
+        owner.renew_leases(back + LEASE_MS - 1).unwrap();
+        assert_eq!(other.expire_leases(back + LEASE_MS + 1).unwrap(), 0);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+    }
+
+    #[test]
+    fn a_live_owner_is_not_stolen_from_after_the_clock_jumps_forward() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        assert_eq!(other.expire_leases(now_ms() + LEASE_MS * 1000).unwrap(), 0);
+        assert_eq!(
+            states(&other, &c, &job.id),
+            ("running".into(), IndexStatus::Building)
+        );
+        drop(owner);
+        assert_eq!(other.expire_leases(now_ms() + LEASE_MS * 2000).unwrap(), 2);
+    }
+
+    #[test]
+    fn leases_expire_all_at_once_or_not_at_all() {
+        let (dir, owner) = store();
+        let (c, job) = running_work(&owner);
+        drop(owner);
+        let other = Store::open(&dir.path().join("lumen.db")).unwrap();
+        other
+            .write()
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE UPDATE OF status ON indexes
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        assert!(other.expire_leases(now_ms() + LEASE_MS + 1).is_err());
         assert_eq!(
             states(&other, &c, &job.id),
             ("running".into(), IndexStatus::Building)
