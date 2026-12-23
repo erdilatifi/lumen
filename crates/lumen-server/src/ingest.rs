@@ -293,10 +293,7 @@ impl Engine {
                 self.store
                     .put_symbols(&document.id, document.revision, &symbols)?;
             }
-            if change == DocumentChange::Unchanged
-                && let Some(pk) = self.store.first_chunk(&info.id, &document.id)?
-                && index.keyword.has_chunk(pk)?
-            {
+            if change == DocumentChange::Unchanged && self.is_indexed(&index, &document.id).await? {
                 continue;
             }
             let drafts = {
@@ -357,6 +354,14 @@ impl Engine {
         report.elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         progress(1.0, "done");
         Ok(report)
+    }
+
+    async fn is_indexed(&self, index: &IndexHandle, document_id: &str) -> Result<bool> {
+        let chunks = self.store.current_chunks(&index.info.id, document_id)?;
+        let Some(&first) = chunks.first() else {
+            return Ok(false);
+        };
+        Ok(index.keyword.has_chunk(first)? && index.vector.holds(&chunks).await?)
     }
 
     async fn lock_index(&self, id: &str, progress: &impl Fn(f64, &str)) -> Result<File> {

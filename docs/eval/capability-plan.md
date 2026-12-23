@@ -4,7 +4,6 @@ Status: plan. No harness exists yet. It is built after the self-learning tracks 
 
 | Document | Holds |
 | --- | --- |
-| `docs/research/self-learning-alternatives.md` | the market survey, licences, what can run under the house rules, and the shortlist |
 | `docs/prereg/2026-12-16-capability-eval.md` | the fixed rules: conformance checks C1 to C20 with pass rules, head-to-heads H-B to H-J with metrics, margins, safety endpoints, stopping rules and the claim for each outcome |
 | this file | how the verdict reads, and the brief for the build session |
 

@@ -17,6 +17,7 @@ pub trait VectorIndex: Send + Sync {
     fn delete<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<()>>;
     fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Scored>>;
     fn len(&self) -> BoxFuture<'_, Result<usize>>;
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>>;
     fn is_empty(&self) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { Ok(self.len().await? == 0) })
     }
@@ -554,6 +555,17 @@ impl VectorIndex for FlatIndex {
         })
     }
 
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            let _shared = self.current(false)?;
+            let inner = self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?;
+            Ok(ids.iter().all(|id| inner.rows.contains_key(id)))
+        })
+    }
+
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
         Box::pin(async move { self.vectors_sync(limit) })
     }
@@ -595,6 +607,8 @@ pub mod conformance {
         let items: Vec<(u64, Vec<f32>)> = (1..=300).map(|i| (i, vector(i, dim))).collect();
         index.upsert(&items).await.unwrap();
         assert_eq!(index.len().await.unwrap(), 300);
+        assert!(index.holds(&[1, 42, 300]).await.unwrap());
+        assert!(!index.holds(&[1, 301]).await.unwrap());
 
         let hits = index.search(&items[41].1, 5).await.unwrap();
         assert_eq!(hits[0].0, 42, "exact vector must rank first");

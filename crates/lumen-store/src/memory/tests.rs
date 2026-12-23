@@ -489,6 +489,43 @@ fn one_consolidation_lease_is_held_at_a_time_across_processes() {
     assert!(!s.heavy_work_running().unwrap());
 }
 
+#[test]
+fn a_clock_set_back_blocks_a_dead_consolidation_for_one_lease_only() {
+    let (_dir, s) = store();
+    assert!(s.try_lease("consolidation", "a", 10_000, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 0, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 99, 100).unwrap());
+    assert!(s.try_lease("consolidation", "b", 100, 100).unwrap());
+}
+
+#[test]
+fn a_refused_lease_request_leaves_the_lease_as_it_was() {
+    let (_dir, s) = store();
+    assert!(s.try_lease("consolidation", "a", 10_000, 100).unwrap());
+    s.write()
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE INSERT ON leases
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    assert!(s.try_lease("consolidation", "b", 0, 100).is_err());
+    let expires: i64 = s
+        .read()
+        .query_row("SELECT expires_at FROM leases", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(expires, 10_100);
+}
+
+#[test]
+fn a_consolidation_that_is_still_running_keeps_its_lease_past_its_expiry() {
+    let (_dir, s) = store();
+    let running = s.hold("a").unwrap();
+    assert!(s.try_lease("consolidation", "a", 0, 100).unwrap());
+    assert!(!s.try_lease("consolidation", "b", 100_000, 100).unwrap());
+    drop(running);
+    assert!(s.try_lease("consolidation", "b", 100_000, 100).unwrap());
+}
+
 fn disagreement(
     s: &Store,
     n: usize,

@@ -396,6 +396,7 @@ pub async fn run(
         return Ok(None);
     };
     let owner = lumen_store::new_id();
+    let _alive = engine.store.hold(&owner);
     if engine.store.heavy_work_running()?
         || !engine.store.try_lease(LEASE, &owner, now_ms(), LEASE_MS)?
     {
