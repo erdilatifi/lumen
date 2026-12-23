@@ -108,7 +108,9 @@ def updates_while_hidden(program: Path, folder: Path, screen: Screen, install: C
     wanted = hashlib.sha256(package.read_bytes()).hexdigest()
     window, environment = installed(folder, program)
     image = Path(environment["APPIMAGE"])
-    app = App(window, data, "--background", **environment)
+    opened = data / "opened.md"
+    opened.write_text("# Opened\n", encoding="utf-8")
+    app = App(window, data, "--background", str(opened), **environment)
     try:
         app.wait_for("page http", 1)
         for _ in ("the offer", "the last question"):
@@ -118,7 +120,7 @@ def updates_while_hidden(program: Path, folder: Path, screen: Screen, install: C
             answered(screen, question)
         wait_until("the new program to start", 30, restarted.exists)
         assert hashlib.sha256(image.read_bytes()).hexdigest() == wanted, "the program was not replaced"
-        assert restarted.read_text().split() == ["--background"], "the new program would not stay in the tray"
+        assert restarted.read_text().split() == [], "the new program would hide or add the opened file again"
         ended(app, "the update")
         asked = (data / "asked").read_text().splitlines()
         assert asked == ["--json --check", "--json --download --kind appimage"], asked

@@ -22,6 +22,8 @@ mod update;
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use desk::Desk;
 use logs::Logs;
@@ -33,6 +35,9 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const WINDOW: &str = "main";
+
+#[derive(Default)]
+struct OpensAgain(AtomicBool);
 
 fn main() {
     let app = tauri::Builder::default()
@@ -48,6 +53,7 @@ fn main() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(OpensAgain::default())
         .on_window_event(|window, event| {
             let Some(desk) = window.try_state::<Desk>() else {
                 return;
@@ -133,13 +139,26 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("the desktop window could not start");
-    app.run(|app, event| {
-        if let RunEvent::Exit = event
-            && let Some(supervisor) = app.try_state::<Supervisor>()
-        {
-            supervisor.stop();
+    app.run(|app, event| match event {
+        RunEvent::Exit => {
+            if let Some(supervisor) = app.try_state::<Supervisor>() {
+                supervisor.stop();
+            }
+            if app.state::<OpensAgain>().0.load(Ordering::SeqCst) {
+                app.cleanup_before_exit();
+                let _ = tauri::process::current_binary(&app.env())
+                    .and_then(|program| Command::new(program).spawn());
+            }
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => bring_forward(app),
+        _ => {}
     });
+}
+
+fn open_again(app: &AppHandle) {
+    app.state::<OpensAgain>().0.store(true, Ordering::SeqCst);
+    app.exit(0);
 }
 
 fn bring_forward(app: &AppHandle) {
