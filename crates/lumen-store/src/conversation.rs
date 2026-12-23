@@ -880,6 +880,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 23);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 24);
     }
 }

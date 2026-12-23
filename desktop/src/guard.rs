@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 
 use crate::logs::Logs;
 use crate::rollback::{Kind, Rollback, State, Step, is_locked};
-use crate::system::IN_BACKGROUND;
 use crate::update;
 
 pub const ARGUMENT: &str = "--guard-update";
@@ -213,11 +212,9 @@ fn start(back: &Rollback) -> io::Result<Child> {
     let state = back
         .state()
         .ok_or_else(|| io::Error::other("no update is being followed"))?;
-    let mut command = Command::new(state.starts());
-    if state.background {
-        command.arg(IN_BACKGROUND);
-    }
-    command.current_dir(back.data()).spawn()
+    Command::new(state.starts())
+        .current_dir(back.data())
+        .spawn()
 }
 
 fn watch(back: &Rollback, mut program: Child) -> io::Result<()> {

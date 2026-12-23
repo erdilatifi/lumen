@@ -187,12 +187,13 @@ def copied_with_another_server(program: Path, folder: Path, server: str) -> Path
 
 
 def unfinished_page(program: Path) -> None:
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        window = copied_with_another_server(program, Path(folder), UNFINISHED_SERVER)
-        app = App(window, Path(folder, "data"))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as created:
+        folder = Path(created).resolve()
+        window = copied_with_another_server(program, folder, UNFINISHED_SERVER)
+        app = App(window, folder / "data")
         try:
             app.wait_for("server listening ", 1)
-            seconds = wait_until("the secret on a page that never finishes", 20, Path(folder, "data/took").exists)
+            seconds = wait_until("the secret on a page that never finishes", 20, (folder / "data/took").exists)
             print(f"unfinished page: it had the start secret after {seconds:.1f} s")
         finally:
             app.end()

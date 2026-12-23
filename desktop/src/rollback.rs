@@ -60,7 +60,6 @@ pub struct State {
     pub program: PathBuf,
     pub package: PathBuf,
     pub sha256: String,
-    pub background: bool,
     #[serde(default)]
     pub asked: bool,
     #[serde(default)]
@@ -81,7 +80,6 @@ impl State {
             program: program.to_path_buf(),
             package: PathBuf::new(),
             sha256: String::new(),
-            background: false,
             asked: false,
             problem: None,
             saved: 0,

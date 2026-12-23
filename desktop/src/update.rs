@@ -13,7 +13,6 @@ use crate::guard;
 use crate::rollback::{Kind, Rollback, State, window_name};
 use crate::server::{self, Folders};
 use crate::supervisor::{LOCAL_PAGE, Supervisor};
-use crate::system::IN_BACKGROUND;
 
 const CHECK: &str = "update-check";
 const FROM_FILE: &str = "update-file";
@@ -257,7 +256,6 @@ fn install(
     let state = State {
         package: package.to_path_buf(),
         sha256: sha256.to_string(),
-        background: std::env::args().any(|argument| argument == IN_BACKGROUND),
         ..State::new(&current, version, kind, &program)
     };
     app.state::<Supervisor>().stop();
@@ -269,7 +267,7 @@ fn install(
                 app,
                 &format!("The update was not installed: {error}\n\nThis version keeps working."),
             );
-            app.restart();
+            crate::open_again(app);
         }
     }
     Ok(())

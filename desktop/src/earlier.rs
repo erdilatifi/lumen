@@ -161,10 +161,10 @@ fn go_back(app: &AppHandle, folders: &Folders) -> Result<(), String> {
     });
     match ready {
         Ok(true) => app.exit(0),
-        Ok(false) => app.restart(),
+        Ok(false) => crate::open_again(app),
         Err(error) => {
             update::tell(app, &format!("{error}\n\nThis version keeps working."));
-            app.restart();
+            crate::open_again(app);
         }
     }
     Ok(())
