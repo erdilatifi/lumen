@@ -270,6 +270,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework/3.7.0 |
 | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework-sys/2.17.0 |
 | selectors | 0.41.0 | MPL-2.0 | https://crates.io/crates/selectors/0.41.0 |
+| semver | 1.0.28 | MIT OR Apache-2.0 | https://crates.io/crates/semver/1.0.28 |
 | serde | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde/1.0.230 |
 | serde-tuple-vec-map | 1.0.1 | MIT | https://crates.io/crates/serde-tuple-vec-map/1.0.1 |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde_core/1.0.230 |
@@ -454,9 +455,11 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | gobject-sys | 0.22.9 | MIT | https://crates.io/crates/gobject-sys/0.22.9 |
 | gtk | 0.19.0 | MIT | https://crates.io/crates/gtk/0.19.0 |
 | gtk-sys | 0.19.0 | MIT | https://crates.io/crates/gtk-sys/0.19.0 |
+| hashbrown | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.12.3 |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 |
 | heck | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck/0.5.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 |
+| indexmap | 1.9.3 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/1.9.3 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.15.0 |
 | infer | 0.22.0 | MIT | https://crates.io/crates/infer/0.22.0 |
 | javascriptcore-rs | 2.1.0 | MIT | https://crates.io/crates/javascriptcore-rs/2.1.0 |
@@ -490,10 +493,10 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | https://crates.io/crates/regex-syntax/0.8.12 |
+| rfd | 0.18.0 | MIT | https://crates.io/crates/rfd/0.18.0 |
 | rustc-hash | 2.1.5 | Apache-2.0 OR MIT | https://crates.io/crates/rustc-hash/2.1.5 |
 | rustix | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://crates.io/crates/rustix/1.1.7 |
 | schemars | 0.8.22 | MIT | https://crates.io/crates/schemars/0.8.22 |
-| semver | 1.0.28 | MIT OR Apache-2.0 | https://crates.io/crates/semver/1.0.28 |
 | serde-untagged | 0.1.9 | MIT OR Apache-2.0 | https://crates.io/crates/serde-untagged/0.1.9 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://crates.io/crates/serde_spanned/1.1.3 |
 | serde_with | 3.25.0 | MIT OR Apache-2.0 | https://crates.io/crates/serde_with/3.25.0 |
@@ -507,6 +510,8 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
 | tao | 0.38.0 | Apache-2.0 | https://crates.io/crates/tao/0.38.0 |
 | tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
+| tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-dialog/2.9.0 |
+| tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-fs/2.8.0 |
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-single-instance/2.5.5 |
 | tauri-runtime | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime/2.13.1 |
 | tauri-runtime-wry | 2.14.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime-wry/2.14.0 |

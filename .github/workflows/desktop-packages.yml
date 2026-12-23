@@ -26,6 +26,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   TAURI_CLI: "@tauri-apps/cli@2.13.1"
+  LUMEN_UPDATE_KEY: ${{ vars.LUMEN_UPDATE_KEY }}
+  LUMEN_UPDATE_URL: ${{ vars.LUMEN_UPDATE_URL }}
 
 jobs:
   build:

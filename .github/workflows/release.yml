@@ -127,6 +127,9 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo build --release --locked -p lumen-cli --target ${{ matrix.target }}
+        env:
+          LUMEN_UPDATE_KEY: ${{ vars.LUMEN_UPDATE_KEY }}
+          LUMEN_UPDATE_URL: ${{ vars.LUMEN_UPDATE_URL }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: web-dist
