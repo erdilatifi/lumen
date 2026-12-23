@@ -335,9 +335,15 @@ def redaction():
         running.stop()
 
 
+def shed_total():
+    _, text = request("GET", "/metrics")
+    return next((int(l.split()[1]) for l in text.splitlines() if l.startswith("lumen_shed_total ")), 0)
+
+
 def load(vus):
     summary = args.work / f"k6-{vus}.json"
     env = dict(os.environ, LUMEN_VUS=str(vus), LUMEN_DURATION=args.duration, LUMEN_ENDPOINT="query")
+    shed_before = shed_total()
     run = subprocess.run(
         ["k6", "run", "--quiet", "--summary-export", str(summary), "benchmarks/load/lumen.js"],
         env=env,
@@ -354,6 +360,7 @@ def load(vus):
         "rate_limited_429": metrics.get("rate_limited", {}).get("count", 0),
         "status_200_passes": checked.get("passes"),
         "status_200_fails": checked.get("fails"),
+        "shed_over_latency_budget": shed_total() - shed_before,
     }
     check(f"no request fails at {vus} concurrent", checked.get("fails") == 0, out)
     return out
