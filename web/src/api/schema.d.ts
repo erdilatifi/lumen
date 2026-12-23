@@ -914,9 +914,9 @@ export interface components {
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
         CrashReport: {
-            file: string;
             /** Format: int64 */
             at_ms: number;
+            file: string;
             text: string;
         };
         CreateCollection: {
@@ -934,9 +934,9 @@ export interface components {
             threshold: number;
         };
         DiskPart: {
-            name: string;
             /** Format: int64 */
             bytes: number;
+            name: string;
         };
         DisplayStatus: {
             /** Format: int64 */
@@ -1128,19 +1128,19 @@ export interface components {
             total_ram_mb?: number | null;
         };
         HelpCheck: {
+            fix?: string | null;
             name: string;
             status: string;
             summary: string;
-            fix?: string | null;
         };
         HelpInfo: {
-            version: string;
             channel: string;
+            checks: components["schemas"]["HelpCheck"][];
+            crashes: components["schemas"]["CrashReport"][];
             data_folder: string;
             has_log_files: boolean;
             parts: components["schemas"]["DiskPart"][];
-            checks: components["schemas"]["HelpCheck"][];
-            crashes: components["schemas"]["CrashReport"][];
+            version: string;
         };
         Hit: {
             chunk: components["schemas"]["Chunk"];

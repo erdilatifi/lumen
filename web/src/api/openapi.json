@@ -744,7 +744,9 @@
     },
     "/v1/help": {
       "get": {
-        "tags": [],
+        "tags": [
+          "help"
+        ],
         "operationId": "help",
         "responses": {
           "200": {
@@ -2537,13 +2539,13 @@
           "text"
         ],
         "properties": {
-          "file": {
-            "type": "string"
-          },
           "at_ms": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "file": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -2600,13 +2602,13 @@
           "bytes"
         ],
         "properties": {
-          "name": {
-            "type": "string"
-          },
           "bytes": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -3339,6 +3341,12 @@
           "summary"
         ],
         "properties": {
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -3347,12 +3355,6 @@
           },
           "summary": {
             "type": "string"
-          },
-          "fix": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -3368,11 +3370,20 @@
           "crashes"
         ],
         "properties": {
-          "version": {
-            "type": "string"
-          },
           "channel": {
             "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HelpCheck"
+            }
+          },
+          "crashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrashReport"
+            }
           },
           "data_folder": {
             "type": "string"
@@ -3386,17 +3397,8 @@
               "$ref": "#/components/schemas/DiskPart"
             }
           },
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HelpCheck"
-            }
-          },
-          "crashes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CrashReport"
-            }
+          "version": {
+            "type": "string"
           }
         }
       },
