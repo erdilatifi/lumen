@@ -51,7 +51,7 @@ describe("links to the Observatory", () => {
 
   it.each(links)("appears $place only while Developer tools is switched on", { timeout: 20_000 }, async ({ name, ui, place }) => {
     show(ui());
-    if (place === "in the trace panel") await screen.findByText(recorded.id.slice(0, 12), {}, { timeout: 8000 });
+    if (place === "in the trace panel") await screen.findByText(/^Sources (used|in context)$/, {}, { timeout: 8000 });
     expect(screen.queryByRole("button", { name })).toBeNull();
     act(() => useApp.getState().setDeveloperTools(true));
     expect(screen.getByRole("button", { name })).toBeInTheDocument();

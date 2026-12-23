@@ -15,7 +15,7 @@ Lumen is also a self-hosted question-answering engine: one Rust binary with SQLi
 | --- | --- | --- |
 | `lumen` binary | Rust | ingest, index, retrieve, answer, verify; HTTP API, MCP server and the web app |
 | `lumen-lab` | Python | test sets, staged experiments, external scoring, quality gate, calibration |
-| Web app | TypeScript, React | Ask, Trace, the Observatory (a 3D map of the index and query replay), Lab, Corpus and Certify. The Observatory, Lab, Certify, Review and Share screens join the menu once Developer tools is switched on in Settings |
+| Web app | TypeScript, React | Ask, Trace, the Observatory (a 3D map of the index and query replay), Lab, Documents and Certify. The Observatory, Lab, Certify, Review and Share screens join the menu once Developer tools is switched on in Settings |
 
 Everything runs on a 6 GB laptop without a GPU. Nothing leaves the machine unless a collection is set to `remote_allowed` and a hosted LLM is configured.
 

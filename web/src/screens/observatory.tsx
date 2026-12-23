@@ -462,7 +462,7 @@ export default function ObservatoryScreen() {
       onSelect: (point: number | null) => pin(pinPoint(pinned, point)),
     };
     return view === "2d" ? (
-      <Plane positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
+      <Plane label="Two-dimensional map of every chunk in the index" positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
     ) : (
       <Scene
         {...shared}
