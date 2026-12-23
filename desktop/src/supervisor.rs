@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url};
 
+use crate::desk::Desk;
 use crate::logs::Logs;
+use crate::notices::Notice;
 use crate::pages;
 use crate::restarts::Restarts;
 use crate::server::Server;
@@ -34,6 +36,7 @@ impl Supervisor {
         data_dir: PathBuf,
         logs: Logs,
         session: Session,
+        desk: Desk,
     ) -> Self {
         let (stop, stopped) = channel();
         let keeper = Keeper {
@@ -42,6 +45,7 @@ impl Supervisor {
             data_dir,
             logs,
             session,
+            desk,
             stopped,
         };
         let thread = std::thread::spawn(move || keeper.run());
@@ -67,6 +71,7 @@ struct Keeper {
     data_dir: PathBuf,
     logs: Logs,
     session: Session,
+    desk: Desk,
     stopped: Receiver<()>,
 }
 
@@ -89,6 +94,7 @@ impl Keeper {
         }
         self.logs.note("gave up");
         self.show_failure();
+        self.desk.tell(Notice::Stopped);
     }
 
     fn keep_one_server(&self) -> Option<Duration> {

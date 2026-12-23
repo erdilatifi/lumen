@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tauri::Url;
 
+use crate::api::Api;
 use crate::pages;
 
 pub const WAIT_FOR_SECRET: &str =
@@ -56,6 +57,12 @@ impl Session {
 
     pub fn close(&self) {
         *self.current() = None;
+    }
+
+    pub fn api(&self) -> Option<Api> {
+        let current = self.current();
+        let (address, secret) = current.as_ref()?;
+        Some(Api::new(*address, secret.0.clone()))
     }
 
     pub fn holds(&self, url: &str) -> bool {
