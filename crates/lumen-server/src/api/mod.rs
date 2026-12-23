@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod certify;
 pub mod conversations;
 pub mod error;
@@ -39,6 +40,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         description = "A RAG engine that links every answer sentence to its evidence."
     ),
     paths(
+        backup::backup_status,
+        backup::export_everything,
+        backup::prepare_restore,
+        backup::cancel_restore,
         list_collections,
         create_collection,
         get_collection,
@@ -92,6 +97,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::create_project_collection,
         projects::link_collection,
         projects::unlink_collection,
+        projects::unlink_hidden_collections,
         conversations::list_conversations,
         conversations::create_conversation,
         conversations::get_conversation,
@@ -303,6 +309,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             axum::routing::put(projects::link_collection).delete(projects::unlink_collection),
         )
         .route(
+            "/v1/projects/{id}/hidden-collections",
+            axum::routing::delete(projects::unlink_hidden_collections),
+        )
+        .route(
             "/v1/conversations",
             get(conversations::list_conversations).post(conversations::create_conversation),
         )
@@ -351,6 +361,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
+        .route("/v1/backup", get(backup::backup_status))
+        .route("/v1/backup/export", post(backup::export_everything))
+        .route(
+            "/v1/backup/restore",
+            post(backup::prepare_restore).delete(backup::cancel_restore),
+        )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))
