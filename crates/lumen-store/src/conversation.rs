@@ -48,7 +48,7 @@ macro_rules! stored_names {
 }
 
 stored_names!(ConversationStatus { Active = "active", Archived = "archived" });
-stored_names!(Role { User = "user", Assistant = "assistant" });
+stored_names!(MessageRole { User = "user", Assistant = "assistant" });
 stored_names!(AnswerKind { Model = "model", Checked = "checked", NotFound = "not_found" });
 stored_names!(MessageStatus {
     Done = "done",
@@ -143,7 +143,7 @@ pub struct Message {
     pub workspace_id: String,
     pub conversation_id: String,
     pub parent_id: Option<String>,
-    pub role: Role,
+    pub role: MessageRole,
     pub parts: Vec<Part>,
     pub answer_kind: Option<AnswerKind>,
     pub connection_id: Option<String>,
@@ -157,7 +157,7 @@ pub struct Message {
 #[derive(Debug, Clone, Default)]
 pub struct NewMessage {
     pub parent_id: Option<String>,
-    pub role: Role,
+    pub role: MessageRole,
     pub parts: Vec<Part>,
     pub answer_kind: Option<AnswerKind>,
     pub connection_id: Option<String>,
@@ -186,7 +186,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         workspace_id: r.get(1)?,
         conversation_id: r.get(2)?,
         parent_id: r.get(3)?,
-        role: Role::parse(&r.get::<_, String>(4)?)?,
+        role: MessageRole::parse(&r.get::<_, String>(4)?)?,
         parts: serde_json::from_str(&parts).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(e))
         })?,
@@ -509,7 +509,7 @@ mod tests {
 
     fn begin_answer(s: &Store, c: &Conversation) -> Message {
         let new = NewMessage {
-            role: Role::Assistant,
+            role: MessageRole::Assistant,
             status: MessageStatus::Streaming,
             model: Some("m".into()),
             ..NewMessage::default()
