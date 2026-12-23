@@ -4,9 +4,9 @@ Status: proposed, 2026-12-13. The owner decides.
 
 ## Context
 
-The owner wants a more accurate and fast checker. Lumen's verifier scores 65.4 average balanced accuracy at 0.19 s p50 (claims 81 and 82).
+The goal is a checker that is both more accurate and fast. Lumen's verifier scores 65.4 average balanced accuracy at 0.19 s p50 (claims 81 and 82).
 
-No published model reaches the target accuracy and speed together on a CPU. The accuracy of the strong ones comes from synthetic grounding data. Lumen cannot ship that data, or the models trained on it: ANLI is CC BY-NC 4.0, and the synthetic text is GPT-4 output.
+No published model known here reaches the target accuracy and speed together on a CPU. A strong small checker was built on synthetic grounding data ([arXiv 2404.10774](https://arxiv.org/abs/2404.10774)). Lumen cannot ship that data, or the models trained on it: ANLI is CC BY-NC 4.0, and the synthetic text is GPT-4 output.
 
 ## Decision
 

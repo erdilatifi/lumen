@@ -87,15 +87,14 @@ The server depends on every library crate; the Python lab and the web UI use the
 
 | Finding | Source | Decision |
 | --- | --- | --- |
-| A rule-based redactor is a weak bar on its own. | [32-benchmark study](https://arxiv.org/abs/2608.02616) | Beating one is not enough; compare with learned detectors too. |
+| A learned detector can score far above the usual baseline redactor. | [32-benchmark study](https://arxiv.org/abs/2608.02616) | Beating the baseline is not enough; compare with learned detectors too. |
 | Learned detectors can trade precision for recall. | same study | Compare recall at a fixed precision floor, the same for every system. |
-| Scores vary widely between datasets. | [RedactionBench](https://arxiv.org/abs/2606.18782) | Test on human-annotated text as well as generated text. |
+| Contextual redaction is still unsolved on a hand-annotated benchmark. | [RedactionBench](https://arxiv.org/abs/2606.18782) | Test on human-annotated text as well as generated text. |
 | TAB: 1,268 human-annotated court cases, MIT. | [TAB](https://github.com/NorskRegnesentral/text-anonymization-benchmark) | The human-annotated hidden test. |
 | OpenMed-PII Small (44M, DeBERTa-v3-small, Apache-2.0, trained on CC BY 4.0 data) and knowledgator GLiNER edge (Apache-2.0, 46 MB int8) run on a CPU. | [comparison PR](https://github.com/asanderson/llm-redact/pull/104), [edge card](https://huggingface.co/knowledgator/gliner-pii-edge-v1.0) | Candidates for the learned detector. The token classifier is preferred: Lumen already runs that encoder family. |
 | Wrong revisions came from evidence about a nearby relation or event; with a deterministic validator, 180 answers were helped and 8 hurt. | [CounterRefine](https://arxiv.org/abs/2603.16091) | Deterministic checks run before the verifier. |
 | An editor can reach full attribution by copying the document, so preservation must be measured. | [RARR](https://arxiv.org/abs/2210.08726) | Score whether a repair still answers the question. |
 | PAVE's large gain came with answers shrinking from 71 to 2 tokens. | [PAVE](https://arxiv.org/abs/2603.20673) | Report answer length and completeness next to support. |
-| The model that judges a change should not be the model being changed. | [leaderboard](https://llm-aggrefact.github.io/) | Use an independent evaluator model. |
 
 The repair papers release after one pass without re-verification. Lumen's loop re-verifies, which creates a risk they do not discuss: **retrying against an imperfect checker selects its mistakes**. An unchanged threshold therefore does not keep the release risk unchanged. The plan caps attempts, adds checks the generator cannot talk its way past, and measures the released error rate with a different model and with people.
 

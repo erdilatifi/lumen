@@ -1028,7 +1028,7 @@ Sources:
   - 11 mutation operators at two levels: before chunking (the index) and after (the retrieved context).
   - More than 28,000 mutants over 5 datasets.
   - Metamorphic violation rates of 4.9–10.2%.
-  - Their oracle reaches F1 0.927–1.000, against 0.570 for the best LLM-judge metric (**Reported**).
+  - Their oracle reaches F1 0.927–1.000 against ground truth (**Reported**).
 - Du, "What Would Fix This RAG Failure? … Paired Evidence Interventions", arXiv 2608.08944 (Verified). Holds query, retrieval and reader fixed, then adds missing support or deletes non-support:
   - addition repaired 197/600 failures (0.328, CI 0.292–0.367);
   - deletion repaired 162/1190 (0.136);
