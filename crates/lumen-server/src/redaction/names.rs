@@ -377,7 +377,11 @@ fn trap(text: &str, found: &Found, name: NamePart) -> Result<bool, Unchecked> {
     let value = value.strip_suffix(", As").unwrap_or(value);
     let before = &text[back(text, found.start, 40)..found.start];
     let after = &text[found.end..ahead(text, found.end, 30)];
-    let after = if after.starts_with(", As,") { "" } else { after };
+    let after = if after.starts_with(", As,") {
+        ""
+    } else {
+        after
+    };
     let company = p.org_end.is_match(value)?
         || p.org_next.is_match(after)?
         || p.joined.is_match(value)?
