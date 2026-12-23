@@ -514,6 +514,24 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
 }
 
 #[tokio::test]
+async fn an_unknown_outcome_is_asked_again_in_the_same_run() {
+    let write = Fake::write(Behaviour::CannotTell);
+    let script = Script::new(vec![
+        calls("", &[("write_note", NOTE)]),
+        calls("", &[("write_note", NOTE)]),
+        says("ok"),
+    ]);
+    let replies = [Answer::ForTask, Answer::No];
+    let (report, asked) = run_with(&agent(), &script, &[&write], &replies).await;
+    assert_eq!(asked[1].reason, AskedBecause::OutcomeUnknown);
+    assert_eq!(
+        states(&report),
+        [ActionState::Unknown, ActionState::Refused]
+    );
+    assert_eq!(write.runs(), 1);
+}
+
+#[tokio::test]
 async fn stop_while_waiting_or_thinking_runs_nothing() {
     let mail = Fake::mail(Behaviour::Works);
     let agent = agent();
@@ -647,17 +665,17 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
         calls(
             "",
             &[
+                ("open_page", r#"{"to":"https://site.example/"}"#),
                 ("write_note", r#"{"to":"third.md"}"#),
                 ("write_note", NOTE),
-                ("open_page", r#"{"to":"https://site.example/"}"#),
             ],
         ),
         says("ok"),
     ]);
-    let replies = [Answer::ForTask, Answer::No, Answer::No];
+    let replies = [Answer::No, Answer::ForTask, Answer::No];
     let (_, asked) = run_with(&agent, &script, &[&write, &page], &replies).await;
-    assert_eq!(asked[1].reason, AskedBecause::OutcomeUnknown);
-    assert_eq!(asked[2].reason, AskedBecause::OutsideTextWasRead);
+    assert_eq!(asked[0].reason, AskedBecause::OutsideTextWasRead);
+    assert_eq!(asked[2].reason, AskedBecause::OutcomeUnknown);
     assert_eq!(write.runs(), 1);
 }
 
