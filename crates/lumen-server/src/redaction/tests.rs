@@ -368,5 +368,5 @@ fn a_text_that_cannot_be_checked_is_hidden_whole() {
 #[test]
 fn the_version_names_the_rule_list() {
     assert_eq!(Redactor.version(), RULES_VERSION);
-    assert_eq!(RULES_VERSION, "rules-3");
+    assert_eq!(RULES_VERSION, "rules-4");
 }
