@@ -1,6 +1,6 @@
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tauri::Url;
@@ -33,6 +33,8 @@ impl Secret {
 pub struct Session {
     server: Arc<Mutex<Option<(SocketAddr, Secret)>>>,
     on_server_page: Arc<AtomicBool>,
+    page: Arc<AtomicU64>,
+    without_secret: Arc<AtomicU64>,
 }
 
 impl Session {
@@ -49,6 +51,24 @@ impl Session {
 
     pub fn shows_server_page(&self) -> bool {
         self.on_server_page.load(Ordering::SeqCst)
+    }
+
+    pub fn expect_secret(&self, url: &Url) -> Option<u64> {
+        let page = self.page.fetch_add(1, Ordering::SeqCst) + 1;
+        let waits = pages::on_loopback(url);
+        self.without_secret
+            .store(if waits { page } else { 0 }, Ordering::SeqCst);
+        waits.then_some(page)
+    }
+
+    pub fn awaits_secret(&self, page: u64) -> bool {
+        self.without_secret.load(Ordering::SeqCst) == page
+    }
+
+    pub fn secret_taken(&self, page: u64) {
+        let _ = self
+            .without_secret
+            .compare_exchange(page, 0, Ordering::SeqCst, Ordering::SeqCst);
     }
 
     pub fn open(&self, address: SocketAddr, secret: Secret) {
@@ -75,7 +95,8 @@ impl Session {
         let (address, secret) = current.as_ref()?;
         pages::on_server(url, *address).then(|| {
             format!(
-                "if (location.origin === \"{}\") window.lumenGiveStartSecret?.(\"{}\");",
+                "location.origin === \"{}\" && !!window.lumenGiveStartSecret && \
+                 (window.lumenGiveStartSecret(\"{}\"), true)",
                 pages::origin(*address),
                 secret.0
             )
@@ -115,7 +136,7 @@ mod tests {
 
         session.open("127.0.0.1:7700".parse().unwrap(), secret.clone());
         let script = session.hand_over(own).unwrap();
-        assert!(script.starts_with("if (location.origin === \"http://127.0.0.1:7700\") "));
+        assert!(script.starts_with("location.origin === \"http://127.0.0.1:7700\" && "));
         assert!(script.contains(line(&secret).trim_end()));
         for url in [
             "http://127.0.0.1:7701/",

@@ -2,6 +2,7 @@
 
 mod api;
 mod desk;
+mod handover;
 mod logs;
 mod notices;
 mod pages;
@@ -40,12 +41,16 @@ fn main() {
         ))
         .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && let Some(desk) = window.try_state::<Desk>()
-                && desk.stays()
-            {
-                api.prevent_close();
-                let _ = window.hide();
+            let Some(desk) = window.try_state::<Desk>() else {
+                return;
+            };
+            match event {
+                WindowEvent::CloseRequested { api, .. } if desk.stays() => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Focused(focused) => desk.focused(*focused),
+                _ => {}
             }
         })
         .setup(|app| {
@@ -55,7 +60,7 @@ fn main() {
             let session = Session::default();
             let shown = session.clone();
             let handed = session.clone();
-            let desk = Desk::new(app.handle().clone(), &data_dir, logs.clone());
+            let (desk, woken) = Desk::new(app.handle().clone(), &data_dir, logs.clone());
             app.manage(desk.clone());
             let arguments: Vec<String> = std::env::args_os()
                 .filter_map(|argument| argument.into_string().ok())
@@ -84,25 +89,24 @@ fn main() {
                 })
                 .on_download(|_, _| true)
                 .on_page_load(move |window, page| {
-                    if page.event() == PageLoadEvent::Started {
-                        handed.loading(page.url());
-                    } else {
+                    let loaded = page.event() == PageLoadEvent::Finished;
+                    if loaded {
                         handed.loaded(page.url());
-                        let seen = loads.clone();
-                        loads.note(&format!("DBG hand_over={}", handed.hand_over(page.url().as_str()).is_some()));
-                        let r = window.eval_with_callback("[location.origin, typeof window.lumenGiveStartSecret, document.readyState]", move |answer| seen.note(&format!("DBG answer {answer}")));
-                        loads.note(&format!("DBG eval {r:?}"));
-                        if let Some(script) = handed.hand_over(page.url().as_str())
-                            && window.eval(script).is_err()
-                        {
-                            loads.note("the page did not get the start secret");
-                        }
                         loads.note(&format!("page {}", page.url()));
+                    } else {
+                        handed.loading(page.url());
                     }
+                    handover::start(
+                        window,
+                        handed.clone(),
+                        loads.clone(),
+                        page.url().clone(),
+                        loaded,
+                    );
                 })
                 .build()?;
             desk.open(desk::files(&arguments, &std::env::current_dir()?));
-            desk.clone().watch(session.clone());
+            desk.clone().watch(session.clone(), woken);
             let supervisor = Supervisor::start(
                 app.handle().clone(),
                 program_dir()?,

@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 const LIMIT: Duration = Duration::from_secs(10);
-const OPENED: &str = "Opened files";
+const OPENED: &str = "opened-files";
 
 pub struct Api {
     address: SocketAddr,
@@ -128,15 +128,16 @@ mod tests {
     fn an_opened_file_goes_into_its_own_collection_made_once() {
         let (api, asked) = server(&[
             ("200 OK", r#"[{"id":"c1","name":"docs"}]"#),
-            ("201 Created", r#"{"id":"c2","name":"Opened files"}"#),
+            ("201 Created", r#"{"id":"c2","name":"opened-files"}"#),
             ("202 Accepted", r#"{"id":"j1"}"#),
-            ("200 OK", r#"[{"id":"c2","name":"Opened files"}]"#),
+            ("200 OK", r#"[{"id":"c2","name":"opened-files"}]"#),
             ("202 Accepted", r#"{"id":"j2"}"#),
         ]);
         api.add(r"C:\notes\a.md").unwrap();
         api.add("/tmp/b.md").unwrap();
         let asked = asked.join().unwrap();
         assert!(asked[1].starts_with("POST /v1/collections HTTP"));
+        assert!(asked[1].ends_with(r#"{"name":"opened-files"}"#));
         assert!(asked[2].starts_with("POST /v1/collections/c2/ingest HTTP"));
         assert!(asked[2].ends_with(r#"{"source":"C:\\notes\\a.md"}"#));
         assert!(asked[4].starts_with("POST /v1/collections/c2/ingest HTTP"));

@@ -3,7 +3,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Wry};
 
 use crate::desk::Desk;
-use crate::preferences::Preferences;
+use crate::preferences::{
+    KEEP_RUNNING, NOTIFY_FAILED, NOTIFY_FINISHED, NOTIFY_STOPPED, Preferences,
+};
 use crate::system::Offer;
 
 pub const ID: &str = "lumen";
@@ -11,52 +13,17 @@ const OPEN: &str = "open";
 const QUIT: &str = "quit";
 const AT_LOGIN: &str = "at-login";
 const UNDER_OPEN_WITH: &str = "under-open-with";
-const KEEP_RUNNING: &str = "keep-running";
-const NOTIFY_FINISHED: &str = "notify-finished";
-const NOTIFY_FAILED: &str = "notify-failed";
-const NOTIFY_STOPPED: &str = "notify-stopped";
 
 pub fn add(app: &AppHandle, desk: &Desk) -> tauri::Result<()> {
-    let chosen = desk.preferences();
-    let check = |id: &str, label: &str, on: bool| {
-        CheckMenuItem::with_id(app, id, label, true, on, None::<&str>)
-    };
     let open = MenuItem::with_id(app, OPEN, "Open Lumen", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Quit Lumen", true, None::<&str>)?;
     let first = PredefinedMenuItem::separator(app)?;
     let last = PredefinedMenuItem::separator(app)?;
-    let mut switches: Vec<CheckMenuItem<Wry>> = vec![check(
-        KEEP_RUNNING,
-        "Keep running when the window is closed",
-        chosen.keep_running,
-    )?];
-    if Offer::possible() {
-        switches.push(check(
-            AT_LOGIN,
-            "Start with the computer",
-            Offer::AtLogin.is_on(),
-        )?);
-        switches.push(check(
-            UNDER_OPEN_WITH,
-            "Show Lumen under Open with",
-            Offer::UnderOpenWith.is_on(),
-        )?);
-    }
-    switches.push(check(
-        NOTIFY_FINISHED,
-        "Notify when documents are ready",
-        chosen.notify_finished,
-    )?);
-    switches.push(check(
-        NOTIFY_FAILED,
-        "Notify when adding documents fails",
-        chosen.notify_failed,
-    )?);
-    switches.push(check(
-        NOTIFY_STOPPED,
-        "Notify when Lumen stops working",
-        chosen.notify_stopped,
-    )?);
+    let offered = Offer::possible().then_some(Offer::is_on as fn(Offer) -> bool);
+    let switches = switches(desk.preferences(), offered)
+        .into_iter()
+        .map(|(id, label, on)| CheckMenuItem::with_id(app, id, label, true, on, None::<&str>))
+        .collect::<tauri::Result<Vec<_>>>()?;
 
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&open, &first];
     items.extend(switches.iter().map(|item| item as &dyn IsMenuItem<Wry>));
@@ -99,29 +66,114 @@ pub fn add(app: &AppHandle, desk: &Desk) -> tauri::Result<()> {
     Ok(())
 }
 
-fn switch(desk: &Desk, id: &str, on: bool) -> bool {
-    let offer = match id {
-        AT_LOGIN => Offer::AtLogin,
-        UNDER_OPEN_WITH => Offer::UnderOpenWith,
-        _ => {
-            desk.change(|preferences| {
-                if let Some(choice) = choice(preferences, id) {
-                    *choice = on;
-                }
-            });
-            return on;
+fn switches(
+    chosen: Preferences,
+    offered: Option<impl Fn(Offer) -> bool>,
+) -> Vec<(&'static str, &'static str, bool)> {
+    let mut switches = vec![(
+        KEEP_RUNNING,
+        "Keep running when the window is closed",
+        chosen.keep_running,
+    )];
+    if let Some(is_on) = offered {
+        for (id, label) in [
+            (AT_LOGIN, "Start with the computer"),
+            (UNDER_OPEN_WITH, "Show Lumen under Open with"),
+        ] {
+            switches.extend(offer(id).map(|offer| (id, label, is_on(offer))));
         }
+    }
+    switches.extend([
+        (
+            NOTIFY_FINISHED,
+            "Notify when documents are ready",
+            chosen.notify_finished,
+        ),
+        (
+            NOTIFY_FAILED,
+            "Notify when adding documents fails",
+            chosen.notify_failed,
+        ),
+        (
+            NOTIFY_STOPPED,
+            "Notify when Lumen stops working",
+            chosen.notify_stopped,
+        ),
+    ]);
+    switches
+}
+
+fn offer(id: &str) -> Option<Offer> {
+    match id {
+        AT_LOGIN => Some(Offer::AtLogin),
+        UNDER_OPEN_WITH => Some(Offer::UnderOpenWith),
+        _ => None,
+    }
+}
+
+fn switch(desk: &Desk, id: &str, on: bool) -> bool {
+    let Some(offer) = offer(id) else {
+        desk.change(|preferences| {
+            if let Some(choice) = preferences.field(id) {
+                *choice = on;
+            }
+        });
+        return on;
     };
     let set = std::env::current_exe().and_then(|program| offer.set(on, &program));
     if set.is_ok() { on } else { offer.is_on() }
 }
 
-fn choice<'a>(preferences: &'a mut Preferences, id: &str) -> Option<&'a mut bool> {
-    match id {
-        KEEP_RUNNING => Some(&mut preferences.keep_running),
-        NOTIFY_FINISHED => Some(&mut preferences.notify_finished),
-        NOTIFY_FAILED => Some(&mut preferences.notify_failed),
-        NOTIFY_STOPPED => Some(&mut preferences.notify_stopped),
-        _ => None,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_switch_shows_its_own_choice_and_changes_only_that_one() {
+        let all = [true, false].map(|on| {
+            switches(
+                Preferences {
+                    keep_running: on,
+                    notify_finished: on,
+                    notify_failed: on,
+                    notify_stopped: on,
+                },
+                Some(move |_| on),
+            )
+        });
+        for (list, on) in all.iter().zip([true, false]) {
+            assert_eq!(list.len(), 6);
+            assert!(list.iter().all(|switch| switch.2 == on));
+        }
+        for (id, _, was) in switches(Preferences::default(), None::<fn(Offer) -> bool>) {
+            let mut chosen = Preferences::default();
+            *chosen.field(id).unwrap() = !was;
+            for (other, _, on) in switches(chosen, None::<fn(Offer) -> bool>) {
+                let before = *Preferences::default().field(other).unwrap();
+                assert_eq!(on != before, other == id, "{id} {other}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_the_system_cannot_do_is_not_offered() {
+        let ids = |offered: Option<fn(Offer) -> bool>| {
+            switches(Preferences::default(), offered)
+                .into_iter()
+                .filter(|(id, ..)| offer(id).is_some())
+                .count()
+        };
+        assert_eq!(ids(None), 0);
+        assert_eq!(ids(Some(|_| true)), 2);
+    }
+
+    #[test]
+    fn starting_with_the_computer_and_open_with_are_shown_apart() {
+        let shown = switches(
+            Preferences::default(),
+            Some(|offer| matches!(offer, Offer::AtLogin)),
+        );
+        let on = |id| shown.iter().any(|switch| switch.0 == id && switch.2);
+        assert!(on(AT_LOGIN) && !on(UNDER_OPEN_WITH));
     }
 }

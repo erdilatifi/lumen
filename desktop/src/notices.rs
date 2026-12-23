@@ -20,7 +20,10 @@ impl Notice {
         }
     }
 
-    pub fn wanted(self, preferences: Preferences) -> bool {
+    pub fn wanted(self, watching: bool, preferences: Preferences) -> bool {
+        if watching && self != Self::NotAdded {
+            return false;
+        }
         match self {
             Self::Finished => preferences.notify_finished,
             Self::Failed | Self::NotAdded => preferences.notify_failed,
@@ -35,18 +38,19 @@ pub struct Jobs {
 }
 
 impl Jobs {
-    pub fn watching(&self) -> bool {
-        self.seen.is_some()
+    pub fn running(&self) -> bool {
+        self.seen
+            .iter()
+            .flat_map(HashMap::values)
+            .any(|status| ended(status).is_none())
     }
 
     pub fn news(&mut self, jobs: Vec<(String, String)>) -> Vec<Notice> {
         let mut news = Vec::new();
         if let Some(before) = &self.seen {
             for (id, status) in &jobs {
-                let notice = match status.as_str() {
-                    "succeeded" => Notice::Finished,
-                    "failed" => Notice::Failed,
-                    _ => continue,
+                let Some(notice) = ended(status) else {
+                    continue;
                 };
                 if before.get(id) != Some(status) && !news.contains(&notice) {
                     news.push(notice);
@@ -55,6 +59,14 @@ impl Jobs {
         }
         self.seen = Some(jobs.into_iter().collect());
         news
+    }
+}
+
+fn ended(status: &str) -> Option<Notice> {
+    match status {
+        "succeeded" => Some(Notice::Finished),
+        "failed" | "interrupted" => Some(Notice::Failed),
+        _ => None,
     }
 }
 
@@ -86,6 +98,36 @@ mod tests {
             ])),
             [Notice::Failed]
         );
+        assert_eq!(watched.news(jobs(&[("f", "running")])), []);
+        assert_eq!(
+            watched.news(jobs(&[("f", "interrupted")])),
+            [Notice::Failed]
+        );
+    }
+
+    #[test]
+    fn only_a_job_that_has_not_ended_counts_as_running() {
+        let mut watched = Jobs::default();
+        assert!(!watched.running());
+        for (status, running) in [
+            ("queued", true),
+            ("running", true),
+            ("succeeded", false),
+            ("failed", false),
+            ("interrupted", false),
+        ] {
+            watched.news(jobs(&[("a", status)]));
+            assert_eq!(watched.running(), running, "{status}");
+        }
+    }
+
+    #[test]
+    fn a_focused_window_already_shows_it_except_a_file_that_was_not_added() {
+        let chosen = Preferences::default();
+        for notice in [Notice::Finished, Notice::Failed, Notice::Stopped] {
+            assert!(notice.wanted(false, chosen) && !notice.wanted(true, chosen));
+        }
+        assert!(Notice::NotAdded.wanted(true, chosen));
     }
 
     #[test]
@@ -99,7 +141,7 @@ mod tests {
                 ..Preferences::default()
             };
             for (at, kind) in kinds.into_iter().enumerate() {
-                assert_eq!(kind.wanted(preferences), at != off);
+                assert_eq!(kind.wanted(false, preferences), at != off);
             }
         }
     }

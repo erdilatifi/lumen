@@ -1,17 +1,20 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
+use crate::api::Api;
 use crate::logs::Logs;
 use crate::notices::{Jobs, Notice};
 use crate::preferences::Preferences;
 use crate::session::Session;
 
-const TICK: Duration = Duration::from_secs(1);
-const JOBS_EVERY: u32 = 5;
+const BUSY: Duration = Duration::from_secs(5);
+const IDLE: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct Desk {
@@ -20,18 +23,24 @@ pub struct Desk {
     logs: Logs,
     preferences: Arc<Mutex<Preferences>>,
     opened: Arc<Mutex<Vec<String>>>,
+    focused: Arc<AtomicBool>,
+    wake: Sender<()>,
 }
 
 impl Desk {
-    pub fn new(app: AppHandle, data_dir: &Path, logs: Logs) -> Self {
+    pub fn new(app: AppHandle, data_dir: &Path, logs: Logs) -> (Self, Receiver<()>) {
         let file = Preferences::file(data_dir);
-        Self {
+        let (wake, woken) = channel();
+        let desk = Self {
             app,
             preferences: Arc::new(Mutex::new(Preferences::load(&file))),
             opened: Arc::default(),
+            focused: Arc::default(),
+            wake,
             file,
             logs,
-        }
+        };
+        (desk, woken)
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -50,6 +59,7 @@ impl Desk {
         if let Err(error) = preferences.save(&self.file) {
             self.logs.note(&format!("settings were not saved: {error}"));
         }
+        self.wake();
     }
 
     pub fn stays(&self) -> bool {
@@ -57,18 +67,26 @@ impl Desk {
     }
 
     pub fn open(&self, files: Vec<String>) {
+        if files.is_empty() {
+            return;
+        }
         self.opened
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(files);
+        self.wake();
+    }
+
+    pub fn wake(&self) {
+        let _ = self.wake.send(());
+    }
+
+    pub fn focused(&self, focused: bool) {
+        self.focused.store(focused, Ordering::SeqCst);
     }
 
     pub fn tell(&self, notice: Notice) {
-        let watching = self
-            .app
-            .get_webview_window(crate::WINDOW)
-            .is_some_and(|window| window.is_focused().unwrap_or(false));
-        if (watching && notice != Notice::NotAdded) || !notice.wanted(self.preferences()) {
+        if !notice.wanted(self.focused.load(Ordering::SeqCst), self.preferences()) {
             return;
         }
         let shown = self
@@ -83,37 +101,54 @@ impl Desk {
         }
     }
 
-    pub fn watch(self, session: Session) {
+    pub fn watch(self, session: Session, woken: Receiver<()>) {
         std::thread::spawn(move || {
             let mut jobs = Jobs::default();
-            for tick in 0_u32.. {
-                std::thread::sleep(TICK);
-                let Some(api) = session.api() else {
-                    continue;
-                };
-                let preferences = self.preferences();
-                if !preferences.notify_finished && !preferences.notify_failed {
-                    jobs = Jobs::default();
-                } else if (!jobs.watching() || tick % JOBS_EVERY == 0)
-                    && let Ok(now) = api.jobs()
-                {
-                    for notice in jobs.news(now) {
-                        self.tell(notice);
+            loop {
+                let api = session.api();
+                if let Some(api) = &api {
+                    self.look(api, &mut jobs);
+                    if self.add_opened(api) {
+                        self.look(api, &mut jobs);
                     }
                 }
-                let opened = std::mem::take(
-                    &mut *self.opened.lock().unwrap_or_else(PoisonError::into_inner),
-                );
-                for file in opened {
-                    if let Err(error) = api.add(&file) {
-                        self.logs
-                            .note(&format!("an opened file was not added: {error}"));
-                        self.tell(Notice::NotAdded);
-                    }
+                let ended = match pause(api.is_some(), self.preferences(), jobs.running()) {
+                    Some(pause) => woken.recv_timeout(pause) == Err(RecvTimeoutError::Disconnected),
+                    None => woken.recv().is_err(),
+                };
+                if ended {
+                    return;
                 }
             }
         });
     }
+
+    fn look(&self, api: &Api, jobs: &mut Jobs) {
+        if !self.preferences().watches_jobs() {
+            *jobs = Jobs::default();
+        } else if let Ok(now) = api.jobs() {
+            for notice in jobs.news(now) {
+                self.tell(notice);
+            }
+        }
+    }
+
+    fn add_opened(&self, api: &Api) -> bool {
+        let opened =
+            std::mem::take(&mut *self.opened.lock().unwrap_or_else(PoisonError::into_inner));
+        for file in &opened {
+            if let Err(error) = api.add(file) {
+                self.logs
+                    .note(&format!("an opened file was not added: {error}"));
+                self.tell(Notice::NotAdded);
+            }
+        }
+        !opened.is_empty()
+    }
+}
+
+fn pause(serving: bool, preferences: Preferences, running: bool) -> Option<Duration> {
+    (serving && preferences.watches_jobs()).then_some(if running { BUSY } else { IDLE })
 }
 
 pub fn files(arguments: &[String], folder: &Path) -> Vec<String> {
@@ -132,10 +167,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nothing_wakes_up_without_a_server_or_with_job_notices_switched_off() {
+        let chosen = Preferences::default();
+        assert_eq!(pause(true, chosen, true), Some(BUSY));
+        assert_eq!(pause(true, chosen, false), Some(IDLE));
+        assert_eq!(pause(false, chosen, true), None);
+        let quiet = Preferences {
+            notify_finished: false,
+            notify_failed: false,
+            ..chosen
+        };
+        assert_eq!(pause(true, quiet, true), None);
+    }
+
+    #[test]
     fn only_existing_files_named_after_the_program_are_opened() {
         let folder = std::env::temp_dir().join(format!("lumen-opened-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("a.md"), "a").unwrap();
+        std::fs::write(folder.join("--background"), "b").unwrap();
         let arguments = ["a.md", "--background", "a.md", "missing.md"].map(String::from);
         assert_eq!(
             files(&arguments, &folder),

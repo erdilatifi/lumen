@@ -1,10 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-const KEEP_RUNNING: &str = "keep-running";
-const NOTIFY_FINISHED: &str = "notify-finished";
-const NOTIFY_FAILED: &str = "notify-failed";
-const NOTIFY_STOPPED: &str = "notify-stopped";
+pub const KEEP_RUNNING: &str = "keep-running";
+pub const NOTIFY_FINISHED: &str = "notify-finished";
+pub const NOTIFY_FAILED: &str = "notify-failed";
+pub const NOTIFY_STOPPED: &str = "notify-stopped";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Preferences {
@@ -53,7 +53,11 @@ impl Preferences {
         std::fs::write(file, text)
     }
 
-    fn field(&mut self, name: &str) -> Option<&mut bool> {
+    pub fn watches_jobs(self) -> bool {
+        self.notify_finished || self.notify_failed
+    }
+
+    pub fn field(&mut self, name: &str) -> Option<&mut bool> {
         match name {
             KEEP_RUNNING => Some(&mut self.keep_running),
             NOTIFY_FINISHED => Some(&mut self.notify_finished),
