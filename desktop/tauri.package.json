@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "active": true,
+    "externalBin": [
+      "staged/lumen"
+    ],
+    "resources": {
+      "../web/dist/": "web/dist/",
+      "../configs/": "configs/",
+      "../LICENSE": "LICENSE",
+      "staged/THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt"
+    }
+  }
+}
