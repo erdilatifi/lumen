@@ -16,7 +16,7 @@ pub use view::View;
 use fancy_regex::{Regex, RegexBuilder};
 use lumen_models::Tagger;
 
-pub const RULES_VERSION: &str = "rules-2";
+pub const RULES_VERSION: &str = "rules-3";
 const BACKTRACK_LIMIT: usize = 10_000_000;
 const HIDDEN: &str = "[REDACTED]";
 const UNCHECKED: &str = "unchecked";

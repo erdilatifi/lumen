@@ -9,7 +9,6 @@ use super::{Found, Kind, Source, Unchecked, View, pattern};
 
 const MIN_SCORE: f64 = 0.80;
 const NEAR: usize = 25;
-const NAME_LABELS: [&str; 2] = ["first_name", "last_name"];
 const ANCHOR_LABELS: [&str; 3] = ["street_address", "postcode", "coordinate"];
 const PLACE_LABELS: [&str; 4] = ["city", "state", "county", "country"];
 const CAPITAL: &str = r"[A-ZÀ-ÞĀ-ŽË][\w'’.-]*";
@@ -207,7 +206,27 @@ fn distance(text: &str, a: usize, b: usize) -> usize {
     text[a.min(b)..a.max(b)].chars().count()
 }
 
-fn select(text: &str, tags: &[TagSpan]) -> Vec<Found> {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum NamePart {
+    Absent,
+    Last,
+    First,
+}
+
+struct Candidate {
+    found: Found,
+    name: NamePart,
+}
+
+fn name_part(label: &str) -> NamePart {
+    match label {
+        "first_name" => NamePart::First,
+        "last_name" => NamePart::Last,
+        _ => NamePart::Absent,
+    }
+}
+
+fn select(text: &str, tags: &[TagSpan]) -> Vec<Candidate> {
     let kept: Vec<&TagSpan> = tags
         .iter()
         .filter(|t| f64::from(t.score) >= MIN_SCORE && t.start < t.end)
@@ -224,20 +243,22 @@ fn select(text: &str, tags: &[TagSpan]) -> Vec<Found> {
                     distance(text, a.start, t.end) < NEAR || distance(text, t.start, a.end) < NEAR
                 })
             };
-            let kind = if NAME_LABELS.contains(&label) {
+            let name = name_part(label);
+            let kind = if name != NamePart::Absent {
                 Kind::Name
             } else if ANCHOR_LABELS.contains(&label) || (PLACE_LABELS.contains(&label) && near()) {
                 Kind::Address
             } else {
                 return None;
             };
-            Some(Found {
+            let found = Found {
                 start: t.start,
                 end: t.end,
                 kind,
                 score: f64::from(t.score),
                 source: Source::Tagger,
-            })
+            };
+            Some(Candidate { found, name })
         })
         .collect()
 }
@@ -281,20 +302,23 @@ fn whole_words(text: &str, found: Found) -> Option<Found> {
     })
 }
 
-fn join(text: &str, found: Vec<Found>) -> Vec<Found> {
-    let mut out: Vec<Found> = Vec::new();
-    for next in found {
+fn join(text: &str, candidates: Vec<Candidate>) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = Vec::new();
+    for next in candidates {
         if let Some(previous) = out.last_mut() {
-            let gap = text.get(previous.end..next.start).unwrap_or_default();
+            let gap = text
+                .get(previous.found.end..next.found.start)
+                .unwrap_or_default();
             if gap.chars().count() <= 3
                 && gap.chars().all(|c| {
                     c != '\n' && (c.is_whitespace() || matches!(c, ',' | '.' | '\'' | '-'))
                 })
             {
-                previous.end = previous.end.max(next.end);
-                previous.score = previous.score.max(next.score);
-                if previous.kind != next.kind {
-                    previous.kind = Kind::Address;
+                previous.name = previous.name.max(next.name);
+                previous.found.end = previous.found.end.max(next.found.end);
+                previous.found.score = previous.found.score.max(next.found.score);
+                if previous.found.kind != next.found.kind {
+                    previous.found.kind = Kind::Address;
                 }
                 continue;
             }
@@ -344,44 +368,76 @@ fn grow(text: &str, mut found: Found) -> Result<Found, Unchecked> {
     Ok(found)
 }
 
-fn trap(text: &str, found: &Found) -> Result<bool, Unchecked> {
+fn trap(text: &str, found: &Found, name: NamePart) -> Result<bool, Unchecked> {
+    if name == NamePart::First {
+        return Ok(false);
+    }
     let p = patterns();
     let value = &text[found.start..found.end];
     let before = &text[back(text, found.start, 40)..found.start];
     let after = &text[found.end..ahead(text, found.end, 30)];
-    if digits(value) == 0 {
-        if p.street_end.is_match(value)? || p.street_next.is_match(after)? {
-            return Ok(true);
-        }
-        if found.kind == Kind::Address
-            && value.split_whitespace().count() <= 3
-            && !p.postcode.is_match(&after[..ahead(after, 0, 12)])?
-            && !p.address_before.is_match(before)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(p.org_end.is_match(value)?
+    let company = p.org_end.is_match(value)?
         || p.org_next.is_match(after)?
         || p.joined.is_match(value)?
         || p.joined_next.is_match(after)?
         || p.joined_before.is_match(before)?
-        || p.stake_before.is_match(before)?
-        || p.work_before.is_match(before)?)
+        || p.stake_before.is_match(before)?;
+    if company || name == NamePart::Last {
+        return Ok(company);
+    }
+    if p.work_before.is_match(before)? {
+        return Ok(true);
+    }
+    Ok(digits(value) == 0
+        && (p.street_end.is_match(value)?
+            || p.street_next.is_match(after)?
+            || (value.split_whitespace().count() <= 3
+                && !p.postcode.is_match(&after[..ahead(after, 0, 12)])?
+                && !p.address_before.is_match(before)?)))
+}
+
+fn words(text: &str, mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+    candidates.sort_by_key(|c| (c.found.start, c.found.end));
+    candidates
+        .into_iter()
+        .filter_map(|c| {
+            let found = whole_words(text, c.found)?;
+            Some(Candidate { found, ..c })
+        })
+        .collect()
+}
+
+pub(super) fn tagged_names(view: &View, tags: &[TagSpan], hidden: &[Found]) -> Vec<Found> {
+    let text = view.text();
+    let mut names = select(text, tags);
+    names.retain(|c| c.name != NamePart::Absent);
+    join(text, words(text, names))
+        .into_iter()
+        .map(|c| c.found)
+        .filter(|name| {
+            hidden
+                .iter()
+                .any(|f| f.start <= name.start && name.end <= f.end)
+        })
+        .collect()
+}
+
+pub(super) fn sign_word(word: &str) -> Result<bool, Unchecked> {
+    let p = patterns();
+    for sign in [&p.street_end, &p.org_end] {
+        if sign.find(word)?.is_some_and(|m| m.start() == 0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub fn refine(view: &View, tags: &[TagSpan]) -> Result<Vec<Found>, Unchecked> {
     let text = view.text();
-    let mut found = select(text, tags);
-    found.sort_by_key(|f| (f.start, f.end));
-    let words = found
-        .into_iter()
-        .filter_map(|f| whole_words(text, f))
-        .collect();
     let mut out = Vec::new();
-    for joined in join(text, words) {
-        let grown = grow(text, joined)?;
-        if !trap(text, &grown)? {
+    for joined in join(text, words(text, select(text, tags))) {
+        let grown = grow(text, joined.found)?;
+        if !trap(text, &grown, joined.name)? {
             out.push(grown);
         }
     }
@@ -459,18 +515,150 @@ mod tests {
     }
 
     #[test]
-    fn companies_streets_and_titles_are_not_people() {
-        for (text, part) in [
-            ("we met on Hearn Street today", "Hearn"),
-            ("paid by Hearn Holdings today", "Hearn"),
-            ("paid by Hearn & Voss today", "Hearn"),
-            ("he bought shares of Hearn today", "Hearn"),
-            ("she finished the novel Hearn today", "Hearn"),
+    fn a_name_that_reads_like_a_street_or_a_title_stays_hidden() {
+        for (text, first, last) in [
+            ("then Anna Hill called", "Anna", "Hill"),
+            ("then John Park called", "John", "Park"),
+            ("please book John Smith today", "John", "Smith"),
         ] {
-            assert!(
-                refined(text, &[(part, "last_name", 0.99)]).is_empty(),
+            assert_eq!(
+                refined(
+                    text,
+                    &[(first, "first_name", 0.99), (last, "last_name", 0.99)]
+                ),
+                [(format!("{first} {last}"), Kind::Name)],
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn what_the_tagger_calls_a_name_is_hidden_even_if_it_is_a_street_or_a_title() {
+        for (text, part, hidden) in [
+            ("we met on Hearn Street today", "Hearn", "Hearn Street"),
+            ("she finished the novel Hearn today", "Hearn", "Hearn"),
+        ] {
+            assert_eq!(
+                refined(text, &[(part, "last_name", 0.99)]),
+                [(hidden.to_string(), Kind::Name)],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn companies_are_not_people_and_a_street_alone_is_not_an_address() {
+        for (text, part, label) in [
+            ("paid by Hearn Holdings today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn", "last_name"),
+            ("he bought shares of Hearn today", "Hearn", "last_name"),
+            (
+                "we met on Hearn Street today",
+                "Hearn Street",
+                "street_address",
+            ),
+        ] {
+            assert!(refined(text, &[(part, label, 0.99)]).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_tagged_name_decides_which_signs_may_drop_a_candidate() {
+        type Case = (
+            &'static str,
+            &'static [(&'static str, &'static str)],
+            &'static [&'static str],
+        );
+        let cases: [Case; 8] = [
+            (
+                "then Anna Hill called",
+                &[("Anna", "first_name"), ("Hill", "last_name")],
+                &["Anna Hill"],
+            ),
+            (
+                "ask John Smith, Park Lane today",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Park Lane", "street_address"),
+                ],
+                &["John Smith, Park Lane"],
+            ),
+            (
+                "please book John Smith, Park Lane today",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Park Lane", "street_address"),
+                ],
+                &["John Smith, Park Lane"],
+            ),
+            (
+                "ask Smith, Kestrel today",
+                &[("Smith", "last_name"), ("Kestrel", "street_address")],
+                &["Smith, Kestrel"],
+            ),
+            (
+                "then John Smith & Anna Jones called",
+                &[
+                    ("John", "first_name"),
+                    ("Smith", "last_name"),
+                    ("Anna", "first_name"),
+                    ("Jones", "last_name"),
+                ],
+                &["John Smith", "Anna Jones"],
+            ),
+            (
+                "then John Smith, As agreed",
+                &[("John", "first_name"), ("Smith", "last_name")],
+                &["John Smith, As"],
+            ),
+            (
+                "paid by Hearn Holdings today",
+                &[("Hearn", "last_name")],
+                &[],
+            ),
+            (
+                "we met on Hearn Street today",
+                &[("Hearn Street", "street_address")],
+                &[],
+            ),
+        ];
+        for (text, tags, hidden) in cases {
+            let tags: Vec<_> = tags
+                .iter()
+                .map(|(part, label)| (*part, *label, 0.99))
+                .collect();
+            let found: Vec<String> = refined(text, &tags).into_iter().map(|f| f.0).collect();
+            assert_eq!(found, hidden, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_first_name_survives_every_sign_that_drops_other_candidates() {
+        for (text, part, other) in [
+            ("paid by Hearn Holdings today", "Hearn", "last_name"),
+            ("paid by Hearn, LLC; today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn & Voss", "last_name"),
+            ("paid by Hearn & Voss today", "Hearn", "last_name"),
+            ("paid by Hearn & Voss today", "Voss", "last_name"),
+            ("he bought shares of Hearn today", "Hearn", "last_name"),
+            (
+                "she finished the novel Hearn today",
+                "Hearn",
+                "street_address",
+            ),
+            (
+                "she lives at Old Mill Hearn Street now",
+                "Hearn",
+                "street_address",
+            ),
+            ("she lives at Hearn road now", "Hearn", "street_address"),
+            ("we saw Hearn today", "Hearn", "street_address"),
+        ] {
+            assert!(refined(text, &[(part, other, 0.99)]).is_empty(), "{text}");
+            let found = refined(text, &[(part, "first_name", 0.99)]);
+            assert!(found.iter().any(|f| f.0.contains(part)), "{text}");
         }
     }
 }

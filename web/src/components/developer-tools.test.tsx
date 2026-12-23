@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
-const everyday = ["Ask", "Corpus", "Settings"];
+const everyday = ["Ask", "Documents", "Settings"];
 const developer = ["Observatory", "Lab", "Certify", "Review", "Share"];
 
 const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^0\d$/).map((number) => number.textContent);
