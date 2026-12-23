@@ -55,6 +55,12 @@ pub fn prepare(data_dir: &Path, from: &Path) -> Result<()> {
     if !from.is_absolute() {
         return Err(Error::Invalid("give the full path of the folder".into()));
     }
+    if from.extension() == Some(OsStr::new("partial")) {
+        return Err(Error::Invalid(format!(
+            "{} is a backup that was not finished",
+            from.display()
+        )));
+    }
     if !from.join(DATABASE).is_file() {
         return Err(Error::Invalid(format!(
             "{} holds no {DATABASE}, so it is not a Lumen backup",
@@ -289,7 +295,10 @@ mod tests {
             "mine"
         );
         assert!(!pending(&setup.data()));
-        assert!(matches!(apply(&setup.data(), NOW).unwrap(), Applied::Nothing));
+        assert!(matches!(
+            apply(&setup.data(), NOW).unwrap(),
+            Applied::Nothing
+        ));
     }
 
     #[test]
@@ -309,6 +318,16 @@ mod tests {
         assert!(error.to_string().contains("not a Lumen backup"), "{error}");
         let error = prepare(&setup.data(), Path::new("backup")).unwrap_err();
         assert!(error.to_string().contains("full path"), "{error}");
+    }
+
+    #[test]
+    fn an_unfinished_backup_is_refused() {
+        let setup = Setup::new();
+        let unfinished = setup.root.path().join("lumen-2024-10-04.partial");
+        seed(&unfinished, "half");
+        let error = prepare(&setup.data(), &unfinished).unwrap_err();
+        assert!(error.to_string().contains("not finished"), "{error}");
+        assert!(!pending(&setup.data()));
     }
 
     #[test]
@@ -348,7 +367,10 @@ mod tests {
         fs::write(displaced.join(DATABASE), "older").unwrap();
         let error = apply(&setup.data(), NOW).unwrap_err();
         assert!(error.to_string().contains("half way"), "{error}");
-        assert_eq!(fs::read_to_string(displaced.join(DATABASE)).unwrap(), "older");
+        assert_eq!(
+            fs::read_to_string(displaced.join(DATABASE)).unwrap(),
+            "older"
+        );
         assert_eq!(setup.current(), "current");
     }
 
@@ -358,7 +380,10 @@ mod tests {
         prepare(&setup.data(), &setup.backup()).unwrap();
         cancel(&setup.data()).unwrap();
         assert!(!pending(&setup.data()));
-        assert!(matches!(apply(&setup.data(), NOW).unwrap(), Applied::Nothing));
+        assert!(matches!(
+            apply(&setup.data(), NOW).unwrap(),
+            Applied::Nothing
+        ));
         setup.assert_untouched();
     }
 }

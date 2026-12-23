@@ -154,6 +154,8 @@ fn a_daily_backup_of_a_running_server_restores_elsewhere_without_keys() {
         "second",
         &["restore", backup.to_str().unwrap()],
     ));
+    assert!(backup.join("lumen-daily-backup").is_file());
+    assert!(!root.join("second").join("lumen-daily-backup").exists());
     assert_eq!(answer(root, "second"), before);
 }
 

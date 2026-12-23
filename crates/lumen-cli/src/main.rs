@@ -26,8 +26,8 @@ use lumen_core::events::{AnswerStatus, QueryEvent, final_answer};
 use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
-use lumen_server::restore::Applied;
 use lumen_server::answer::AnswerRequest;
+use lumen_server::restore::Applied;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 
@@ -1132,7 +1132,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 "{} already holds a database; restore into an empty data directory",
                 config.data_dir.display()
             );
-            let files = lumen_server::backup::copy_tree(&dir, &config.data_dir, &|_| false)?;
+            let files = lumen_server::backup::copy_tree(&dir, &config.data_dir, &|name| {
+                name == lumen_server::backup::MARKER
+            })?;
             println!("restored {files} files into {}", config.data_dir.display());
             Ok(())
         }
