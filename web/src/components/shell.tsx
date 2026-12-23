@@ -90,7 +90,7 @@ function ModeBadge() {
           ok ? "border-line-strong text-fg" : "border-unsupported/50 text-unsupported",
         )}
       >
-        <span className={cn("size-1.5 rounded-full", ok ? "animate-pulse-soft bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-unsupported")} />
+        <span className={cn("size-1.5 rounded-full", ok ? "bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-unsupported")} />
         {ok ? "live" : "offline · use replay"}
       </button>
     </Tooltip>
