@@ -3,8 +3,7 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
-use lumen_core::injection::instruction_like;
-use lumen_core::types::{Hit, LlmPolicy};
+use lumen_core::types::LlmPolicy;
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use tokio::sync::mpsc;
 
@@ -12,6 +11,7 @@ use super::check::{Checking, Sentence};
 use super::find::Run;
 use super::ms;
 use crate::engine::Engine;
+use crate::intervene::source_label;
 use crate::retrieve::Retrieval;
 use crate::verify::{answer_sentences, citations, extractive_answer};
 
@@ -30,22 +30,6 @@ pub(super) struct Draft {
     pub(super) generate_ms: f64,
 }
 
-fn source_label(hit: &Hit, scrubbing: bool) -> String {
-    let mut label = String::new();
-    for part in std::iter::once(&hit.document_uri).chain(&hit.chunk.heading_path) {
-        let joined = if label.is_empty() {
-            part.clone()
-        } else {
-            format!("{label} > {part}")
-        };
-        if scrubbing && (instruction_like(part) || instruction_like(&joined)) {
-            continue;
-        }
-        label = joined;
-    }
-    label
-}
-
 fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Message> {
     let mut context = String::from("<sources>\n");
     for s in &retrieval.sources {
@@ -53,7 +37,9 @@ fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Mes
             .hits
             .iter()
             .find(|h| s.chunk_ids.contains(&h.chunk.id));
-        let label = hit.map(|h| source_label(h, scrubbing)).unwrap_or_default();
+        let label = hit
+            .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
+            .unwrap_or_default();
         context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
     }
     context.push_str("</sources>\n\n");
