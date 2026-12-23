@@ -1,5 +1,5 @@
 pub mod backup;
-mod certify;
+pub mod certify;
 pub mod error;
 pub mod events;
 pub mod guard;

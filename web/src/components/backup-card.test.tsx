@@ -57,6 +57,6 @@ describe("BackupCard", () => {
     expect(sent[0]).toEqual({ path: "/v1/backup/restore", method: "POST", body: JSON.stringify({ folder: daily }) });
     fireEvent.click(screen.getByRole("button", { name: "Cancel restore" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeDefined(), { timeout: 8000 });
-    expect(sent[1].method).toBe("DELETE");
+    expect(sent[1]?.method).toBe("DELETE");
   });
 });

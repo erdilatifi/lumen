@@ -97,6 +97,16 @@ pub fn apply(data_dir: &Path, now: i64) -> Result<Applied> {
         keep(data_dir, now)?;
         return Ok(Applied::Nothing);
     }
+    if lumen_store::in_use(data_dir) {
+        let error = Error::Invalid(
+            "another Lumen process is using this data; stop it, then start again to restore".into(),
+        );
+        return if displaced.exists() {
+            Err(error)
+        } else {
+            Ok(Applied::Failed(error))
+        };
+    }
     match swap(data_dir) {
         Ok(()) => {
             remove(&data_dir.join(INCOMING))?;
@@ -341,6 +351,25 @@ mod tests {
         ));
         assert!(!setup.data().join(DISPLACED).exists());
         setup.assert_untouched();
+    }
+
+    #[test]
+    fn data_another_process_has_open_is_not_swapped() {
+        let setup = Setup::new();
+        prepare(&setup.data(), &setup.backup()).unwrap();
+        let other = Store::open(&setup.data().join(DATABASE)).unwrap();
+        let Applied::Failed(error) = apply(&setup.data(), NOW).unwrap() else {
+            panic!("swapped under another process");
+        };
+        assert!(error.to_string().contains("another Lumen process"));
+        assert_eq!(setup.current(), "current");
+        assert!(pending(&setup.data()));
+        drop(other);
+        assert!(matches!(
+            apply(&setup.data(), NOW).unwrap(),
+            Applied::Restored(Some(_))
+        ));
+        assert_eq!(setup.current(), "saved");
     }
 
     #[test]

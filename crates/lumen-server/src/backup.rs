@@ -297,6 +297,7 @@ fn prune(dir: &Path, source: &str, just_saved: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::share::KEY_FILE;
 
     const DAY_MS: i64 = 86_400_000;
     const NOW: i64 = 20_000 * DAY_MS;

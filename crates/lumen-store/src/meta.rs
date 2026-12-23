@@ -103,7 +103,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 21] = [
     ),
 ];
 const LEASE_MS: i64 = 60_000;
-const OWNERS_DIR: &str = "owners";
+pub(crate) const OWNERS_DIR: &str = "owners";
 const RETENTION_EVERY_MS: i64 = 3_600_000;
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const READERS: usize = 4;

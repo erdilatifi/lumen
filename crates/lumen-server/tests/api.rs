@@ -4293,3 +4293,32 @@ async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
         assert_eq!(event(stream).await["job_id"], "j");
     }
 }
+
+#[tokio::test]
+async fn backup_routes_need_an_admin_of_every_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let admin = key_in(&engine, "admin", &["*"]);
+    let refused = [
+        key_as(&engine, "reader", &["*"], Some(lumen_store::Role::Reader)),
+        key_as(&engine, "editor", &["*"], Some(lumen_store::Role::Editor)),
+        key_as(&engine, "hr-admin", &["hr"], Some(lumen_store::Role::Admin)),
+    ];
+    let saved = dir.path().join("saved");
+    let folder = json!({ "folder": saved.to_string_lossy() });
+    for key in &refused {
+        for (method, uri, body) in [
+            ("GET", "/v1/backup", None),
+            ("POST", "/v1/backup/export", Some(folder.clone())),
+            ("POST", "/v1/backup/restore", Some(folder.clone())),
+            ("DELETE", "/v1/backup/restore", None),
+        ] {
+            let (status, body) = call_as(&engine, key, method, uri, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri} {body}");
+        }
+    }
+    assert!(!saved.exists());
+    let (status, body) = call_as(&engine, &admin, "GET", "/v1/backup", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["restore_pending"], false);
+}

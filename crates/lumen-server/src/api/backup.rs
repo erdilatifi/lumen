@@ -5,7 +5,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_core::{Result, now_ms};
-use lumen_store::Role;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -67,7 +66,7 @@ fn status(data_dir: &Path, daily: Option<PathBuf>) -> Result<BackupStatus> {
 
 #[utoipa::path(get, path = "/v1/backup", responses((status = 200, body = BackupStatus)))]
 pub async fn backup_status(State(e): S, Extension(caller): C) -> ApiResult<Json<BackupStatus>> {
-    caller.require(Role::Admin)?;
+    caller.require_everything()?;
     blocking(e, |e| status(&e.config.data_dir, backup::folder()))
         .await
         .map(Json)
@@ -79,7 +78,7 @@ pub async fn export_everything(
     Extension(caller): C,
     Json(body): Json<BackupFolder>,
 ) -> ApiResult<Json<Exported>> {
-    caller.require(Role::Admin)?;
+    caller.require_everything()?;
     blocking(e, move |e| {
         backup::export(
             &e.store,
@@ -98,7 +97,7 @@ pub async fn prepare_restore(
     Extension(caller): C,
     Json(body): Json<BackupFolder>,
 ) -> ApiResult<StatusCode> {
-    caller.require(Role::Admin)?;
+    caller.require_everything()?;
     blocking(e, move |e| {
         restore::prepare(&e.config.data_dir, Path::new(&body.folder))
     })
@@ -108,7 +107,7 @@ pub async fn prepare_restore(
 
 #[utoipa::path(delete, path = "/v1/backup/restore", responses((status = 204)))]
 pub async fn cancel_restore(State(e): S, Extension(caller): C) -> ApiResult<StatusCode> {
-    caller.require(Role::Admin)?;
+    caller.require_everything()?;
     blocking(e, |e| restore::cancel(&e.config.data_dir))
         .await
         .map(|()| StatusCode::NO_CONTENT)
