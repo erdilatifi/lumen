@@ -13,7 +13,7 @@ use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
@@ -116,16 +116,7 @@ impl Provider {
             .as_deref()
             .and_then(|v| std::env::var(v).ok())
             .filter(|k| !k.is_empty());
-        let builder = || {
-            reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(if local {
-                    Duration::from_millis(300)
-                } else {
-                    Duration::from_secs(5)
-                })
-                .timeout(Duration::from_secs(config.timeout_secs))
-        };
+        let builder = || http_builder(local).timeout(Duration::from_secs(config.timeout_secs));
         let http = if local {
             builder().no_proxy()
         } else {
@@ -184,6 +175,16 @@ impl Provider {
             self.config.name
         )))
     }
+}
+
+pub(crate) fn http_builder(local: bool) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(if local {
+            Duration::from_millis(300)
+        } else {
+            Duration::from_secs(5)
+        })
 }
 
 fn unknown_provider(name: &str) -> Error {
@@ -256,9 +257,9 @@ fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
 
-type LineStream = BoxStream<'static, Result<String>>;
+pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
-fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStream {
+pub(crate) fn lines(response: reqwest::Response, permit: impl Send + 'static) -> LineStream {
     async_stream::try_stream! {
         let _permit = permit;
         let mut bytes = response.bytes_stream();
@@ -289,7 +290,7 @@ fn pass_over(p: &Provider, error: Error, failed: &mut Vec<String>) {
     failed.push(error.to_string());
 }
 
-fn client_error(error: reqwest::Error) -> Error {
+pub(crate) fn client_error(error: reqwest::Error) -> Error {
     let cause = std::error::Error::source(&error).map_or_else(String::new, |c| format!(": {c}"));
     Error::Config(format!("cannot build the HTTP client: {error}{cause}"))
 }

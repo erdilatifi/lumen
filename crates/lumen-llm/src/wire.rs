@@ -10,6 +10,7 @@ use crate::content::Tools;
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const AZURE_API_VERSION: &str = "2024-10-21";
+pub(crate) const CUT_AT_LIMIT: &str = "answer cut at the token limit";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -182,9 +183,7 @@ impl ProviderKind {
                 Some(Stop::Complete)
             }
             "tool_use" | "tool_calls" | "pause_turn" => Some(Stop::Complete),
-            "length" | "max_tokens" | "MAX_TOKENS" => {
-                Some(Stop::Cut("answer cut at the token limit".into()))
-            }
+            "length" | "max_tokens" | "MAX_TOKENS" => Some(Stop::Cut(CUT_AT_LIMIT.into())),
             other => Some(Stop::Cut(format!("answer cut: {}", other.to_lowercase()))),
         }
     }
