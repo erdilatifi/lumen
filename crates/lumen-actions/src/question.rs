@@ -1,7 +1,6 @@
-use crate::action::Action;
+use crate::action::{Action, Fingerprint};
 use crate::class::Class;
 use crate::target::Place;
-use blake3::Hash;
 use std::marker::PhantomData;
 use std::time::{Duration, SystemTime};
 
@@ -13,6 +12,10 @@ pub struct ProjectId(String);
 impl ProjectId {
     pub fn new(id: impl Into<String>) -> Self {
         Self(id.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -29,6 +32,14 @@ impl Task {
             id: id.into(),
         }
     }
+
+    pub fn project(&self) -> &ProjectId {
+        &self.project
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -36,7 +47,7 @@ pub(crate) enum Scope {
     ExactAction {
         task: Task,
         class: Class,
-        action: Hash,
+        action: Fingerprint,
     },
     TaskPlace {
         task: Task,
@@ -106,6 +117,7 @@ pub enum AskedBecause {
     NotAllowedYet,
     AllowanceExpired,
     OutsideTextWasRead,
+    OutcomeUnknown,
     AlwaysAsked,
     ToolHasNoClass,
 }

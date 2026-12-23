@@ -1,4 +1,5 @@
 use crate::class::Class;
+use std::fmt;
 use thiserror::Error;
 use url::Url;
 
@@ -73,6 +74,20 @@ pub enum Target {
     Web(WebAddress),
     OutsideFile(String),
     Service { name: String, address: String },
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Target::Project(path) => write!(f, "project file {}", path.as_str()),
+            Target::ProjectMove { from, to } => {
+                write!(f, "project file {} to {}", from.as_str(), to.as_str())
+            }
+            Target::Web(address) => f.write_str(address.as_str()),
+            Target::OutsideFile(path) => write!(f, "file outside the project {path}"),
+            Target::Service { name, address } => write!(f, "{name}: {address}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

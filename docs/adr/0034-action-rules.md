@@ -24,7 +24,8 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 4. **A yes for one action is bound to all of it.** It holds the task, the class and a BLAKE3 hash of the kind of target and of tool, target and content, each with its length in front. It is removed when used and ends five minutes after it was given.
 5. **Longer permissions** hold the tool and the task or project, and for reads the place. They can have an end. A permission whose start lies in the future, because the clock was set back, does not count.
 6. **After outside text was read in a task**, a permission for the task no longer covers places outside the project. The mark cannot be taken off. Changes to project files stay covered. A place remembered for the project stays covered too, because the user chose it for longer than one task.
-7. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
+7. **An action with an unknown outcome is asked again.** Such an action started and was cut off, so nobody can say whether it happened. No permission for the task or project covers that exact action again in the same task. Only a new yes for it does. A read inside the project changes nothing and stays free.
+8. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
 
 ## Alternatives
 
@@ -41,7 +42,8 @@ The rules hold only if the caller does its part:
 - it resolves links in the file system before it calls a path a project path;
 - it calls `outside_text_was_read` before the model sees text from outside, which includes imported documents and the results of connected tools;
 - it shows the target and the content from the question, and for a change a preview, before it takes a yes;
-- it runs the action from the permit and nothing else.
+- it runs the action from the permit and nothing else;
+- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from what it wrote down.
 
 Known limits:
 

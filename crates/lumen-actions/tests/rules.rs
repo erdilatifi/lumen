@@ -170,3 +170,31 @@ fn outside_text_in_one_task_leaves_another_task_alone() {
     permissions.outside_text_was_read(&Task::new(ProjectId::new("p"), "other"));
     assert!(is_allowed(permissions.decide(&task(), open(page), NOW)));
 }
+
+#[test]
+fn an_unknown_outcome_asks_again_for_that_action_only() {
+    let mut permissions = Permissions::default();
+    match permissions.decide(&task(), write(note()), NOW) {
+        Decision::Ask(Question::PreviewChange(request)) => {
+            permissions.record(request.yes_for_task(NOW, None));
+        }
+        other => panic!("{other:?}"),
+    }
+    permissions.outcome_is_unknown(&task(), write(note()).fingerprint());
+    let request = match permissions.decide(&task(), write(note()), NOW) {
+        Decision::Ask(Question::PreviewChange(request)) => request,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(request.reason(), AskedBecause::OutcomeUnknown);
+    let other = Target::Project(ProjectPath::new("other.md").unwrap());
+    assert!(is_allowed(permissions.decide(&task(), write(other), NOW)));
+    let another_task = Task::new(ProjectId::new("p"), "other");
+    match permissions.decide(&another_task, write(note()), NOW) {
+        Decision::Ask(Question::PreviewChange(request)) => {
+            assert_eq!(request.reason(), AskedBecause::NotAllowedYet);
+        }
+        other => panic!("{other:?}"),
+    }
+    permissions.record(request.yes_once(NOW));
+    assert!(is_allowed(permissions.decide(&task(), write(note()), NOW)));
+}

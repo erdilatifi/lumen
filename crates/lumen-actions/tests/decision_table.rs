@@ -166,6 +166,7 @@ fn decide(row: &str) -> Decision {
     match given {
         "nothing" => {}
         "text" => permissions.outside_text_was_read(&task),
+        "unknown" => permissions.outcome_is_unknown(&task, proposed.fingerprint()),
         given => {
             let (kind, twist) = split_given(given);
             let mut setting = Setting {
@@ -188,7 +189,7 @@ fn decide(row: &str) -> Decision {
                 "expired" if kind == "once" => now = at(YES_LIFETIME),
                 "expired" => now = at(GRANT_LIFETIME),
                 "clock-set-back" => now = at(Duration::ZERO) - Duration::from_secs(1),
-                "" | "used" | "then-text" => {}
+                "" | "used" | "then-text" | "then-unknown" => {}
                 other => panic!("unknown twist {other}"),
             }
             let approval = give(&mut permissions, kind, &setting, stated, claim);
@@ -199,6 +200,7 @@ fn decide(row: &str) -> Decision {
                     Decision::Allowed(_)
                 )),
                 "then-text" => permissions.outside_text_was_read(&task),
+                "then-unknown" => permissions.outcome_is_unknown(&task, proposed.fingerprint()),
                 _ => {}
             }
         }
@@ -211,6 +213,7 @@ fn asked(reason: AskedBecause) -> &'static str {
         AskedBecause::NotAllowedYet => "new",
         AskedBecause::AllowanceExpired => "expired",
         AskedBecause::OutsideTextWasRead => "text",
+        AskedBecause::OutcomeUnknown => "unknown",
         AskedBecause::AlwaysAsked => "always",
         AskedBecause::ToolHasNoClass => "no-class",
     }
