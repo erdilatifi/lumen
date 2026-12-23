@@ -20,7 +20,14 @@ enum Behaviour {
     Panics,
     Hangs,
     BlocksItsThread,
+    WaitsThenWorks,
+    BlocksInPropose,
+    PanicsInPropose,
+    BlocksBeforeItsFuture,
+    PanicsBeforeItsFuture,
 }
+
+const BLOCKED: Duration = Duration::from_secs(2);
 
 struct Fake {
     name: &'static str,
@@ -76,6 +83,11 @@ impl AgentTool for Fake {
     }
 
     fn propose(&self, input: Value) -> std::result::Result<Proposal, String> {
+        match self.behaviour {
+            Behaviour::BlocksInPropose => std::thread::sleep(BLOCKED),
+            Behaviour::PanicsInPropose => panic!("a broken tool"),
+            _ => {}
+        }
         let to = input["to"].as_str().ok_or("\"to\" is missing")?;
         let target = match self.name {
             "send_mail" => Target::Service {
@@ -92,18 +104,32 @@ impl AgentTool for Fake {
     }
 
     fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+        match self.behaviour {
+            Behaviour::BlocksBeforeItsFuture => std::thread::sleep(BLOCKED),
+            Behaviour::PanicsBeforeItsFuture => panic!("a broken tool"),
+            _ => {}
+        }
         async move {
+            if self.behaviour == Behaviour::WaitsThenWorks {
+                self.started.notify_one();
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             let content = String::from_utf8_lossy(action.content()).into_owned();
             locked(&self.ran).push((action.target().to_string(), content));
             self.started.notify_one();
             match self.behaviour {
-                Behaviour::Works => Outcome::Done("text from the tool".into()),
+                Behaviour::Works
+                | Behaviour::WaitsThenWorks
+                | Behaviour::BlocksInPropose
+                | Behaviour::PanicsInPropose
+                | Behaviour::BlocksBeforeItsFuture
+                | Behaviour::PanicsBeforeItsFuture => Outcome::Done("text from the tool".into()),
                 Behaviour::Fails => Outcome::Failed("no such mailbox".into()),
                 Behaviour::CannotTell => Outcome::Unknown("the connection broke".into()),
                 Behaviour::Panics => panic!("a broken tool"),
                 Behaviour::Hangs => std::future::pending().await,
                 Behaviour::BlocksItsThread => {
-                    std::thread::sleep(Duration::from_secs(2));
+                    std::thread::sleep(BLOCKED);
                     Outcome::Done("late".into())
                 }
             }
@@ -174,6 +200,39 @@ struct Silent;
 impl Model for Silent {
     fn turn<'a>(&'a self, _: ChatRequest, _: &'a Tools) -> BoxFuture<'a, Result<TurnStream>> {
         std::future::pending().boxed()
+    }
+}
+
+struct Writes {
+    pieces: usize,
+    asked: StdMutex<Vec<ChatRequest>>,
+    end: Option<&'static str>,
+}
+
+impl Writes {
+    fn endless() -> Self {
+        Self {
+            pieces: usize::MAX,
+            asked: StdMutex::default(),
+            end: None,
+        }
+    }
+
+    fn then_fails(pieces: usize, error: &'static str) -> Self {
+        Self {
+            pieces,
+            end: Some(error),
+            ..Self::endless()
+        }
+    }
+}
+
+impl Model for Writes {
+    fn turn<'a>(&'a self, request: ChatRequest, _: &'a Tools) -> BoxFuture<'a, Result<TurnStream>> {
+        locked(&self.asked).push(request);
+        let text = std::iter::repeat_with(|| Ok(TurnEvent::Text("abc".into()))).take(self.pieces);
+        let end = self.end.map(|error| Err(Error::Upstream(error.into())));
+        async move { Ok(futures::stream::iter(text.chain(end)).boxed()) }.boxed()
     }
 }
 
@@ -800,4 +859,284 @@ async fn the_loop_works_with_a_connected_model_over_http() {
             .unwrap()
             .contains("text from the tool")
     );
+}
+
+#[tokio::test]
+async fn stop_and_the_time_limit_hold_while_the_model_never_pauses() {
+    let agent = agent();
+    for by_hand in [true, false] {
+        let (mut job, _events) = job(Kit::default());
+        job.max_tokens = u32::MAX;
+        job.limits.tokens = u64::MAX;
+        if !by_hand {
+            job.limits.time = Duration::from_millis(100);
+        }
+        let stop = job.stop.clone();
+        let stopping = async {
+            if by_hand {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                stop.press();
+            }
+        };
+        let model = Writes {
+            pieces: 100_000_000,
+            ..Writes::endless()
+        };
+        let started = std::time::Instant::now();
+        let (report, ()) = tokio::join!(agent.run(&model, job), stopping);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        let ending = match by_hand {
+            true => Ending::Stopped,
+            false => Ending::TimeLimit,
+        };
+        assert_eq!(report.unwrap().ending, ending);
+    }
+}
+
+#[tokio::test]
+async fn a_model_that_writes_far_more_than_it_was_asked_for_is_cut_off() {
+    let (mut job, mut events) = job(Kit::default());
+    job.max_tokens = 10;
+    let report = agent().run(&Writes::endless(), job).await.unwrap();
+    assert!(matches!(report.ending, Ending::ModelFailed(why) if why.contains("more than")));
+    let mut shown = 0;
+    while let Some(Event::Text(text)) = events.recv().await {
+        shown += text.len();
+    }
+    assert!((160..2_000).contains(&shown), "{shown}");
+    assert!(report.spent.output >= 10);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn a_tool_that_blocks_before_its_first_wait_does_not_hold_the_loop() {
+    for (behaviour, states_after) in [
+        (Behaviour::BlocksInPropose, vec![]),
+        (Behaviour::BlocksBeforeItsFuture, vec![ActionState::Unknown]),
+    ] {
+        for by_hand in [true, false] {
+            let note = Fake::note(behaviour);
+            let script = Script::new(vec![calls("", &[("read_note", NOTE)])]);
+            let agent = agent();
+            let (mut job, _events) = job(kit(&[&note]));
+            let stop = job.stop.clone();
+            if !by_hand {
+                job.limits.time = Duration::from_millis(100);
+            }
+            let stopping = async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                if by_hand {
+                    stop.press();
+                }
+            };
+            let started = std::time::Instant::now();
+            let (report, ()) = tokio::join!(agent.run(&script, job), stopping);
+            assert!(started.elapsed() < Duration::from_secs(1));
+            let report = report.unwrap();
+            assert_ne!(report.ending, Ending::Answered);
+            assert_eq!(states(&report), states_after);
+            tokio::time::sleep(BLOCKED).await;
+            assert_eq!(note.runs(), 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_tool_that_panics_before_its_first_wait_does_not_end_the_run() {
+    for (behaviour, told) in [
+        (Behaviour::PanicsInPropose, "not a valid call"),
+        (Behaviour::PanicsBeforeItsFuture, "unknown"),
+    ] {
+        let note = Fake::note(behaviour);
+        let script = Script::new(vec![calls("", &[("read_note", NOTE)]), says("ok")]);
+        let (report, _) = run_with(&agent(), &script, &[&note], &[]).await;
+        assert_eq!(report.ending, Ending::Answered);
+        assert_eq!(script.states(), [told]);
+    }
+}
+
+#[tokio::test]
+async fn an_error_is_the_cost_limit_only_when_the_shortened_answer_was_cut() {
+    for (tokens, error, ending) in [
+        (1_500, "here: HTTP 401 Unauthorized", None),
+        (
+            1_500,
+            "here: answer cut at the token limit",
+            Some(Ending::CostLimit),
+        ),
+        (1_000_000, "here: answer cut at the token limit", None),
+    ] {
+        let model = Writes::then_fails(0, error);
+        let (mut job, _events) = job(Kit::default());
+        job.limits.tokens = tokens;
+        job.max_tokens = 1_400;
+        let report = agent().run(&model, job).await.unwrap();
+        let failed = Ending::ModelFailed(format!("upstream: {error}"));
+        assert_eq!(report.ending, ending.unwrap_or(failed), "{tokens} {error}");
+        let asked_for = locked(&model.asked)[0].max_tokens;
+        assert_eq!(asked_for < 1_400, tokens == 1_500);
+    }
+}
+
+#[tokio::test]
+async fn a_turn_that_broke_off_is_paid_for() {
+    let (job, _events) = job(Kit::default());
+    let model = Writes::then_fails(100, "the connection broke");
+    let report = agent().run(&model, job).await.unwrap();
+    assert_eq!(report.spent.output, 100);
+    assert!(report.spent.input > 0);
+}
+
+#[tokio::test]
+async fn after_a_stop_the_work_of_a_tool_does_not_go_on() {
+    let note = Fake::note(Behaviour::WaitsThenWorks);
+    let script = Script::new(vec![calls("", &[("read_note", NOTE)])]);
+    let agent = agent();
+    let (job, _events) = job(kit(&[&note]));
+    let stop = job.stop.clone();
+    let stopping = async {
+        note.started.notified().await;
+        stop.press();
+    };
+    let (report, ()) = tokio::join!(agent.run(&script, job), stopping);
+    assert_eq!(states(&report.unwrap()), [ActionState::Unknown]);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(note.runs(), 0);
+}
+
+#[tokio::test]
+async fn questions_are_listed_only_for_their_task() {
+    let mail = Fake::mail(Behaviour::Works);
+    let script = Script::new(vec![calls("", &[("send_mail", ANN)])]);
+    let agent = agent();
+    let (job, mut events) = job(kit(&[&mail]));
+    let stop = job.stop.clone();
+    let looking = async {
+        while !matches!(events.recv().await, Some(Event::Asked(_))) {}
+        assert_eq!(agent.pending(&task()).len(), 1);
+        for other in [("p", "other"), ("other", "t")] {
+            let other = Task::new(ProjectId::new(other.0), other.1);
+            assert!(agent.pending(&other).is_empty());
+        }
+        stop.press();
+    };
+    let (report, ()) = tokio::join!(agent.run(&script, job), looking);
+    report.unwrap();
+}
+
+#[tokio::test]
+async fn only_a_done_action_is_told_as_a_success() {
+    for (behaviour, is_error) in [
+        (Behaviour::Works, false),
+        (Behaviour::Fails, true),
+        (Behaviour::CannotTell, true),
+    ] {
+        let note = Fake::note(behaviour);
+        let script = Script::new(vec![calls("", &[("read_note", NOTE)]), says("ok")]);
+        run_with(&agent(), &script, &[&note], &[]).await;
+        let asked = locked(&script.asked);
+        let Content::Parts(parts) = &asked[1].messages.last().unwrap().content else {
+            panic!("no results");
+        };
+        assert!(matches!(&parts[0], Part::ToolResult(result) if result.is_error == is_error));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_run_is_longer_than_a_day() {
+    let (mut job, _events) = job(Kit::default());
+    job.limits.time = Duration::MAX;
+    let started = tokio::time::Instant::now();
+    let report = agent().run(&Silent, job).await.unwrap();
+    assert_eq!(report.ending, Ending::TimeLimit);
+    let day = Duration::from_secs(24 * 60 * 60);
+    assert!((day..day + Duration::from_secs(1)).contains(&started.elapsed()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_holds_while_a_connection_is_flooded_without_a_line_break() {
+    let flood = || {
+        let piece = axum::body::Bytes::from(vec![b'x'; 16 * 1024]);
+        let pieces = std::iter::repeat_with(move || Ok::<_, std::io::Error>(piece.clone()));
+        axum::body::Body::from_stream(futures::stream::iter(pieces))
+    };
+    let app = axum::Router::new().route(
+        "/chat/completions",
+        axum::routing::post(move || async move { flood() }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let provider = json!({"name": "here", "base_url": url, "model": "m", "timeout_secs": 5});
+    let client = lumen_llm::LlmClient::new(vec![serde_json::from_value(provider).unwrap()]);
+    let model = Connected {
+        client: &client.unwrap(),
+        provider: "here".into(),
+        model: None,
+        policy: lumen_core::types::LlmPolicy::LocalOnly,
+    };
+    let (job, _events) = job(Kit::default());
+    let started = std::time::Instant::now();
+    let report = agent().run(&model, job).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(matches!(report.ending, Ending::ModelFailed(why) if why.contains("does not end")));
+
+    let (mut job, _events) = super::tests::job(Kit::default());
+    job.limits.time = Duration::from_millis(20);
+    let report = agent().run(&model, job).await.unwrap();
+    assert_eq!(report.ending, Ending::TimeLimit);
+}
+
+struct JustBefore {
+    tool: Arc<Fake>,
+    the_decision: Box<dyn Fn() + Send + Sync>,
+}
+
+impl AgentTool for JustBefore {
+    fn tool(&self) -> Tool {
+        self.tool.tool()
+    }
+
+    fn description(&self) -> &str {
+        self.tool.description()
+    }
+
+    fn parameters(&self) -> Value {
+        self.tool.parameters()
+    }
+
+    fn propose(&self, input: Value) -> std::result::Result<Proposal, String> {
+        self.tool.propose(input)
+    }
+
+    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+        self.tool.clone().run(action)
+    }
+
+    fn brings_outside_text(&self) -> bool {
+        (self.the_decision)();
+        true
+    }
+}
+
+#[tokio::test]
+async fn nothing_starts_when_the_run_ended_between_the_decision_and_the_start() {
+    for ending in [Ending::Stopped, Ending::TimeLimit] {
+        let (mut job, _events) = job(Kit::default());
+        job.limits.time = Duration::from_millis(500);
+        let stop = (ending == Ending::Stopped).then(|| job.stop.clone());
+        let note = Fake::note(Behaviour::Works);
+        let tool = JustBefore {
+            tool: note.clone(),
+            the_decision: Box::new(move || match &stop {
+                Some(stop) => stop.press(),
+                None => std::thread::sleep(Duration::from_millis(600)),
+            }),
+        };
+        job.kit = Kit::new([Arc::new(tool) as Arc<dyn AgentTool>]).unwrap();
+        let script = Script::new(vec![calls("", &[("read_note", NOTE)])]);
+        let report = agent().run(&script, job).await.unwrap();
+        assert_eq!(report.ending, ending);
+        assert_eq!(states(&report), [ActionState::Refused]);
+        assert_eq!(note.runs(), 0);
+    }
 }
