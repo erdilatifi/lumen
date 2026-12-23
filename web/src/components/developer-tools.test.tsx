@@ -128,6 +128,14 @@ describe("Developer tools", { timeout: 20_000 }, () => {
     });
   });
 
+  it("holds the connection badge still while connected", async () => {
+    vi.mocked(fetch).mockImplementation(async (url) => new Response("null", { status: String(url).endsWith("/health") ? 200 : 404 }));
+    await open("/share");
+    const badge = await screen.findByRole("button", { name: "live" });
+    expect(badge.querySelectorAll('[class*="animate-"]')).toHaveLength(0);
+    vi.mocked(fetch).mockImplementation(async () => new Response("null", { status: 404 }));
+  });
+
   it("remembers the choice on the device", async () => {
     useApp.getState().setDeveloperTools(true);
     const saved = localStorage.getItem("lumen.app")!;
