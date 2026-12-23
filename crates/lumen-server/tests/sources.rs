@@ -275,7 +275,7 @@ async fn an_answer_names_a_renamed_file_by_its_new_name() {
 
 const NOTE: &str = "The harbour crane is painted green every spring.";
 const CRANE: &str = "What colour is the harbour crane?";
-const SCAN: &[u8] = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << >> >>\nendobj\n4 0 obj\n<< /Length 9 >>\nstream\n0 0 9 9 re\nendstream\nendobj\ntrailer\n<< /Size 5 /Root 1 0 R >>\n%%EOF\n";
+const SCAN: &[u8] = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << >> >>\nendobj\n4 0 obj\n<< /Length 10 >>\nstream\n0 0 9 9 re\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000215 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n275\n%%EOF\n";
 const LOCKED: &[u8] = b"\xD0\xCF\x11\xE0..E\0n\0c\0r\0y\0p\0t\0e\0d\0P\0a\0c\0k\0a\0g\0e\0";
 
 struct Shelf {
@@ -396,7 +396,7 @@ impl Shelf {
         assert_eq!(status, StatusCode::OK, "{body}");
         let hits = body["hits"].as_array().unwrap();
         hits.iter()
-            .map(|h| h["uri"].as_str().unwrap().to_string())
+            .map(|h| h["document_uri"].as_str().unwrap().to_string())
             .collect()
     }
 
