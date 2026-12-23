@@ -254,9 +254,9 @@ fn support_needs_a_supported_sentence_and_a_real_current_place() {
         refused(s.record_support(HERE, &claim, &wrong, &by("c")));
     }
     let unsupported = add_claim(s, "t2", Some(&d.collection), "unsupported");
-    refused(s.record_support(HERE, &unsupported, &[rule.clone()], &by("c")));
+    refused(s.record_support(HERE, &unsupported, std::slice::from_ref(&rule), &by("c")));
     assert_eq!(d.count("claim_evidence") + d.count("spans"), 0);
-    s.record_support(HERE, &claim, &[rule.clone()], &by("c"))
+    s.record_support(HERE, &claim, std::slice::from_ref(&rule), &by("c"))
         .unwrap();
     refused(s.record_support(HERE, &claim, &[rule], &by("c")));
 }
@@ -267,7 +267,10 @@ fn only_a_check_of_the_newest_event_ends_dirty() {
     let doc = d.write("a.md", TEXT);
     let rule = place(&doc, TEXT, RULE);
     let s = &d.store;
-    let (kept, gone) = (d.live("t1", &[rule.clone()]), d.live("t2", &[rule.clone()]));
+    let (kept, gone) = (
+        d.live("t1", std::slice::from_ref(&rule)),
+        d.live("t2", std::slice::from_ref(&rule)),
+    );
     let supported = CheckResult::Supported(vec![rule]);
     let seen = d.verdict(&kept).last_event;
     refused(s.finish_check(HERE, &kept, seen, &supported, &by("second")));
@@ -345,7 +348,7 @@ fn another_workspace_sees_and_changes_nothing() {
         .unwrap();
     let doc = d.write("a.md", TEXT);
     let rule = place(&doc, TEXT, RULE);
-    let claim = d.live("t1", &[rule.clone()]);
+    let claim = d.live("t1", std::slice::from_ref(&rule));
     d.make_dirty(&claim);
     let last = d.verdict(&claim).last_event;
     assert_eq!(s.support("far", &claim).unwrap(), Support::Unknown);
@@ -354,11 +357,11 @@ fn another_workspace_sees_and_changes_nothing() {
     not_found(s.claim_places("far", &claim));
     not_found(s.verdict_events("far", &claim));
     not_found(s.finish_check("far", &claim, last, &CheckResult::NotSupported, &by("c")));
-    not_found(s.record_support("far", &claim, &[rule.clone()], &by("c")));
+    not_found(s.record_support("far", &claim, std::slice::from_ref(&rule), &by("c")));
     let theirs = add_claim(s, "t2", Some("theirs"), SUPPORTED);
-    not_found(s.record_support("far", &theirs, &[rule.clone()], &by("c")));
+    not_found(s.record_support("far", &theirs, std::slice::from_ref(&rule), &by("c")));
     let nowhere = add_claim(s, "t3", None, SUPPORTED);
-    not_found(s.record_support("far", &nowhere, &[rule.clone()], &by("c")));
+    not_found(s.record_support("far", &nowhere, std::slice::from_ref(&rule), &by("c")));
     s.record_support(HERE, &nowhere, &[rule], &by("c")).unwrap();
 }
 
