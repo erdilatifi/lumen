@@ -1928,7 +1928,11 @@ impl Store {
     }
 
     pub fn backup_into(&self, dest: &Path) -> Result<()> {
-        upgrade::copy_into(&self.read(), dest)
+        let dest = dest
+            .to_str()
+            .ok_or_else(|| Error::Invalid(format!("{} is not valid UTF-8", dest.display())))?;
+        self.read().execute("VACUUM INTO ?1", [dest]).map_err(db)?;
+        Ok(())
     }
 
     pub fn record_audit(&self, actor: &str, method: &str, path: &str, status: u16) -> Result<()> {

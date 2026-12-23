@@ -1,8 +1,10 @@
+use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lumen_core::{Error, Result};
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use crate::meta::{BUSY_TIMEOUT, MIGRATIONS, SCHEMA, busy, db};
@@ -11,6 +13,8 @@ pub(crate) const LATEST: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
 const COPIES_KEPT: usize = 3;
 const SPARE_BYTES: u64 = 64 << 20;
 const WAIT_FOR_ANOTHER_UPGRADE: Duration = Duration::from_secs(3600);
+const PROGRESS_STEPS: u32 = 10;
+const PROGRESS_LOG_EVERY: Duration = Duration::from_secs(2);
 const PREFIX: &str = "before-";
 const PARTIAL: &str = ".partial";
 
@@ -18,6 +22,8 @@ const PARTIAL: &str = ".partial";
 enum Step {
     Waiting,
     Copying(u64),
+    Progress(u64),
+    Checking,
     Copied,
     Migrated(i64),
 }
@@ -53,15 +59,8 @@ pub(crate) fn refuse_newer(path: &Path) -> Result<()> {
     found.map_or(Ok(()), |v| known(v, path))
 }
 
-pub(crate) fn copy_into(conn: &Connection, dest: &Path) -> Result<()> {
-    let dest = dest
-        .to_str()
-        .ok_or_else(|| Error::Invalid(format!("{} is not valid UTF-8", dest.display())))?;
-    conn.execute("VACUUM INTO ?1", [dest]).map_err(db)?;
-    Ok(())
-}
-
 pub(crate) fn run(conn: &Connection, path: &Path) -> Result<()> {
+    let logged = Cell::new(Instant::now());
     run_with(
         conn,
         path,
@@ -75,6 +74,13 @@ pub(crate) fn run(conn: &Connection, path: &Path) -> Result<()> {
                     "the database needs an upgrade; saving a copy of {} MB first",
                     megabytes(bytes)
                 ),
+                Step::Progress(percent) => {
+                    if logged.get().elapsed() >= PROGRESS_LOG_EVERY {
+                        logged.set(Instant::now());
+                        tracing::info!("{percent}% of the copy is written");
+                    }
+                }
+                Step::Checking => tracing::info!("the copy is written; checking it"),
                 Step::Copied => tracing::info!("the copy is saved and checked; upgrading"),
                 Step::Migrated(version) => tracing::debug!("applied schema version {version}"),
             },
@@ -94,7 +100,7 @@ fn run_with(conn: &Connection, path: &Path, hooks: &Hooks) -> Result<()> {
     let done = apply(tx, old, hooks);
     if let Some(copy) = copy {
         let tidied = match &done {
-            Ok(()) => remove_old(&backups(path)),
+            Ok(()) => remove_old(&backups(path), Some(&copy)),
             Err(_) => fs::remove_file(&copy).map_err(Error::from),
         };
         if let Err(e) = tidied {
@@ -108,12 +114,9 @@ fn begin<'a>(conn: &'a Connection, hooks: &Hooks) -> Result<Transaction<'a>> {
     let started = Instant::now();
     let mut waiting = false;
     loop {
+        let upgrading = version(conn)? < LATEST;
         match Transaction::new_unchecked(conn, TransactionBehavior::Immediate) {
-            Err(e)
-                if busy(&e)
-                    && started.elapsed() < WAIT_FOR_ANOTHER_UPGRADE
-                    && version(conn)? < LATEST =>
-            {
+            Err(e) if busy(&e) && upgrading && started.elapsed() < WAIT_FOR_ANOTHER_UPGRADE => {
                 if !waiting {
                     waiting = true;
                     (hooks.at)(Step::Waiting);
@@ -160,8 +163,9 @@ fn save_copy(path: &Path, old: i64, hooks: &Hooks) -> Result<PathBuf> {
     let size = size.unsigned_abs();
     let dir = backups(path);
     fs::create_dir_all(&dir)?;
+    sync_entries(path.parent())?;
     remove_partial(&dir)?;
-    remove_old(&dir)?;
+    remove_old(&dir, None)?;
     let need = size + size / 10 + SPARE_BYTES;
     let free = (hooks.free)(&dir)?;
     if free < need {
@@ -187,15 +191,15 @@ fn save_copy(path: &Path, old: i64, hooks: &Hooks) -> Result<PathBuf> {
     let saved = File::create(&partial)
         .and_then(|_| fs::set_permissions(&partial, fs::metadata(path)?.permissions()))
         .map_err(Error::from)
-        .and_then(|()| copy_into(&source, &partial))
-        .and_then(|()| check(&partial, old))
+        .and_then(|()| copy_pages(&source, &partial, hooks))
+        .and_then(|()| {
+            (hooks.at)(Step::Checking);
+            check(&partial, old)
+        })
         .and_then(|()| {
             OpenOptions::new().write(true).open(&partial)?.sync_all()?;
             fs::rename(&partial, &copy)?;
-            if cfg!(unix) {
-                File::open(&dir)?.sync_all()?;
-            }
-            Ok(())
+            sync_entries(Some(&dir))
         });
     if let Err(e) = saved {
         let _ = fs::remove_file(&partial);
@@ -206,6 +210,42 @@ fn save_copy(path: &Path, old: i64, hooks: &Hooks) -> Result<PathBuf> {
     }
     (hooks.at)(Step::Copied);
     Ok(copy)
+}
+
+fn copy_pages(source: &Connection, dest: &Path, hooks: &Hooks) -> Result<()> {
+    let pages: u32 = source
+        .query_row("PRAGMA page_count", [], |r| r.get(0))
+        .map_err(db)?;
+    let per_step = pages.div_ceil(PROGRESS_STEPS).cast_signed();
+    let mut dest = Connection::open(dest).map_err(db)?;
+    let mut moved = Instant::now();
+    let backup = Backup::new(source, &mut dest).map_err(db)?;
+    loop {
+        match backup.step(per_step).map_err(db)? {
+            StepResult::Done => break,
+            StepResult::More => {
+                moved = Instant::now();
+                let left = backup.progress();
+                let total = u64::from(left.pagecount.unsigned_abs().max(1));
+                let done = total.saturating_sub(left.remaining.unsigned_abs().into());
+                (hooks.at)(Step::Progress(done * 100 / total));
+            }
+            _ if moved.elapsed() < BUSY_TIMEOUT => std::thread::sleep(Duration::from_millis(10)),
+            _ => return Err(Error::Storage("the database stayed locked".into())),
+        }
+    }
+    drop(backup);
+    dest.execute_batch("PRAGMA journal_mode=DELETE;")
+        .map_err(db)
+}
+
+fn sync_entries(dir: Option<&Path>) -> Result<()> {
+    if cfg!(unix)
+        && let Some(dir) = dir.filter(|d| !d.as_os_str().is_empty())
+    {
+        File::open(dir)?.sync_all()?;
+    }
+    Ok(())
 }
 
 fn check(copy: &Path, old: i64) -> Result<()> {
@@ -241,10 +281,14 @@ fn remove_partial(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn remove_old(dir: &Path) -> Result<()> {
+fn remove_old(dir: &Path, made: Option<&Path>) -> Result<()> {
     let mut names = copies(dir)?;
     names.retain(|n| n.ends_with(".db"));
-    names.sort_by(|a, b| b.rsplit('-').next().cmp(&a.rsplit('-').next()));
+    let made = made.and_then(Path::file_name).and_then(|n| n.to_str());
+    names.sort_by_key(|n| {
+        let time = n.rsplit('-').next().unwrap_or_default().to_owned();
+        std::cmp::Reverse((Some(n.as_str()) == made, time))
+    });
     for name in names.iter().skip(COPIES_KEPT) {
         fs::remove_file(dir.join(name))?;
     }
@@ -268,6 +312,7 @@ mod tests {
 
     const CHILD_DATABASE: &str = "LUMEN_TEST_UPGRADE_DATABASE";
     const CHILD_STOP: &str = "LUMEN_TEST_UPGRADE_STOP";
+    const CHILD_RUNS_ON: &str = "LUMEN_TEST_UPGRADE_RUNS_ON";
     const PLENTY: u64 = 1 << 40;
 
     fn copies_of(path: &Path) -> Vec<PathBuf> {
@@ -435,7 +480,9 @@ mod tests {
         let message = failed.unwrap_err().to_string();
         assert!(message.contains("could not be saved"), "{message}");
         assert!(message.contains("was not changed"), "{message}");
-        assert_eq!(*steps.borrow(), [Step::Copying(before.len() as u64)]);
+        let steps = steps.into_inner();
+        assert_eq!(steps.first(), Some(&Step::Copying(before.len() as u64)));
+        assert_eq!(steps.last(), Some(&Step::Checking));
         assert_eq!(copies_of(&path), Vec::<PathBuf>::new());
         assert_eq!(fs::read(&path).unwrap(), before);
     }
@@ -476,6 +523,86 @@ mod tests {
         assert_eq!(dump(&path), before);
         assert_eq!(version_of(&path), 21);
         assert_eq!(copies_of(&path), older);
+    }
+
+    #[test]
+    fn the_copy_of_this_upgrade_stays_when_older_copies_are_dated_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 21);
+        let before = dump(&path);
+        fs::create_dir(backups(&path)).unwrap();
+        for day in 1..=3 {
+            let name = format!("before-0.1.{day}-2999010{day}T000000000Z.db");
+            fs::write(backups(&path).join(name), "").unwrap();
+        }
+        let older = copies_of(&path);
+        Store::open(&path).unwrap();
+        let mut copies = copies_of(&path);
+        assert_eq!(copies.len(), COPIES_KEPT);
+        copies.retain(|c| !older.contains(c));
+        assert_eq!(copies.len(), 1);
+        assert_eq!(dump(&copies[0]), before);
+    }
+
+    #[test]
+    fn a_waiting_process_goes_on_when_the_upgrade_ends_and_the_database_is_busy_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 21);
+        let other = open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let shared = &path;
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(move || upgrade_with(shared, PLENTY, &|_| {}));
+            std::thread::sleep(Duration::from_secs(1));
+            other
+                .execute_batch(&format!(
+                    "PRAGMA user_version = {LATEST}; COMMIT; BEGIN IMMEDIATE"
+                ))
+                .unwrap();
+            std::thread::sleep(BUSY_TIMEOUT + Duration::from_secs(1));
+            other.execute_batch("COMMIT").unwrap();
+            waiting.join().unwrap().unwrap();
+        });
+    }
+
+    #[test]
+    fn a_disk_that_fills_during_the_migration_leaves_the_old_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 11);
+        let before = dump(&path);
+        let conn = open(&path).unwrap();
+        let pages: i64 = conn
+            .query_row("PRAGMA page_count", [], |r| r.get(0))
+            .unwrap();
+        conn.query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(()))
+            .unwrap();
+        let failed = run(&conn, &path);
+        assert!(failed.unwrap_err().to_string().contains("full"));
+        drop(conn);
+        assert_eq!(version_of(&path), 11);
+        assert_eq!(dump(&path), before);
+        assert_eq!(copies_of(&path), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn the_copy_reports_its_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 21);
+        let steps = RefCell::new(Vec::new());
+        upgrade_with(&path, PLENTY, &|s| steps.borrow_mut().push(s)).unwrap();
+        let steps = steps.into_inner();
+        let percents: Vec<u64> = steps
+            .iter()
+            .filter_map(|s| match s {
+                Step::Progress(percent) => Some(*percent),
+                _ => None,
+            })
+            .collect();
+        assert!(percents.len() >= 5, "{steps:?}");
+        assert!(percents.is_sorted_by(|a, b| a < b), "{percents:?}");
+        assert!(percents.iter().all(|p| (1..100).contains(p)));
+        let checking = steps.iter().position(|s| *s == Step::Checking).unwrap();
+        assert_eq!(steps[checking + 1], Step::Copied);
     }
 
     #[test]
@@ -533,7 +660,10 @@ mod tests {
         let original = older_database(dir.path(), 21);
         let path = dir.path().join("restored").join("lumen.db");
         fs::create_dir(path.parent().unwrap()).unwrap();
-        copy_into(&open(&original).unwrap(), &path).unwrap();
+        Connection::open(&original)
+            .unwrap()
+            .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
         assert_eq!(journal_mode(&path), "delete");
         let (started, copying) = mpsc::channel();
         let shared = &path;
@@ -564,53 +694,94 @@ mod tests {
         };
         let stop: usize = stop.parse().unwrap();
         let seen = AtomicUsize::new(0);
+        let held = std::env::var_os(CHILD_RUNS_ON).is_none();
         let _ = upgrade_with(Path::new(&path), PLENTY, &|_| {
             if seen.fetch_add(1, Ordering::SeqCst) == stop {
                 fs::write(Path::new(&path).with_extension("reached"), "").unwrap();
-                std::thread::sleep(Duration::from_secs(60));
+                if held {
+                    std::thread::sleep(Duration::from_secs(60));
+                }
             }
         });
     }
 
-    fn killed_at(path: &Path, stop: usize) {
+    fn killed_at(path: &Path, stop: usize, runs_on_for: Option<Duration>) {
         let reached = path.with_extension("reached");
-        let mut child = Command::new(std::env::current_exe().unwrap())
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
             .args(["--exact", "upgrade::tests::child_that_is_stopped"])
             .env(CHILD_DATABASE, path)
             .env(CHILD_STOP, stop.to_string())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        while !reached.exists() {
-            assert!(
-                child.try_wait().unwrap().is_none(),
-                "ended before step {stop}"
-            );
-            std::thread::sleep(Duration::from_millis(5));
+            .stderr(Stdio::null());
+        if runs_on_for.is_some() {
+            command.env(CHILD_RUNS_ON, "1");
         }
+        let mut child = command.spawn().unwrap();
+        while !reached.exists() {
+            let ended = child.try_wait().unwrap().is_some();
+            assert!(!ended || reached.exists(), "ended before step {stop}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(runs_on_for.unwrap_or_default());
         child.kill().unwrap();
         child.wait().unwrap();
         fs::remove_file(reached).unwrap();
     }
 
+    fn steps_of_an_upgrade(from: i64) -> usize {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), from);
+        let steps = AtomicUsize::new(0);
+        upgrade_with(&path, PLENTY, &|_| {
+            steps.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+        steps.into_inner()
+    }
+
     #[test]
-    fn a_process_killed_at_any_step_leaves_the_old_database() {
-        let steps = 2 + MIGRATIONS.iter().filter(|(v, _)| *v > 11).count();
-        for stop in 0..steps {
+    fn fifty_forced_stops_during_an_upgrade_from_0_1_2_lose_nothing() {
+        const RELEASE_0_1_2: i64 = 9;
+        let steps = steps_of_an_upgrade(RELEASE_0_1_2);
+        assert!(steps <= 40, "{steps} steps do not fit in the held stops");
+        for attempt in 0..50 {
             let dir = tempfile::tempdir().unwrap();
-            let path = older_database(dir.path(), 11);
+            let path = older_database(dir.path(), RELEASE_0_1_2);
             let before = dump(&path);
-            killed_at(&path, stop);
-            assert_eq!(version_of(&path), 11, "step {stop}");
-            assert_eq!(dump(&path), before, "step {stop}");
-            check(&path, 11).unwrap();
-            for copy in copies_of(&path) {
-                assert_eq!(dump(&copy), before, "step {stop}");
+            if attempt < 40 {
+                killed_at(&path, attempt % steps, None);
+                assert_eq!(version_of(&path), RELEASE_0_1_2, "stop {attempt}");
+            } else {
+                let stop = if attempt % 2 == 0 { 0 } else { steps - 1 };
+                let delay = Duration::from_micros(700 * (attempt as u64 - 40));
+                killed_at(&path, stop, Some(delay));
+            }
+            let stopped_at = version_of(&path);
+            assert!(
+                stopped_at == RELEASE_0_1_2 || stopped_at == LATEST,
+                "stop {attempt} left version {stopped_at}"
+            );
+            if stopped_at == RELEASE_0_1_2 {
+                assert_eq!(dump(&path), before, "stop {attempt}");
             }
             let store = Store::open(&path).unwrap();
-            assert_eq!(store.collections().unwrap().len(), 2);
+            assert_eq!(store.collections().unwrap().len(), 2, "stop {attempt}");
+            drop(store);
             assert_eq!(version_of(&path), LATEST);
+            let sound: String = Connection::open(&path)
+                .unwrap()
+                .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(sound, "ok", "stop {attempt}");
+            let whole: Vec<_> = copies_of(&path)
+                .into_iter()
+                .filter(|c| c.extension().is_some_and(|e| e == "db"))
+                .collect();
+            assert!(!whole.is_empty(), "stop {attempt}");
+            for copy in whole {
+                assert_eq!(dump(&copy), before, "stop {attempt}");
+            }
         }
     }
 
@@ -619,8 +790,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), 21);
         let before = dump(&path);
+        let copied = steps_of_an_upgrade(21) - 2;
         for _ in 0..6 {
-            killed_at(&path, 2);
+            killed_at(&path, copied, None);
         }
         assert_eq!(dump(&path), before);
         assert_eq!(copies_of(&path).len(), COPIES_KEPT + 1);
