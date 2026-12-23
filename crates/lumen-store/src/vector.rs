@@ -21,6 +21,9 @@ pub trait VectorIndex: Send + Sync {
         Box::pin(async move { Ok(self.len().await? == 0) })
     }
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>>;
+    fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
+        Box::pin(async { Ok(0) })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +162,7 @@ struct Inner {
     scales: Vec<f32>,
     slacks: Vec<f32>,
     rows: HashMap<u64, usize>,
+    lost: usize,
 }
 
 impl Inner {
@@ -295,6 +299,7 @@ impl FlatIndex {
             scales: Vec::with_capacity(count),
             slacks: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
+            lost: self.recorded().saturating_sub(count),
         };
         file.seek(SeekFrom::Start(0)).map_err(io)?;
         let mut reader = BufReader::with_capacity(1 << 20, &mut *file);
@@ -310,6 +315,18 @@ impl FlatIndex {
         *inner = fresh;
         self.seen.store(generation, Ordering::Release);
         Ok(())
+    }
+
+    fn recorded(&self) -> usize {
+        std::fs::read_to_string(self.path.with_extension("rows"))
+            .ok()
+            .and_then(|rows| rows.parse().ok())
+            .unwrap_or(0)
+    }
+
+    fn record(&self, inner: &Inner) -> Result<()> {
+        let rows = inner.ids.len() + inner.lost;
+        std::fs::write(self.path.with_extension("rows"), rows.to_string()).map_err(io)
     }
 
     fn width(&self) -> usize {
@@ -377,6 +394,7 @@ impl FlatIndex {
             self.write_row(&mut file, row, *id, v)?;
         }
         file.flush().map_err(io)?;
+        self.record(&inner)?;
         self.advance()
     }
 
@@ -413,6 +431,7 @@ impl FlatIndex {
             inner.scales.pop();
             inner.slacks.pop();
         }
+        self.record(&inner)?;
         file.set_len((inner.ids.len() * self.row_bytes()) as u64)
             .map_err(io)?;
         file.flush().map_err(io)?;
@@ -533,6 +552,17 @@ impl VectorIndex for FlatIndex {
 
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
         Box::pin(async move { self.vectors_sync(limit) })
+    }
+
+    fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
+        Box::pin(async move {
+            let _shared = self.current(false)?;
+            Ok(self
+                .inner
+                .read()
+                .map_err(|e| Error::Storage(e.to_string()))?
+                .lost)
+        })
     }
 }
 
@@ -708,6 +738,27 @@ pub mod conformance {
         let index = FlatIndex::open(dir.path(), 16).unwrap();
         assert_eq!(index.len().await.unwrap(), 2);
         assert_eq!(index.search(&vector(3, 16), 1).await.unwrap()[0].0, 3);
+    }
+
+    #[tokio::test]
+    async fn lost_rows_are_counted_until_the_index_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || FlatIndex::open(dir.path(), 16).unwrap();
+        let index = open();
+        index
+            .upsert(&[(1, vector(1, 16)), (2, vector(2, 16)), (3, vector(3, 16))])
+            .await
+            .unwrap();
+        index.delete(&[2]).await.unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 0);
+
+        let file = OpenOptions::new().write(true).open(index.path()).unwrap();
+        file.set_len(index.row_bytes() as u64).unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 1);
+
+        open().upsert(&[(4, vector(4, 16))]).await.unwrap();
+        open().delete(&[1]).await.unwrap();
+        assert_eq!(open().lost_rows().await.unwrap(), 1);
     }
 
     #[tokio::test]

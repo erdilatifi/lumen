@@ -18,7 +18,7 @@ A model file in the models folder is broken: the model does not load, and the me
 
 ## Damaged search index
 
-Search stops with `the search index of collection '<name>'`, followed by what is wrong: a file of the index cannot be read, the keyword index is empty, or the vector file holds fewer entries than the database holds chunks for it. Stop Lumen, delete the folder the message names, start Lumen again and index the collection's sources again. Your documents are kept, and cached embeddings are used again. Lumen never deletes an index by itself. Covered by `crates/lumen-server/tests/bad_days.rs`.
+Search stops with `the search index of collection '<name>'`, followed by what is wrong: a file of the index cannot be read, the index is empty although the database holds chunks for it, or the vector file holds fewer entries than were written to it. Stop Lumen, delete the folder the message names, start Lumen again and index the collection's sources again. Your documents are kept, and cached embeddings are used again. Lumen never deletes an index by itself. Covered by `crates/lumen-server/tests/bad_days.rs`.
 
 ## No network
 

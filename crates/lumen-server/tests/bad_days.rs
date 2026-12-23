@@ -422,7 +422,7 @@ async fn a_removed_vector_file_is_named_and_is_rebuilt_with_the_index() {
         let engine = open(dir.path());
         assert_eq!(documents(&engine), HANDBOOK.len());
         let error = search_error(&engine, true, false).await;
-        assert_names_the_repair(&error, &index, "has no vector entries");
+        assert_names_the_repair(&error, &index, "has lost 3 vector entries");
         assert!(says(
             &search(&engine, "warranty", false, true).await,
             "two years"
@@ -447,15 +447,74 @@ async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
         let engine = open(dir.path());
         assert_eq!(documents(&engine), HANDBOOK.len());
         let error = search_error(&engine, true, false).await;
-        assert_names_the_repair(&error, &index, "has only ");
-        let error = search_error(&engine, true, true).await;
-        assert_names_the_repair(&error, &index, "vector entries");
+        assert_names_the_repair(&error, &index, "has lost 2 vector entries");
         assert!(says(
             &search(&engine, "warranty", false, true).await,
             "two years"
         ));
+        let mut docs = handbook();
+        docs.push(source("returns.md", "# Returns\n\nReturns need a receipt."));
+        ingest(&engine, docs).await;
+        let error = search_error(&engine, true, true).await;
+        assert_names_the_repair(&error, &index, "has lost 2 vector entries");
     }
     remove_the_index_and_index_again(dir.path(), &index).await;
+}
+
+#[tokio::test]
+async fn an_index_without_a_row_record_still_searches_and_names_a_missing_vector_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    std::fs::remove_file(index.join("vectors").join("vectors.rows")).unwrap();
+    assert_eq!(
+        search(&open(dir.path()), "warranty", true, false)
+            .await
+            .len(),
+        HANDBOOK.len()
+    );
+
+    std::fs::remove_file(index.join("vectors").join("vectors.f32")).unwrap();
+    let error = search_error(&open(dir.path()), true, false).await;
+    assert_names_the_repair(&error, &index, "has no vector entries");
+}
+
+#[tokio::test]
+async fn a_failed_indexing_does_not_stop_search_after_another_source_is_indexed() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path());
+    ingest(&engine, handbook()).await;
+
+    database(dir.path())
+        .execute_batch(
+            "CREATE TRIGGER full BEFORE INSERT ON embedding_cache
+             BEGIN SELECT RAISE(FAIL, 'disk full'); END",
+        )
+        .unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let error = engine
+        .ingest(
+            &collection(&engine),
+            revised_handbook().into(),
+            &pipeline,
+            |_, _| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("disk full"), "{error}");
+    database(dir.path())
+        .execute_batch("DROP TRIGGER full")
+        .unwrap();
+
+    ingest(
+        &engine,
+        vec![source("returns.md", "# Returns\n\nReturns need a receipt.")],
+    )
+    .await;
+    assert!(says(
+        &search(&engine, "returns receipt", true, false).await,
+        "need a receipt"
+    ));
 }
 
 fn damage_model(dir: &Path, id: &str) -> PathBuf {
