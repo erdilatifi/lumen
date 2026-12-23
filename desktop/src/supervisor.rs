@@ -19,6 +19,8 @@ use crate::session::Session;
 const START_LIMIT: Duration = Duration::from_secs(120);
 const LEAVE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
+const STARTING: Duration = Duration::from_millis(20);
+const WATCHING: Duration = Duration::from_millis(500);
 const CALM: Duration = Duration::from_secs(5);
 const LOCAL_PAGE: &str = if cfg!(windows) {
     "http://tauri.localhost/index.html"
@@ -127,7 +129,7 @@ impl Keeper {
             .note(&format!("server started pid={}", server.pid()));
         let launched = Instant::now();
         let mut ready = None::<Instant>;
-        let mut wait = POLL;
+        let mut wait = STARTING;
         loop {
             let received = self.received.recv_timeout(wait);
             if stops(received) {
@@ -196,10 +198,12 @@ fn stops(received: Result<Signal, RecvTimeoutError>) -> bool {
 }
 
 fn next_wait(wait: Duration, signalled: bool, ready: bool) -> Duration {
-    if signalled || !ready {
+    if !ready {
+        STARTING
+    } else if signalled {
         POLL
     } else {
-        (wait * 2).min(CALM)
+        (wait * 2).clamp(WATCHING, CALM)
     }
 }
 
@@ -224,6 +228,12 @@ fn free_saved_port(file: &Path) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_looks_often_while_the_server_starts_and_rarely_afterwards() {
+        assert!(next_wait(STARTING, false, false) <= Duration::from_millis(20));
+        assert!(next_wait(STARTING, false, true) >= Duration::from_millis(500));
+    }
 
     #[test]
     fn the_next_server_waits_until_the_window_has_left_the_stopped_one() {
@@ -261,7 +271,7 @@ mod tests {
         }
         assert_eq!(wait, CALM);
         assert_eq!(next_wait(wait, true, true), POLL);
-        assert_eq!(next_wait(POLL, false, false), POLL);
+        assert_eq!(next_wait(wait, true, false), STARTING);
         assert!(!stops(Ok(Signal::ServerSilent)));
         assert!(!stops(Err(RecvTimeoutError::Timeout)));
         assert!(stops(Ok(Signal::Stop)));
