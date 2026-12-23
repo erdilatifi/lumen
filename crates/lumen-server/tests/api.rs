@@ -3727,7 +3727,7 @@ async fn api_keys_keep_working_beside_a_start_secret() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let body = Some(json!({ "name": "made-by-the-window" }));
     let (status, _) = call_as(&engine, START_SECRET, "POST", "/v1/keys", body).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::CREATED);
 
     let audit = engine.store.audit_events(10, None).unwrap();
     let audit = serde_json::to_string(&audit).unwrap();
