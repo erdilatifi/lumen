@@ -138,8 +138,11 @@ async fn an_interrupted_move_loses_nothing_and_repeats_nothing() {
     let cut = interrupted_before_the_checksums(index.path(), index.delete(&[1])).await;
     assert!(cut.is_err());
 
-    assert_eq!(found(&index).await, [2, 3]);
-    assert_eq!(index.lost_rows().await.unwrap(), 0);
+    let reopened = FlatIndex::open(dir.path(), 8).unwrap();
+    for seen_by in [&reopened, &index] {
+        assert_eq!(found(seen_by).await, [2, 3]);
+        assert_eq!(seen_by.lost_rows().await.unwrap(), 0);
+    }
 }
 
 #[tokio::test]
