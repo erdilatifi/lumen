@@ -53,6 +53,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
 | `GET /v1/system` | Hardware, the active profile, runtime threads and the quality settings it picked. |
 | `GET, POST /v1/connections`, `PATCH, DELETE /v1/connections/{id}`, `POST /v1/connections/{id}/test` | Connections to model providers ([below](#connections)). Owner or an admin key in group `*`. |
+| `GET /v1/projects/{id}/connections` | The connections that can be the default of a project: `id`, `label`, `provider`, `model`, `local` and `status`, without the address. A `local_only` project gets no online one and a `no_llm` project gets none. A caller sees only connections and projects it created, or all of them with group `*`; any other project is a 404. |
 | `GET /v1/projects/{id}/models` | The models a project may use, in the order they are tried: `provider` (the value for `provider` in a query), `name`, `model` and `local`. A `local_only` project gets no online model. Owner or an admin key in group `*`. |
 | `GET /v1/local-servers` | Model servers running on this computer, found on request: Ollama (port 11434), LM Studio (1234), llama.cpp or LocalAI (8080), vLLM (8000), Jan (1337) and GPT4All (4891). Each entry has `name`, `base_url` and `models`. The name is the usual owner of the port. Lumen asks `/v1/models` on `127.0.0.1` only, follows no redirect and changes no setting. Owner or an admin key in group `*`. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
@@ -126,7 +127,7 @@ curl http://127.0.0.1:7700/v1/connections \
 
 The model is tested before the answer comes back. `status` is `working` or `failed`, `capabilities` holds what the test found, and `problem` says in one sentence what went wrong. `PATCH` changes `label`, `model` or `key` and tests again when the model or the key changed. To change the address, add a new connection. An answer that is running when its connection is changed or removed is finished with the old one.
 
-A connection is refused with `400` when its address is inside a private network or an online address does not start with `https://`, and with `403` when somebody other than the owner connects a server on this computer.
+A connection is refused with `400` when its address is inside a private network or an online address does not start with `https://`, and with `403` when somebody other than the owner connects a server on this computer. Text that looks like a key is refused with `400` in every field but `key`.
 
 ### No model connected
 

@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/models": {
         parameters: {
             query?: never;
@@ -1583,6 +1599,14 @@ export interface components {
             name: string;
             overrides: string[];
             source: string;
+        };
+        ProjectConnection: {
+            id: string;
+            label: string;
+            local: boolean;
+            model: string;
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
         };
         ProjectionDocument: {
             id: string;
@@ -3312,6 +3336,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalServer"][];
+                };
+            };
+        };
+    };
+    project_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the connections this caller may make the default of the project, with their models; a local_only project gets no online one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

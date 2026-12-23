@@ -49,6 +49,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::remove_connection,
         connections::test_connection,
         connections::project_models,
+        connections::project_connections,
         list_collections,
         create_collection,
         get_collection,
@@ -334,6 +335,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             post(connections::test_connection),
         )
         .route("/v1/projects/{id}/models", get(connections::project_models))
+        .route(
+            "/v1/projects/{id}/connections",
+            get(connections::project_connections),
+        )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))

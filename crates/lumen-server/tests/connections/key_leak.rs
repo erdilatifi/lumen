@@ -134,6 +134,7 @@ async fn a_marked_key_is_in_no_reply_log_database_backup_or_crash_file() {
         "/v1/settings",
         "/v1/audit",
         "/v1/projects/default/models",
+        "/v1/projects/default/connections",
     ] {
         assert_eq!(talk("GET", list, Value::Null).await.0, 200);
     }

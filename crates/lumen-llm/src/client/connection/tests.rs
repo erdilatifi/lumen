@@ -168,6 +168,29 @@ async fn an_online_model_is_never_offered_under_local_only() {
 }
 
 #[tokio::test]
+async fn a_cloud_model_behind_a_server_on_this_computer_counts_as_online() {
+    let client = LlmClient::new(vec![]).unwrap();
+    let (url, _) = recording_listener().await;
+    for (model, local) in [
+        ("gpt-oss:120b-cloud", false),
+        ("glm-5:cloud", false),
+        ("qwen3:8b", true),
+        ("cloudy:8b", true),
+    ] {
+        for reach in [Reach::ThisMachine, Reach::Configured] {
+            let mut here = connection("c1", &url);
+            here.config.model = model.into();
+            here.reach = reach;
+            client.connect(&here).unwrap();
+            let allowed = client.candidates("c1", LlmPolicy::LocalOnly).is_ok();
+            assert_eq!(allowed, local, "{model}");
+            let offered = client.offers(LlmPolicy::LocalOnly).await;
+            assert_eq!(offered.len(), usize::from(local), "{model}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn an_address_outside_its_reach_is_refused_as_a_number_and_as_a_name() {
     fn nowhere(_: std::net::IpAddr) -> bool {
         false

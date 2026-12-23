@@ -5,8 +5,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_core::Error;
-use lumen_core::types::ModelOffer;
-use lumen_store::{Connection, LOCAL_WORKSPACE};
+use lumen_core::types::{LlmPolicy, ModelOffer};
+use lumen_store::{Connection, ConnectionStatus, LOCAL_WORKSPACE};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -52,6 +52,16 @@ pub struct ConnectionView {
 #[derive(Serialize, ToSchema)]
 pub struct ConnectionRemoved {
     pub notice: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProjectConnection {
+    pub id: String,
+    pub label: String,
+    pub provider: String,
+    pub model: String,
+    pub local: bool,
+    pub status: ConnectionStatus,
 }
 
 fn view(e: &Engine, saved: Saved) -> Json<ConnectionView> {
@@ -170,7 +180,7 @@ pub async fn test_connection(
 ) -> ApiResult<Json<ConnectionView>> {
     owner_only(&caller)?;
     let engine = e.clone();
-    let connection = to_the_end(async move { engine.check_connection(&id).await }).await?;
+    let connection = to_the_end(async move { engine.test_connection(&id).await }).await?;
     Ok(Json(shown(&e, connection, None)))
 }
 
@@ -187,4 +197,38 @@ pub async fn project_models(
         .project(LOCAL_WORKSPACE, &id)?
         .ok_or_else(|| ApiError::not_found(format!("project '{id}'")))?;
     Ok(Json(e.llm.offers(project.llm_policy).await))
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/connections", params(("id" = String, Path)),
+    responses((status = 200, description = "the connections this caller may make the default of the project, with their models; a local_only project gets no online one", body = Vec<ProjectConnection>), (status = 404, description = "no project this caller may use", body = super::error::Problem)))]
+pub async fn project_connections(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ProjectConnection>>> {
+    let owns = |created_by: &str| caller.sees_everything() || caller.principal() == created_by;
+    let project = e
+        .store
+        .project(LOCAL_WORKSPACE, &id)?
+        .filter(|p| owns(&p.created_by))
+        .ok_or_else(|| ApiError::not_found(format!("project '{id}'")))?;
+    let live = e.llm.statuses();
+    let saved = e.store.connections(LOCAL_WORKSPACE)?;
+    let listed = saved.into_iter().filter_map(|c| {
+        let model = live.iter().find(|p| p.connection && p.id == c.id)?;
+        let allowed = match project.llm_policy {
+            LlmPolicy::NoLlm => false,
+            LlmPolicy::LocalOnly => model.local,
+            LlmPolicy::RemoteAllowed => true,
+        };
+        (allowed && owns(&c.created_by)).then(|| ProjectConnection {
+            model: model.model.clone(),
+            local: model.local,
+            id: c.id,
+            label: c.label,
+            provider: c.provider,
+            status: c.status,
+        })
+    });
+    Ok(Json(listed.collect()))
 }

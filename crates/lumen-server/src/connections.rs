@@ -15,6 +15,8 @@ use crate::proxy::upstream::is_loopback;
 use crate::secrets::{Secret, SecretPlace, Secrets};
 
 const KEY_IN_TEXT: &str = "the key may be entered only in its own field, not in the name, the provider, the address or the model";
+const KEY_STARTS: [&str; 7] = ["sk-", "sk_", "gsk_", "xai-", "AIza", "AQ.", "lmn_"];
+const KEY_LIKE_CHARS: usize = 20;
 const KEY_GONE: &str = "Lumen has no key for this connection any more. Enter it again.";
 const NOT_LIVE: &str =
     "Lumen cannot use this connection now. Enter its key again, or remove the connection.";
@@ -60,6 +62,21 @@ fn reach_of(address: &str) -> Result<Reach> {
         ));
     }
     Ok(Reach::Only(is_public))
+}
+
+fn refuse_key_like(texts: &[Option<&str>]) -> Result<()> {
+    let is_word_end = |c: char| c.is_whitespace() || "/\"'`,;:=()[]<>".contains(c);
+    let like_a_key = |word: &str| {
+        word.len() >= KEY_LIKE_CHARS && KEY_STARTS.iter().any(|start| word.starts_with(start))
+    };
+    if texts
+        .iter()
+        .flatten()
+        .any(|text| text.split(is_word_end).any(like_a_key))
+    {
+        return Err(Error::Invalid(KEY_IN_TEXT.into()));
+    }
+    Ok(())
 }
 
 fn refuse_key_in(key: &Secret, texts: &[Option<&str>]) -> Result<()> {
@@ -221,7 +238,7 @@ impl Engine {
         Ok(())
     }
 
-    pub async fn check_connection(self: &Arc<Self>, id: &str) -> Result<Connection> {
+    pub async fn test_connection(self: &Arc<Self>, id: &str) -> Result<Connection> {
         self.models_allowed()?;
         let saved = self.saved_connection(id)?;
         let key = self.key_of(&saved).await?;
@@ -247,14 +264,15 @@ impl Engine {
             model,
             key,
         } = input;
+        let texts = [
+            Some(provider.as_str()),
+            label.as_deref(),
+            base_url.as_deref(),
+            model.as_deref(),
+        ];
+        refuse_key_like(&texts)?;
         if let Some(key) = &key {
-            let texts = [
-                Some(&provider),
-                label.as_ref(),
-                base_url.as_ref(),
-                model.as_ref(),
-            ];
-            refuse_key_in(key, &texts.map(|t| t.map(String::as_str)))?;
+            refuse_key_in(key, &texts)?;
         }
         let (config, reach) =
             self.model_config(&provider, base_url.as_deref(), model.as_deref())?;
@@ -304,7 +322,7 @@ impl Engine {
                 return Err(error);
             }
         };
-        let connection = self.check_connection(&made.id).await?;
+        let connection = self.test_connection(&made.id).await?;
         Ok(Saved { connection, notice })
     }
 
@@ -316,6 +334,7 @@ impl Engine {
         let mut connection = self.saved_connection(id)?;
         let ConnectionChange { label, model, key } = change;
         let texts = [label.as_deref(), model.as_deref()];
+        refuse_key_like(&texts)?;
         if let Ok(Some(old)) = self.key_of(&connection).await {
             refuse_key_in(&old, &texts)?;
         }
@@ -355,7 +374,7 @@ impl Engine {
         }
         self.store
             .set_connection_model(LOCAL_WORKSPACE, id, &config.model)?;
-        let connection = self.check_connection(id).await?;
+        let connection = self.test_connection(id).await?;
         Ok(Saved { connection, notice })
     }
 

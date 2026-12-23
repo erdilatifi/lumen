@@ -399,3 +399,113 @@ async fn the_keychain_is_never_used_on_an_async_thread() {
     assert!(used_on.len() > 5);
     assert!(!used_on.contains(&std::thread::current().id()));
 }
+
+#[tokio::test]
+async fn text_that_looks_like_a_key_is_refused_even_when_it_is_not_the_saved_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path(), vec![], &Keychain::default(), |_| {});
+    let url = Model::default().start().await;
+    let made = connect(&engine, &url, Some(KEY)).await;
+    for start in ["sk-", "sk_", "gsk_", "xai-", "AIza", "AQ.", "lmn_"] {
+        let other = format!("{start}{}", "7f3a9c51".repeat(3));
+        for (field, value) in [
+            ("label", format!("work ({other})")),
+            ("provider", other.clone()),
+            ("model", other.clone()),
+            ("base_url", format!("https://api.example.com/{other}/v1")),
+        ] {
+            let mut body = json!({"provider": "mine", "base_url": url, "model": "m", "key": KEY});
+            body[field] = json!(value);
+            let (status, said) = call(&engine, "POST", "/v1/connections", body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{field} {start}");
+            assert!(!said.to_string().contains(&other), "{said}");
+        }
+        for field in ["label", "model"] {
+            let (status, _) = call(&engine, "PATCH", &path(&made), json!({field: other})).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{field} {start}");
+        }
+    }
+    let saved = engine.store.connections(LOCAL_WORKSPACE).unwrap();
+    assert_eq!((saved.len(), saved[0].label.as_str()), (1, "mine"));
+    let (status, _) = call(
+        &engine,
+        "PATCH",
+        &path(&made),
+        json!({"label": "sk-learn helper"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_project_lists_the_connections_it_may_use_with_their_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let yaml = provider("yaml", &Model::default().start().await);
+    let engine = open(dir.path(), vec![yaml], &Keychain::default(), |_| {});
+    let url = Model::default().start().await;
+    let made = connect(&engine, &url, Some(KEY)).await;
+    let cloud = json!({"provider": "far", "base_url": url, "model": "big:cloud"});
+    let (status, cloud) = call(&engine, "POST", "/v1/connections", cloud).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let listed = async || {
+        let path = "/v1/projects/default/connections";
+        let (status, list) = call(&engine, "GET", path, Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        list
+    };
+    let set = |policy| {
+        let change = lumen_store::ProjectChange {
+            llm_policy: Some(policy),
+            ..Default::default()
+        };
+        engine
+            .store
+            .update_project(LOCAL_WORKSPACE, "default", &change)
+            .unwrap();
+    };
+    let here = json!({"id": made["id"], "label": "mine", "provider": "mine",
+        "model": "m1", "local": true, "status": "working"});
+    let far = json!({"id": cloud["id"], "label": "far", "provider": "far",
+        "model": "big:cloud", "local": false, "status": "working"});
+    set(LlmPolicy::LocalOnly);
+    assert_eq!(listed().await, json!([here]));
+    set(LlmPolicy::NoLlm);
+    assert_eq!(listed().await, json!([]));
+    set(LlmPolicy::RemoteAllowed);
+    let all = listed().await;
+    assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
+    assert!(all.as_array().unwrap().contains(&here), "{all}");
+    assert!(all.as_array().unwrap().contains(&far), "{all}");
+
+    let (status, _) = call(&engine, "GET", "/v1/projects/none/connections", Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut last = None;
+    for (token, groups, role, expected) in [
+        ("lmn_all", "*", Role::Reader, StatusCode::OK),
+        ("lmn_team", "team", Role::Admin, StatusCode::NOT_FOUND),
+    ] {
+        let made = engine
+            .store
+            .insert_api_key(token, token, &hash_key(token), &[groups.into()], Some(role))
+            .unwrap();
+        last = Some(made.id);
+        let path = "/v1/projects/default/connections";
+        let (status, said) = send(&engine, "GET", path, "", Some(token)).await;
+        assert_eq!(status, expected, "{token} {said}");
+        assert!(!said.contains(&url), "{said}");
+    }
+
+    let new = lumen_store::NewProject {
+        name: "Team".into(),
+        goal: String::new(),
+        instructions: String::new(),
+        llm_policy: LlmPolicy::RemoteAllowed,
+    };
+    let team = engine
+        .store
+        .create_project(LOCAL_WORKSPACE, &new, &format!("key:{}", last.unwrap()))
+        .unwrap();
+    let path = format!("/v1/projects/{}/connections", team.id);
+    let (status, said) = send(&engine, "GET", &path, "", Some("lmn_team")).await;
+    assert_eq!((status, said.as_str()), (StatusCode::OK, "[]"));
+}

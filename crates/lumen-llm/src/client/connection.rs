@@ -79,9 +79,14 @@ impl Connection {
             id: self.id.clone(),
             connection: true,
             api_key: self.key.clone(),
+            local: local && !runs_in_the_cloud(&self.config.model),
             ..provider
         })
     }
+}
+
+fn runs_in_the_cloud(model: &str) -> bool {
+    model.ends_with("-cloud") || model.ends_with(":cloud")
 }
 
 fn refuse_literal(url: &str, allowed: Allowed) -> Result<()> {
