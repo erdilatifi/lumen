@@ -1,0 +1,31 @@
+# 0028. The desktop app is a Tauri window that runs `lumen serve`
+
+Status: accepted (built 2026-12-23; no installer yet, so nothing is shipped to users)
+
+## Context
+
+Lumen is one program that serves the web app and is started from a terminal. A desktop app has to open like any application, must not leave a server running after it is closed or has crashed, and has to recover when the server stops. A trial on `trial/desktop` showed that a Tauri 2 window stays within the memory budget and builds on hosted machines.
+
+## Decision
+
+1. **Two processes.** The window starts the `lumen` program that lies next to it. The command line program stays the same, a crash in one process does not end the other, and the server still runs without a window.
+2. **Its own Cargo workspace.** `desktop/` is not under `crates/`, so a normal build or test run does not build a window toolkit. `.github/workflows/desktop.yml` builds and tests it on Windows, Linux and macOS.
+3. **`lumen serve --supervised`.** The server prints its address on standard output once it has bound the port, and stops when its standard input closes, within 5 seconds at the latest. The operating system closes that pipe when the window ends for any reason, so a killed window leaves no server, on every system and without system-specific code. A closing window waits 8 seconds, then kills the server.
+4. **The port.** The window asks for the port it used last, so that what the web app keeps in the browser survives a restart, and for any free port when that one is taken. The server listens on 127.0.0.1.
+5. **Restarts.** A server that stops by itself, or does not listen within 120 seconds, is started again up to 3 times. A server that ran for a minute gives the window 3 new tries. After the last one the window says that Lumen cannot keep running and names the log file.
+6. **One instance.** A second start brings the open window to the front (`tauri-plugin-single-instance`). Two servers on one data folder are never wanted.
+7. **The page gets no desktop functions.** There is no capability file, so the web page cannot call into the window program. The window shows only the server on 127.0.0.1 and its own screen; any other web address, such as a link from a cited source, opens in the user's browser.
+8. **Data and logs.** Data is in the application's local data folder, or in `LUMEN_DATA_DIR`. `desktop.log` and `server.log` keep the current run, and the run before is kept as `*.previous.log`.
+
+## Alternatives
+
+- **The server inside the window process.** One program, but a crash in a model library closes the window, and there is nothing left to restart it or to explain.
+- **A system job object or a parent-death signal.** Needs different unsafe code on each system, and kills the server without letting it finish requests.
+- **A tray program that opens the user's browser.** The fallback of the trial. Not needed.
+- **A stop request over HTTP.** Another local program could send it, and it does not help when the window is killed.
+
+## Consequences
+
+- The server must keep standard input open to stay up in supervised mode. A later secret for each start is written to the same pipe before it is left open.
+- The window adds the dependencies `tauri`, `tauri-build` and `tauri-plugin-single-instance`, locked in `desktop/Cargo.lock`. The licence texts of these parts are not yet in the third-party list; that has to be done before an installer is published.
+- A restart of the server reloads the page, so text that was typed and not yet sent is lost.

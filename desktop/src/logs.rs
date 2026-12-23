@@ -1,0 +1,54 @@
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone)]
+pub struct Logs {
+    dir: PathBuf,
+}
+
+impl Logs {
+    pub fn start(dir: &Path) -> io::Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let logs = Self {
+            dir: dir.to_path_buf(),
+        };
+        for file in [logs.desktop(), logs.server()] {
+            let _ = std::fs::rename(&file, file.with_extension("previous.log"));
+        }
+        Ok(logs)
+    }
+
+    pub fn server(&self) -> PathBuf {
+        self.dir.join("server.log")
+    }
+
+    fn desktop(&self) -> PathBuf {
+        self.dir.join("desktop.log")
+    }
+
+    pub fn append(path: &Path) -> io::Result<File> {
+        OpenOptions::new().create(true).append(true).open(path)
+    }
+
+    pub fn note(&self, line: &str) {
+        if let Ok(mut file) = Self::append(&self.desktop()) {
+            let _ = writeln!(file, "{line}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_that_cannot_be_set_aside_does_not_stop_the_start() {
+        let dir = std::env::temp_dir().join(format!("lumen-logs-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("server.previous.log").join("in-use")).unwrap();
+        std::fs::write(dir.join("server.log"), "earlier").unwrap();
+        let started = Logs::start(&dir).map(|logs| logs.server());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(started.unwrap(), dir.join("server.log"));
+    }
+}
