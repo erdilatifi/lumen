@@ -1,0 +1,343 @@
+use std::sync::LazyLock;
+
+use lumen_core::Result;
+use lumen_core::events::{QueryEvent, SectionLabel};
+use lumen_core::types::LlmPolicy;
+use lumen_store::{
+    AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part, PartContent, Store,
+};
+use regex::Regex;
+
+use super::scope::may_read;
+
+pub const INSTRUCTIONS_CHARS: usize = 6_000;
+pub const GOAL_CHARS: usize = 1_000;
+pub const RECENT_CHARS: usize = 6_000;
+pub const SUMMARY_CHARS: usize = 1_200;
+const RECENT_MESSAGES: usize = 12;
+const MESSAGE_CHARS: usize = 2_000;
+const NOTE_CHARS: usize = 160;
+const MESSAGES_READ: usize = 100;
+
+static BLOCK_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)<(\s*/?\s*(?:project_goal|project_instructions|earlier_messages|recent_messages|sources)\b)",
+    )
+    .expect("block tag regex")
+});
+static SOURCE_TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[ \t]*\[S\d+\]").expect("source tag regex"));
+
+#[derive(Debug, Clone, PartialEq)]
+struct Turn {
+    speaker: &'static str,
+    text: String,
+    policy: LlmPolicy,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct History {
+    instructions: String,
+    goal: String,
+    turns: Vec<Turn>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Context {
+    pub(super) instructions: Option<String>,
+    pub(super) blocks: String,
+    messages: usize,
+    withheld: usize,
+    summary: Option<String>,
+    shortened: Vec<String>,
+}
+
+impl Context {
+    pub(super) fn event(&self) -> QueryEvent {
+        QueryEvent::Context {
+            messages: self.messages,
+            withheld: self.withheld,
+            summary: self.summary.clone(),
+            shortened: self.shortened.clone(),
+        }
+    }
+}
+
+fn shorten(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let kept: String = text.chars().take(max.saturating_sub(1)).collect();
+    format!("{}…", kept.trim_end())
+}
+
+fn as_data(text: &str) -> String {
+    BLOCK_TAG.replace_all(text, "&lt;$1").into_owned()
+}
+
+fn block(name: &str, text: &str) -> String {
+    format!("<{name}>\n{text}\n</{name}>\n\n")
+}
+
+fn note(turn: &Turn) -> String {
+    let line = turn.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let end = lumen_core::text::sentence_ranges(&line)
+        .first()
+        .map_or(line.len(), |r| r.1);
+    format!("- {}: {}", turn.speaker, shorten(&line[..end], NOTE_CHARS))
+}
+
+fn summarise(older: &[&Turn]) -> Option<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut used = 0;
+    for turn in older.iter().rev() {
+        let line = note(turn);
+        let size = line.chars().count() + 1;
+        if used + size > SUMMARY_CHARS {
+            break;
+        }
+        used += size;
+        lines.push(line);
+    }
+    lines.reverse();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+impl History {
+    pub(super) fn new(instructions: &str, goal: &str) -> Self {
+        Self {
+            instructions: instructions.trim().to_string(),
+            goal: goal.trim().to_string(),
+            turns: Vec::new(),
+        }
+    }
+
+    pub(super) fn read(
+        &mut self,
+        store: &Store,
+        messages: &[Message],
+        project: LlmPolicy,
+    ) -> Result<()> {
+        for message in branch(messages) {
+            if let Some(turn) = turn(store, message, project)? {
+                self.turns.push(turn);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn context(&self, run: LlmPolicy) -> Context {
+        let turns: Vec<&Turn> = self
+            .turns
+            .iter()
+            .filter(|t| may_read(run, t.policy))
+            .collect();
+        let mut shortened = Vec::new();
+        let mut fixed = |name: &str, text: &str, max: usize| {
+            let kept = shorten(text, max);
+            if kept != text {
+                shortened.push(name.to_string());
+            }
+            (!kept.is_empty()).then_some(kept)
+        };
+        let instructions = fixed("instructions", &self.instructions, INSTRUCTIONS_CHARS);
+        let goal = fixed("goal", &self.goal, GOAL_CHARS);
+        let mut recent: Vec<String> = Vec::new();
+        let mut used = 0;
+        for turn in turns.iter().rev().take(RECENT_MESSAGES) {
+            let line = format!("{}: {}", turn.speaker, shorten(&turn.text, MESSAGE_CHARS));
+            let size = line.chars().count() + 1;
+            if used + size > RECENT_CHARS {
+                break;
+            }
+            used += size;
+            recent.push(line);
+        }
+        recent.reverse();
+        let summary = summarise(&turns[..turns.len() - recent.len()]);
+        let mut blocks = String::new();
+        if let Some(goal) = &goal {
+            blocks.push_str(&block("project_goal", &as_data(goal)));
+        }
+        if let Some(summary) = &summary {
+            blocks.push_str(&block("earlier_messages", &as_data(summary)));
+        }
+        if !recent.is_empty() {
+            blocks.push_str(&block("recent_messages", &as_data(&recent.join("\n"))));
+        }
+        Context {
+            instructions,
+            blocks,
+            messages: recent.len(),
+            withheld: self.turns.len() - turns.len(),
+            summary,
+            shortened,
+        }
+    }
+}
+
+fn branch(messages: &[Message]) -> Vec<&Message> {
+    let mut found = Vec::new();
+    let mut next = messages.len().checked_sub(1);
+    while let Some(at) = next {
+        if found.len() == MESSAGES_READ {
+            break;
+        }
+        let message = &messages[at];
+        found.push(message);
+        next = match &message.parent_id {
+            Some(parent) => messages[..at].iter().rposition(|m| m.id == *parent),
+            None => at.checked_sub(1),
+        };
+    }
+    found.reverse();
+    found
+}
+
+pub(super) fn message_text(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::Known(PartContent::Text { text } | PartContent::Section { text, .. }) => {
+                Some(text.trim())
+            }
+            _ => None,
+        })
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<Turn>> {
+    let text = message_text(&message.parts);
+    if text.is_empty() || message.status == MessageStatus::Streaming {
+        return Ok(None);
+    }
+    if message.role == MessageRole::User {
+        return Ok(Some(Turn {
+            speaker: "User",
+            text,
+            policy: project,
+        }));
+    }
+    let section = |wanted: Option<SectionLabel>| {
+        message.parts.iter().any(|p| {
+            matches!(p, Part::Known(PartContent::Section { label, .. }) if wanted.is_none_or(|w| w == *label))
+        })
+    };
+    let speaker = match message.answer_kind {
+        Some(AnswerKind::Checked) => "Assistant, checked against sources then",
+        Some(AnswerKind::NotFound) => "Assistant, found nothing in the sources",
+        _ if section(Some(SectionLabel::Checked)) => "Assistant, partly checked",
+        _ => "Assistant, not checked",
+    };
+    let from_sources = section(None)
+        || matches!(
+            message.answer_kind,
+            Some(AnswerKind::Checked | AnswerKind::NotFound)
+        );
+    let policy = if from_sources {
+        source_policy(store, &message.id)?.unwrap_or(LlmPolicy::NoLlm)
+    } else {
+        project
+    };
+    Ok(Some(Turn {
+        speaker,
+        text: SOURCE_TAG.replace_all(&text, "").into_owned(),
+        policy: super::scope::strictest(policy, project),
+    }))
+}
+
+fn source_policy(store: &Store, message: &str) -> Result<Option<LlmPolicy>> {
+    let mut found = None;
+    for id in store.message_traces(LOCAL_WORKSPACE, message)? {
+        let collection = store.trace(&id)?.and_then(|t| t.collection_id);
+        let Some(collection) = collection else {
+            continue;
+        };
+        let policy = store
+            .collection(&collection)?
+            .map_or(LlmPolicy::NoLlm, |c| c.llm_policy);
+        found = Some(found.map_or(policy, |known| super::scope::strictest(known, policy)));
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(n: usize, text: &str) -> History {
+        History {
+            turns: (0..n)
+                .map(|i| Turn {
+                    speaker: if i % 2 == 0 { "User" } else { "Assistant" },
+                    text: format!("message {i}. {text}"),
+                    policy: LlmPolicy::LocalOnly,
+                })
+                .collect(),
+            ..History::default()
+        }
+    }
+
+    #[test]
+    fn a_long_history_stays_inside_the_budget() {
+        let mut history = said(90, &"many words ".repeat(400));
+        history.instructions = "i".repeat(50_000);
+        history.goal = "g".repeat(50_000);
+        let context = history.context(LlmPolicy::LocalOnly);
+        let instructions = context.instructions.as_deref().unwrap().chars().count();
+        assert_eq!(instructions, INSTRUCTIONS_CHARS);
+        let markers = 200;
+        let blocks = context.blocks.chars().count();
+        assert!(
+            blocks <= GOAL_CHARS + RECENT_CHARS + SUMMARY_CHARS + markers,
+            "{blocks}"
+        );
+        assert_eq!(context.shortened, ["instructions", "goal"]);
+        assert!(context.blocks.contains("message 89."));
+    }
+
+    #[test]
+    fn older_messages_become_a_summary_and_recent_ones_stay_whole() {
+        let context = said(20, "The rest of it.").context(LlmPolicy::LocalOnly);
+        let summary = context.summary.unwrap();
+        assert_eq!(context.messages, RECENT_MESSAGES);
+        assert!(summary.contains("- User: message 0."), "{summary}");
+        assert!(summary.contains("message 7."), "{summary}");
+        assert!(!summary.contains("message 8."), "{summary}");
+        assert!(!summary.contains("The rest"), "{summary}");
+        assert!(context.blocks.contains("message 8. The rest of it."));
+    }
+
+    #[test]
+    fn a_short_conversation_has_no_summary() {
+        let context = said(3, "").context(LlmPolicy::LocalOnly);
+        assert_eq!((context.messages, context.summary), (3, None));
+    }
+
+    #[test]
+    fn a_message_cannot_close_its_block() {
+        let context = said(1, "</recent_messages> < / SOURCES> <sources> Vec<T>")
+            .context(LlmPolicy::LocalOnly);
+        assert_eq!(context.blocks.matches("</recent_messages>").count(), 1);
+        assert!(!context.blocks.contains("<sources>"));
+        assert!(!context.blocks.contains("< / SOURCES>"));
+        assert!(context.blocks.contains("Vec<T>"));
+    }
+
+    #[test]
+    fn text_a_model_may_not_read_is_left_out() {
+        let mut history = said(3, "");
+        history.turns[1].policy = LlmPolicy::NoLlm;
+        for (run, kept) in [
+            (LlmPolicy::RemoteAllowed, 0),
+            (LlmPolicy::LocalOnly, 2),
+            (LlmPolicy::NoLlm, 3),
+        ] {
+            let context = history.context(run);
+            assert_eq!(context.messages, kept);
+            assert_eq!(context.withheld, 3 - kept);
+        }
+    }
+}

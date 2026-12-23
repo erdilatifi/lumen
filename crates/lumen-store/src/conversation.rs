@@ -1,3 +1,4 @@
+use lumen_core::events::SectionLabel;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -81,6 +82,13 @@ pub enum PartContent {
     },
     Output {
         id: String,
+    },
+    Section {
+        label: SectionLabel,
+        text: String,
+    },
+    Summary {
+        text: String,
     },
 }
 

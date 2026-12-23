@@ -256,9 +256,86 @@ pub struct RepairRecord {
     pub ms: f64,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerMode {
+    #[default]
+    Auto,
+    Sources,
+    Chat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerBasis {
+    Checked,
+    Mixed,
+    Model,
+    NotFound,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SectionLabel {
+    Checked,
+    Unchecked,
+}
+
+pub const UNCHECKED_TITLE: &str = "From the model, not checked";
+
+impl SectionLabel {
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Self::Checked => None,
+            Self::Unchecked => Some(UNCHECKED_TITLE),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AnswerSection {
+    pub label: SectionLabel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub text: String,
+}
+
+impl AnswerSection {
+    pub fn new(label: SectionLabel, text: String) -> Self {
+        Self {
+            label,
+            title: label.title().map(str::to_string),
+            text,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum QueryEvent {
+    Started {
+        mode: AnswerMode,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message_id: Option<String>,
+    },
+    Context {
+        messages: usize,
+        withheld: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        shortened: Vec<String>,
+    },
+    Sections {
+        basis: AnswerBasis,
+        sections: Vec<AnswerSection>,
+    },
     Retrieval {
         trace_id: String,
         query: String,
@@ -319,6 +396,9 @@ pub enum QueryEvent {
 impl QueryEvent {
     pub fn name(&self) -> &'static str {
         match self {
+            Self::Started { .. } => "started",
+            Self::Context { .. } => "context",
+            Self::Sections { .. } => "sections",
             Self::Retrieval { .. } => "retrieval",
             Self::Token { .. } => "token",
             Self::Citation { .. } => "citation",

@@ -477,12 +477,18 @@ pub async fn query(
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    let collection = e.readable(&caller, &req.retrieve.collection)?;
-    e.admit_provider(&collection, req.provider.as_deref())?;
-    e.require_model(&collection, &req).await?;
-    admit(&e)?;
     let stream = req.stream.unwrap_or(true);
-    let mut rx = e.answer_as(req, "api", Some(caller.principal()));
+    let mut rx = if req.is_scoped() {
+        let scope = e.answer_scope(&caller, &req).await?;
+        admit(&e)?;
+        e.answer_in(scope, req, "api")?
+    } else {
+        let collection = e.readable(&caller, &req.retrieve.collection)?;
+        e.admit_provider(&collection, req.provider.as_deref())?;
+        e.require_model(&collection, &req).await?;
+        admit(&e)?;
+        e.answer_as(req, "api", Some(caller.principal()))
+    };
     if stream {
         return Ok(sse(rx).into_response());
     }

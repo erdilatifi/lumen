@@ -7,14 +7,15 @@ use lumen_core::events::{
     settle,
 };
 use lumen_core::now_ms;
-use lumen_store::{TraceRecord, new_id};
+use lumen_store::{ClaimRecord, LOCAL_WORKSPACE, TraceRecord, new_id};
 use tokio::sync::mpsc;
 
 use super::check::Checked;
 use super::compose::{Draft, Generation};
 use super::decide::Verdicts;
 use super::find::Run;
-use super::ms;
+use super::sections::{Shown, sort_sentences, strict_answer};
+use super::{Conversing, ms};
 use crate::capture::{Lineage, answer_claims};
 use crate::engine::Engine;
 use crate::retrieve::Retrieval;
@@ -37,6 +38,7 @@ struct Finished {
     lineage: Option<Lineage>,
     asker: Option<String>,
     remembered: BTreeMap<usize, Remembered>,
+    conversing: Option<Conversing>,
 }
 
 impl Engine {
@@ -87,6 +89,7 @@ impl Engine {
                 lineage: None,
                 asker: setup.asker,
                 remembered: BTreeMap::new(),
+                conversing: setup.conversing,
             },
         )
         .await;
@@ -157,6 +160,7 @@ impl Engine {
                 lineage,
                 asker: setup.asker,
                 remembered: checked.remembered,
+                conversing: setup.conversing,
             },
         )
         .await;
@@ -186,6 +190,7 @@ impl Engine {
             lineage,
             asker,
             remembered,
+            conversing,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -204,6 +209,18 @@ impl Engine {
         trace.generator = Some(generator.clone());
         self.metrics
             .inc("answers_total", &format!("abstained=\"{abstained}\""));
+        if let Some(conversing) = &conversing
+            && status != AnswerStatus::Failed
+        {
+            let Shown { basis, sections } =
+                if conversing.scope.automatic() && status != AnswerStatus::Abstained {
+                    sort_sentences(&answer, &trace.claims)
+                } else {
+                    strict_answer(status, &answer, verified_answer.as_deref())
+                };
+            let _ = tx.send(QueryEvent::Sections { basis, sections }).await;
+        }
+        let message = conversing.and_then(|c| c.message);
         let _ = tx
             .send(QueryEvent::Done {
                 trace_id: trace.id.clone(),
@@ -249,7 +266,29 @@ impl Engine {
                 }
                 _ => Vec::new(),
             };
-            engine.write_trace(trace, claims, exposures);
+            engine.keep_trace(trace, claims, exposures, message);
+        });
+    }
+
+    pub(super) fn keep_trace(
+        self: &Arc<Self>,
+        trace: TraceRecord,
+        claims: Vec<ClaimRecord>,
+        exposures: Vec<lumen_store::Exposure>,
+        message: Option<String>,
+    ) {
+        let id = trace.id.clone();
+        let written = self.write_trace(trace, claims, exposures);
+        let Some(message) = message else { return };
+        let store = self.store.clone();
+        tokio::spawn(async move {
+            let linked = written
+                .await
+                .is_ok()
+                .then(|| store.link_trace(LOCAL_WORKSPACE, &message, &id));
+            if let Some(Err(e)) = linked {
+                tracing::warn!(error = %e, "failed to link a trace to its message");
+            }
         });
     }
 
