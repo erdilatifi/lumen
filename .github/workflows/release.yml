@@ -141,7 +141,7 @@ jobs:
           release="target/${{ matrix.target }}/release"
           bin=sdk/python/lumen_verify/bin
           mkdir -p "$bin"
-          for file in "$release/${{ matrix.exe }}" "$release"/*.dll "$release"/*.dylib "$release"/*.so; do
+          for file in "$release/${{ matrix.exe }}" "$release"/*.dylib "$release"/*.so; do
             cp "$file" "$PACKAGE/"
             cp "$file" "$bin/"
           done
@@ -158,6 +158,9 @@ jobs:
           test -s "$PACKAGE/THIRD-PARTY-LICENSES.txt"
           exe="$GITHUB_WORKSPACE/$PACKAGE/${{ matrix.exe }}"
           cd "$RUNNER_TEMP"
+          echo '{"format": "lumen-verify/0.1", "id": "smoke", "question": "What is the retry limit?", "answer": "The retry limit is 5.", "passages": [{"id": "p1", "text": "The retry limit is 5."}]}' > request.jsonl
+          "$exe" verify request.jsonl --backend lexical --out reports.jsonl
+          test -s reports.jsonl
           "$exe" --data-dir lumen-smoke serve --port 7790 &
           pid=$!
           for _ in $(seq 1 30); do

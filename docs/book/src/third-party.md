@@ -19,7 +19,9 @@ Not listed here:
 The licence and notice texts of the Rust crates, native libraries and web packages ship with Lumen in the file
 `THIRD-PARTY-LICENSES.txt`, next to `LICENSE`: at the top of each release archive and of the replay demo, in
 `lumen_verify/bin` inside the wheel, and in `/app` inside the container image. The release and image builds write
-it with `python/lumen_lab/licence_texts.py`. A part whose package carries no text is named at the end of the file.
+it with `python/lumen_lab/licence_texts.py`. Where a package carries no text of its
+own, the text comes from another package of the same repository, or from `python/lumen_lab/licences`, which
+names where each one was read.
 
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 
@@ -379,7 +381,6 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 
 | name | version | licence | source |
 | --- | --- | --- | --- |
-| DirectML | unknown | unknown | https://www.nuget.org/packages/Microsoft.AI.DirectML |
 | ONNX Runtime | 1.31.0 | MIT | https://github.com/microsoft/onnxruntime/tree/v1.31.0 |
 | SQLite | 3.54.1 | public domain (source header) | https://sqlite.org |
 

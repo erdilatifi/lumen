@@ -1,4 +1,5 @@
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -10,27 +11,7 @@ from lumen_lab.third_party import ROOT, TARGETS, Part
 PREFIXES = ("license", "licence", "copying", "notice", "copyright", "unlicense")
 TEXT_FOLDERS = ("licenses", "licences")
 CODE = {".rs", ".py", ".js", ".mjs", ".cjs", ".ts", ".json", ".toml", ".yml", ".yaml", ".c", ".h", ".go", ".map"}
-WITHOUT_TEXT = frozenset(
-    {
-        "@react-three/fiber",
-        "adobe-cmap-parser",
-        "DirectML",
-        "htmlescape",
-        "ONNX Runtime",
-        "ownedbytes",
-        "pdf-extract",
-        "react-remove-scroll-bar",
-        "selectors",
-        "tantivy-bitpacker",
-        "tantivy-columnar",
-        "tantivy-common",
-        "tantivy-query-grammar",
-        "tantivy-sstable",
-        "tantivy-stacker",
-        "tantivy-tokenizer-api",
-        "type1-encoding-parser",
-    }
-)
+STORED = Path("python/lumen_lab/licences")
 RULE = "=" * 78
 
 HEADER = """Third-party licences and notices
@@ -38,7 +19,6 @@ HEADER = """Third-party licences and notices
 These are the licence and notice texts of the third-party parts that ship with this copy of Lumen. Lumen's own
 licence is in the file LICENSE. A text that several parts carry is written once, under the names of all of them.
 """
-UNTEXTED = "Parts whose package carries no licence text"
 
 
 def is_text(path: Path) -> bool:
@@ -60,6 +40,17 @@ def sqlite_notice(crates: list[dict[str, Any]]) -> list[str]:
     return []
 
 
+def borrowed_texts(package: dict[str, Any], crates: list[dict[str, Any]]) -> list[str]:
+    repository = package.get("repository")
+    for other in sorted(crates, key=lambda crate: (crate["name"], crate["version"])):
+        same = repository and other.get("repository") == repository and other.get("license") == package.get("license")
+        if same and (texts := texts_in(Path(other["manifest_path"]).parent)):
+            origin = f"{other['name']} {other['version']}"
+            note = f"This text is from the {origin} package, from the same repository: {repository}"
+            return [f"{note}\n\n{text}" for text in texts]
+    return []
+
+
 def crate_texts(root: Path, targets: list[str]) -> dict[Part, list[str]]:
     crates = [
         package
@@ -67,8 +58,12 @@ def crate_texts(root: Path, targets: list[str]) -> dict[Part, list[str]]:
         for package in third_party.shipped_crates(metadata)
         if package["source"]
     ]
-    found = {third_party.crate_part(package): texts_in(Path(package["manifest_path"]).parent) for package in crates}
-    for part in third_party.native_parts(crates, targets):
+    found = {
+        third_party.crate_part(package): texts_in(Path(package["manifest_path"]).parent)
+        or borrowed_texts(package, crates)
+        for package in crates
+    }
+    for part in third_party.native_parts(crates):
         found[part] = sqlite_notice(crates) if part.name == "SQLite" else []
     return found
 
@@ -86,6 +81,22 @@ def web_texts(root: Path, node_modules: list[Path]) -> dict[Part, list[str]]:
     return found
 
 
+def add_stored(found: dict[Part, list[str]], folder: Path, everything: bool) -> list[str]:
+    index_file = folder / "index.json"
+    index = json.loads(index_file.read_text(encoding="utf-8")) if index_file.exists() else {}
+    problems = []
+    for part in sorted(found):
+        if entry := index.pop(f"{part.name} {part.version}", None):
+            if found[part]:
+                problems.append(f"{part.name} {part.version} carries its own text, remove its stored one")
+                continue
+            head = f"Source: {entry['source']}\n" + (f"{entry['note']}\n" if "note" in entry else "")
+            found[part] = [f"{head}\n{(folder / name).read_text(encoding='utf-8')}" for name in entry["files"]]
+    if everything:
+        problems += [f"{key} no longer ships, remove its stored text" for key in index]
+    return problems + [f"no licence text for {label(part)}: {part.source}" for part in sorted(found) if not found[part]]
+
+
 def normalised(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.splitlines()).strip("\n")
 
@@ -101,8 +112,6 @@ def document(found: dict[Part, list[str]]) -> str:
             users.setdefault(text, []).append(label(part))
     blocks = [HEADER]
     blocks += [f"{RULE}\nUsed by: {', '.join(names)}\n{RULE}\n\n{text}\n" for text, names in users.items()]
-    if bare := [f"- {label(part)}: {part.source}" for part in sorted(found) if not found[part]]:
-        blocks.append("\n".join([RULE, UNTEXTED, RULE, "", *bare, ""]))
     return "\n".join(blocks)
 
 
@@ -117,8 +126,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     found = crate_texts(root, args.target) if args.target else {}
     if args.web:
         found |= web_texts(root, [root / "web/node_modules"])
-    if new := [label(part) for part, texts in sorted(found.items()) if not texts and part.name not in WITHOUT_TEXT]:
-        print(f"no licence text for: {', '.join(new)}", file=sys.stderr)
+    everything = args.web and set(args.target or []) == set(TARGETS)
+    if problems := add_stored(found, root / STORED, everything):
+        print("\n".join(problems), file=sys.stderr)
         return 1
     args.output.write_text(document(found), encoding="utf-8", newline="\n")
     return 0

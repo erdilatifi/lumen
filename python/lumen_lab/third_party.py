@@ -49,7 +49,9 @@ Not listed here:
 The licence and notice texts of the Rust crates, native libraries and web packages ship with Lumen in the file
 `THIRD-PARTY-LICENSES.txt`, next to `LICENSE`: at the top of each release archive and of the replay demo, in
 `lumen_verify/bin` inside the wheel, and in `/app` inside the container image. The release and image builds write
-it with `python/lumen_lab/licence_texts.py`. A part whose package carries no text is named at the end of the file.
+it with `python/lumen_lab/licence_texts.py`. Where a package carries no text of its
+own, the text comes from another package of the same repository, or from `python/lumen_lab/licences`, which
+names where each one was read.
 
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 """
@@ -99,7 +101,7 @@ def crate_part(package: dict[str, Any]) -> Part:
     return Part(name, version, licence or UNKNOWN, source)
 
 
-def native_parts(crates: list[dict[str, Any]], targets: Sequence[str] = TARGETS) -> set[Part]:
+def native_parts(crates: list[dict[str, Any]]) -> set[Part]:
     parts = set()
     for package in crates:
         folder = Path(package["manifest_path"]).parent
@@ -109,8 +111,6 @@ def native_parts(crates: list[dict[str, Any]], targets: Sequence[str] = TARGETS)
                 licence = ONNX_RUNTIME_LICENCES.get(version, UNKNOWN)
                 source = f"https://github.com/microsoft/onnxruntime/tree/v{version}"
                 parts.add(Part("ONNX Runtime", version, licence, source))
-            if any("windows" in target for target in targets) and "+directml.tar" in urls:
-                parts.add(Part("DirectML", UNKNOWN, UNKNOWN, "https://www.nuget.org/packages/Microsoft.AI.DirectML"))
         if package["name"] == "libsqlite3-sys":
             header = (folder / "sqlite3/sqlite3.h").read_text(encoding="utf-8")
             version = re.search(r'#define SQLITE_VERSION\s+"([^"]+)"', header)
