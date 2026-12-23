@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["help"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/indexes/{id}/chunks": {
         parameters: {
             query?: never;
@@ -913,6 +929,12 @@ export interface components {
         };
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
+        CrashReport: {
+            /** Format: int64 */
+            at_ms: number;
+            file: string;
+            text: string;
+        };
         CreateCollection: {
             llm_policy?: components["schemas"]["LlmPolicy"];
             name: string;
@@ -926,6 +948,11 @@ export interface components {
             risk_upper?: number | null;
             /** Format: float */
             threshold: number;
+        };
+        DiskPart: {
+            /** Format: int64 */
+            bytes: number;
+            name: string;
         };
         DisplayStatus: {
             /** Format: int64 */
@@ -1115,6 +1142,21 @@ export interface components {
             physical_cores: number;
             /** Format: int64 */
             total_ram_mb?: number | null;
+        };
+        HelpCheck: {
+            fix?: string | null;
+            name: string;
+            status: string;
+            summary: string;
+        };
+        HelpInfo: {
+            channel: string;
+            checks: components["schemas"]["HelpCheck"][];
+            crashes: components["schemas"]["CrashReport"][];
+            data_folder: string;
+            has_log_files: boolean;
+            parts: components["schemas"]["DiskPart"][];
+            version: string;
         };
         Hit: {
             chunk: components["schemas"]["Chunk"];
@@ -2675,6 +2717,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceSignalReply"];
+                };
+            };
+        };
+    };
+    help: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpInfo"];
                 };
             };
         };

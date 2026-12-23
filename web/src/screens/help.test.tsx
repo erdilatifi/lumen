@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import HelpScreen from "./help";
+
+const help = {
+  version: "1.2.3",
+  channel: "stable",
+  data_folder: "/home/ana/lumen",
+  has_log_files: true,
+  parts: [{ name: "Search index", bytes: 2_500_000 }],
+  checks: [{ name: "verifier", status: "fail", summary: "The answer checker is not downloaded.", fix: "lumen pull checker" }],
+  crashes: [{ file: "1-lumen.txt", at_ms: 0, text: "what: panic at src/a.rs:1" }],
+};
+
+describe("HelpScreen", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows space, checks and crash files, and saves a copy of a crash file", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(help))));
+    const saved: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => (saved.push(blob), "blob:crash"));
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HelpScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("2.5 MB", {}, { timeout: 8000 })).toBeTruthy();
+    expect(screen.getByText("lumen pull checker")).toBeTruthy();
+    expect(screen.getByText("problem")).toBeTruthy();
+    expect(screen.getByText("what: panic at src/a.rs:1")).toBeTruthy();
+    fireEvent.click(screen.getByText("Save a copy"));
+    expect(click).toHaveBeenCalledOnce();
+    expect(saved.map((blob) => blob.size)).toEqual(["what: panic at src/a.rs:1".length]);
+  });
+});

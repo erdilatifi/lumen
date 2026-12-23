@@ -4293,3 +4293,161 @@ async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
         assert_eq!(event(stream).await["job_id"], "j");
     }
 }
+
+#[tokio::test]
+async fn the_help_page_holds_no_document_text_question_or_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let collection = engine.collection("docs").unwrap();
+    let marked = SourceDoc {
+        uri: "marked.md".into(),
+        title: "MARKEDTITLE".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "# Retention\n\nThe MARKEDDOCUMENT logs are retained for thirty days.".into(),
+    };
+    let pipeline = engine.pipeline(None).unwrap();
+    engine
+        .ingest(&collection, vec![marked].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    call(
+        &engine,
+        "POST",
+        "/v1/query",
+        Some(json!({"collection": "docs", "query": "MARKEDQUESTION how long are logs kept?"})),
+    )
+    .await;
+    let secret = "lmn_MARKEDKEY_0123456789";
+    engine
+        .store
+        .insert_api_key(
+            "MARKEDNAME",
+            "lmn_MARK",
+            &hash_key(secret),
+            &["*".to_string()],
+            Some(lumen_store::Role::Admin),
+        )
+        .unwrap();
+    for log in ["server.log", "desktop.log"] {
+        std::fs::write(dir.path().join(log), "MARKEDLOGLINE").unwrap();
+    }
+    lumen_core::crash::write(dir.path(), "lumen", "panic at src/a.rs:1").unwrap();
+    std::fs::write(
+        dir.path().join(lumen_core::crash::FOLDER).join("notes.md"),
+        "MARKEDNOTE",
+    )
+    .unwrap();
+
+    let request = Request::get("/v1/help")
+        .header("authorization", format!("Bearer {secret}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let shown = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(!shown.contains("MARK"), "{shown}");
+
+    let help: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(help["version"], env!("CARGO_PKG_VERSION"));
+    let preview = env!("CARGO_PKG_VERSION").contains('-');
+    assert_eq!(help["channel"], if preview { "preview" } else { "stable" });
+    assert_eq!(help["crashes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        help["crashes"][0]["text"]
+            .as_str()
+            .map(|t| t.ends_with("what: panic at src/a.rs:1\n")),
+        Some(true)
+    );
+    let part = |name: &str| {
+        help["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .and_then(|p| p["bytes"].as_u64())
+            .unwrap()
+    };
+    assert!(part("Documents and history") > 0);
+    assert!(part("Search data") > 0);
+    assert!(part("Logs and crash files") > 0);
+    let checks: Vec<&str> = help["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        checks,
+        [
+            "profile", "data_dir", "verifier", "cascade", "memory", "proxy"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_help_page_is_only_for_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let callers = [
+        (None, StatusCode::UNAUTHORIZED),
+        (
+            Some(key_as(
+                &engine,
+                "group-admin",
+                &["team"],
+                Some(lumen_store::Role::Admin),
+            )),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Some(key_as(
+                &engine,
+                "editor",
+                &["*"],
+                Some(lumen_store::Role::Editor),
+            )),
+            StatusCode::FORBIDDEN,
+        ),
+    ];
+    for (secret, expected) in callers {
+        let mut request = Request::get("/v1/help");
+        if let Some(secret) = secret {
+            request = request.header("authorization", format!("Bearer {secret}"));
+        }
+        let response = lumen_server::api::router(engine.clone())
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+}
+
+#[tokio::test]
+async fn checks_run_at_the_same_time_all_see_a_writable_data_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let failed: usize = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    (0..50)
+                        .flat_map(|_| lumen_server::doctor::machine(Some(&engine.config)))
+                        .filter(|check| {
+                            check.name == "data_dir"
+                                && check.status != lumen_server::doctor::Status::Ok
+                        })
+                        .count()
+                })
+            })
+            .collect();
+        runs.into_iter().map(|run| run.join().unwrap()).sum()
+    });
+    assert_eq!(failed, 0);
+}

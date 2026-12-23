@@ -1,5 +1,6 @@
 pub mod abstain;
 pub mod config;
+pub mod crash;
 pub mod error;
 pub mod events;
 pub mod fold;
