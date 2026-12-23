@@ -4,6 +4,7 @@ pub mod events;
 pub mod guard;
 pub mod learn;
 pub mod openai;
+pub mod projects;
 pub mod review;
 pub mod routes;
 pub mod share;
@@ -78,7 +79,15 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         share::share_claims,
         share::share_preview,
         share::share_consent,
-        share::share_withdraw
+        share::share_withdraw,
+        projects::list_projects,
+        projects::create_project,
+        projects::get_project,
+        projects::update_project,
+        projects::delete_project,
+        projects::list_project_collections,
+        projects::link_collection,
+        projects::unlink_collection
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -260,6 +269,24 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/claims/{id}/consent",
             axum::routing::put(share::share_consent).delete(share::share_withdraw),
+        )
+        .route(
+            "/v1/projects",
+            get(projects::list_projects).post(projects::create_project),
+        )
+        .route(
+            "/v1/projects/{id}",
+            get(projects::get_project)
+                .patch(projects::update_project)
+                .delete(projects::delete_project),
+        )
+        .route(
+            "/v1/projects/{id}/collections",
+            get(projects::list_project_collections),
+        )
+        .route(
+            "/v1/projects/{id}/collections/{collection}",
+            axum::routing::put(projects::link_collection).delete(projects::unlink_collection),
         )
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))

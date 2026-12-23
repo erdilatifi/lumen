@@ -10,6 +10,8 @@ use crate::new_id;
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
 const MAX_NAME_CHARS: usize = 200;
+const MAX_GOAL_CHARS: usize = 2_000;
+const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
@@ -152,6 +154,15 @@ fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
+    if text.chars().count() > max {
+        return Err(Error::Invalid(format!(
+            "{field} can have at most {max} characters"
+        )));
+    }
+    Ok(())
+}
+
 fn missing_workspace(id: &str) -> Error {
     Error::NotFound(format!("workspace '{id}'"))
 }
@@ -260,6 +271,8 @@ impl Store {
         created_by: &str,
     ) -> Result<Project> {
         let name = checked_name(&new.name)?;
+        check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
+        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
         let conn = self.write();
         find_workspace(&conn, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
         let id = new_id();
@@ -300,6 +313,16 @@ impl Store {
         change: &ProjectChange,
     ) -> Result<Project> {
         let name = change.name.as_deref().map(checked_name).transpose()?;
+        check_length(
+            "goal",
+            change.goal.as_deref().unwrap_or_default(),
+            MAX_GOAL_CHARS,
+        )?;
+        check_length(
+            "instructions",
+            change.instructions.as_deref().unwrap_or_default(),
+            MAX_INSTRUCTIONS_CHARS,
+        )?;
         if id == DEFAULT_PROJECT && change.status == Some(ProjectStatus::Archived) {
             return Err(Error::Invalid(
                 "the default project cannot be archived".into(),

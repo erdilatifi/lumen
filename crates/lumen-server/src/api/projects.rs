@@ -1,0 +1,181 @@
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use lumen_core::types::LlmPolicy;
+use lumen_store::{
+    LOCAL_WORKSPACE, NewProject, Project, ProjectAccess, ProjectChange, ProjectCollection,
+    ProjectStatus, Role,
+};
+use serde::Deserialize;
+use utoipa::ToSchema;
+
+use super::error::{ApiError, ApiResult, Problem};
+use crate::access::Caller;
+use crate::engine::Engine;
+
+type S = State<Arc<Engine>>;
+type C = Extension<Caller>;
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateProject {
+    pub name: String,
+    #[serde(default)]
+    pub goal: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub llm_policy: LlmPolicy,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateProject {
+    pub name: Option<String>,
+    pub goal: Option<String>,
+    pub instructions: Option<String>,
+    pub llm_policy: Option<LlmPolicy>,
+    pub status: Option<ProjectStatus>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LinkCollection {
+    pub access: ProjectAccess,
+}
+
+#[utoipa::path(get, path = "/v1/projects", responses((status = 200, body = Vec<Project>)))]
+pub async fn list_projects(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<Project>>> {
+    Ok(Json(e.readable_projects(&caller)?))
+}
+
+#[utoipa::path(post, path = "/v1/projects", request_body = CreateProject,
+    responses((status = 201, body = Project),
+        (status = 400, description = "a field is empty or too long", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem)))]
+pub async fn create_project(
+    State(e): S,
+    Extension(caller): C,
+    Json(body): Json<CreateProject>,
+) -> ApiResult<(StatusCode, Json<Project>)> {
+    caller.require(Role::Editor)?;
+    let new = NewProject {
+        name: body.name,
+        goal: body.goal,
+        instructions: body.instructions,
+        llm_policy: body.llm_policy,
+    };
+    let project = e
+        .store
+        .create_project(LOCAL_WORKSPACE, &new, &caller.principal())?;
+    Ok((StatusCode::CREATED, Json(project)))
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}", params(("id" = String, Path)),
+    responses((status = 200, body = Project),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn get_project(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Project>> {
+    Ok(Json(e.readable_project(&caller, &id)?))
+}
+
+#[utoipa::path(patch, path = "/v1/projects/{id}", params(("id" = String, Path)), request_body = UpdateProject,
+    responses((status = 200, body = Project),
+        (status = 400, description = "a field is empty or too long, or the default project would be archived", body = Problem),
+        (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn update_project(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateProject>,
+) -> ApiResult<Json<Project>> {
+    let project = e.writable_project(&caller, &id)?;
+    if body.llm_policy.is_some() {
+        caller.require(Role::Admin)?;
+    }
+    let change = ProjectChange {
+        name: body.name,
+        goal: body.goal,
+        instructions: body.instructions,
+        llm_policy: body.llm_policy,
+        status: body.status,
+    };
+    Ok(Json(e.store.update_project(
+        LOCAL_WORKSPACE,
+        &project.id,
+        &change,
+    )?))
+}
+
+#[utoipa::path(delete, path = "/v1/projects/{id}", params(("id" = String, Path)),
+    responses((status = 204, description = "the project and its conversations are gone; its collections stay"),
+        (status = 400, description = "the default project cannot be deleted", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn delete_project(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let project = e.writable_project(&caller, &id)?;
+    e.store.delete_project(LOCAL_WORKSPACE, &project.id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/collections", params(("id" = String, Path)),
+    responses((status = 200, description = "the linked collections this caller may read", body = Vec<ProjectCollection>),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn list_project_collections(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<ProjectCollection>>> {
+    let project = e.readable_project(&caller, &id)?;
+    let mut linked = e.store.project_collections(LOCAL_WORKSPACE, &project.id)?;
+    linked.retain(|l| caller.can_read(&l.collection));
+    Ok(Json(linked))
+}
+
+#[utoipa::path(put, path = "/v1/projects/{id}/collections/{collection}",
+    params(("id" = String, Path), ("collection" = String, Path, description = "id or name")), request_body = LinkCollection,
+    responses((status = 204, description = "the collection is linked with this access"),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project or collection this caller may use", body = Problem)))]
+pub async fn link_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path((id, collection)): Path<(String, String)>,
+    Json(body): Json<LinkCollection>,
+) -> ApiResult<StatusCode> {
+    let project = e.writable_project(&caller, &id)?;
+    let c = e.writable(&caller, &collection)?;
+    e.store
+        .link_collection(LOCAL_WORKSPACE, &project.id, &c.id, body.access)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(delete, path = "/v1/projects/{id}/collections/{collection}",
+    params(("id" = String, Path), ("collection" = String, Path, description = "id or name")),
+    responses((status = 204, description = "the link is gone; the collection stays"),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project or linked collection this caller may use", body = Problem)))]
+pub async fn unlink_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path((id, collection)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let project = e.writable_project(&caller, &id)?;
+    let c = e.writable(&caller, &collection)?;
+    if !e
+        .store
+        .unlink_collection(LOCAL_WORKSPACE, &project.id, &c.id)?
+    {
+        return Err(ApiError::not_found(format!(
+            "collection '{collection}' is not linked to this project"
+        )));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
