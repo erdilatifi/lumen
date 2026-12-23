@@ -90,6 +90,7 @@ struct Patterns {
     address_before: Regex,
     org_end: Regex,
     org_next: Regex,
+    as_word: Regex,
     joined: Regex,
     joined_next: Regex,
     joined_before: Regex,
@@ -142,6 +143,7 @@ fn patterns() -> &'static Patterns {
             address_before: pattern("(?i)address|live|resid|moved"),
             org_end: pattern(&format!(r"\b{ORG}\.?$")),
             org_next: pattern(&format!(r"^,? {ORG}\b")),
+            as_word: pattern(r"^, As(?![\w&])"),
             joined: pattern(r"\w ?& ?\w"),
             joined_next: pattern(r"^ ?& ?[A-Z]"),
             joined_before: pattern(r"[A-Z][\w.]* ?& ?$"),
@@ -377,7 +379,7 @@ fn trap(text: &str, found: &Found, name: NamePart) -> Result<bool, Unchecked> {
     let value = value.strip_suffix(", As").unwrap_or(value);
     let before = &text[back(text, found.start, 40)..found.start];
     let after = &text[found.end..ahead(text, found.end, 30)];
-    let after = if after.starts_with(", As,") {
+    let after = if p.as_word.is_match(after)? {
         ""
     } else {
         after
@@ -645,6 +647,11 @@ mod tests {
         for text in [
             "then Smithers, As agreed, left",
             "then Smithers, As, per the plan, left",
+            "then Smithers, As: agreed",
+            "then Smithers, As; left",
+            "then Smithers, As) left",
+            "then Smithers, As\" left",
+            "then Smithers, As\r\nleft",
         ] {
             let found = refined(text, &[("Smithers", "last_name", 0.99)]);
             assert!(found.iter().any(|f| f.0.contains("Smithers")), "{text}");
