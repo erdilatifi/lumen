@@ -1,7 +1,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Moon, Radio, Search, Sun } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
-import { backend, replayOnly, switchMode } from "@/api/backend-context";
+import { backend, replayOnly, signedInByApp, switchMode } from "@/api/backend-context";
 import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
@@ -163,6 +163,20 @@ function useFrameTime() {
   return ms;
 }
 
+function FrameRate() {
+  const ms = useFrameTime();
+  return (
+    <>
+      <Cell className="border-l tabular" title="Measured frame time of this page">
+        frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
+      </Cell>
+      <Cell className="border-l tabular">
+        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
+      </Cell>
+    </>
+  );
+}
+
 function useClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -178,7 +192,6 @@ function Cell({ className, ...props }: ComponentProps<"span">) {
 
 function StatusBar() {
   const { collection } = useCollection();
-  const ms = useFrameTime();
   const now = useClock();
   const mode = backend().mode;
   const developerTools = useApp((s) => s.developerTools);
@@ -195,16 +208,7 @@ function StatusBar() {
         </>
       )}
       <span className="ml-auto" />
-      {developerTools && (
-        <>
-          <Cell className="border-l tabular" title="Measured frame time of this page">
-            frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
-          </Cell>
-          <Cell className="border-l tabular">
-            <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
-          </Cell>
-        </>
-      )}
+      {developerTools && !signedInByApp() && <FrameRate />}
       <Cell className="tabular hidden border-l text-muted sm:flex">{now.toLocaleTimeString([], { hour12: false })}</Cell>
     </footer>
   );
