@@ -53,6 +53,31 @@ describe("SettingsScreen", () => {
   });
 });
 
+describe("SettingsScreen in the desktop app", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("says the app signs in by itself and asks for no key", async () => {
+    vi.stubGlobal("lumenStartSecret", Promise.resolve("start-secret"));
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(answer(path, init?.method ?? "GET")))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("this app signs in by itself", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.getByText("No keys. Only this app can use the server.")).toBeDefined();
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Key name, e.g. laptop-cli"), { target: { value: "laptop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByText(made.key, {}, { timeout: 8000 });
+    expect(localStorage.getItem("lumen.apiKey")).toBeNull();
+  });
+});
+
 describe("ReviewBudget", () => {
   afterEach(() => {
     cleanup();

@@ -133,16 +133,18 @@ export class LiveBackend implements Backend {
   constructor(
     private readonly base = "",
     private readonly apiKey?: string,
+    private readonly startSecret?: Promise<string>,
   ) {}
 
-  private headers(extra?: HeadersInit): HeadersInit {
-    return { "content-type": "application/json", ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}), ...extra };
+  private async headers(extra?: HeadersInit): Promise<HeadersInit> {
+    const token = (await this.startSecret) ?? this.apiKey;
+    return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await fetch(`${this.base}${path}`, {
       method,
-      headers: this.headers(),
+      headers: await this.headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {
@@ -182,7 +184,7 @@ export class LiveBackend implements Backend {
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const response = await fetch(`${this.base}/v1/query`, {
       method: "POST",
-      headers: this.headers({ accept: "text/event-stream" }),
+      headers: await this.headers({ accept: "text/event-stream" }),
       body: JSON.stringify({ ...req, stream: true }),
       signal,
     });
@@ -207,7 +209,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
 
   async projection(id: string, method?: string) {
-    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: this.headers() });
+    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "projection unavailable" });
     return response.arrayBuffer();
   }
