@@ -104,13 +104,10 @@ impl Engine {
         policy: LlmPolicy,
     ) -> Result<Collection> {
         caller.require(Role::Editor)?;
-        let c = self.store.create_collection(name, policy)?;
-        let groups = caller.groups_for_new_collection();
-        if groups.is_empty() {
-            return Ok(c);
-        }
-        self.store.set_read_groups(&c.id, &groups)?;
-        Ok(self.store.collection(&c.id)?.unwrap_or(c))
+        let c =
+            self.store
+                .create_collection_for(name, policy, &caller.groups_for_new_collection())?;
+        self.readable(caller, &c.id)
     }
 
     pub fn requires_key(&self) -> bool {

@@ -192,6 +192,11 @@ enum Command {
             help = "Read a secret from the first line of standard input; the API then answers only requests that send it, or an API key, as a bearer token"
         )]
         secret_stdin: bool,
+        #[arg(
+            long,
+            help = "Run for a parent program: print the address on standard output when ready and stop when standard input closes"
+        )]
+        supervised: bool,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -1002,10 +1007,12 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             certify,
             record,
             secret_stdin,
+            supervised,
         } => {
             let secret = secret_stdin
                 .then(|| read_start_secret(std::io::stdin().lock()))
                 .transpose()?;
+            let stop = supervised.then(stdin_closed);
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1013,6 +1020,8 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 .or_else(|| std::env::var("LUMEN_HOST").ok().filter(|h| !h.is_empty()))
                 .unwrap_or_else(|| "127.0.0.1".into());
             let addr = listen_address(&host, port).await?;
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
             if let Some(secret) = secret {
@@ -1032,7 +1041,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                 }
                 Err(e) => return Err(e.into()),
             }
-            lumen_server::api::serve(engine, addr).await?;
+            if stop.is_some() {
+                println!("{addr}");
+            }
+            let stop = async {
+                match stop {
+                    Some(closed) => closed.await,
+                    None => std::future::pending().await,
+                }
+            };
+            lumen_server::api::serve(engine, listener, stop).await?;
             Ok(())
         }
         Command::Mcp => {
@@ -1632,6 +1650,21 @@ fn read_start_secret(input: impl std::io::BufRead) -> Result<StartSecret> {
     StartSecret::new(line.trim_end_matches(['\r', '\n'])).context(
         "--secret-stdin needs one line of 32 to 256 printable ASCII characters without spaces on standard input",
     )
+}
+
+const SUPERVISED_STOP_LIMIT: Duration = Duration::from_secs(5);
+
+fn stdin_closed() -> impl Future<Output = ()> + Send + 'static {
+    let (closed, wait) = tokio::sync::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        let _ = closed.send(());
+        std::thread::sleep(SUPERVISED_STOP_LIMIT);
+        std::process::exit(0);
+    });
+    async {
+        let _ = wait.await;
+    }
 }
 
 async fn listen_address(host: &str, port: u16) -> Result<SocketAddr> {

@@ -21,7 +21,7 @@ fn lumen(root: &Path, args: &[&str], stdin: &str) -> Child {
         .unwrap();
     child
         .stdin
-        .take()
+        .as_mut()
         .unwrap()
         .write_all(stdin.as_bytes())
         .unwrap();
@@ -109,6 +109,33 @@ fn a_secret_given_on_standard_input_is_required_and_written_nowhere() {
 }
 
 #[test]
+fn a_supervised_server_takes_the_secret_first_and_stops_when_stdin_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = start(
+        dir.path(),
+        &["--secret-stdin", "--supervised"],
+        &format!("{SECRET}\n"),
+    );
+    assert_eq!(server.get("/v1/collections", None), Some(401));
+    assert_eq!(server.get("/v1/collections", Some(SECRET)), Some(200));
+
+    drop(server.child.stdin.take());
+
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let status = loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the server outlived its standard input"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success());
+}
+
+#[test]
 fn without_the_option_standard_input_is_not_a_secret() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(dir.path(), &[], &format!("{SECRET}\n"));
@@ -130,6 +157,7 @@ fn an_unusable_secret_stops_the_start_without_being_shown() {
             &["serve", "--port", "0", "--secret-stdin"],
             stdin,
         );
+        drop(child.stdin.take());
         let deadline = Instant::now() + Duration::from_secs(90);
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {

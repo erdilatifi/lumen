@@ -150,8 +150,8 @@ impl Engine {
     }
 
     pub fn collection_or_create(&self, caller: &Caller, name: &str) -> Result<Collection> {
-        if let Some(c) = self.store.collection(name)? {
-            return Ok(c);
+        if self.store.collection(name)?.is_some() {
+            return self.writable(caller, name);
         }
         if !valid_collection_name(name) {
             return Err(Error::Invalid(
