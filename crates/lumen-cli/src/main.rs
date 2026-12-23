@@ -597,7 +597,7 @@ enum CorpusAction {
     Start {
         #[arg(help = "Name of the certificate, [a-z0-9-]{1,32}")]
         name: String,
-        #[arg(long)]
+        #[arg(long, help = "Name of the collection to certify")]
         collection: String,
         #[arg(
             long,
@@ -611,6 +611,7 @@ enum CorpusAction {
     },
     #[command(about = "Issue the certificate from the judgements of two reviewers")]
     Issue {
+        #[arg(help = "Name of the certificate")]
         name: String,
         #[arg(
             long,
@@ -620,11 +621,20 @@ enum CorpusAction {
         judgements: Vec<PathBuf>,
     },
     #[command(about = "Compare the certificate with the running setup and the collection")]
-    Status { name: String },
+    Status {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+    },
     #[command(about = "Check one claim under the certificate")]
-    Check { name: String, claim: String },
+    Check {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+        #[arg(help = "Text of the claim to check")]
+        claim: String,
+    },
     #[command(about = "Add judged evaluation claims to the drift alarm")]
     Watch {
+        #[arg(help = "Name of the certificate")]
         name: String,
         #[arg(long, help = "JSONL of claims with the purpose evaluation")]
         claims: PathBuf,
