@@ -29,10 +29,11 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy` and `status` (`active` or `archived`). A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
-| `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
-| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `project_id` (the default project when left out) and `title`. |
-| `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy` and `status` (`active` or `archived`). `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
+| `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
+| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
+| `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
@@ -66,7 +67,13 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 
 A key uses the projects and conversations it made, and a key in group `*` uses all of them. Every other project or conversation answers `404`, as if it did not exist, and is left out of the lists. A conversation that another key made inside your project stays hidden too. Changes need the editor role, and changing the LLM policy of a project needs an admin.
 
-A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+An archived project takes nothing new: starting a conversation in it, and making or linking a collection, answer `409` until its `status` is `active` again. Its conversations count as archived, whatever their own `status` says, so `?status=active` leaves them out and `?status=archived` lists them. They can still be read, renamed and deleted, and links can still be removed.
+
+A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there.
+
+The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
+
+A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
 
 ## Live events
 

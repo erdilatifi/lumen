@@ -26,6 +26,18 @@ impl LlmPolicy {
             _ => Self::LocalOnly,
         }
     }
+
+    fn strictness(self) -> u8 {
+        match self {
+            Self::RemoteAllowed => 0,
+            Self::LocalOnly => 1,
+            Self::NoLlm => 2,
+        }
+    }
+
+    pub fn strictest(self, other: Self) -> Self {
+        std::cmp::max_by_key(self, other, |policy| policy.strictness())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

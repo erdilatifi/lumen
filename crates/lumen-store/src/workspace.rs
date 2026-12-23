@@ -95,7 +95,7 @@ pub struct NewProject {
     pub llm_policy: LlmPolicy,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectChange {
     pub name: Option<String>,
     pub goal: Option<String>,
@@ -116,6 +116,7 @@ pub struct ProjectCollection {
     pub collection: Collection,
     pub display_name: String,
     pub access: ProjectAccess,
+    pub llm_policy: LlmPolicy,
 }
 
 fn workspace_row(r: &Row) -> rusqlite::Result<Workspace> {
@@ -195,6 +196,27 @@ fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project>
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
 }
 
+pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
+    let project = need_project(conn, workspace, id)?;
+    if project.status == ProjectStatus::Archived {
+        return Err(Error::Conflict(format!(
+            "project '{id}' is archived; set its status to active first"
+        )));
+    }
+    Ok(project)
+}
+
+fn check_not_looser(project: &Project, collection: LlmPolicy) -> Result<()> {
+    if collection.strictest(project.llm_policy) != collection {
+        return Err(Error::Policy(format!(
+            "the collection is {} and its project is {}; a collection may not be looser than its project",
+            collection.as_str(),
+            project.llm_policy.as_str()
+        )));
+    }
+    Ok(())
+}
+
 fn linked(
     conn: &Connection,
     workspace: &str,
@@ -203,7 +225,7 @@ fn linked(
 ) -> Result<Vec<ProjectCollection>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT q.*, COALESCE(k.display_name, k.name), l.access
+            "SELECT q.*, COALESCE(k.display_name, k.name), l.access, p.llm_policy
              FROM ({COLLECTION_SQL}) q
              JOIN collections k ON k.id = q.id
              JOIN project_collections l ON l.collection_id = k.id
@@ -215,8 +237,11 @@ fn linked(
         .map_err(db)?;
     let rows = stmt
         .query_map(params![workspace, project, collection], |r| {
+            let collection = collection_row(r)?;
+            let project_policy = LlmPolicy::parse(&r.get::<_, String>(9)?);
             Ok(ProjectCollection {
-                collection: collection_row(r)?,
+                llm_policy: collection.llm_policy.strictest(project_policy),
+                collection,
                 display_name: r.get(7)?,
                 access: ProjectAccess::parse(&r.get::<_, String>(8)?),
             })
@@ -329,6 +354,9 @@ impl Store {
             ));
         }
         let conn = self.write();
+        if *change == ProjectChange::default() {
+            return need_project(&conn, workspace, id);
+        }
         conn.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
@@ -389,7 +417,8 @@ impl Store {
         let groups = normalize_groups(&new.read_groups)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_project(&tx, workspace, project)?;
+        let target = need_open_project(&tx, workspace, project)?;
+        check_not_looser(&target, new.llm_policy)?;
         let id = new_id();
         tx.execute(
             "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
@@ -422,15 +451,17 @@ impl Store {
     ) -> Result<()> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_project(&tx, workspace, project)?;
-        tx.query_row(
-            "SELECT 1 FROM collections WHERE workspace_id = ?1 AND id = ?2",
-            [workspace, collection_id],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(db)?
-        .ok_or_else(|| Error::NotFound(format!("collection '{collection_id}'")))?;
+        let target = need_open_project(&tx, workspace, project)?;
+        let policy: String = tx
+            .query_row(
+                "SELECT llm_policy FROM collections WHERE workspace_id = ?1 AND id = ?2",
+                [workspace, collection_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{collection_id}'")))?;
+        check_not_looser(&target, LlmPolicy::parse(&policy))?;
         link(&tx, project, collection_id, access)?;
         tx.commit().map_err(db)
     }
@@ -679,6 +710,11 @@ pub(crate) mod tests {
         assert_eq!(made.name, "Thesis");
         assert_eq!(made.created_by, "key:1");
         assert_eq!(made.llm_policy, LlmPolicy::RemoteAllowed);
+        let c = s
+            .create_collection("docs", LlmPolicy::RemoteAllowed)
+            .unwrap();
+        s.link_collection(LOCAL_WORKSPACE, &made.id, &c.id, ProjectAccess::Read)
+            .unwrap();
         let change = ProjectChange {
             goal: Some(String::new()),
             status: Some(ProjectStatus::Archived),
@@ -690,9 +726,6 @@ pub(crate) mod tests {
         assert_eq!(changed.goal, "");
         assert_eq!(changed.instructions, "be brief");
         assert_eq!(changed.status, ProjectStatus::Archived);
-        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
-        s.link_collection(LOCAL_WORKSPACE, &made.id, &c.id, ProjectAccess::Read)
-            .unwrap();
         s.delete_project(LOCAL_WORKSPACE, &made.id).unwrap();
         assert!(s.project(LOCAL_WORKSPACE, &made.id).unwrap().is_none());
         assert_eq!(s.projects(LOCAL_WORKSPACE).unwrap().len(), 1);
