@@ -507,10 +507,7 @@ async fn index_source(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Ou
         }
     }
     let name = text_arg(args, "collection")?;
-    let collection = match engine.store.collection(&name)? {
-        Some(_) => engine.writable(caller, &name)?,
-        None => engine.collection_or_create(caller, &name)?,
-    };
+    let collection = engine.collection_or_create(caller, &name)?;
     let searched = match &collection.default_index_id {
         Some(id) => engine.store.index(id)?.map(|index| index.pipeline),
         None => None,

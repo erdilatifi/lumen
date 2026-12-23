@@ -594,18 +594,29 @@ impl Store {
     }
 
     pub fn create_collection(&self, name: &str, policy: LlmPolicy) -> Result<Collection> {
+        self.create_collection_for(name, policy, &[])
+    }
+
+    pub fn create_collection_for(
+        &self,
+        name: &str,
+        policy: LlmPolicy,
+        read_groups: &[String],
+    ) -> Result<Collection> {
         if let Some(existing) = self.collection(name)? {
             return Ok(existing);
         }
+        let groups = normalize_groups(read_groups)?;
         let id = new_id();
         {
             let mut conn = self.write();
             let tx = conn.transaction().map_err(db)?;
             let added = tx
                 .execute(
-                    "INSERT INTO collections (id, name, llm_policy, created_at) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO collections (id, name, llm_policy, created_at, read_groups)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
                      ON CONFLICT(name) DO NOTHING",
-                    params![id, name, policy.as_str(), now_ms()],
+                    params![id, name, policy.as_str(), now_ms(), to_json(&groups)],
                 )
                 .map_err(db)?;
             if added > 0 {
