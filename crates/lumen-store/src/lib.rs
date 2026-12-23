@@ -11,6 +11,7 @@ mod labels;
 mod learning;
 mod memory;
 mod meta;
+mod output;
 mod qdrant;
 mod records;
 mod rerank;
@@ -51,6 +52,7 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
