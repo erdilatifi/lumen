@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-pub const KEY: &str = "marked-key-7f3a9c51e2";
+pub const KEY: &str = "Marked-Key-7F3a9C51e2";
 pub const KINDS: [ProviderKind; 5] = [
     ProviderKind::Openai,
     ProviderKind::Anthropic,
@@ -82,7 +82,7 @@ impl Reply {
 
 #[derive(Clone)]
 pub struct Seen {
-    head: String,
+    pub head: String,
 }
 
 impl Seen {
@@ -172,7 +172,7 @@ pub fn config(kind: ProviderKind, url: &str) -> ProviderConfig {
     .unwrap()
 }
 
-fn stream(kind: ProviderKind, events: &[Value]) -> Reply {
+pub fn stream(kind: ProviderKind, events: &[Value]) -> Reply {
     let mut lines: Vec<String> = events
         .iter()
         .map(|event| match kind {

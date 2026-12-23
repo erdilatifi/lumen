@@ -285,6 +285,21 @@ pub(crate) fn lines(response: reqwest::Response, permit: impl Send + 'static) ->
     .boxed()
 }
 
+fn hide_key(message: &str, key: Option<&str>) -> String {
+    let Some(key) = key.filter(|k| !k.is_empty()) else {
+        return message.into();
+    };
+    let (searched, key) = (message.to_ascii_lowercase(), key.to_ascii_lowercase());
+    let mut shown = String::new();
+    let mut end = 0;
+    for (start, found) in searched.match_indices(&key) {
+        shown.push_str(&message[end..start]);
+        shown.push_str("[key]");
+        end = start + found.len();
+    }
+    shown + &message[end..]
+}
+
 fn pass_over(p: &Provider, error: Error, failed: &mut Vec<String>) {
     tracing::warn!(provider = %p.config.name, error = %error, "provider failed");
     failed.push(error.to_string());
@@ -537,6 +552,7 @@ impl LlmClient {
             .await?;
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
+        let key = p.api_key.clone();
         let stream = async_stream::try_stream! {
             let mut ended = false;
             while let Some(line) = lines.next().await {
@@ -556,7 +572,7 @@ impl LlmClient {
                         break;
                     }
                     StreamLine::Fail(_) if judge => Err(Error::Upstream(format!("{name}: the reply ended with an error or was cut")))?,
-                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {message}")))?,
+                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_deref()))))?,
                     StreamLine::Skip => {}
                 }
             }
