@@ -462,6 +462,27 @@ async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
 }
 
 #[tokio::test]
+async fn a_removed_vector_folder_is_named_and_is_refilled_by_indexing_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    std::fs::remove_dir_all(index.join("vectors")).unwrap();
+
+    let engine = open(dir.path());
+    let error = search_error(&engine, true, false).await;
+    assert_names_the_repair(&error, &index, "has no vector entries");
+
+    let report = ingest(&engine, handbook()).await;
+    assert_eq!(report.unchanged, HANDBOOK.len());
+    assert_eq!(report.embedded, 0);
+    assert_eq!(report.embeddings_cached, HANDBOOK.len());
+    assert_eq!(
+        search(&engine, "warranty", true, false).await.len(),
+        HANDBOOK.len()
+    );
+    assert_eq!(ingest(&engine, handbook()).await.chunks, 0);
+}
+
+#[tokio::test]
 async fn an_index_without_a_row_record_still_searches_and_names_a_missing_vector_file() {
     let dir = tempfile::tempdir().unwrap();
     let index = indexed_then_closed(dir.path()).await;

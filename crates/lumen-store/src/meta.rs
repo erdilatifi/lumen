@@ -1147,15 +1147,21 @@ impl Store {
         Ok((removed, inserted))
     }
 
-    pub fn first_chunk(&self, index_id: &str, document_id: &str) -> Result<Option<u64>> {
-        self.read()
-            .query_row(
-                "SELECT MIN(c.pk) FROM chunks c JOIN documents d ON d.id = c.document_id
-                 WHERE c.index_id = ?1 AND c.document_id = ?2 AND c.revision = d.revision",
-                params![index_id, document_id],
-                |r| r.get::<_, Option<i64>>(0).map(|pk| pk.map(|pk| pk as u64)),
+    pub fn current_chunks(&self, index_id: &str, document_id: &str) -> Result<Vec<u64>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT c.pk FROM chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.index_id = ?1 AND c.document_id = ?2 AND c.revision = d.revision
+                 ORDER BY c.pk",
             )
-            .map_err(db)
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![index_id, document_id], |r| {
+                r.get::<_, i64>(0).map(|pk| pk as u64)
+            })
+            .map_err(db)?,
+        )
     }
 
     pub fn has_symbols(&self, document_id: &str, revision: u32) -> Result<bool> {
@@ -2502,7 +2508,7 @@ new",
             Some("second")
         );
         assert!(s.indexes(&c.id).unwrap()[0].outdated);
-        assert!(s.first_chunk(&index.id, &doc.id).unwrap().is_none());
+        assert!(s.current_chunks(&index.id, &doc.id).unwrap().is_empty());
         let (_, chunks) = s.replace_chunks(&index.id, &doc.id, &drafts).unwrap();
         assert_eq!(chunks[0].1.revision, 2);
         assert!(!s.indexes(&c.id).unwrap()[0].outdated);
