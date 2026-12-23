@@ -21,9 +21,9 @@ pub use error::{Error, Result};
 
 pub const TROUBLESHOOTING: &str = "https://erdilatifi.github.io/lumen/troubleshooting.html";
 
-pub fn content_hash(text: &str) -> String {
+pub fn content_hash(content: impl AsRef<[u8]>) -> String {
     use sha2::{Digest, Sha256};
-    hex::encode(Sha256::digest(text.as_bytes()))
+    hex::encode(Sha256::digest(content))
 }
 
 pub fn now_ms() -> i64 {
