@@ -1577,6 +1577,15 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             Ok(())
         }
         Command::Pull { model } => {
+            if let Some(spec) = lumen_models::spec(&model) {
+                spec.repair(&config.models_dir, |file| {
+                    println!(
+                        "replaced {}: it did not match its pinned sha256",
+                        file.display()
+                    );
+                })
+                .await?;
+            }
             let dir = lumen_models::pull(&model, &config.models_dir).await?;
             println!("{model} is in {}", dir.display());
             Ok(())

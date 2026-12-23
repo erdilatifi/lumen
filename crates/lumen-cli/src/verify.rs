@@ -455,10 +455,10 @@ async fn open_bound(
     let (verifier, sha256) = lumen_models::open_verifier(id, models_dir)
         .await
         .map_err(|e| {
-            let hint = lumen_models::spec(id)
-                .map(|_| format!("; run `lumen pull {id}`"))
-                .unwrap_or_default();
-            VerifyError::Unavailable(format!("verifier '{id}' cannot load ({e}){hint}"))
+            VerifyError::Unavailable(format!(
+                "verifier '{id}' cannot load ({e}); {}",
+                lumen_server::way_out(id)
+            ))
         })?;
     let verifier = under(verifier, policy)
         .map_err(|e| VerifyError::Failed(format!("verifier '{id}': {e}")))?;
