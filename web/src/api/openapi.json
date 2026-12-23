@@ -4550,6 +4550,13 @@
           }
         }
       },
+      "ExportFormat": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "csv"
+        ]
+      },
       "Feedback": {
         "type": "object",
         "required": [

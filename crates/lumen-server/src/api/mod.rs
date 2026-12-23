@@ -205,6 +205,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         Settings,
         SystemInfo,
         crate::discover::LocalServer,
+        outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
         RuntimeInfo,
