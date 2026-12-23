@@ -147,6 +147,7 @@ impl Engine {
             .is_some_and(|(min, best)| best < min);
         let plain = automatic
             && none_supported
+            && has_unchecked(&checked.claims)
             && generation.served.is_some()
             && run.becomes_chat(&self.llm);
         let abstain = if failure.is_some() || (plain && !refused) {

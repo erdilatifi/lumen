@@ -135,6 +135,7 @@ impl Engine {
     pub(super) async fn compose_answer(
         &self,
         run: &Run,
+        unsent: &mut Option<QueryEvent>,
         mut tokens: TokenStream,
         generation: &Generation,
         checking: &Checking,
@@ -166,6 +167,9 @@ impl Engine {
                         false => text,
                     };
                     held = false;
+                    if let Some(found) = unsent.take() {
+                        let _ = tx.send(found).await;
+                    }
                     let _ = tx.send(QueryEvent::Token { text }).await;
                     sent = self
                         .flush_sentences(&answer, sent, false, tx, &checking.feed)
@@ -188,6 +192,9 @@ impl Engine {
             }
             None if held && refuses(&answer) => {}
             None => {
+                if let Some(found) = unsent.take() {
+                    let _ = tx.send(found).await;
+                }
                 if held && !answer.is_empty() {
                     let text = answer.clone();
                     let _ = tx.send(QueryEvent::Token { text }).await;

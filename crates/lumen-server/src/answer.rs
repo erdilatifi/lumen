@@ -275,21 +275,25 @@ impl Engine {
         if refusal.is_some() && run.becomes_chat(&self.llm) {
             return self.chat(run.setup, tx).await;
         }
-        if let Some(found) = run.unsent.take() {
-            let _ = tx.send(found).await;
-        }
         if let Some((reason, message)) = refusal {
+            if let Some(found) = run.unsent.take() {
+                let _ = tx.send(found).await;
+            }
             self.record_refusal(run, reason, message, tx).await;
             return Ok(());
         }
         let (tokens, generation) = self.open_generation(&run, tx).await;
         let checking = self.start_checking(&run, generation.policy, tx).await;
+        let mut unsent = run.unsent.take();
         let mut draft = self
-            .compose_answer(&run, tokens, &generation, &checking, tx)
+            .compose_answer(&run, &mut unsent, tokens, &generation, &checking, tx)
             .await;
         let mut checked = checking.finish().await;
         if draft.failed.is_none() && refuses(&draft.answer) && run.becomes_chat(&self.llm) {
             return self.chat(run.setup, tx).await;
+        }
+        if let Some(found) = unsent {
+            let _ = tx.send(found).await;
         }
         let timings = &mut run.trace.timings;
         timings.first_token_ms = draft.first_token_ms;

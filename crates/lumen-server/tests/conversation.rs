@@ -370,7 +370,31 @@ async fn the_refusal_of_the_model_never_reaches_a_chat_answer() {
         })
         .collect();
     assert_eq!(text, CHAT_REPLY, "{events:?}");
+    assert!(!searched(&events));
+    assert_eq!(
+        rig.messages().pop().unwrap().parts,
+        [Part::text(CHAT_REPLY)]
+    );
+    rig.ask("Tell me more", Some(AnswerMode::Chat)).await;
+    assert!(rig.last_prompt().contains(CHAT_REPLY));
     assert!(REFUSAL.starts_with("I cannot answer"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_that_only_contradicts_the_sources_is_never_verified() {
+    let mock = Mock {
+        grounded: Some(&["A moon cake costs 9 euros [S1]."]),
+        ..Mock::default()
+    };
+    let files = [(
+        "moon.md",
+        "# Moon cake\n\nA moon cake costs 4 euros. The capital letter on the box is red.",
+    )];
+    let rig = rig(mock, &files).await;
+    let events = rig
+        .ask("Which capital has the moon on the flag it flies?", None)
+        .await;
+    assert_eq!(basis(&events), Some(AnswerBasis::NotFound), "{events:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
