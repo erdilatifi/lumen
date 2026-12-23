@@ -3952,3 +3952,29 @@ async fn one_key_cannot_hold_streams_without_limit() {
     held.pop();
     assert_eq!(open(&greedy).await.unwrap().status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn another_site_cannot_take_the_owners_streams() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = lumen_server::api::router(engine(dir.path()).await);
+    let open = |from: Option<&str>| {
+        let mut request = Request::get("/v1/events").header("host", "127.0.0.1:7777");
+        if let Some(site) = from {
+            request = request.header("sec-fetch-site", site);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let mut held = Vec::new();
+    for site in ["cross-site", "same-site"].repeat(32) {
+        let response = open(Some(site)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{site}");
+        held.push(response);
+    }
+    for site in [None, Some("same-origin"), Some("none")] {
+        assert_eq!(
+            open(site).await.unwrap().status(),
+            StatusCode::OK,
+            "{site:?}"
+        );
+    }
+}

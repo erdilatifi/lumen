@@ -57,7 +57,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
 | `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
 
-Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
+Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
 
 ## Checking an answer you already have
 

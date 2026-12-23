@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::Extension;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::stream::Stream;
 use lumen_core::events::AppEvent;
@@ -72,6 +72,12 @@ impl EventHub {
     }
 }
 
+fn from_another_site(headers: &HeaderMap) -> bool {
+    headers
+        .get("sec-fetch-site")
+        .is_some_and(|site| site != "same-origin" && site != "none")
+}
+
 #[utoipa::path(get, path = "/v1/events",
     responses(
         (status = 200, description = "text/event-stream of AppEvent; resync means: read the present state again", body = AppEvent, content_type = "text/event-stream"),
@@ -80,7 +86,14 @@ impl EventHub {
 pub async fn events(
     State(engine): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    if from_another_site(&headers) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "cross-origin requests are refused",
+        ));
+    }
     let seat = engine.events.seat(caller.principal()).ok_or_else(|| {
         ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
