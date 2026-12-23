@@ -24,6 +24,7 @@ test.beforeEach(async () => {
       projects.push(project);
       return { status: 201, json: project };
     }
+    if (path === "/v1/conversations") return { json: [] };
     const project = projects.find((p) => path.startsWith(`/v1/projects/${p.id}`));
     if (!project) return undefined;
     if (method === "PATCH") return { json: Object.assign(project, body) };

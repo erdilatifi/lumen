@@ -71,6 +71,7 @@ const help = {
 const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: "", llm_policy: "local_only", status: "active", created_at: 1, updated_at: 1 };
 
 const bodies: Record<string, unknown> = {
+  "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
   "/v1/projects": [project],
   "/v1/projects/p": project,
   "/v1/projects/p/collections": [{ collection, display_name: "notes", access: "read" }],

@@ -4,13 +4,13 @@ import { Archive, ArrowLeft, Files, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
-import { keys, useCollections, useProject, useProjectCollections } from "@/api/queries";
+import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { changedFields, DEFAULT_PROJECT, GOAL_LIMIT, INSTRUCTIONS_LIMIT, NAME_LIMIT, privacyChoices, unsentFields, type ProjectDraft } from "@/lib/project";
-import { cn, docsLabel } from "@/lib/utils";
+import { cn, docsLabel, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 function useKeepProject() {
@@ -91,7 +91,7 @@ function Details({ project }: { project: Project }) {
             ))}
           </div>
           <p id="privacy-help" className="mt-2 text-xs text-muted">
-            Kept for conversations in this project, which are not here yet. Questions on the Ask screen follow the setting of the collection you ask.
+            Kept with the project. Questions on the Ask screen do not use it yet. They follow the setting of the collection you ask.
           </p>
         </fieldset>
         <ErrorNote error={save.error} />
@@ -183,6 +183,25 @@ function ProjectFiles({ project }: { project: Project }) {
   );
 }
 
+function ProjectConversations({ id }: { id: string }) {
+  const conversations = useProjectConversations(id);
+  if (!conversations.error && !conversations.data?.length) return null;
+  return (
+    <section aria-labelledby="project-conversations" className="space-y-3">
+      <SectionTitle><span id="project-conversations">Conversations</span></SectionTitle>
+      <ErrorNote error={conversations.error} />
+      <ul aria-label="Conversations in this project" className="border-t border-line">
+        {(conversations.data ?? []).map((c) => (
+          <li key={c.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
+            <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            <span className="text-xs text-muted">{timeAgo(c.updated_at)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ArchiveProject({ project }: { project: Project }) {
   const keep = useKeepProject();
   const archived = project.status === "archived";
@@ -221,6 +240,7 @@ function ProjectPage({ id }: { id: string }) {
             <Details project={project} />
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
+              <ProjectConversations id={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>

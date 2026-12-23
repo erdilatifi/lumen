@@ -16,6 +16,7 @@ export type QueryEvent = Schemas["QueryEvent"];
 export type Problem = Schemas["Problem"];
 export type Collection = Schemas["Collection"];
 export type Project = Schemas["Project"];
+export type Conversation = Schemas["Conversation"];
 export type ProjectCollection = Schemas["ProjectCollection"];
 export type UpdateProject = Schemas["UpdateProject"];
 export type LlmPolicy = Schemas["LlmPolicy"];

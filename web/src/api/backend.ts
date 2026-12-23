@@ -6,6 +6,7 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  Conversation,
   DocumentDetail,
   Document,
   EvalCase,
@@ -70,6 +71,7 @@ export interface Backend {
   createProject(name: string): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
   projectCollections(id: string): Promise<ProjectCollection[]>;
+  projectConversations(id: string): Promise<Conversation[]>;
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   indexes(collection: string): Promise<IndexInfo[]>;
@@ -188,6 +190,8 @@ export class LiveBackend implements Backend {
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
   projectCollections = (id: string) =>
     this.request<ProjectCollection[]>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
+  projectConversations = (id: string) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status: "active" })}`);
   linkCollection = (project: string, collection: string) =>
     this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
   unlinkCollection = (project: string, collection: string) =>
@@ -420,6 +424,7 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   projectCollections = async () => [] as ProjectCollection[];
+  projectConversations = async () => [] as Conversation[];
   linkCollection = async () => {
     throw new ReadOnlyError();
   };

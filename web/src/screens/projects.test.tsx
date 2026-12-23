@@ -27,6 +27,7 @@ const collection = (id: string): Collection => ({ id, name: id, llm_policy: "loc
 let stored: Project[] = [];
 let linked: Record<string, string[]> = {};
 let sent: { method: string; path: string; body: unknown }[] = [];
+let talks: { id: string; title: string; updated_at: number }[] = [];
 let refuse: string | null = null;
 const collections = [collection("notes"), collection("papers")];
 
@@ -39,6 +40,7 @@ async function answer(url: string, init?: RequestInit) {
   if (method !== "GET") sent.push({ method, path, body });
   if (method !== "GET" && refuse) return json({ title: refuse }, 403);
   if (path === "/v1/collections") return json(collections);
+  if (url === "/v1/conversations?project_id=Garden&status=active") return json(talks);
   if (path === "/v1/projects" && method === "POST") {
     stored.push(project("new", body));
     return json(stored.at(-1), 201);
@@ -89,6 +91,7 @@ describe("Projects", { timeout: 20_000 }, () => {
     stored = [];
     linked = {};
     sent = [];
+    talks = [];
     refuse = null;
     vi.stubGlobal("fetch", vi.fn(answer));
   });
@@ -119,6 +122,10 @@ describe("Projects", { timeout: 20_000 }, () => {
     open("/projects/Garden");
     const save = await button("Save");
     expect(save).toBeDisabled();
+    fireEvent.change(await field("Name"), { target: { value: "Yard" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(await field("Name"), { target: { value: "Garden" } });
+    expect(save).toBeDisabled();
     fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } });
     fireEvent.click(screen.getByRole("radio", { name: /Allow online models/ }));
     expect(screen.getByText("Not saved yet")).toBeInTheDocument();
@@ -138,6 +145,24 @@ describe("Projects", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(refuse);
     expect(await field("Goal")).toHaveValue("Plan the beds");
     expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+  });
+
+  it("keeps what is typed while a save is on its way", async () => {
+    stored = [project("Garden")];
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") await held;
+      return answer(url, init);
+    }));
+    open("/projects/Garden");
+    fireEvent.change(await field("Goal"), { target: { value: "Plan" } });
+    fireEvent.click(await button("Save"));
+    fireEvent.change(await field("Goal"), { target: { value: "Plan the beds" } });
+    finish();
+    await waitFor(() => expect(stored[0]!.goal).toBe("Plan"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(await field("Goal")).toHaveValue("Plan the beds");
   });
 
   it("offers only the privacy choices that can be kept, and shows an older one truthfully", async () => {
@@ -167,6 +192,19 @@ describe("Projects", { timeout: 20_000 }, () => {
       { method: "PUT", path: "/v1/projects/Garden/collections/notes", body: { access: "read" } },
       { method: "DELETE", path: "/v1/projects/Garden/collections/notes", body: undefined },
     ]);
+  });
+
+  it("lists conversations once the project has some", async () => {
+    stored = [project("Garden")];
+    open("/projects/Garden");
+    await button("Archive project");
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/v1/conversations?project_id=Garden&status=active", expect.anything()));
+    expect(screen.queryByText("Conversations")).toBeNull();
+    cleanup();
+    talks = [{ id: "t1", title: "Which seeds first?", updated_at: Date.now() }, { id: "t2", title: "", updated_at: Date.now() }];
+    open("/projects/Garden");
+    const list = await screen.findByRole("list", { name: "Conversations in this project" }, { timeout: 8000 });
+    expect(within(list).getAllByRole("listitem").map((l) => l.firstChild?.textContent)).toEqual(["Which seeds first?", "Untitled"]);
   });
 
   it("archives a project and brings it back", async () => {

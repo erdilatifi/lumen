@@ -9,6 +9,7 @@ export const keys = {
   projects: ["projects"] as const,
   project: (id: string) => ["projects", id] as const,
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
+  projectConversations: (id: string) => ["projects", id, "conversations"] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
   document: (id: string, index?: string) => ["document", id, index] as const,
@@ -56,6 +57,9 @@ export const useProject = (id: string) =>
 
 export const useProjectCollections = (id: string) =>
   useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
+
+export const useProjectConversations = (id: string) =>
+  useQuery({ queryKey: keys.projectConversations(id), queryFn: () => backend().projectConversations(id) });
 
 export const useIndexes = (c?: string) =>
   useQuery({ queryKey: keys.indexes(c ?? ""), queryFn: () => backend().indexes(c!), enabled: !!c });
