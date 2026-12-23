@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod logs;
+mod pages;
 mod restarts;
 mod server;
 mod supervisor;
@@ -10,7 +11,7 @@ use std::path::PathBuf;
 
 use logs::Logs;
 use supervisor::Supervisor;
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 const WINDOW: &str = "main";
@@ -23,14 +24,26 @@ fn main() {
         .setup(|app| {
             let data_dir = data_dir(app.handle())?;
             let logs = Logs::start(&data_dir)?;
-            let pages = logs.clone();
+            let loads = logs.clone();
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Lumen")
                 .inner_size(1200.0, 800.0)
                 .disable_drag_drop_handler()
+                .on_navigation(|url| {
+                    let own = pages::belongs_to_lumen(url.as_str());
+                    if !own {
+                        pages::open_in_browser(url.as_str());
+                    }
+                    own
+                })
+                .on_new_window(|url, _| {
+                    pages::open_in_browser(url.as_str());
+                    NewWindowResponse::Deny
+                })
+                .on_download(|_, _| true)
                 .on_page_load(move |_, page| {
                     if page.event() == PageLoadEvent::Finished {
-                        pages.note(&format!("page {}", page.url()));
+                        loads.note(&format!("page {}", page.url()));
                     }
                 })
                 .build()?;

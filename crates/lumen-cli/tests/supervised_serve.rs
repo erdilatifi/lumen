@@ -26,7 +26,7 @@ fn a_supervised_server_reports_its_address_and_stops_when_stdin_closes() {
 
     drop(server.stdin.take());
 
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + Duration::from_secs(4);
     let status = loop {
         if let Some(status) = server.try_wait().unwrap() {
             break status;

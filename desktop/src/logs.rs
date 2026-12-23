@@ -14,9 +14,7 @@ impl Logs {
             dir: dir.to_path_buf(),
         };
         for file in [logs.desktop(), logs.server()] {
-            if file.exists() {
-                std::fs::rename(&file, file.with_extension("previous.log"))?;
-            }
+            let _ = std::fs::rename(&file, file.with_extension("previous.log"));
         }
         Ok(logs)
     }
@@ -37,5 +35,20 @@ impl Logs {
         if let Ok(mut file) = Self::append(&self.desktop()) {
             let _ = writeln!(file, "{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_that_cannot_be_set_aside_does_not_stop_the_start() {
+        let dir = std::env::temp_dir().join(format!("lumen-logs-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("server.previous.log").join("in-use")).unwrap();
+        std::fs::write(dir.join("server.log"), "earlier").unwrap();
+        let started = Logs::start(&dir).map(|logs| logs.server());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(started.unwrap(), dir.join("server.log"));
     }
 }

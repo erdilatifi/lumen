@@ -18,18 +18,7 @@ pub struct Server {
 impl Server {
     pub fn start(program_dir: &Path, data_dir: &Path, port: u16, log: &Path) -> io::Result<Self> {
         let log = Logs::append(log)?;
-        let program = program_dir.join(format!("lumen{}", std::env::consts::EXE_SUFFIX));
-        let mut command = Command::new(program);
-        command
-            .args(["serve", "--supervised", "--host", "127.0.0.1", "--port"])
-            .arg(port.to_string())
-            .current_dir(program_dir)
-            .env("LUMEN_DATA_DIR", data_dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(log);
-        hide_console(&mut command);
-        let mut child = command.spawn()?;
+        let mut child = command(program_dir, data_dir, port)?.stderr(log).spawn()?;
         let (found, address) = channel();
         if let Some(output) = child.stdout.take() {
             std::thread::spawn(move || {
@@ -66,6 +55,20 @@ impl Server {
     }
 }
 
+fn command(program_dir: &Path, data_dir: &Path, port: u16) -> io::Result<Command> {
+    let program = program_dir.join(format!("lumen{}", std::env::consts::EXE_SUFFIX));
+    let mut command = Command::new(program);
+    command
+        .args(["serve", "--supervised", "--host", "127.0.0.1", "--port"])
+        .arg(port.to_string())
+        .current_dir(program_dir)
+        .env("LUMEN_DATA_DIR", std::path::absolute(data_dir)?)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    hide_console(&mut command);
+    Ok(command)
+}
+
 #[cfg(windows)]
 fn hide_console(command: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -76,3 +79,19 @@ fn hide_console(command: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_console(_: &mut Command) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_data_folder_given_relative_to_the_window_is_the_same_folder_for_the_server() {
+        let command = command(Path::new("programs"), Path::new("data"), 0).unwrap();
+        let given = command
+            .get_envs()
+            .find(|(name, _)| *name == "LUMEN_DATA_DIR")
+            .and_then(|(_, value)| value);
+        let meant = std::env::current_dir().unwrap().join("data");
+        assert_eq!(given, Some(meant.as_os_str()));
+    }
+}

@@ -14,7 +14,7 @@ Lumen is one program that serves the web app and is started from a terminal. A d
 4. **The port.** The window asks for the port it used last, so that what the web app keeps in the browser survives a restart, and for any free port when that one is taken. The server listens on 127.0.0.1.
 5. **Restarts.** A server that stops by itself, or does not listen within 120 seconds, is started again up to 3 times. A server that ran for a minute gives the window 3 new tries. After the last one the window says that Lumen cannot keep running and names the log file.
 6. **One instance.** A second start brings the open window to the front (`tauri-plugin-single-instance`). Two servers on one data folder are never wanted.
-7. **The page gets no desktop functions.** There is no capability file, so the web page cannot call into the window program.
+7. **The page gets no desktop functions.** There is no capability file, so the web page cannot call into the window program. The window shows only the server on 127.0.0.1 and its own screen; any other web address, such as a link from a cited source, opens in the user's browser.
 8. **Data and logs.** Data is in the application's local data folder, or in `LUMEN_DATA_DIR`. `desktop.log` and `server.log` keep the current run, and the run before is kept as `*.previous.log`.
 
 ## Alternatives
