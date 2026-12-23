@@ -34,6 +34,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
 | `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). `POST /v1/traces/{id}/promote` turns one into an eval case. |
@@ -54,6 +55,17 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
 | `POST /v1/verify` | Check an answer against passages sent with it, with no collection: a `lumen-verify/0.1` report. Needs a key (below). |
 | `GET /v1/certify/items?reviewer=`, `PUT /v1/certify/labels/{reviewer}` | Blind labelling for a certification run mounted with `lumen serve --certify <run-dir>`: the items in the reviewer's own order with no verdict, score or control marker, and an atomic write of the reviewer's whole label file. Without a mounted run both answer `404 certify/no-run`; a reviewer name outside `[a-z0-9-]{1,32}` is `400 certify/invalid`. |
+
+## Live events
+
+`GET /v1/events` stays open and sends one server-sent event for each change. Every key may listen, and it gets only the changes of collections it may read.
+
+| Event | Data | Meaning |
+| --- | --- | --- |
+| `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
+| `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
+
+Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
 
 ## Checking an answer you already have
 

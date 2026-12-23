@@ -1073,6 +1073,7 @@ fn health_checks_and_the_learning_panel_do_not_count_as_use() {
     assert!(!lumen_server::api::wakes("/health"));
     assert!(!lumen_server::api::wakes("/metrics"));
     assert!(!lumen_server::api::wakes("/v1/learn"));
+    assert!(!lumen_server::api::wakes("/v1/events"));
     assert!(lumen_server::api::wakes("/v1/query"));
 }
 

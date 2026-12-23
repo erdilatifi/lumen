@@ -18,6 +18,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
 use crate::capture::model_entry;
 use crate::certify::Certification;
@@ -43,6 +44,7 @@ pub struct Engine {
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
+    pub events: EventHub,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
@@ -84,6 +86,7 @@ impl Engine {
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
+            events: Default::default(),
             embedders: Default::default(),
             rerankers: Default::default(),
             verifiers: Default::default(),
