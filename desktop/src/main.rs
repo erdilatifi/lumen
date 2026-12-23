@@ -18,6 +18,7 @@ mod system;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
+mod update;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ fn main() {
                 }
             },
         ))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
             let Some(desk) = window.try_state::<Desk>() else {
@@ -123,8 +125,15 @@ fn main() {
                 shipped: app.path().resource_dir()?,
                 data: data_dir,
             };
-            let supervisor = Supervisor::start(app.handle().clone(), folders, logs, session, desk);
+            let supervisor = Supervisor::start(
+                app.handle().clone(),
+                folders.clone(),
+                logs,
+                session,
+                desk,
+            );
             app.manage(supervisor);
+            update::set_up(app.handle(), folders)?;
             Ok(())
         })
         .build(tauri::generate_context!())

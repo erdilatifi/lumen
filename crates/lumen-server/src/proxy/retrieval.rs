@@ -12,6 +12,7 @@ use super::error::ProxyError;
 use super::evidence;
 use crate::Engine;
 use crate::answer::WEAK_EVIDENCE_MESSAGE;
+use crate::intervene::{scrub, source_label};
 use crate::retrieve::{MAX_QUERY_CHARS, RetrieveRequest};
 
 pub const DEFAULT_MAX_PASSAGES: usize = 5;
@@ -65,6 +66,7 @@ pub struct Retrieved {
     pub collection_id: Option<String>,
     pub searched: Vec<String>,
     pub nothing: Option<String>,
+    pub scrubbing: bool,
 }
 
 pub fn parse_collections(list: &str) -> Result<Vec<String>, ProxyError> {
@@ -184,10 +186,15 @@ async fn gather(
     let mut searched = Vec::new();
     let mut nothing: Option<String> = None;
     let mut ids = Vec::new();
+    let scrubbing = engine
+        .pipeline(None)
+        .map_err(failed)?
+        .generation
+        .scrub_instructions;
     for name in collections {
         let collection = engine.collection(name).map_err(failed)?;
         check_policy(name, collection.llm_policy, upstream_is_local)?;
-        let retrieval = engine
+        let mut retrieval = engine
             .retrieve(&RetrieveRequest {
                 collection: collection.id.clone(),
                 query: query.to_string(),
@@ -196,6 +203,9 @@ async fn gather(
             })
             .await
             .map_err(failed)?;
+        if scrubbing {
+            scrub(&mut retrieval.sources, &mut retrieval.chunks);
+        }
         searched.push(name.clone());
         ids.push(collection.id.clone());
         let decision = engine
@@ -209,10 +219,16 @@ async fn gather(
             nothing.get_or_insert_with(|| format!("the documents do not mention {term}"));
             continue;
         }
-        found.extend(retrieval.sources.into_iter().map(|source| Found {
-            collection: name.clone(),
-            source,
-        }));
+        found.extend(
+            retrieval
+                .sources
+                .into_iter()
+                .filter(|source| !source.text.trim().is_empty())
+                .map(|source| Found {
+                    collection: name.clone(),
+                    source,
+                }),
+        );
     }
     found.sort_by(|a, b| b.source.score.total_cmp(&a.source.score));
     let mut used = 0;
@@ -270,6 +286,7 @@ async fn gather(
         collection_id,
         searched,
         nothing,
+        scrubbing,
     })
 }
 
@@ -302,10 +319,8 @@ pub fn inject(body: &mut Value, retrieved: &Retrieved) {
         let PassageInput::Passage(p) = passage else {
             continue;
         };
-        block.push_str(&format!(
-            "[{}] {}\n{}\n\n",
-            citation.id, citation.uri, p.text
-        ));
+        let label = source_label(&citation.uri, &[], retrieved.scrubbing);
+        block.push_str(&format!("[{}] {}\n{}\n\n", citation.id, label, p.text));
     }
     block.push_str("</context>");
     let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) else {

@@ -270,6 +270,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework/3.7.0 |
 | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 | https://crates.io/crates/security-framework-sys/2.17.0 |
 | selectors | 0.41.0 | MPL-2.0 | https://crates.io/crates/selectors/0.41.0 |
+| semver | 1.0.28 | MIT OR Apache-2.0 | https://crates.io/crates/semver/1.0.28 |
 | serde | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde/1.0.230 |
 | serde-tuple-vec-map | 1.0.1 | MIT | https://crates.io/crates/serde-tuple-vec-map/1.0.1 |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | https://crates.io/crates/serde_core/1.0.230 |
@@ -408,6 +409,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | atk-sys | 0.19.0 | MIT | https://crates.io/crates/atk-sys/0.19.0 |
 | bit-set | 0.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/bit-set/0.11.1 |
 | bit-vec | 0.10.2 | Apache-2.0 OR MIT | https://crates.io/crates/bit-vec/0.10.2 |
+| block-buffer | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer/0.12.3 |
 | blocking | 1.7.0 | Apache-2.0 OR MIT | https://crates.io/crates/blocking/1.7.0 |
 | brotli | 9.1.6 | BSD-3-Clause AND MIT | https://crates.io/crates/brotli/9.1.6 |
 | brotli-decompressor | 6.4.2 | BSD-3-Clause/MIT | https://crates.io/crates/brotli-decompressor/6.4.2 |
@@ -459,6 +461,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 |
 | heck | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck/0.5.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 |
+| hybrid-array | 0.4.16 | MIT OR Apache-2.0 | https://crates.io/crates/hybrid-array/0.4.16 |
 | indexmap | 1.9.3 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/1.9.3 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.15.0 |
 | infer | 0.22.0 | MIT | https://crates.io/crates/infer/0.22.0 |
@@ -495,14 +498,15 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | https://crates.io/crates/regex-syntax/0.8.12 |
+| rfd | 0.18.0 | MIT | https://crates.io/crates/rfd/0.18.0 |
 | rustc-hash | 2.1.5 | Apache-2.0 OR MIT | https://crates.io/crates/rustc-hash/2.1.5 |
 | rustix | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://crates.io/crates/rustix/1.1.7 |
 | schemars | 0.8.22 | MIT | https://crates.io/crates/schemars/0.8.22 |
-| semver | 1.0.28 | MIT OR Apache-2.0 | https://crates.io/crates/semver/1.0.28 |
 | serde-untagged | 0.1.9 | MIT OR Apache-2.0 | https://crates.io/crates/serde-untagged/0.1.9 |
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://crates.io/crates/serde_spanned/1.1.3 |
 | serde_with | 3.25.0 | MIT OR Apache-2.0 | https://crates.io/crates/serde_with/3.25.0 |
 | serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 | https://crates.io/crates/serialize-to-javascript/0.1.2 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | https://crates.io/crates/sha2/0.11.3 |
 | signal-hook-registry | 1.4.9 | MIT OR Apache-2.0 | https://crates.io/crates/signal-hook-registry/1.4.9 |
 | siphasher | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/siphasher/1.0.5 |
 | smallvec | 1.16.7 | MIT OR Apache-2.0 | https://crates.io/crates/smallvec/1.16.7 |
@@ -512,6 +516,8 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | syn | 3.0.10 | MIT OR Apache-2.0 | https://crates.io/crates/syn/3.0.10 |
 | tao | 0.38.0 | Apache-2.0 | https://crates.io/crates/tao/0.38.0 |
 | tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
+| tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-dialog/2.9.0 |
+| tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-fs/2.8.0 |
 | tauri-plugin-notification | 2.8.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-notification/2.8.1 |
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-single-instance/2.5.5 |
 | tauri-runtime | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime/2.13.1 |

@@ -108,6 +108,22 @@ pub fn scrub(sources: &mut [Source], chunks: &mut HashMap<String, Chunk>) -> usi
         .count()
 }
 
+pub(crate) fn source_label(uri: &str, headings: &[String], scrubbing: bool) -> String {
+    let mut label = String::new();
+    for part in std::iter::once(uri).chain(headings.iter().map(String::as_str)) {
+        let joined = if label.is_empty() {
+            part.to_string()
+        } else {
+            format!("{label} > {part}")
+        };
+        if scrubbing && (instruction_like(part) || instruction_like(&joined)) {
+            continue;
+        }
+        label = joined;
+    }
+    label
+}
+
 pub fn added_sources(span: &AddedSpan, document: &[Chunk], first_tag: usize) -> Vec<Source> {
     let items: Vec<PackItem> = document
         .iter()

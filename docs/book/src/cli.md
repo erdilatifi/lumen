@@ -18,6 +18,7 @@ Every command takes `--data-dir <dir>` (or `LUMEN_DATA_DIR`), default `./.lumen`
 | `lumen key list` / `lumen key revoke <id>` | List keys with their role and groups, or revoke one. |
 | `lumen key create <name> --role reader` / `lumen key role <id> <role>` | Set a key's role: `reader`, `editor` or `admin` (ADR 0018). |
 | `lumen backup <folder>` / `lumen restore <folder>` | Copy the data directory into an empty folder, or restore such a copy into an empty data directory. |
+| `lumen update` | Say whether a newer version exists. `--apply` installs it into a folder made from a release package, `--download` only fetches and checks it, `--file <latest.json>` uses files on this computer, `--skip <version>` and `--later` put it off, `--channel preview` follows test versions. Builds without an update key say that updates are not set up (ADR 0029). |
 | `lumen audit [--limit 50]` | Latest changes made through the API: who, method, path and status. |
 | `lumen openapi` | Print the OpenAPI document. |
 | `lumen pull [model]` | Download a model ahead of first use and check its hashes, such as `lumen pull nli-deberta-v3-xsmall` for the verifier. With no model it fetches the extractive reader `tinyroberta-squad2`. The ids are in [Models and licences](models.md). |

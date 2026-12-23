@@ -11,6 +11,7 @@ use crate::session::Secret;
 const STOP_LIMIT: Duration = Duration::from_secs(8);
 const POLL: Duration = Duration::from_millis(50);
 
+#[derive(Clone)]
 pub struct Folders {
     pub program: PathBuf,
     pub shipped: PathBuf,
@@ -85,11 +86,20 @@ fn read_addresses(output: impl Read, found: &Sender<SocketAddr>) {
     }
 }
 
-fn command(folders: &Folders, port: u16) -> io::Result<Command> {
+pub fn lumen(folders: &Folders) -> io::Result<Command> {
     let program = folders
         .program
         .join(format!("lumen{}", std::env::consts::EXE_SUFFIX));
     let mut command = Command::new(program);
+    command
+        .current_dir(&folders.shipped)
+        .env("LUMEN_DATA_DIR", std::path::absolute(&folders.data)?);
+    hide_console(&mut command);
+    Ok(command)
+}
+
+fn command(folders: &Folders, port: u16) -> io::Result<Command> {
+    let mut command = lumen(folders)?;
     command
         .args([
             "serve",
@@ -100,11 +110,8 @@ fn command(folders: &Folders, port: u16) -> io::Result<Command> {
             "--port",
         ])
         .arg(port.to_string())
-        .current_dir(&folders.shipped)
-        .env("LUMEN_DATA_DIR", std::path::absolute(&folders.data)?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
-    hide_console(&mut command);
     Ok(command)
 }
 
