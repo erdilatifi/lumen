@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Mutex, MutexGuard, RwLock};
+use std::time::SystemTime;
 
 use futures::future::BoxFuture;
 use lumen_core::{Error, Result};
@@ -24,6 +25,9 @@ pub trait VectorIndex: Send + Sync {
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>>;
     fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
         Box::pin(async { Ok(0) })
+    }
+    fn forget_lost<'a>(&'a self, _wanted: &'a [u64]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -156,29 +160,45 @@ fn estimate(bytes: &[u8], bits: CodeBits, q: &[f32]) -> f32 {
     }
 }
 
+type Stamp = (u64, Option<SystemTime>);
+
 #[derive(Default)]
 struct Inner {
     ids: Vec<u64>,
     codes: Vec<u8>,
     scales: Vec<f32>,
     slacks: Vec<f32>,
+    sums: Vec<u64>,
     rows: HashMap<u64, usize>,
+    damaged: Mutex<BTreeSet<usize>>,
     lost: usize,
+    stamp: Option<Stamp>,
 }
 
 impl Inner {
-    fn set(&mut self, row: usize, width: usize, code: Code) {
+    fn set(&mut self, row: usize, width: usize, code: Code, sum: u64) {
         self.codes[row * width..(row + 1) * width].copy_from_slice(&code.bytes);
         self.scales[row] = code.scale;
         self.slacks[row] = code.slack;
+        self.sums[row] = sum;
     }
 
-    fn push(&mut self, id: u64, code: Code) {
-        self.rows.insert(id, self.ids.len());
+    fn push(&mut self, id: u64, code: Code, sum: u64) {
         self.ids.push(id);
         self.codes.extend(code.bytes);
         self.scales.push(code.scale);
         self.slacks.push(code.slack);
+        self.sums.push(sum);
+    }
+
+    fn damaged(&self) -> MutexGuard<'_, BTreeSet<usize>> {
+        self.damaged.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn holds(&self, ids: &[u64]) -> bool {
+        let damaged = self.damaged();
+        ids.iter()
+            .all(|id| self.rows.get(id).is_some_and(|row| !damaged.contains(row)))
     }
 }
 
@@ -195,6 +215,7 @@ pub struct FlatIndex {
     path: PathBuf,
     inner: RwLock<Inner>,
     file: Mutex<File>,
+    probe: File,
     seen: AtomicU64,
     rescored: Mutex<Rescored>,
 }
@@ -204,6 +225,22 @@ const ROUNDING: f32 = 1e-4;
 
 fn io(e: std::io::Error) -> Error {
     Error::Storage(e.to_string())
+}
+
+fn stamp(file: &File) -> Result<Stamp> {
+    let metadata = file.metadata().map_err(io)?;
+    Ok((metadata.len(), metadata.modified().ok()))
+}
+
+fn checksum(bytes: &[u8]) -> u64 {
+    let (words, tail) = bytes.as_chunks::<8>();
+    let mut last = [0; 8];
+    last[..tail.len()].copy_from_slice(tail);
+    words.iter().chain([&last]).fold(0, |sum, word| {
+        (sum ^ u64::from_le_bytes(*word))
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .rotate_left(23)
+    })
 }
 
 fn decode(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
@@ -229,6 +266,7 @@ impl FlatIndex {
             .truncate(false)
             .open(&path)
             .map_err(io)?;
+        let probe = File::open(&path).map_err(io)?;
         let index = Self {
             dim,
             bits,
@@ -236,12 +274,47 @@ impl FlatIndex {
             path,
             inner: RwLock::new(Inner::default()),
             file: Mutex::new(file),
+            probe,
             seen: AtomicU64::new(0),
             rescored: Mutex::new(Rescored::default()),
         };
-        let _shared = index.hold(false)?;
-        index.load(index.generation())?;
+        index.seal_if_unsealed()?;
         Ok(index)
+    }
+
+    fn seal_if_unsealed(&self) -> Result<()> {
+        {
+            let _shared = self.hold(false)?;
+            let generation = self.generation();
+            self.load(generation)?;
+            if !self.sealed(generation).is_empty() {
+                return Ok(());
+            }
+        }
+        let _exclusive = self.current(true)?;
+        let inner = self
+            .inner
+            .read()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        self.seal(&inner.sums, self.generation())
+    }
+
+    fn sealed(&self, generation: u64) -> Vec<u64> {
+        let bytes = std::fs::read(self.path.with_extension("sums")).unwrap_or_default();
+        match bytes.as_chunks::<8>().0.split_first() {
+            Some((written_at, sums)) if u64::from_le_bytes(*written_at) == generation => {
+                sums.iter().map(|sum| u64::from_le_bytes(*sum)).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn seal(&self, sums: &[u64], generation: u64) -> Result<()> {
+        let bytes: Vec<u8> = std::iter::once(&generation)
+            .chain(sums)
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        std::fs::write(self.path.with_extension("sums"), bytes).map_err(io)
     }
 
     fn hold(&self, exclusive: bool) -> Result<File> {
@@ -277,10 +350,18 @@ impl FlatIndex {
     fn current(&self, exclusive: bool) -> Result<File> {
         let held = self.hold(exclusive)?;
         let generation = self.generation();
-        if self.seen.load(Ordering::Acquire) != generation {
+        if self.seen.load(Ordering::Acquire) != generation || self.touched()? {
             self.load(generation)?;
         }
         Ok(held)
+    }
+
+    fn touched(&self) -> Result<bool> {
+        let inner = self
+            .inner
+            .read()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        Ok(inner.stamp != Some(stamp(&self.probe)?))
     }
 
     fn load(&self, generation: u64) -> Result<()> {
@@ -293,25 +374,42 @@ impl FlatIndex {
             .lock()
             .map_err(|e| Error::Storage(e.to_string()))?;
         let row = self.row_bytes();
-        let count = file.metadata().map_err(io)?.len() as usize / row;
+        let stamp = stamp(&file)?;
+        let count = stamp.0 as usize / row;
+        let outside = inner.stamp.is_some() && self.seen.load(Ordering::Acquire) == generation;
+        let (expected, known) = match outside {
+            true => (inner.sums.clone(), inner.ids.len() + inner.lost),
+            false => (self.sealed(generation), 0),
+        };
         let mut fresh = Inner {
             ids: Vec::with_capacity(count),
             codes: Vec::with_capacity(count * self.width()),
             scales: Vec::with_capacity(count),
             slacks: Vec::with_capacity(count),
+            sums: Vec::with_capacity(count),
             rows: HashMap::with_capacity(count),
-            lost: self.recorded(generation).saturating_sub(count),
+            damaged: Mutex::default(),
+            lost: known.max(self.recorded(generation)).saturating_sub(count),
+            stamp: Some(stamp),
         };
         file.seek(SeekFrom::Start(0)).map_err(io)?;
         let mut reader = BufReader::with_capacity(1 << 20, &mut *file);
         let mut buf = vec![0u8; row];
         let mut v = Vec::with_capacity(self.dim);
-        for _ in 0..count {
+        for at in 0..count {
             reader.read_exact(&mut buf).map_err(io)?;
             let id = u64::from_le_bytes(buf[..8].try_into().unwrap_or_default());
             v.clear();
             v.extend(decode(&buf[8..]));
-            fresh.push(id, encode(&self.rotation.apply(&v), self.bits));
+            let found = checksum(&buf);
+            let sum = expected.get(at).copied();
+            if sum.map_or(!outside, |sum| sum == found) {
+                fresh.rows.insert(id, at);
+            } else {
+                fresh.damaged().insert(at);
+            }
+            let code = encode(&self.rotation.apply(&v), self.bits);
+            fresh.push(id, code, sum.unwrap_or(found));
         }
         *inner = fresh;
         self.seen.store(generation, Ordering::Release);
@@ -350,24 +448,61 @@ impl FlatIndex {
         8 + self.dim * 4
     }
 
-    fn write_row(&self, file: &mut File, row: usize, id: u64, v: &[f32]) -> Result<()> {
-        let mut buf = Vec::with_capacity(self.row_bytes());
-        buf.extend(id.to_le_bytes());
-        v.iter().for_each(|x| buf.extend(x.to_le_bytes()));
-        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64))
-            .map_err(io)?;
-        file.write_all(&buf).map_err(io)
+    fn offset(&self, row: usize) -> SeekFrom {
+        SeekFrom::Start((row * self.row_bytes()) as u64)
     }
 
-    fn read_row(&self, file: &mut File, row: usize) -> Result<Vec<f32>> {
+    fn write_row(&self, file: &mut File, row: usize, bytes: &[u8]) -> Result<()> {
+        file.seek(self.offset(row)).map_err(io)?;
+        file.write_all(bytes).map_err(io)
+    }
+
+    fn read_bytes(&self, file: &mut File, row: usize) -> Result<Option<Vec<u8>>> {
         let mut buf = vec![0u8; self.row_bytes()];
-        file.seek(SeekFrom::Start((row * self.row_bytes()) as u64))
-            .map_err(io)?;
-        file.read_exact(&mut buf).map_err(io)?;
-        Ok(decode(&buf[8..]).collect())
+        file.seek(self.offset(row)).map_err(io)?;
+        match file.read_exact(&mut buf) {
+            Ok(()) => Ok(Some(buf)),
+            Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),
+            Err(e) => Err(io(e)),
+        }
     }
 
-    fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
+    fn read_row(&self, file: &mut File, row: usize, sum: u64) -> Result<Option<Vec<u8>>> {
+        let bytes = self.read_bytes(file, row)?;
+        Ok(bytes.filter(|bytes| checksum(bytes) == sum))
+    }
+
+    fn drop_row(&self, inner: &mut Inner, file: &mut File, row: usize) -> Result<()> {
+        let last = inner.ids.len() - 1;
+        let width = self.width();
+        if inner.rows.get(&inner.ids[row]) == Some(&row) {
+            inner.rows.remove(&inner.ids[row]);
+        }
+        if row != last {
+            let moved = self
+                .read_bytes(file, last)?
+                .ok_or_else(|| Error::Storage("the vector file changed while in use".into()))?;
+            self.write_row(file, row, &moved)?;
+            inner.ids[row] = inner.ids[last];
+            inner
+                .codes
+                .copy_within(last * width..(last + 1) * width, row * width);
+            inner.scales[row] = inner.scales[last];
+            inner.slacks[row] = inner.slacks[last];
+            inner.sums[row] = inner.sums[last];
+            if inner.rows.get(&inner.ids[row]) == Some(&last) {
+                inner.rows.insert(inner.ids[row], row);
+            }
+        }
+        inner.ids.pop();
+        inner.codes.truncate(last * width);
+        inner.scales.pop();
+        inner.slacks.pop();
+        inner.sums.pop();
+        Ok(())
+    }
+
+    fn change(&self, apply: impl FnOnce(&mut Inner, &mut File) -> Result<()>) -> Result<()> {
         let _exclusive = self.current(true)?;
         let mut inner = self
             .inner
@@ -377,70 +512,84 @@ impl FlatIndex {
             .file
             .lock()
             .map_err(|e| Error::Storage(e.to_string()))?;
-        for (id, v) in items {
-            if v.len() != self.dim {
-                return Err(Error::Invalid(format!(
-                    "vector has {} dims, index expects {}",
-                    v.len(),
-                    self.dim
-                )));
-            }
-            let code = encode(&self.rotation.apply(v), self.bits);
-            let row = match inner.rows.get(id) {
-                Some(&row) => {
-                    inner.set(row, self.width(), code);
-                    row
-                }
-                None => {
-                    inner.push(*id, code);
-                    inner.ids.len() - 1
-                }
-            };
-            self.write_row(&mut file, row, *id, v)?;
+        let damaged = std::mem::take(&mut *inner.damaged());
+        inner.lost += damaged.len();
+        for row in damaged.into_iter().rev() {
+            self.drop_row(&mut inner, &mut file, row)?;
         }
-        file.flush().map_err(io)?;
-        self.record(&inner)?;
-        self.advance()
-    }
-
-    fn delete_sync(&self, ids: &[u64]) -> Result<()> {
-        let _exclusive = self.current(true)?;
-        let mut inner = self
-            .inner
-            .write()
-            .map_err(|e| Error::Storage(e.to_string()))?;
-        let mut file = self
-            .file
-            .lock()
-            .map_err(|e| Error::Storage(e.to_string()))?;
-        for id in ids {
-            let Some(row) = inner.rows.remove(id) else {
-                continue;
-            };
-            let last = inner.ids.len() - 1;
-            let width = self.width();
-            if row != last {
-                let moved = inner.ids[last];
-                let tail = self.read_row(&mut file, last)?;
-                inner.ids[row] = moved;
-                inner
-                    .codes
-                    .copy_within(last * width..(last + 1) * width, row * width);
-                inner.scales[row] = inner.scales[last];
-                inner.slacks[row] = inner.slacks[last];
-                inner.rows.insert(moved, row);
-                self.write_row(&mut file, row, moved, &tail)?;
-            }
-            inner.ids.pop();
-            inner.codes.truncate(last * width);
-            inner.scales.pop();
-            inner.slacks.pop();
-        }
+        apply(&mut inner, &mut file)?;
         self.record(&inner)?;
         file.set_len((inner.ids.len() * self.row_bytes()) as u64)
             .map_err(io)?;
         file.flush().map_err(io)?;
+        self.seal(&inner.sums, self.generation() + 1)?;
+        inner.stamp = Some(stamp(&file)?);
         self.advance()
+    }
+
+    fn upsert_sync(&self, items: &[(u64, Vec<f32>)]) -> Result<()> {
+        if let Some((_, v)) = items.iter().find(|(_, v)| v.len() != self.dim) {
+            return Err(Error::Invalid(format!(
+                "vector has {} dims, index expects {}",
+                v.len(),
+                self.dim
+            )));
+        }
+        self.change(|inner, file| {
+            for (id, v) in items {
+                let code = encode(&self.rotation.apply(v), self.bits);
+                let mut bytes = Vec::with_capacity(self.row_bytes());
+                bytes.extend(id.to_le_bytes());
+                v.iter().for_each(|x| bytes.extend(x.to_le_bytes()));
+                let sum = checksum(&bytes);
+                let row = match inner.rows.get(id) {
+                    Some(&row) => {
+                        inner.set(row, self.width(), code, sum);
+                        row
+                    }
+                    None => {
+                        let row = inner.ids.len();
+                        inner.rows.insert(*id, row);
+                        inner.push(*id, code, sum);
+                        row
+                    }
+                };
+                self.write_row(file, row, &bytes)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn delete_sync(&self, ids: &[u64]) -> Result<()> {
+        self.change(|inner, file| {
+            for id in ids {
+                if let Some(&row) = inner.rows.get(id) {
+                    self.drop_row(inner, file, row)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn holds_sync(&self, ids: &[u64]) -> Result<bool> {
+        let _shared = self.current(false)?;
+        let inner = self
+            .inner
+            .read()
+            .map_err(|e| Error::Storage(e.to_string()))?;
+        Ok(inner.holds(ids))
+    }
+
+    fn forget_lost_sync(&self, wanted: &[u64]) -> Result<()> {
+        if !self.holds_sync(wanted)? {
+            return Ok(());
+        }
+        self.change(|inner, _| {
+            if inner.holds(wanted) {
+                inner.lost = 0;
+            }
+            Ok(())
+        })
     }
 
     fn search_sync(&self, query: &[f32], k: usize) -> Result<Vec<(u64, f32)>> {
@@ -491,7 +640,14 @@ impl FlatIndex {
             if exact.len() == k && ceiling < exact[k - 1].1 {
                 break;
             }
-            let v = self.read_row(&mut file, row)?;
+            if inner.damaged().contains(&row) {
+                continue;
+            }
+            let Some(bytes) = self.read_row(&mut file, row, inner.sums[row])? else {
+                inner.damaged().insert(row);
+                continue;
+            };
+            let v: Vec<f32> = decode(&bytes[8..]).collect();
             read += 1;
             exact.push((inner.ids[row], lumen_core::traits::dot(&v, query)));
             exact.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -515,10 +671,19 @@ impl FlatIndex {
             .map_err(|e| Error::Storage(e.to_string()))?;
         let n = inner.ids.len();
         let m = n.min(limit);
-        (0..m)
-            .map(|i| i * n / m)
-            .map(|row| Ok((inner.ids[row], self.read_row(&mut file, row)?)))
-            .collect()
+        let mut sample = Vec::with_capacity(m);
+        for row in (0..m).map(|i| i * n / m) {
+            if inner.damaged().contains(&row) {
+                continue;
+            }
+            match self.read_row(&mut file, row, inner.sums[row])? {
+                Some(bytes) => sample.push((inner.ids[row], decode(&bytes[8..]).collect())),
+                None => {
+                    inner.damaged().insert(row);
+                }
+            }
+        }
+        Ok(sample)
     }
 
     pub fn path(&self) -> &Path {
@@ -546,24 +711,17 @@ impl VectorIndex for FlatIndex {
     fn len(&self) -> BoxFuture<'_, Result<usize>> {
         Box::pin(async move {
             let _shared = self.current(false)?;
-            Ok(self
-                .inner
-                .read()
-                .map_err(|e| Error::Storage(e.to_string()))?
-                .ids
-                .len())
-        })
-    }
-
-    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move {
-            let _shared = self.current(false)?;
             let inner = self
                 .inner
                 .read()
                 .map_err(|e| Error::Storage(e.to_string()))?;
-            Ok(ids.iter().all(|id| inner.rows.contains_key(id)))
+            let damaged = inner.damaged().len();
+            Ok(inner.ids.len() - damaged)
         })
+    }
+
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move { self.holds_sync(ids) })
     }
 
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
@@ -573,12 +731,17 @@ impl VectorIndex for FlatIndex {
     fn lost_rows(&self) -> BoxFuture<'_, Result<usize>> {
         Box::pin(async move {
             let _shared = self.current(false)?;
-            Ok(self
+            let inner = self
                 .inner
                 .read()
-                .map_err(|e| Error::Storage(e.to_string()))?
-                .lost)
+                .map_err(|e| Error::Storage(e.to_string()))?;
+            let damaged = inner.damaged().len();
+            Ok(inner.lost + damaged)
         })
+    }
+
+    fn forget_lost<'a>(&'a self, wanted: &'a [u64]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.forget_lost_sync(wanted) })
     }
 }
 

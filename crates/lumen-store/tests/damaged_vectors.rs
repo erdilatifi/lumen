@@ -1,0 +1,106 @@
+use std::fs::OpenOptions;
+use std::path::Path;
+
+use lumen_store::{FlatIndex, VectorIndex};
+
+fn unit(at: usize) -> Vec<f32> {
+    let mut v = vec![0.0; 8];
+    v[at] = 1.0;
+    v
+}
+
+async fn filled(dir: &Path) -> FlatIndex {
+    let index = FlatIndex::open(dir, 8).unwrap();
+    index
+        .upsert(&[(1, unit(0)), (2, unit(1)), (3, unit(2))])
+        .await
+        .unwrap();
+    index
+}
+
+fn change_bytes_of_entry(path: &Path, row: usize) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let start = row * (8 + 8 * 4) + 12;
+    bytes[start..start + 4]
+        .iter_mut()
+        .for_each(|byte| *byte ^= 0x5a);
+    std::fs::write(path, bytes).unwrap();
+}
+
+fn change_bytes_and_keep_the_time_stamp(path: &Path, row: usize) {
+    let written = std::fs::metadata(path).unwrap().modified().unwrap();
+    change_bytes_of_entry(path, row);
+    OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(written)
+        .unwrap();
+}
+
+async fn found(index: &FlatIndex) -> Vec<u64> {
+    let mut ids: Vec<u64> = index
+        .search(&unit(0), 8)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|hit| hit.0)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+#[tokio::test]
+async fn an_index_written_without_checksums_opens_and_is_guarded_from_then_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = filled(dir.path()).await.path().to_path_buf();
+    let _ = std::fs::remove_file(path.with_extension("sums"));
+
+    let old = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(found(&old).await, [1, 2, 3]);
+    assert_eq!(old.lost_rows().await.unwrap(), 0);
+    drop(old);
+    change_bytes_of_entry(&path, 0);
+
+    let index = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(found(&index).await, [2, 3]);
+    assert_eq!(index.lost_rows().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn bytes_changed_under_an_unchanged_time_stamp_are_caught_when_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    change_bytes_and_keep_the_time_stamp(index.path(), 0);
+
+    assert_eq!(found(&index).await, [2, 3]);
+    assert_eq!(index.lost_rows().await.unwrap(), 1);
+    assert!(!index.holds(&[1]).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_damaged_entry_stays_counted_until_every_wanted_entry_is_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    change_bytes_of_entry(index.path(), 0);
+
+    index.upsert(&[(4, unit(3))]).await.unwrap();
+    assert_eq!(found(&index).await, [2, 3, 4]);
+    assert_eq!(index.lost_rows().await.unwrap(), 1);
+    let reopened = FlatIndex::open(dir.path(), 8).unwrap();
+    assert_eq!(reopened.lost_rows().await.unwrap(), 1);
+
+    index.upsert(&[(1, unit(0))]).await.unwrap();
+    assert_eq!(found(&index).await, [1, 2, 3, 4]);
+}
+
+#[tokio::test]
+async fn a_delete_that_moves_a_damaged_entry_succeeds_and_keeps_it_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = filled(dir.path()).await;
+    change_bytes_and_keep_the_time_stamp(index.path(), 2);
+
+    index.delete(&[1]).await.unwrap();
+    assert_eq!(found(&index).await, [2]);
+    assert_eq!(index.lost_rows().await.unwrap(), 1);
+}

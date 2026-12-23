@@ -452,13 +452,85 @@ async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
             &search(&engine, "warranty", false, true).await,
             "two years"
         ));
-        let mut docs = handbook();
-        docs.push(source("returns.md", "# Returns\n\nReturns need a receipt."));
-        ingest(&engine, docs).await;
+        ingest(
+            &engine,
+            vec![source("returns.md", "# Returns\n\nReturns need a receipt.")],
+        )
+        .await;
         let error = search_error(&engine, true, true).await;
         assert_names_the_repair(&error, &index, "has lost 2 vector entries");
     }
     remove_the_index_and_index_again(dir.path(), &index).await;
+}
+
+fn change_bytes_of_one_entry(index: &Path) {
+    let path = index.join("vectors").join("vectors.f32");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[16..24].iter_mut().for_each(|byte| *byte ^= 0x5a);
+    std::fs::write(&path, bytes).unwrap();
+}
+
+fn cut_the_vector_file_in_half(index: &Path) {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(index.join("vectors").join("vectors.f32"))
+        .unwrap();
+    let length = file.metadata().unwrap().len();
+    file.set_len(length / 2).unwrap();
+}
+
+async fn index_again_in_the_running_engine(engine: &Arc<Engine>) {
+    let report = ingest(engine, handbook()).await;
+    assert_eq!(report.embedded, 0);
+    assert_eq!(
+        search(engine, "warranty", true, false).await.len(),
+        HANDBOOK.len()
+    );
+}
+
+#[tokio::test]
+async fn changed_bytes_in_the_vector_file_are_named_and_repaired_by_indexing_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    change_bytes_of_one_entry(&index);
+
+    let engine = open(dir.path());
+    let error = search_error(&engine, true, false).await;
+    assert_names_the_repair(&error, &index, "has lost 1 vector entries");
+    index_again_in_the_running_engine(&engine).await;
+    drop(engine);
+    assert_eq!(
+        search(&open(dir.path()), "warranty", true, false)
+            .await
+            .len(),
+        HANDBOOK.len()
+    );
+}
+
+#[tokio::test]
+async fn bytes_changed_while_lumen_runs_are_named_and_repaired_by_indexing_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    let engine = open(dir.path());
+    search(&engine, "warranty", true, false).await;
+    change_bytes_of_one_entry(&index);
+
+    let error = search_error(&engine, true, false).await;
+    assert_names_the_repair(&error, &index, "has lost 1 vector entries");
+    index_again_in_the_running_engine(&engine).await;
+}
+
+#[tokio::test]
+async fn a_vector_file_cut_short_while_lumen_runs_is_named_and_repaired_by_indexing_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    let engine = open(dir.path());
+    search(&engine, "warranty", true, false).await;
+    cut_the_vector_file_in_half(&index);
+
+    let error = search_error(&engine, true, false).await;
+    assert_names_the_repair(&error, &index, "has lost 2 vector entries");
+    index_again_in_the_running_engine(&engine).await;
 }
 
 #[tokio::test]

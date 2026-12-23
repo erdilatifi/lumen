@@ -437,7 +437,7 @@ impl Engine {
         };
         let keyword = Arc::new(
             KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
-                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}")),
+                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}"), ""),
                 other => other,
             })?,
         );
@@ -457,10 +457,16 @@ impl Engine {
         no_vectors_found: bool,
         no_words_found: bool,
     ) -> Result<()> {
-        if dense {
+        if dense && index.vector.lost_rows().await? > 0 {
+            let wanted = self.store.index_chunks(&index.info.id)?;
+            index.vector.forget_lost(&wanted).await?;
             let rows = index.vector.lost_rows().await?;
             if rows > 0 {
-                return Err(self.damaged(&index.info, &format!("has lost {rows} vector entries")));
+                return Err(self.damaged(
+                    &index.info,
+                    &format!("has lost {rows} vector entries"),
+                    "index the collection's sources again to repair it while Lumen runs; if that fails, ",
+                ));
             }
         }
         if !no_words_found && !no_vectors_found {
@@ -485,16 +491,17 @@ impl Engine {
                 "has no {lost} entries although the database holds {} chunks for it",
                 info.chunk_count
             ),
+            "",
         ))
     }
 
-    fn damaged(&self, info: &IndexInfo, problem: &str) -> Error {
+    fn damaged(&self, info: &IndexInfo, problem: &str, first: &str) -> Error {
         let name = match self.store.collection(&info.collection_id) {
             Ok(Some(collection)) => collection.name,
             _ => info.collection_id.clone(),
         };
         Error::Storage(format!(
-            "the search index of collection '{name}' {problem}; stop Lumen, delete the folder {}, start it again and index the collection's sources again; your documents are kept",
+            "the search index of collection '{name}' {problem}; {first}stop Lumen, delete the folder {}, start it again and index the collection's sources again; your documents are kept",
             self.config.index_dir(&info.id).display()
         ))
     }
