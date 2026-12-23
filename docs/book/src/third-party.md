@@ -16,6 +16,13 @@ Not listed here:
 - the optional extras of `lumen-verify` and `lumen-lab`, which are installed only when you ask for them;
 - language models and services you connect yourself, and checkers you add to the models folder.
 
+The licence and notice texts of the Rust crates, native libraries and web packages ship with Lumen in the file
+`THIRD-PARTY-LICENSES.txt`, next to `LICENSE`: at the top of each release archive and of the replay demo, in
+`lumen_verify/bin` inside the wheel, and in `/app` inside the container image. The release and image builds write
+it with `python/lumen_lab/licence_texts.py`. Where a package carries no text of its
+own, the text comes from another package of the same repository, or from `python/lumen_lab/licences`, which
+names where each one was read.
+
 Lumen downloads no datasets. What each model was trained on is in [Models and licences](models.md).
 
 ## Rust crates in the `lumen` binary
