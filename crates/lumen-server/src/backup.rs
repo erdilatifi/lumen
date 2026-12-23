@@ -478,7 +478,12 @@ mod tests {
                 fs::write(folder.join("file"), "x").unwrap();
             }
         }
+        for lock in ["restore.lock", "indexes/restore.lock"] {
+            fs::write(setup.data().join(lock), "").unwrap();
+        }
         copy(&setup.store, &setup.data(), &setup.saved()).unwrap();
+        assert!(!setup.saved().join("restore.lock").exists());
+        assert!(setup.saved().join("indexes/restore.lock").is_file());
         for folder in ["before-restore-x", "restore-staged"] {
             assert!(!setup.saved().join(folder).exists(), "{folder}");
             let nested = setup.saved().join("indexes").join(folder).join("file");

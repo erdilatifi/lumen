@@ -1850,6 +1850,12 @@
               "type": "string"
             }
           },
+          "restore_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "restore_pending": {
             "type": "boolean"
           },

@@ -5,9 +5,9 @@ import { BackupCard } from "./backup-card";
 
 const daily = "/saved/lumen-2026-12-23";
 
-function server() {
+function server(failed: string | null = null) {
   const sent: { path: string; method: string; body: string | null }[] = [];
-  let pending = false;
+  let pending = failed !== null;
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     if (method !== "GET") sent.push({ path, method, body: (init?.body as string) ?? null });
@@ -16,7 +16,7 @@ function server() {
       pending = method === "POST";
       return new Response(null, { status: 204 });
     }
-    return new Response(JSON.stringify({ daily_folder: null, saved: [daily], restore_pending: pending, previous: [] }));
+    return new Response(JSON.stringify({ daily_folder: null, saved: [daily], restore_pending: pending, restore_error: pending ? failed : null, previous: [] }));
   });
   vi.stubGlobal("fetch", fetch);
   return sent;
@@ -58,5 +58,13 @@ describe("BackupCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel restore" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeDefined(), { timeout: 8000 });
     expect(sent[1]?.method).toBe("DELETE");
+  });
+
+  it("says why the last restore failed until it is cancelled", async () => {
+    server("another program has the data open");
+    show();
+    expect(await screen.findByText(/did not work.*another program has the data open/, {}, { timeout: 8000 })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel restore" }));
+    await waitFor(() => expect(screen.queryByText(/did not work/)).toBeNull(), { timeout: 8000 });
   });
 });

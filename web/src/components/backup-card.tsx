@@ -57,6 +57,7 @@ export function BackupCard() {
         {exportAll.data && <p role="status" className="break-all text-xs">Saved to {exportAll.data.path}</p>}
         {data.restore_pending ? (
           <div role="status" className="space-y-2 border border-line-strong p-3">
+            {data.restore_error && <p className="break-words">The last restore did not work, and your data was not changed. Reason: {data.restore_error}</p>}
             <p>A restore is waiting. Quit Lumen and start it again to finish. Anything you add before then is moved aside with the current data.</p>
             <Button size="sm" variant="outline" onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel restore</Button>
           </div>

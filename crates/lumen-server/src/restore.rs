@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use lumen_core::{Error, Result};
@@ -13,6 +14,7 @@ const INCOMING: &str = "restore-incoming";
 const DISPLACED: &str = "restore-displaced";
 const PREVIOUS: &str = "before-restore-";
 const LOCK: &str = "restore.lock";
+const FAILURE: &str = "restore-failure.txt";
 const DATABASE: &str = "lumen.db";
 const RESTORED: [&str; 6] = [
     DATABASE,
@@ -33,11 +35,33 @@ pub enum Applied {
 pub(crate) fn owns(path: &Path) -> bool {
     path.file_name()
         .and_then(OsStr::to_str)
-        .is_some_and(|name| name.starts_with("restore-") || name.starts_with(PREVIOUS))
+        .is_some_and(|name| {
+            name == LOCK || name.starts_with("restore-") || name.starts_with(PREVIOUS)
+        })
 }
 
 pub fn pending(data_dir: &Path) -> bool {
     data_dir.join(STAGED).is_dir() || data_dir.join(INCOMING).is_dir()
+}
+
+pub fn failure(data_dir: &Path) -> Option<String> {
+    pending(data_dir)
+        .then(|| fs::read_to_string(data_dir.join(FAILURE)).ok())
+        .flatten()
+}
+
+fn remember_failure(data_dir: &Path, reason: &Error) {
+    if let Err(error) = fs::write(data_dir.join(FAILURE), reason.to_string()) {
+        tracing::warn!(%error, "could not save why the restore failed");
+    }
+}
+
+fn forget_failure(data_dir: &Path) {
+    if let Err(error) = fs::remove_file(data_dir.join(FAILURE))
+        && error.kind() != ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "could not remove the reason of an earlier failed restore");
+    }
 }
 
 pub fn previous(data_dir: &Path) -> Result<Vec<PathBuf>> {
@@ -68,6 +92,12 @@ pub fn prepare(data_dir: &Path, from: &Path) -> Result<()> {
             from.display()
         )));
     }
+    if lumen_store::in_use(from) {
+        return Err(Error::Invalid(format!(
+            "{} is open in a running Lumen; choose a backup, or stop that Lumen first",
+            from.display()
+        )));
+    }
     let _lock = lock(data_dir)?;
     let staging = data_dir.join(STAGING);
     remove(&staging)?;
@@ -75,7 +105,9 @@ pub fn prepare(data_dir: &Path, from: &Path) -> Result<()> {
         .and_then(|()| verify(&staging.join(DATABASE)))
         .and_then(|()| {
             remove(&data_dir.join(STAGED))?;
-            Ok(fs::rename(&staging, data_dir.join(STAGED))?)
+            fs::rename(&staging, data_dir.join(STAGED))?;
+            forget_failure(data_dir);
+            Ok(())
         });
     if prepared.is_err() {
         remove(&staging)?;
@@ -85,10 +117,21 @@ pub fn prepare(data_dir: &Path, from: &Path) -> Result<()> {
 
 pub fn cancel(data_dir: &Path) -> Result<()> {
     let _lock = lock(data_dir)?;
-    remove(&data_dir.join(STAGED))
+    remove(&data_dir.join(STAGED))?;
+    forget_failure(data_dir);
+    Ok(())
 }
 
 pub fn apply(data_dir: &Path, now: i64) -> Result<Applied> {
+    let applied = swap_in(data_dir, now)?;
+    match &applied {
+        Applied::Failed(error) => remember_failure(data_dir, error),
+        Applied::Nothing | Applied::Restored(_) => forget_failure(data_dir),
+    }
+    Ok(applied)
+}
+
+fn swap_in(data_dir: &Path, now: i64) -> Result<Applied> {
     let displaced = data_dir.join(DISPLACED);
     if !pending(data_dir) && !displaced.exists() {
         return Ok(Applied::Nothing);
@@ -393,6 +436,55 @@ mod tests {
         assert_eq!(marker(&kept[0]), "current");
         assert_eq!(marker(&kept[1]), "saved");
         assert_eq!(previous(&setup.data()).unwrap(), kept);
+    }
+
+    #[test]
+    fn a_folder_open_in_a_running_lumen_is_refused() {
+        let setup = Setup::new();
+        for open in [setup.backup(), setup.data()] {
+            let running = Store::open(&open.join(DATABASE)).unwrap();
+            let error = prepare(&setup.data(), &open).unwrap_err();
+            assert!(error.to_string().contains("running Lumen"), "{error}");
+            assert!(!pending(&setup.data()));
+            drop(running);
+        }
+    }
+
+    #[test]
+    fn earlier_data_can_be_restored_while_lumen_runs() {
+        let setup = Setup::new();
+        prepare(&setup.data(), &setup.backup()).unwrap();
+        let Applied::Restored(Some(kept)) = apply(&setup.data(), NOW).unwrap() else {
+            panic!("not restored");
+        };
+        let running = Store::open(&setup.data().join(DATABASE)).unwrap();
+        prepare(&setup.data(), &kept).unwrap();
+        drop(running);
+        apply(&setup.data(), NOW).unwrap();
+        assert_eq!(setup.current(), "current");
+    }
+
+    #[test]
+    fn the_reason_of_a_failed_restore_is_kept_until_it_is_settled() {
+        for settle in [
+            |setup: &Setup| cancel(&setup.data()).unwrap(),
+            |setup: &Setup| prepare(&setup.data(), &setup.backup()).unwrap(),
+            |setup: &Setup| {
+                fs::remove_file(setup.data().join(INCOMING)).unwrap();
+                apply(&setup.data(), NOW).unwrap();
+            },
+        ] {
+            let setup = Setup::new();
+            prepare(&setup.data(), &setup.backup()).unwrap();
+            assert_eq!(failure(&setup.data()), None);
+            fs::write(setup.data().join(INCOMING), "in the way").unwrap();
+            apply(&setup.data(), NOW).unwrap();
+            let reason = failure(&setup.data()).unwrap();
+            assert!(reason.contains("in the way"), "{reason}");
+            settle(&setup);
+            assert_eq!(failure(&setup.data()), None);
+            assert!(!setup.data().join(FAILURE).exists());
+        }
     }
 
     #[test]

@@ -21,6 +21,7 @@ pub struct BackupStatus {
     pub daily_folder: Option<String>,
     pub saved: Vec<String>,
     pub restore_pending: bool,
+    pub restore_error: Option<String>,
     pub previous: Vec<String>,
 }
 
@@ -57,6 +58,7 @@ fn status(data_dir: &Path, daily: Option<PathBuf>) -> Result<BackupStatus> {
             .collect(),
         daily_folder: daily.as_deref().map(shown),
         restore_pending: restore::pending(data_dir),
+        restore_error: restore::failure(data_dir),
         previous: restore::previous(data_dir)?
             .iter()
             .map(|path| shown(path))

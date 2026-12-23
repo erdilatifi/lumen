@@ -754,6 +754,7 @@ export interface components {
         BackupStatus: {
             daily_folder?: string | null;
             previous: string[];
+            restore_error?: string | null;
             restore_pending: boolean;
             saved: string[];
         };

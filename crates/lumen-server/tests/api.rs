@@ -4322,3 +4322,34 @@ async fn backup_routes_need_an_admin_of_every_group() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["restore_pending"], false);
 }
+
+#[tokio::test]
+async fn a_failed_restore_says_why_and_a_running_data_folder_is_no_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let data = engine.config.data_dir.clone();
+    let saved = tempfile::tempdir().unwrap();
+
+    let own = json!({ "folder": data.to_string_lossy() });
+    let (status, body) = call_json(&engine, "POST", "/v1/backup/restore", Some(own)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.to_string().contains("running Lumen"), "{body}");
+
+    let folder = json!({ "folder": saved.path().to_string_lossy() });
+    let (_, exported) = call_json(&engine, "POST", "/v1/backup/export", Some(folder)).await;
+    let export = json!({ "folder": exported["path"] });
+    let (status, body) = call_json(&engine, "POST", "/v1/backup/restore", Some(export)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let (_, waiting) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(waiting["restore_error"], Value::Null);
+
+    lumen_server::restore::apply(&data, lumen_core::now_ms()).unwrap();
+    let (_, failed) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(failed["restore_pending"], true);
+    let reason = failed["restore_error"].as_str().unwrap();
+    assert!(reason.contains("another Lumen process"), "{reason}");
+
+    call_json(&engine, "DELETE", "/v1/backup/restore", None).await;
+    let (_, cancelled) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(cancelled["restore_error"], Value::Null);
+}
