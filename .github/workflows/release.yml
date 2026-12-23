@@ -8,6 +8,11 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      WINDOWS_SIGN_PFX:
+        required: false
+      WINDOWS_SIGN_PASSWORD:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -127,6 +132,16 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo build --release --locked -p lumen-cli --target ${{ matrix.target }}
+      - name: Sign
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          PUBLISHED: ${{ needs.meta.outputs.publish }}
+          PROGRAM: target/${{ matrix.target }}/release/${{ matrix.exe }}
+          WINDOWS_SIGN_PFX: ${{ secrets.WINDOWS_SIGN_PFX }}
+          WINDOWS_SIGN_PASSWORD: ${{ secrets.WINDOWS_SIGN_PASSWORD }}
+        run: deploy/release/sign_windows.ps1 -Path $env:PROGRAM -Version $env:VERSION -Published $env:PUBLISHED
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: web-dist
@@ -330,14 +345,48 @@ jobs:
         with:
           name: release-dist
           path: ${{ runner.temp }}/dist
+      - name: Check the Windows program's signature
+        id: windows
+        shell: bash
+        env:
+          TAG: ${{ needs.meta.outputs.version }}
+          EXPECTED: ${{ secrets.WINDOWS_SIGN_PFX != '' }}
+        run: |
+          package="lumen-$TAG-x86_64-pc-windows-msvc"
+          signed="$(unzip -p "$RUNNER_TEMP/dist/$package.zip" "$package/lumen.exe" | python3 -c '
+          import sys
+          program = sys.stdin.buffer.read()
+          header = int.from_bytes(program[60:64], "little") + 24
+          certificates = header + (148 if program[header:header + 2] == b"\x0b\x02" else 132)
+          print("true" if any(program[certificates:certificates + 4]) else "false")
+          ')"
+          if [ "$EXPECTED" = true ] && [ "$signed" != true ]; then
+            echo "::error::lumen.exe is not signed although a certificate is set, run all jobs again"
+            exit 1
+          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-checksums: ${{ runner.temp }}/dist/SHA256SUMS.txt
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ needs.meta.outputs.version }}
+          prerelease: ${{ contains(needs.meta.outputs.version, '-') }}
           files: ${{ runner.temp }}/dist/*
           generate_release_notes: true
+      - name: Say in the release notes when Windows is unsigned
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.version }}
+          SIGNED: ${{ steps.windows.outputs.signed }}
+          NOTICE: "**The Windows program in this release is not signed.** Windows will warn about an unknown publisher."
+        run: |
+          notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | { grep -vxF "$NOTICE" || true; })"
+          if [ "$SIGNED" != true ]; then
+            notes="$NOTICE"$'\n\n'"$notes"
+          fi
+          printf '%s\n' "$notes" | gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file -
 
   pypi:
     needs: [meta, publish]
