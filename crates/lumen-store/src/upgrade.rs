@@ -666,20 +666,27 @@ mod tests {
             .unwrap();
         assert_eq!(journal_mode(&path), "delete");
         let (started, copying) = mpsc::channel();
+        let (waits, waiting) = mpsc::channel();
         let shared = &path;
         std::thread::scope(|scope| {
             scope.spawn(move || {
                 upgrade_with(shared, PLENTY, &|step| {
                     if matches!(step, Step::Copying(_)) {
                         started.send(()).unwrap();
-                        std::thread::sleep(BUSY_TIMEOUT + Duration::from_secs(2));
+                        waiting.recv_timeout(Duration::from_secs(120)).unwrap();
                     }
                 })
                 .unwrap();
             });
             copying.recv().unwrap();
             let steps = RefCell::new(Vec::new());
-            upgrade_with(&path, PLENTY, &|s| steps.borrow_mut().push(s)).unwrap();
+            upgrade_with(&path, PLENTY, &|s| {
+                steps.borrow_mut().push(s);
+                if s == Step::Waiting {
+                    waits.send(()).unwrap();
+                }
+            })
+            .unwrap();
             assert_eq!(*steps.borrow(), [Step::Waiting]);
         });
         assert_eq!(version_of(&path), LATEST);
