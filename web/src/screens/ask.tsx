@@ -6,7 +6,7 @@ import { backend } from "@/api/backend-context";
 import { useCollection, useIndexes, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
-import type { ClaimCheck, Hit, RepairRecord, Source } from "@/api/types";
+import type { ClaimCheck, EventOf, Hit, RepairRecord, Source } from "@/api/types";
 import { AnswerText } from "@/components/answer";
 import { ClaimJudge } from "@/components/claim-judge";
 import { Badge } from "@/components/ui/badge";
@@ -31,10 +31,15 @@ const fieldFallback = (
   </div>
 );
 
+const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
+  weak_retrieval: "Your documents do not say enough to answer this.",
+  unsupported_answer: "Your documents do not support this answer well enough to show it.",
+};
+
 const PRINCIPLES = [
-  { icon: Quote, title: "Cited", body: "Every sentence carries the tags of the passages it came from, and the sources arrive before the first token." },
-  { icon: ShieldCheck, title: "Checked", body: "A verifier marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
-  { icon: ScanSearch, title: "Abstains", body: "When retrieval is weak, the question names something the documents never mention, or the checked answer falls below the confidence threshold, Lumen says so instead of guessing." },
+  { icon: Quote, title: "Cited", body: "Every sentence shows which of your documents it came from, and those sources appear first." },
+  { icon: ShieldCheck, title: "Checked", body: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
+  { icon: ScanSearch, title: "Abstains", body: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing." },
 ];
 
 function highlight(text: string, needles: string[]) {
@@ -78,6 +83,7 @@ export function SourceCard({
   onSelect: () => void;
   onCopy: () => void;
 }) {
+  const developerTools = useApp((s) => s.developerTools);
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -101,10 +107,10 @@ export function SourceCard({
             <div className="truncate text-xs text-faint">{hit.chunk.heading_path.slice(-2).join(" › ")}</div>
           )}
         </div>
-        <span className="tabular font-mono text-[11px] text-faint">{formatScore(source.score)}</span>
+        {developerTools && <span className="tabular font-mono text-[11px] text-faint">{formatScore(source.score)}</span>}
       </button>
       <p className={cn("mt-2 text-xs leading-5 text-muted", !active && "line-clamp-5")}>{highlight(source.text, evidence)}</p>
-      {hit && (
+      {developerTools && hit && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {hit.dense_rank != null && <Badge tone="dense">dense #{hit.dense_rank + 1}</Badge>}
           {hit.keyword_rank != null && <Badge tone="keyword">bm25 #{hit.keyword_rank + 1}</Badge>}
@@ -244,17 +250,17 @@ export function AnswerPanel({
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
       <div className="border-l border-fg pl-4">
-        <p className="label-mono mb-1.5">query</p>
+        <p className="label-mono mb-1.5">question</p>
         <h1 className="text-[22px] font-normal leading-7 tracking-tight">{state.query}</h1>
       </div>
-      {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Retrieving evidence…</p>}
+      {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Searching your documents…</p>}
       {state.abstain && (
         <div className="flex gap-3 border border-partial/40 bg-partial/10 p-4">
           <CircleSlash className="mt-0.5 size-5 shrink-0 text-partial" />
           <div>
-            <p className="font-medium text-partial">Not answered: {state.abstain.reason.replace(/_/g, " ")}</p>
-            <p className="mt-1 text-sm text-muted">{state.abstain.message}</p>
-            {(state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
+            <p className="font-medium text-partial">Not answered{developerTools && `: ${state.abstain.reason.replace(/_/g, " ")}`}</p>
+            <p className="mt-1 text-sm text-muted">{(!developerTools && PLAIN_ABSTAIN[state.abstain.reason]) || state.abstain.message}</p>
+            {developerTools && (state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
               <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
             )}
           </div>
@@ -314,7 +320,7 @@ export function AnswerPanel({
       {state.done && traceId && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => openTrace(traceId)}>
-            <ScrollText /> Trace
+            <ScrollText /> {developerTools ? "Trace" : "Details"}
           </Button>
           {developerTools && (
             <Button size="sm" variant="outline" onClick={() => navigate({ to: "/observatory", search: { trace: traceId, mode: "replay" } })}>
@@ -322,7 +328,7 @@ export function AnswerPanel({
             </Button>
           )}
           <span className="font-mono text-[11px] text-faint">
-            {state.done.generator} · {formatMs(state.done.timings.total_ms)}
+            {developerTools && `${state.done.generator} · `}{formatMs(state.done.timings.total_ms)}
           </span>
           <div className="ml-auto">{backend().mode === "live" && <Feedback traceId={traceId} />}</div>
         </div>
@@ -367,6 +373,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
   const { collection } = useCollection();
   const traces = useTraces(collection?.id);
   const openTrace = useApp((s) => s.openTrace);
+  const developerTools = useApp((s) => s.developerTools);
   const answers = (traces.data ?? []).filter((t) => t.kind === "answer").slice(0, 8);
   if (!answers.length) return null;
   return (
@@ -379,9 +386,9 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
             <button type="button" className="min-w-0 flex-1 truncate text-left transition-transform group-hover:translate-x-0.5" onClick={() => onPick(t.query)}>
               {t.query}
             </button>
-            {t.abstained ? <Badge tone="partial">abstained</Badge> : <Badge tone="supported">{percent(t.coverage)} evidence</Badge>}
+            {t.abstained ? <Badge tone="partial">not answered</Badge> : <Badge tone="supported">{percent(t.coverage)} evidence</Badge>}
             <span className="hidden font-mono text-[11px] text-faint sm:inline">{timeAgo(t.created_at)}</span>
-            <Button size="sm" variant="ghost" aria-label="Open trace" onClick={() => openTrace(t.id)}>
+            <Button size="sm" variant="ghost" aria-label={developerTools ? "Open trace" : "Open details"} onClick={() => openTrace(t.id)}>
               <ScrollText />
             </Button>
           </li>
@@ -393,6 +400,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
 
 export function AskScreen() {
   const { collection, isLoading } = useCollection();
+  const developerTools = useApp((s) => s.developerTools);
   const indexes = useIndexes(collection?.id);
   const { state, ask, stop } = useAsk();
   const [query, setQuery] = useState("");
@@ -426,7 +434,7 @@ export function AskScreen() {
       <ScreenHeader index="01" title="Ask" heading={false} caption="Every sentence is linked to its evidence, checked against it, and withheld when the evidence is weak.">
         <Stat label="Collection" value={collection?.name ?? "–"} />
         <Stat label="Documents" value={collection?.document_count.toLocaleString() ?? "–"} />
-        <Stat label="Indexes" value={indexes.data?.length ?? "–"} />
+        {developerTools && <Stat label="Indexes" value={indexes.data?.length ?? "–"} />}
       </ScreenHeader>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
@@ -442,22 +450,26 @@ export function AskScreen() {
             onKeyDown={(e) => {
               if (submitsQuestion(e)) submit(e);
             }}
-            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Corpus first"}
+            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Documents first"}
             className="border-0 bg-transparent text-[15px] focus-visible:ring-0"
             rows={2}
           />
           <div className="flex flex-wrap items-center gap-3 px-2 pb-1">
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <Switch checked={rerank} onCheckedChange={setRerank} aria-label="Rerank" /> Rerank
-            </label>
-            <Select aria-label="Index" className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
-              <option value="">default index</option>
-              {(indexes.data ?? []).map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.pipeline || i.chunker} · {i.embedder}
-                </option>
-              ))}
-            </Select>
+            {developerTools && (
+              <>
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <Switch checked={rerank} onCheckedChange={setRerank} aria-label="Rerank" /> Rerank
+                </label>
+                <Select aria-label="Index" className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
+                  <option value="">default index</option>
+                  {(indexes.data ?? []).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.pipeline || i.chunker} · {i.embedder}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
             <span className="hidden text-[11px] text-faint sm:inline">
               <Kbd>Enter</Kbd> to ask
             </span>
@@ -498,10 +510,10 @@ export function AskScreen() {
 
       <aside aria-label="Sources" className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
         <SectionTitle>
-          Sources {state.retrieval && <span className="normal-case tracking-normal">· {state.retrieval.sources.length} packed of {state.retrieval.hits.length}</span>}
+          Sources {state.retrieval && developerTools && <span className="normal-case tracking-normal">· {state.retrieval.sources.length} packed of {state.retrieval.hits.length}</span>}
         </SectionTitle>
         {!state.retrieval ? (
-          <p className="border border-dashed border-line px-4 py-8 text-center text-xs leading-5 text-faint">Sources appear here as soon as retrieval finishes, before the first token.</p>
+          <p className="border border-dashed border-line px-4 py-8 text-center text-xs leading-5 text-faint">Sources appear here before the answer does.</p>
         ) : (
           <ul className="space-y-3">
             {state.retrieval.sources.map((s) => (
@@ -521,7 +533,7 @@ export function AskScreen() {
             ))}
           </ul>
         )}
-        {state.retrieval && (
+        {developerTools && state.retrieval && (
           <Tooltip content="Signals feed the calibrated abstention decision.">
             <p className="mt-4 font-mono text-[11px] text-faint">
               top {formatScore(state.retrieval.signals.top_score)} · gap {formatScore(state.retrieval.signals.gap)} · retrieval {formatMs(state.retrieval.timings.total_ms)}

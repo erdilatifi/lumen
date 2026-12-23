@@ -6,7 +6,7 @@ import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, policyName } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
 import { KeyPrompt } from "./key-prompt";
@@ -66,7 +66,7 @@ function ModeBadge() {
   const mode = backend().mode;
   if (mode === "replay") {
     return (
-      <Tooltip content="Running from recorded traces and projections. Nothing is sent to a server.">
+      <Tooltip content="Running from recorded examples. Nothing is sent to a server.">
         <button
           type="button"
           disabled={replayOnly()}
@@ -190,7 +190,7 @@ function StatusBar() {
         <>
           <Cell className="border-r text-muted">{collection.name}</Cell>
           <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> docs</Cell>
-          <Cell className="hidden border-r md:flex">policy <span className="text-muted">{collection.llm_policy.replace("_", " ")}</span></Cell>
+          <Cell className="hidden border-r md:flex">AI use <span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
         </>
       )}
       <Cell className="ml-auto border-l tabular" title="Measured frame time of this page">

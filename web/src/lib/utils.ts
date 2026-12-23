@@ -25,3 +25,5 @@ export function timeAgo(ms: number) {
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   return new Date(ms).toLocaleDateString();
 }
+
+export const policyName = (policy: string) => policy.replace("no_llm", "no AI model").replace("_", " ");
