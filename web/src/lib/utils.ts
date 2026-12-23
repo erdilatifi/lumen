@@ -26,4 +26,10 @@ export function timeAgo(ms: number) {
   return new Date(ms).toLocaleDateString();
 }
 
-export const policyName = (policy: string) => policy.replace("no_llm", "no AI model").replace("_", " ");
+const POLICY_NAME: Record<string, string> = {
+  local_only: "this computer only",
+  remote_allowed: "online services allowed",
+  no_llm: "no AI model",
+};
+
+export const policyName = (policy: string) => POLICY_NAME[policy] ?? policy;

@@ -16,8 +16,8 @@ import { policyName, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 const policyHint: Record<string, string> = {
-  local_only: "never sent to hosted models",
-  remote_allowed: "hosted models allowed",
+  local_only: "never sent to online AI services",
+  remote_allowed: "online AI services allowed",
   no_llm: "never sent to any AI model",
 };
 
@@ -48,9 +48,9 @@ function CreateCollection() {
       </label>
       <label className="grid gap-1 text-xs text-muted">
         AI model use
-        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-40">
-          <option value="local_only">local only</option>
-          <option value="remote_allowed">remote allowed</option>
+        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-52">
+          <option value="local_only">this computer only</option>
+          <option value="remote_allowed">online services allowed</option>
           <option value="no_llm">no AI model</option>
         </Select>
       </label>

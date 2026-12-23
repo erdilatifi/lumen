@@ -181,6 +181,7 @@ function StatusBar() {
   const ms = useFrameTime();
   const now = useClock();
   const mode = backend().mode;
+  const developerTools = useApp((s) => s.developerTools);
   return (
     <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
       <Cell className="w-14 justify-center border-r px-0 text-muted">
@@ -193,12 +194,17 @@ function StatusBar() {
           <Cell className="hidden border-r md:flex">AI use <span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
         </>
       )}
-      <Cell className="ml-auto border-l tabular" title="Measured frame time of this page">
-        frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
-      </Cell>
-      <Cell className="border-l tabular">
-        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
-      </Cell>
+      <span className="ml-auto" />
+      {developerTools && (
+        <>
+          <Cell className="border-l tabular" title="Measured frame time of this page">
+            frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
+          </Cell>
+          <Cell className="border-l tabular">
+            <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
+          </Cell>
+        </>
+      )}
       <Cell className="tabular hidden border-l text-muted sm:flex">{now.toLocaleTimeString([], { hour12: false })}</Cell>
     </footer>
   );

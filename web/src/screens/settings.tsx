@@ -111,6 +111,12 @@ function SystemCard({ system }: { system: SystemInfo }) {
   );
 }
 
+const POLICY_HELP: Record<string, string> = {
+  local_only: "Your text never leaves this computer.",
+  remote_allowed: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
+  no_llm: "Answers only quote your documents. No AI model reads them.",
+};
+
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
 
 function keyState(provider: ProviderStatus) {
@@ -234,16 +240,16 @@ function CollectionPolicy() {
       </CardHeader>
       <CardBody className="space-y-3 text-sm">
         <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="AI model use">
-          <option value="local_only">this computer only: your text never leaves this computer</option>
-          <option value="remote_allowed">online allowed: online AI services may see parts of your documents</option>
-          <option value="no_llm">no AI model: answers only quote your documents</option>
+          <option value="local_only">this computer only</option>
+          <option value="remote_allowed">online services allowed</option>
+          <option value="no_llm">no AI model</option>
         </Select>
         {developerTools ? (
           <p className="text-xs text-muted">
             With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
           </p>
         ) : (
-          <p className="text-xs text-muted">Allow online AI services only for documents that are already public.</p>
+          <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
         )}
         <ErrorNote error={update.error} />
       </CardBody>

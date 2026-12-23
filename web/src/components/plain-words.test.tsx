@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
-const engineering = /retriev|chunk|embed|rerank|vector|pipeline|corpus|top.?k\b|top score|bm25|dense|ingest|\bindex|token|\bllm\b|\brag\b|\btrace|abstention|breaker|provider|verifier|onnx|threshold|\bhash|yaml|hosted/i;
+const engineering = /retriev|chunk|embed|rerank|vector|pipeline|corpus|top.?k\b|top score|bm25|dense|ingest|\bindex|token|\bllm\b|\brag\b|\btrace|abstention|breaker|provider|verifier|onnx|threshold|\bhash|yaml|hosted|local only|remote allowed|\bfps\b|\bframe\b/i;
 const slow = { timeout: 8000 };
 
 const collection = { id: "c", name: "notes", llm_policy: "no_llm", document_count: 1, default_index_id: "i" };
@@ -165,6 +165,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByText("This computer", {}, slow);
     await screen.findByText("When Lumen declines to answer", {}, slow);
     await screen.findByText(/No keys\./, {}, slow);
+    await screen.findByText(/^Answers only quote your documents/, {}, slow);
     expect(words()).toEqual([]);
     expect(document.body).not.toHaveTextContent(/api\.groq\.com|Default pipeline|Threads/);
   });
@@ -177,6 +178,13 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByText("breaker half open", {}, slow);
     await screen.findByText(/api\.groq\.com/, {}, slow);
     await screen.findByText("Target risk", {}, slow);
+  });
+
+  it("says in plain words who may read a collection", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/collections" ? new Response(JSON.stringify([{ ...collection, llm_policy: "local_only" }])) : answer(url))));
+    open("/corpus");
+    await screen.findByText("never sent to online AI services", {}, slow);
+    expect(words()).toEqual([]);
   });
 
   it("jumps with the command palette", async () => {

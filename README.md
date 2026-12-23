@@ -129,7 +129,7 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 | **Details** | Open any answer's details: confidence, evidence coverage and the sources used. With Developer tools on, also timings, a chart of how each passage moved through dense, BM25 and fused ranking, and a link to replay it in the Observatory. |
 | **Observatory** | Explore the index as a 3D map where every chunk sits by its embedding. Replay a query to light up its retrieved and cited evidence, overlay evaluation results, or switch to a 2D or table view. |
 | **Lab** | Compare pipelines on a leaderboard with confidence intervals and latency, inspect failures, manage test sets, fit calibration and edit prompts. |
-| **Documents** | Manage collections, what AI may read them and their documents; add files and see which topics your documents miss. With Developer tools on, also index variants. |
+| **Documents** | Manage collections, their documents and which AI models may read them; add files and see which topics your documents miss. With Developer tools on, also index variants. |
 | **Certify** | Review sampled answers blind as a named reviewer and flag unsupported sentences toward a certificate. |
 
 <div align="center">
