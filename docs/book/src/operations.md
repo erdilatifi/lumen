@@ -26,7 +26,7 @@ To go back to the older version: stop Lumen, move `lumen.db`, `lumen.db-wal` and
 
 ### Backup
 
-Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` and `owners/` folders are left out, so take the backup while no ingest job runs, or stop the server first. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
+Back it up with `lumen backup <folder>`. The folder must be empty or missing and outside the data directory. The database is copied with SQLite `VACUUM INTO`, which is consistent while the server runs; the index files and calibration files are copied as they are and the `backups/` and `owners/` folders are left out, so take the backup while no ingest job runs, or stop the server first. This backup holds the secrets in the data directory, such as `share.key` and `proxy.token`, so keep it as safe as the data directory itself; the daily backup does not hold them. `lumen restore <folder>` copies a backup into an empty data directory and refuses one that already holds `lumen.db`. Models are re-downloaded when missing, so `LUMEN_MODELS_DIR` needs no backup.
 
 ### Daily backup
 
