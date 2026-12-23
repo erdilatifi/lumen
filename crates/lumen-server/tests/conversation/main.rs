@@ -1,3 +1,5 @@
+mod project;
+
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -35,6 +37,7 @@ struct Mock {
     grounded: Option<&'static [&'static str]>,
     chat: Option<&'static [&'static str]>,
     then: After,
+    obeys: Option<&'static str>,
     prompts: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -59,7 +62,9 @@ async fn complete(State(mock): State<Mock>, Json(body): Json<Value>) -> Response
         true => Some(mock.chat.unwrap_or(&[CHAT_REPLY])),
         false => mock.grounded,
     };
+    let ordered = mock.obeys.filter(|order| prompt.contains(order));
     let pieces: Vec<String> = match scripted {
+        _ if ordered.is_some() => ordered.map(String::from).into_iter().collect(),
         Some(pieces) => pieces.iter().map(|p| p.to_string()).collect(),
         None => {
             let (question, sources) = parse_prompt(prompt);
@@ -787,7 +792,7 @@ struct Questions {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_get_the_expected_mode_with_a_mock_model() {
-    let set: Questions = serde_json::from_str(include_str!("conversation_questions.json")).unwrap();
+    let set: Questions = serde_json::from_str(include_str!("questions.json")).unwrap();
     assert_eq!((set.routed.len(), set.unanswerable.len()), (60, 20));
     let files: Vec<(&str, &str)> = set
         .files

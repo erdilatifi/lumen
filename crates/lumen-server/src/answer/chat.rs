@@ -15,6 +15,7 @@ use crate::engine::Engine;
 
 const CHAT_PROMPT: &str = include_str!("../../../../configs/prompts/chat.md");
 const MIXED_PROMPT: &str = include_str!("../../../../configs/prompts/conversation.md");
+const PROJECT_PROMPT: &str = include_str!("../../../../configs/prompts/project.md");
 const HISTORY_PROMPT: &str = include_str!("../../../../configs/prompts/history.md");
 
 impl Engine {
@@ -29,6 +30,14 @@ impl Engine {
 
     pub(super) fn mixed_prompt(&self) -> String {
         self.shipped_prompt("conversation", MIXED_PROMPT)
+    }
+
+    pub(super) fn with_source_rules(&self, prompt: String) -> String {
+        format!(
+            "{}\n\n{}",
+            prompt.trim_end(),
+            self.shipped_prompt("project", PROJECT_PROMPT).trim_end()
+        )
     }
 
     pub(super) fn with_context(&self, mut prompt: String, context: &Context) -> String {

@@ -1,8 +1,10 @@
 use std::sync::LazyLock;
 
 use lumen_core::events::{
-    AnswerBasis, AnswerSection, AnswerStatus, ClaimCheck, ClaimStatus, SectionLabel,
+    AnswerBasis, AnswerSection, AnswerStatus, ClaimCheck, ClaimStatus, Completeness, SectionLabel,
+    SlotCheck,
 };
+use lumen_core::question::SlotKind;
 use lumen_core::types::Verdict;
 use regex::Regex;
 
@@ -19,6 +21,10 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)[ \t]*(?:[\[(]\s*[✅✓✔☑\u{fe0f}]*\s*(?:(?:not|un|source|fact|fully|lumen)[-\s]*)?(?:checked|verified)[^\])\n]{0,40}[\])]|[✅✓✔☑]\u{fe0f}?)",
     )
     .expect("inline label regex")
+});
+
+static LONG_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:days?|weeks?|months?|quarters?|years?)\b").expect("long time regex")
 });
 
 fn without_labels(text: &str) -> String {
@@ -43,7 +49,7 @@ pub(super) fn unchecked(text: &str) -> AnswerSection {
     AnswerSection::new(SectionLabel::Unchecked, without_labels(text))
 }
 
-fn linked(claim: &ClaimCheck) -> bool {
+pub(super) fn linked(claim: &ClaimCheck) -> bool {
     claim.verdict == Verdict::Supported && !claim.evidence.is_empty()
 }
 
@@ -94,6 +100,30 @@ fn joined(answer: &str, mut picked: Vec<(usize, usize, String)>) -> String {
     out
 }
 
+fn may_be_missing(check: &SlotCheck, claims: &[ClaimCheck]) -> bool {
+    match check.slot.kind {
+        SlotKind::Duration => !claims
+            .iter()
+            .filter(|c| linked(c))
+            .any(|c| LONG_TIME.is_match(&c.sentence)),
+        SlotKind::Path | SlotKind::Identifier | SlotKind::Entity | SlotKind::Boolean => false,
+        _ => true,
+    }
+}
+
+pub(super) fn missing(completeness: Option<&Completeness>, claims: &[ClaimCheck]) -> AnswerSection {
+    let gaps: Vec<String> = completeness
+        .iter()
+        .flat_map(|c| &c.slots)
+        .filter(|s| !s.in_answer && may_be_missing(s, claims))
+        .map(|s| match s.in_evidence {
+            true => format!("The answer does not give {}.", s.slot.describe()),
+            false => format!("No source gives {}.", s.slot.describe()),
+        })
+        .collect();
+    AnswerSection::new(SectionLabel::Missing, gaps.join(" "))
+}
+
 pub(super) struct Shown {
     pub(super) basis: AnswerBasis,
     pub(super) sections: Vec<AnswerSection>,
@@ -120,6 +150,17 @@ impl Shown {
             })
             .collect();
         (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+    }
+
+    pub(super) fn with_notes(mut self, notes: Vec<AnswerSection>) -> Self {
+        let after = self
+            .sections
+            .iter()
+            .take_while(|s| s.label == SectionLabel::Checked)
+            .count();
+        let notes = notes.into_iter().filter(|s| !s.text.is_empty());
+        self.sections.splice(after..after, notes);
+        self
     }
 
     pub(super) fn from_model(text: &str) -> Self {

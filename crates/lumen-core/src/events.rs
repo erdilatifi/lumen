@@ -278,15 +278,21 @@ pub enum AnswerBasis {
 #[serde(rename_all = "snake_case")]
 pub enum SectionLabel {
     Checked,
+    Disagreement,
+    Missing,
     Unchecked,
 }
 
 pub const UNCHECKED_TITLE: &str = "From the model, not checked";
+pub const DISAGREEMENT_TITLE: &str = "Your sources disagree";
+pub const MISSING_TITLE: &str = "Missing information";
 
 impl SectionLabel {
     pub fn title(self) -> Option<&'static str> {
         match self {
             Self::Checked => None,
+            Self::Disagreement => Some(DISAGREEMENT_TITLE),
+            Self::Missing => Some(MISSING_TITLE),
             Self::Unchecked => Some(UNCHECKED_TITLE),
         }
     }
@@ -307,6 +313,33 @@ impl AnswerSection {
             title: label.title().map(str::to_string),
             text,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceDateKind {
+    Stated,
+    Imported,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SourceOrigin {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    pub document_id: String,
+    pub name: String,
+    pub date: String,
+    pub date_kind: SourceDateKind,
+}
+
+impl SourceOrigin {
+    pub fn dated(&self) -> String {
+        let kind = match self.date_kind {
+            SourceDateKind::Stated => "dated",
+            SourceDateKind::Imported => "imported",
+        };
+        format!("{kind} {}", self.date)
     }
 }
 
@@ -348,6 +381,8 @@ pub enum QueryEvent {
         question: Option<Question>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         suspect: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        origins: Vec<SourceOrigin>,
     },
     Token {
         text: String,

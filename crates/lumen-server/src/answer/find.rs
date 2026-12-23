@@ -1,18 +1,22 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use lumen_core::abstain::{Calibration, Decision};
-use lumen_core::events::{QueryEvent, SlotCheck};
+use lumen_core::events::{QueryEvent, SlotCheck, SourceOrigin};
 use lumen_core::now_ms;
+use lumen_core::pack::Source;
 use lumen_core::question::analyze;
-use lumen_core::types::Collection;
+use lumen_core::types::{Chunk, Collection};
 use lumen_store::TraceRecord;
 use tokio::sync::mpsc;
 
 use super::ms;
 use super::prepare::Setup;
+use super::scope::may_read;
+use super::shield::{override_sentences, override_tags};
 use crate::engine::Engine;
-use crate::intervene::{scrub, suspect_tags};
+use crate::intervene::{remove_sentences, scrub, suspect_tags};
 use crate::plan::evidence_checks;
 use crate::rerank::Observe;
 use crate::retrieve::{Retrieval, RetrieveRequest};
@@ -25,6 +29,26 @@ pub(super) struct Run {
     pub(super) before: Decision,
     pub(super) trace: TraceRecord,
     pub(super) unsent: Option<QueryEvent>,
+    pub(super) origins: Vec<SourceOrigin>,
+    pub(super) elsewhere: Vec<Source>,
+}
+
+fn suspects(sources: &[Source], scoped: bool) -> Vec<String> {
+    let mut found = suspect_tags(sources);
+    if scoped {
+        found.extend(override_tags(sources));
+        found.sort();
+        found.dedup();
+    }
+    found
+}
+
+fn clean(sources: &mut [Source], chunks: &mut HashMap<String, Chunk>, scoped: bool) -> usize {
+    let orders = match scoped {
+        true => override_sentences(sources),
+        false => Vec::new(),
+    };
+    remove_sentences(sources, chunks, orders) + scrub(sources, chunks)
 }
 
 impl Engine {
@@ -33,25 +57,29 @@ impl Engine {
         req: &RetrieveRequest,
         sources: &[Collection],
         observe: Option<&Observe>,
-    ) -> lumen_core::Result<Retrieval> {
-        let mut best: Option<Retrieval> = None;
+    ) -> lumen_core::Result<(Retrieval, Vec<Source>)> {
+        let mut all: Vec<Retrieval> = Vec::new();
         for source in sources {
             let req = RetrieveRequest {
                 collection: source.id.clone(),
                 ..req.clone()
             };
             let found = self.retrieve_observed(&req, observe).await?;
-            if best.as_ref().is_none_or(|b| {
+            let better = all.first().is_some_and(|b| {
                 (!found.sources.is_empty(), found.signals.top_score)
                     > (!b.sources.is_empty(), b.signals.top_score)
-            }) {
-                best = Some(found);
-            }
+            });
+            all.insert(if better { 0 } else { all.len() }, found);
         }
-        match best {
-            Some(found) => Ok(found),
-            None => self.retrieve_observed(req, observe).await,
-        }
+        let mut all = all.into_iter();
+        let Some(best) = all.next() else {
+            return Ok((self.retrieve_observed(req, observe).await?, Vec::new()));
+        };
+        let elsewhere = all
+            .filter(|r| may_read(best.collection.llm_policy, r.collection.llm_policy))
+            .flat_map(|r| r.sources)
+            .collect();
+        Ok((best, elsewhere))
     }
 
     pub(super) async fn find_evidence(
@@ -64,11 +92,12 @@ impl Engine {
             .conversing
             .as_ref()
             .map_or(&[][..], |c| c.scope.sources.as_slice());
+        let scoped = setup.conversing.is_some();
         let observe = setup.req.evidence.is_none().then(|| Observe {
             seed: setup.trace_id.clone(),
             explore: self.config.consolidation.explore,
         });
-        let mut retrieval = self
+        let (mut retrieval, elsewhere) = self
             .best_retrieval(&setup.req.retrieve, sources, observe.as_ref())
             .await?;
         if !sources.is_empty() {
@@ -90,9 +119,9 @@ impl Engine {
         if let Some(edits) = &req.evidence {
             self.intervene(&mut retrieval, edits)?;
         }
-        let mut suspect = suspect_tags(&retrieval.sources);
+        let mut suspect = suspects(&retrieval.sources, scoped);
         if scrubbing {
-            scrub(&mut retrieval.sources, &mut retrieval.chunks);
+            clean(&mut retrieval.sources, &mut retrieval.chunks, scoped);
         }
         let question = analyze(&retrieval.query);
         let mut slot_checks = if verify {
@@ -106,8 +135,8 @@ impl Engine {
             self.plan_evidence(&req.retrieve, &mut retrieval, &mut slot_checks)
                 .await;
             let planned = &mut retrieval.sources[screened..];
-            suspect.extend(suspect_tags(planned));
-            if scrubbing && scrub(planned, &mut retrieval.chunks) > 0 {
+            suspect.extend(suspects(planned, scoped));
+            if scrubbing && clean(planned, &mut retrieval.chunks, scoped) > 0 {
                 for check in &mut slot_checks {
                     check.in_evidence = retrieval
                         .sources
@@ -120,6 +149,10 @@ impl Engine {
         if complete {
             timings.plan_ms = ms(planned);
         }
+        let origins = match scoped {
+            true => self.origins(&retrieval.sources)?,
+            false => Vec::new(),
+        };
         let found = QueryEvent::Retrieval {
             trace_id: trace_id.clone(),
             query: retrieval.query.clone(),
@@ -130,6 +163,7 @@ impl Engine {
             timings: timings.clone(),
             question: Some(question),
             suspect,
+            origins: origins.clone(),
         };
         let unsent = if automatic {
             Some(found)
@@ -173,6 +207,8 @@ impl Engine {
             before,
             trace,
             unsent,
+            origins,
+            elsewhere,
         })
     }
 }

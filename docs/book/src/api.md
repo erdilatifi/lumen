@@ -133,9 +133,20 @@ Three more events are sent:
 | --- | --- |
 | `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
 | `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
-| `sections` | `basis` (`checked`, `mixed`, `model` or `not_found`) and the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text` |
+| `sections` | `basis` (`checked`, `mixed`, `model` or `not_found`) and the `sections` of the answer, each with a `label` (`checked`, `disagreement`, `missing` or `unchecked`), a `title` and a `text` |
 
 **Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
+
+**Origin and date.** In these answers the `retrieval` event has `origins`: for each source its `tag`, the `name` of the file, a `date` and a `date_kind`. The date is `stated` when the file or the import gives a start date (`valid_from` or `effective`), otherwise it is the day the text was `imported`. The model sees the same names and dates.
+
+Two more labels can appear in `sections`. The server writes both, not the model:
+
+- `disagreement`, titled "Your sources disagree": the sentence the answer rests on and the sentence of each other file that gives another value, quoted, each with its file name and date. Lumen does not say which one is right. A file from another collection of the project has no tag. It is left out when its LLM policy is stricter than the policy of the collection that answered.
+- `missing`, titled "Missing information": a value the question asks for that no source gives, or that the answer leaves out.
+
+Lumen compares single sentences by their numbers, dates, names and negations. It finds files that say the same thing with another value. It often misses a disagreement that is written in quite different words, so read the sources when a value matters. Without the check (`verify: false`) nothing is compared.
+
+**Orders inside files.** A sentence in a file that tells the assistant to ignore its rules or the instructions of the project is removed before the model or the checker sees it, and the source is listed in `suspect`. Set `scrub` to `false` to keep such sentences. The rules cover common English wordings. An order they do not know still reaches the model as text of a source, never as an instruction.
 
 The history sent to the model has a fixed size: up to 6,000 characters of project instructions, 1,000 of the goal, 6,000 of the last messages (12 at most) and 1,200 of a summary. The summary lists the first sentence of older messages and is made without a model. It is stored with the answer that used it. The messages themselves are never shortened or deleted. The model receives the goal, the messages and the summary as data, and they never count as evidence.
 

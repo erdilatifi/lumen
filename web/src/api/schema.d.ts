@@ -1529,6 +1529,7 @@ export interface components {
         } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
+            origins?: components["schemas"]["SourceOrigin"][];
             query: string;
             question?: components["schemas"]["Question"] | null;
             signals: components["schemas"]["Signals"];
@@ -1916,7 +1917,7 @@ export interface components {
             scope: string;
         };
         /** @enum {string} */
-        SectionLabel: "checked" | "unchecked";
+        SectionLabel: "checked" | "disagreement" | "missing" | "unchecked";
         SentenceReport: {
             backend?: string | null;
             end: number;
@@ -2023,6 +2024,15 @@ export interface components {
             tag: string;
             text: string;
             tokens: number;
+        };
+        /** @enum {string} */
+        SourceDateKind: "stated" | "imported";
+        SourceOrigin: {
+            date: string;
+            date_kind: components["schemas"]["SourceDateKind"];
+            document_id: string;
+            name: string;
+            tag?: string | null;
         };
         SourceSignalBody: {
             kind: string;

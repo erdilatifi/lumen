@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lumen_core::Result;
-use lumen_core::events::{AnswerBasis, AnswerSection, AnswerStatus, QueryEvent};
+use lumen_core::events::{AnswerBasis, AnswerSection, AnswerStatus, QueryEvent, SectionLabel};
 use lumen_store::{
     AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, NewMessage, Part,
     PartContent, Store,
@@ -107,7 +107,13 @@ impl Kept {
                 Some(AnswerKind::NotFound),
             ),
             (_, Some((AnswerBasis::Checked, sections))) => (
-                sections.iter().map(|s| Part::text(&s.text)).collect(),
+                sections
+                    .iter()
+                    .map(|s| match s.label {
+                        SectionLabel::Checked => Part::text(&s.text),
+                        _ => section_part(s),
+                    })
+                    .collect(),
                 MessageStatus::Done,
                 Some(AnswerKind::Checked),
             ),

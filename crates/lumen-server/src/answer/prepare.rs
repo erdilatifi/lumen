@@ -49,7 +49,9 @@ impl Engine {
         let started = Instant::now();
         let trace_id = new_id();
         let pipeline = self.effective_pipeline(&req.retrieve)?;
-        let scrubbing = req.scrub.unwrap_or(pipeline.generation.scrub_instructions);
+        let scrubbing = req
+            .scrub
+            .unwrap_or(pipeline.generation.scrub_instructions || conversing.is_some());
         let verify = req.verify.unwrap_or(pipeline.verify.enabled);
         let slots = verify && req.slots.unwrap_or(pipeline.verify.slots);
         let complete = verify && req.complete.unwrap_or(pipeline.verify.complete);

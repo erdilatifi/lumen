@@ -2,13 +2,15 @@ use std::time::Instant;
 
 use futures::StreamExt;
 use lumen_core::Error;
-use lumen_core::events::QueryEvent;
+use lumen_core::events::{QueryEvent, SourceOrigin};
 use lumen_core::types::LlmPolicy;
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use tokio::sync::mpsc;
 
 use super::check::{Checking, Sentence};
 use super::find::Run;
+use super::history::as_data;
+use super::shield::commands;
 use super::{REFUSAL, ms};
 use crate::engine::Engine;
 use crate::intervene::source_label;
@@ -44,6 +46,7 @@ fn build_prompt(
     before: &str,
     retrieval: &Retrieval,
     scrubbing: bool,
+    origins: &[SourceOrigin],
 ) -> Vec<Message> {
     let mut context = format!("{before}<sources>\n");
     for s in &retrieval.sources {
@@ -54,7 +57,18 @@ fn build_prompt(
         let label = hit
             .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
             .unwrap_or_default();
-        context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
+        let origin = origins
+            .iter()
+            .find(|o| o.tag.as_deref() == Some(s.tag.as_str()));
+        let (label, text) = match origin {
+            Some(o) if scrubbing && commands(&label) => (o.dated(), as_data(&s.text)),
+            Some(o) => (
+                as_data(&format!("{label}; {}", o.dated())),
+                as_data(&s.text),
+            ),
+            None => (label, s.text.clone()),
+        };
+        context.push_str(&format!("[{}] ({label})\n{text}\n\n", s.tag));
     }
     context.push_str("</sources>\n\n");
     context.push_str(&format!("Question: {}", retrieval.query));
@@ -89,11 +103,17 @@ impl Engine {
         if let Some(conversing) = &run.setup.conversing {
             let context = conversing.history.context(policy);
             let _ = tx.send(context.event()).await;
-            system = self.with_context(system, &context);
+            system = self.with_context(self.with_source_rules(system), &context);
             before = context.blocks;
         }
         let request = ChatRequest {
-            messages: build_prompt(&system, &before, retrieval, run.setup.scrubbing),
+            messages: build_prompt(
+                &system,
+                &before,
+                retrieval,
+                run.setup.scrubbing,
+                &run.origins,
+            ),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,

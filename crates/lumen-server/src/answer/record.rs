@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use lumen_core::abstain::AbstainReason;
 use lumen_core::events::{
-    AnswerStatus, Completeness, Outcome, QueryEvent, ReaderOutcome, Remembered, SupportStatus,
-    settle,
+    AnswerSection, AnswerStatus, ClaimCheck, Completeness, Outcome, QueryEvent, ReaderOutcome,
+    Remembered, SectionLabel, SupportStatus, settle,
 };
 use lumen_core::now_ms;
 use lumen_store::{ClaimRecord, LOCAL_WORKSPACE, TraceRecord, new_id};
@@ -14,7 +14,7 @@ use super::check::Checked;
 use super::compose::{Draft, Generation};
 use super::decide::Verdicts;
 use super::find::Run;
-use super::sections::{Shown, sort_sentences, strict_answer};
+use super::sections::{Shown, missing, sort_sentences, strict_answer};
 use super::{Conversing, ms};
 use crate::capture::{Lineage, answer_claims};
 use crate::engine::Engine;
@@ -39,6 +39,7 @@ struct Finished {
     asker: Option<String>,
     remembered: BTreeMap<usize, Remembered>,
     conversing: Option<Conversing>,
+    notes: Vec<AnswerSection>,
 }
 
 impl Engine {
@@ -90,6 +91,7 @@ impl Engine {
                 asker: setup.asker,
                 remembered: BTreeMap::new(),
                 conversing: setup.conversing,
+                notes: Vec::new(),
             },
         )
         .await;
@@ -104,6 +106,14 @@ impl Engine {
         verdicts: Verdicts,
         tx: &mpsc::Sender<QueryEvent>,
     ) {
+        let notes = match verdicts.status {
+            AnswerStatus::Verified | AnswerStatus::Provisional
+                if run.setup.conversing.is_some() =>
+            {
+                self.notes(&run, &checked.claims, &verdicts)
+            }
+            _ => Vec::new(),
+        };
         let Run {
             setup,
             mut retrieval,
@@ -161,9 +171,20 @@ impl Engine {
                 asker: setup.asker,
                 remembered: checked.remembered,
                 conversing: setup.conversing,
+                notes,
             },
         )
         .await;
+    }
+
+    fn notes(&self, run: &Run, claims: &[ClaimCheck], verdicts: &Verdicts) -> Vec<AnswerSection> {
+        let disagreements = self.disagreements(run, claims).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "failed to compare the sources");
+            AnswerSection::new(SectionLabel::Disagreement, String::new())
+        });
+        let told = run.setup.complete && !run.setup.automatic();
+        let completeness = verdicts.completeness.as_ref().filter(|_| !told);
+        vec![disagreements, missing(completeness, claims)]
     }
 
     async fn finish(
@@ -191,6 +212,7 @@ impl Engine {
             asker,
             remembered,
             conversing,
+            notes,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -216,7 +238,8 @@ impl Engine {
                 sort_sentences(&answer, &trace.claims)
             } else {
                 strict_answer(status, &answer, verified_answer.as_deref())
-            };
+            }
+            .with_notes(notes);
             trace.shown_answer = shown.display().or(trace.shown_answer);
             let Shown { basis, sections } = shown;
             let _ = tx.send(QueryEvent::Sections { basis, sections }).await;

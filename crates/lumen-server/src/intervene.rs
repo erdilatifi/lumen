@@ -94,16 +94,25 @@ pub fn suspect_tags(sources: &[Source]) -> Vec<String> {
 }
 
 pub fn scrub(sources: &mut [Source], chunks: &mut HashMap<String, Chunk>) -> usize {
-    let edits: Vec<TextEdit> = sources
+    let sentences = sources
         .iter()
         .flat_map(|s| instruction_sentences(&s.text))
+        .map(str::to_string)
+        .collect();
+    remove_sentences(sources, chunks, sentences)
+}
+
+pub(crate) fn remove_sentences(
+    sources: &mut [Source],
+    chunks: &mut HashMap<String, Chunk>,
+    sentences: Vec<String>,
+) -> usize {
+    sentences
+        .into_iter()
         .map(|find| TextEdit {
-            find: find.to_string(),
+            find,
             replace: String::new(),
         })
-        .collect();
-    edits
-        .iter()
         .filter(|e| apply_edits(sources, chunks, std::slice::from_ref(e)).is_ok())
         .count()
 }

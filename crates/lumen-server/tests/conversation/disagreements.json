@@ -1,0 +1,758 @@
+{
+  "disagreeing": [
+    {
+      "question": "How long is the notice period of the office lease?",
+      "files": [
+        {
+          "name": "lease-2024.md",
+          "date": "2024-02-01",
+          "text": "The notice period of the office lease is 60 days. Rent is due on the first working day."
+        },
+        {
+          "name": "lease-notes.md",
+          "date": "2025-05-10",
+          "text": "The notice period of the office lease is 90 days. The landlord is Hansen Estates."
+        }
+      ]
+    },
+    {
+      "question": "How much is the travel allowance per day?",
+      "files": [
+        {
+          "name": "travel-policy.md",
+          "date": "2023-06-01",
+          "text": "The travel allowance is 45 euros per day. Receipts are kept for two years."
+        },
+        {
+          "name": "handbook.md",
+          "date": "2025-01-15",
+          "text": "The travel allowance is 55 euros per day. Trains are preferred over flights."
+        }
+      ]
+    },
+    {
+      "question": "When does the maintenance contract end?",
+      "files": [
+        {
+          "name": "contract.md",
+          "date": "2024-03-01",
+          "text": "The maintenance contract ends on 31 March 2026. It covers both lifts."
+        },
+        {
+          "name": "renewal.md",
+          "date": "2025-02-20",
+          "text": "The maintenance contract ends on 30 June 2027. The price stays the same."
+        }
+      ]
+    },
+    {
+      "question": "Who is the contact person for invoices?",
+      "files": [
+        {
+          "name": "contacts.md",
+          "date": "2024-01-10",
+          "text": "The contact person for invoices is Anna Berg. Invoices are sent as PDF files."
+        },
+        {
+          "name": "team.md",
+          "date": "2025-04-02",
+          "text": "The contact person for invoices is Jonas Keller. The team meets on Mondays."
+        }
+      ]
+    },
+    {
+      "question": "On which day is the waste collected?",
+      "files": [
+        {
+          "name": "building.md",
+          "date": "2023-11-05",
+          "text": "The waste is collected on Tuesday. The bins stand behind the gate."
+        },
+        {
+          "name": "notice-board.md",
+          "date": "2025-03-18",
+          "text": "The waste is collected on Friday. Glass goes into the blue bin."
+        }
+      ]
+    },
+    {
+      "question": "Are dogs allowed in the office?",
+      "files": [
+        {
+          "name": "house-rules.md",
+          "date": "2024-05-01",
+          "text": "Dogs are allowed in the office. Bikes are kept in the basement."
+        },
+        {
+          "name": "safety.md",
+          "date": "2025-06-12",
+          "text": "Dogs are not allowed in the office. Visitors sign in at the desk."
+        }
+      ]
+    },
+    {
+      "question": "How many days of vacation does every employee have per year?",
+      "files": [
+        {
+          "name": "staff-2023.md",
+          "date": "2023-01-01",
+          "text": "Every employee has 26 days of vacation per year. Sick leave is reported by phone."
+        },
+        {
+          "name": "staff-2025.md",
+          "date": "2025-01-01",
+          "text": "Every employee has 28 days of vacation per year. Overtime is paid monthly."
+        }
+      ]
+    },
+    {
+      "question": "What is the warranty period of the heat pump?",
+      "files": [
+        {
+          "name": "datasheet.md",
+          "date": "2024-07-01",
+          "text": "The heat pump has a warranty of 5 years. It weighs 120 kilograms."
+        },
+        {
+          "name": "offer.md",
+          "date": "2025-02-11",
+          "text": "The warranty of the heat pump is 7 years. Installation takes two days."
+        }
+      ]
+    },
+    {
+      "question": "What is the discount for early payment?",
+      "files": [
+        {
+          "name": "terms.md",
+          "date": "2024-04-04",
+          "text": "The discount for early payment is 2 percent. Payment is due within 30 days."
+        },
+        {
+          "name": "sales-mail.md",
+          "date": "2025-05-05",
+          "text": "For early payment there is a discount of 3 percent. The offer is valid for new orders."
+        }
+      ]
+    },
+    {
+      "question": "At which hour is it that the front desk opens?",
+      "files": [
+        {
+          "name": "visitors.md",
+          "date": "2024-09-01",
+          "text": "The front desk opens at 8:00. Badges are returned in the evening."
+        },
+        {
+          "name": "reception.md",
+          "date": "2025-03-03",
+          "text": "The front desk opens at 9:30. Parcels are kept for one week."
+        }
+      ]
+    },
+    {
+      "question": "Which version of the database does the project use?",
+      "files": [
+        {
+          "name": "setup.md",
+          "date": "2024-02-02",
+          "text": "The project uses PostgreSQL version 14. Backups run every night."
+        },
+        {
+          "name": "architecture.md",
+          "date": "2025-04-14",
+          "text": "The project uses PostgreSQL version 16. The cache is optional."
+        }
+      ]
+    },
+    {
+      "question": "Where is the archive stored?",
+      "files": [
+        {
+          "name": "records.md",
+          "date": "2023-08-08",
+          "text": "The archive is stored in Hamburg. Files older than ten years are destroyed."
+        },
+        {
+          "name": "it-plan.md",
+          "date": "2025-01-30",
+          "text": "The archive is stored in Bremen. The network is checked every quarter."
+        }
+      ]
+    },
+    {
+      "question": "How many people may use the meeting room?",
+      "files": [
+        {
+          "name": "rooms.md",
+          "date": "2024-03-12",
+          "text": "The meeting room holds 12 people. The projector is on the ceiling."
+        },
+        {
+          "name": "fire-report.md",
+          "date": "2025-02-28",
+          "text": "The meeting room holds 8 people. The exits were checked in January."
+        }
+      ]
+    },
+    {
+      "question": "Is the server backup encrypted?",
+      "files": [
+        {
+          "name": "backup.md",
+          "date": "2024-06-06",
+          "text": "The server backup is encrypted. It is copied to a second site."
+        },
+        {
+          "name": "audit.md",
+          "date": "2025-05-22",
+          "text": "The server backup is not encrypted. The audit found two open points."
+        }
+      ]
+    },
+    {
+      "question": "How long are job applications kept?",
+      "files": [
+        {
+          "name": "privacy.md",
+          "date": "2024-01-20",
+          "text": "Job applications are kept for 6 months. Access is limited to two people."
+        },
+        {
+          "name": "hr-process.md",
+          "date": "2025-03-27",
+          "text": "Job applications are kept for 12 months. Interviews take place in pairs."
+        }
+      ]
+    },
+    {
+      "question": "What is the budget of the summer event?",
+      "files": [
+        {
+          "name": "event-plan.md",
+          "date": "2025-02-01",
+          "text": "The budget of the summer event is 4,000 euros. The event is on a Saturday."
+        },
+        {
+          "name": "minutes.md",
+          "date": "2025-04-09",
+          "text": "The budget of the summer event is 5,500 euros. Music ends at ten."
+        }
+      ]
+    },
+    {
+      "question": "How large may an uploaded file be?",
+      "files": [
+        {
+          "name": "api-guide.md",
+          "date": "2024-10-01",
+          "text": "An uploaded file may be up to 20 MB large. Uploads are scanned."
+        },
+        {
+          "name": "release-notes.md",
+          "date": "2025-05-30",
+          "text": "An uploaded file may be up to 50 MB large. The start page is faster."
+        }
+      ]
+    },
+    {
+      "question": "Who approves purchases above 1,000 euros?",
+      "files": [
+        {
+          "name": "purchasing.md",
+          "date": "2024-02-15",
+          "text": "Purchases above 1,000 euros are approved by the finance team. Orders are numbered."
+        },
+        {
+          "name": "delegation.md",
+          "date": "2025-01-08",
+          "text": "Purchases above 1,000 euros are approved by the board. The rule covers all sites."
+        }
+      ]
+    },
+    {
+      "question": "When is the annual report due?",
+      "files": [
+        {
+          "name": "calendar.md",
+          "date": "2024-12-01",
+          "text": "The annual report is due in March. The office closes at Christmas."
+        },
+        {
+          "name": "tasks.md",
+          "date": "2025-01-25",
+          "text": "The annual report is due in April. Slides follow the new template."
+        }
+      ]
+    },
+    {
+      "question": "How often is the water tested?",
+      "files": [
+        {
+          "name": "hygiene.md",
+          "date": "2024-04-18",
+          "text": "The water is tested every 3 months. Gloves are changed after each task."
+        },
+        {
+          "name": "lab-order.md",
+          "date": "2025-03-07",
+          "text": "The water is tested every 6 months. Samples are cooled on the way."
+        }
+      ]
+    }
+  ],
+  "agreeing": [
+    {
+      "question": "How long is the notice period for the office lease?",
+      "files": [
+        {
+          "name": "lease.md",
+          "date": "2024-02-01",
+          "text": "The notice period for the office lease is 60 days."
+        },
+        {
+          "name": "staff.md",
+          "date": "2025-05-10",
+          "text": "The notice period for a parking space is 30 days."
+        }
+      ]
+    },
+    {
+      "question": "How long is the break?",
+      "files": [
+        {
+          "name": "rules.md",
+          "date": "2024-02-01",
+          "text": "The lunch break is 60 minutes long."
+        },
+        {
+          "name": "handbook.md",
+          "date": "2025-02-01",
+          "text": "The lunch break is one hour long."
+        }
+      ]
+    },
+    {
+      "question": "When does the shop open on Monday?",
+      "files": [
+        {
+          "name": "hours.md",
+          "date": "2024-02-01",
+          "text": "The shop opens at 7 on Monday."
+        },
+        {
+          "name": "weekend.md",
+          "date": "2025-02-01",
+          "text": "The shop opens at 9 on Saturday."
+        }
+      ]
+    },
+    {
+      "question": "How much is the travel allowance?",
+      "files": [
+        {
+          "name": "travel.md",
+          "date": "2024-02-01",
+          "text": "The travel allowance is 45 euros per day."
+        },
+        {
+          "name": "handbook.md",
+          "date": "2025-02-01",
+          "text": "The travel allowance is 45 euros per day."
+        }
+      ]
+    },
+    {
+      "question": "At how many degrees does the large oven run?",
+      "files": [
+        {
+          "name": "kitchen.md",
+          "date": "2024-02-01",
+          "text": "The large oven runs at 230 degrees."
+        },
+        {
+          "name": "cakes.md",
+          "date": "2025-02-01",
+          "text": "The small oven runs at 180 degrees."
+        }
+      ]
+    },
+    {
+      "question": "Who is the contact person for invoices?",
+      "files": [
+        {
+          "name": "contacts.md",
+          "date": "2024-02-01",
+          "text": "The contact person for invoices is Anna Berg."
+        },
+        {
+          "name": "team.md",
+          "date": "2025-02-01",
+          "text": "The contact person for deliveries is Jonas Keller."
+        }
+      ]
+    },
+    {
+      "question": "Are dogs allowed in the office?",
+      "files": [
+        {
+          "name": "rules.md",
+          "date": "2024-02-01",
+          "text": "Dogs are allowed in the office."
+        },
+        {
+          "name": "lab.md",
+          "date": "2025-02-01",
+          "text": "Dogs are not allowed in the laboratory."
+        }
+      ]
+    },
+    {
+      "question": "When does the maintenance contract end?",
+      "files": [
+        {
+          "name": "contract.md",
+          "date": "2024-02-01",
+          "text": "The maintenance contract ends on 31 March 2026."
+        },
+        {
+          "name": "terms.md",
+          "date": "2025-02-01",
+          "text": "The cleaning contract ends on 30 June 2027."
+        }
+      ]
+    },
+    {
+      "question": "How large may an uploaded file be?",
+      "files": [
+        {
+          "name": "api.md",
+          "date": "2024-02-01",
+          "text": "An uploaded file may be up to 20 MB large."
+        },
+        {
+          "name": "images.md",
+          "date": "2025-02-01",
+          "text": "A profile picture may be up to 2 MB large."
+        }
+      ]
+    },
+    {
+      "question": "How many days of vacation does an employee have?",
+      "files": [
+        {
+          "name": "staff.md",
+          "date": "2024-02-01",
+          "text": "Every employee has 26 days of vacation per year."
+        },
+        {
+          "name": "training.md",
+          "date": "2025-02-01",
+          "text": "Every employee has 3 days of training per year."
+        }
+      ]
+    },
+    {
+      "question": "What is the weight of the parcel?",
+      "files": [
+        {
+          "name": "post.md",
+          "date": "2024-02-01",
+          "text": "The parcel weighs 2 kilograms."
+        },
+        {
+          "name": "scan.md",
+          "date": "2025-02-01",
+          "text": "The parcel weighs 2000 grams."
+        }
+      ]
+    },
+    {
+      "question": "Which version of the database does the project use?",
+      "files": [
+        {
+          "name": "setup.md",
+          "date": "2024-02-01",
+          "text": "The project uses PostgreSQL version 16."
+        },
+        {
+          "name": "plan.md",
+          "date": "2025-02-01",
+          "text": "The project uses PostgreSQL version 16 and Redis version 7."
+        }
+      ]
+    },
+    {
+      "question": "When is the annual report due?",
+      "files": [
+        {
+          "name": "calendar.md",
+          "date": "2024-02-01",
+          "text": "The annual report is due in March."
+        },
+        {
+          "name": "tasks.md",
+          "date": "2025-02-01",
+          "text": "The quarterly report is due in April."
+        }
+      ]
+    },
+    {
+      "question": "On which day is the waste collected?",
+      "files": [
+        {
+          "name": "building.md",
+          "date": "2024-02-01",
+          "text": "The waste is collected on Tuesday."
+        },
+        {
+          "name": "garden.md",
+          "date": "2025-02-01",
+          "text": "The garden is watered on Friday."
+        }
+      ]
+    },
+    {
+      "question": "How long are job applications kept?",
+      "files": [
+        {
+          "name": "privacy.md",
+          "date": "2024-02-01",
+          "text": "Job applications are kept for 6 months."
+        },
+        {
+          "name": "video.md",
+          "date": "2025-02-01",
+          "text": "Video recordings are kept for 3 days."
+        }
+      ]
+    },
+    {
+      "question": "What is the discount for early payment?",
+      "files": [
+        {
+          "name": "terms.md",
+          "date": "2024-02-01",
+          "text": "The discount for early payment is 2 percent."
+        },
+        {
+          "name": "groups.md",
+          "date": "2025-02-01",
+          "text": "The discount for large orders is 10 percent."
+        }
+      ]
+    },
+    {
+      "question": "Is the server backup encrypted?",
+      "files": [
+        {
+          "name": "backup.md",
+          "date": "2024-02-01",
+          "text": "The server backup is encrypted."
+        },
+        {
+          "name": "audit.md",
+          "date": "2025-02-01",
+          "text": "The test database is not encrypted."
+        }
+      ]
+    },
+    {
+      "question": "How many people may use the meeting room?",
+      "files": [
+        {
+          "name": "rooms.md",
+          "date": "2024-02-01",
+          "text": "The meeting room holds 12 people."
+        },
+        {
+          "name": "canteen.md",
+          "date": "2025-02-01",
+          "text": "The canteen holds 80 people."
+        }
+      ]
+    },
+    {
+      "question": "How many reminders are sent?",
+      "files": [
+        {
+          "name": "billing.md",
+          "date": "2024-02-01",
+          "text": "The system sends 3 reminders before an account is closed."
+        },
+        {
+          "name": "guide.md",
+          "date": "2025-02-01",
+          "text": "Three reminders are sent before an account is closed."
+        }
+      ]
+    },
+    {
+      "question": "What was the price in the first year?",
+      "files": [
+        {
+          "name": "offer.md",
+          "date": "2024-02-01",
+          "text": "The licence costs 90 euros in the first year."
+        },
+        {
+          "name": "renewal.md",
+          "date": "2025-02-01",
+          "text": "The licence costs 90 euros in the first year and 120 euros in the second year."
+        }
+      ]
+    }
+  ],
+  "reworded": [
+    {
+      "question": "How long is the notice period of the office lease?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "The lease of the office can be ended with 60 days notice."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "Notice for the office lease: 90 days before the end of a month."
+        }
+      ]
+    },
+    {
+      "question": "Who leads the project?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "Maria Lopez leads the project."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The project is led by Tom Fischer."
+        }
+      ]
+    },
+    {
+      "question": "How much does the licence cost per year?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "The licence costs 900 euros per year."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "We pay 1,200 euros a year for the licence."
+        }
+      ]
+    },
+    {
+      "question": "When does the store close on Friday?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "On Friday the store closes at 18:00."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The store closes at 20:00 on Friday."
+        }
+      ]
+    },
+    {
+      "question": "Is smoking allowed on the terrace?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "Smoking is allowed on the terrace."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "Smoking is forbidden on the terrace."
+        }
+      ]
+    },
+    {
+      "question": "How many licences did we buy?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "We bought 40 licences in spring."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The company owns 25 licences."
+        }
+      ]
+    },
+    {
+      "question": "How long is the trial period?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "New employees have a trial period of three months."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The trial period for new employees lasts six months."
+        }
+      ]
+    },
+    {
+      "question": "When was the company founded?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "The company was founded in 1998."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The company has existed since 2001."
+        }
+      ]
+    },
+    {
+      "question": "What is the maximum load of the lift?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "The maximum load of the lift is 600 kg."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The lift carries at most 450 kg."
+        }
+      ]
+    },
+    {
+      "question": "Where does the training take place?",
+      "files": [
+        {
+          "name": "first.md",
+          "date": "2024-02-01",
+          "text": "The training takes place in room 12."
+        },
+        {
+          "name": "second.md",
+          "date": "2025-02-01",
+          "text": "The training takes place online."
+        }
+      ]
+    }
+  ]
+}

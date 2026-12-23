@@ -4644,6 +4644,12 @@
               "index_id": {
                 "type": "string"
               },
+              "origins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SourceOrigin"
+                }
+              },
               "query": {
                 "type": "string"
               },
@@ -6246,6 +6252,8 @@
         "type": "string",
         "enum": [
           "checked",
+          "disagreement",
+          "missing",
           "unchecked"
         ]
       },
@@ -6689,6 +6697,42 @@
           "tokens": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "SourceDateKind": {
+        "type": "string",
+        "enum": [
+          "stated",
+          "imported"
+        ]
+      },
+      "SourceOrigin": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date",
+          "date_kind"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "date_kind": {
+            "$ref": "#/components/schemas/SourceDateKind"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

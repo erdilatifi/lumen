@@ -71,7 +71,7 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
-fn as_data(text: &str) -> String {
+pub(super) fn as_data(text: &str) -> String {
     BLOCK_TAG.replace_all(text, "&lt;$1").into_owned()
 }
 
