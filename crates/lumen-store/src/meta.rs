@@ -1235,6 +1235,17 @@ impl Store {
         Ok((removed, inserted))
     }
 
+    pub fn index_chunks(&self, index_id: &str) -> Result<Vec<u64>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare("SELECT pk FROM chunks WHERE index_id = ?1")
+            .map_err(db)?;
+        collect(
+            stmt.query_map([index_id], |r| r.get::<_, i64>(0).map(|pk| pk as u64))
+                .map_err(db)?,
+        )
+    }
+
     pub fn current_chunks(&self, index_id: &str, document_id: &str) -> Result<Vec<u64>> {
         let conn = self.read();
         let mut stmt = conn

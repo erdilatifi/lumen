@@ -87,6 +87,9 @@ class App:
         assert servers() == 1, f"{servers()} servers are running"
         return address
 
+    def stopped_servers(self) -> int:
+        return len(list((self.data / "crashes").glob("*-lumen-server.txt")))
+
     def kill_server(self) -> None:
         os.kill(int(self.noted("server started pid=")[-1]), FORCE)
 
@@ -105,6 +108,7 @@ def crashes(app: App) -> None:
 
     for start in (2, 3, 4):
         app.kill_server()
+        wait_until("a crash file for the stopped server", 30, lambda: app.stopped_servers() >= start - 1)
         wait_until(
             "the window to leave the stopped server",
             30,

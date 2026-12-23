@@ -742,6 +742,25 @@
         }
       }
     },
+    "/v1/help": {
+      "get": {
+        "tags": [
+          "help"
+        ],
+        "operationId": "help",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/indexes/{id}/chunks": {
       "get": {
         "tags": [],
@@ -2532,6 +2551,27 @@
           "missing"
         ]
       },
+      "CrashReport": {
+        "type": "object",
+        "required": [
+          "file",
+          "at_ms",
+          "text"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "file": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "CreateCollection": {
         "type": "object",
         "required": [
@@ -2572,6 +2612,23 @@
           "threshold": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "DiskPart": {
+        "type": "object",
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -3293,6 +3350,75 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "HelpCheck": {
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "summary"
+        ],
+        "properties": {
+          "fix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "HelpInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "channel",
+          "data_folder",
+          "has_log_files",
+          "parts",
+          "checks",
+          "crashes"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HelpCheck"
+            }
+          },
+          "crashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrashReport"
+            }
+          },
+          "data_folder": {
+            "type": "string"
+          },
+          "has_log_files": {
+            "type": "boolean"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskPart"
+            }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

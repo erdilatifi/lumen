@@ -33,4 +33,5 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0027 | [Collections belong to projects, projects belong to a workspace](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0027-workspace-data-model.md) |
 | 0028 | [The desktop app is a Tauri window that runs `lumen serve`](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0028-desktop-window.md) |
 | 0029 | [Updates are described by a signed `latest.json`](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0029-signed-updates.md) |
+| 0034 | [The model proposes an action, fixed rules decide](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0034-action-rules.md) |
 | 0036 | [What is prepared for teams, and what is not built](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0036-team-boundary.md) |
