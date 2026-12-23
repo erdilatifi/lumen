@@ -6,7 +6,7 @@ import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn, policyName } from "@/lib/utils";
+import { cn, docsLabel, policyName } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
 import { KeyPrompt } from "./key-prompt";
@@ -102,9 +102,9 @@ function TopBar() {
   const { theme, toggleTheme, setPaletteOpen } = useApp();
   const active = useActiveScreen();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 px-3 sm:px-5 backdrop-blur-xl">
-      <span className="hud-title">Lumen</span>
-      <span aria-hidden className="h-3 w-px bg-line-strong" />
+    <header className="flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-line bg-bg/70 px-3 sm:px-5 backdrop-blur-xl">
+      <span className="hud-title hidden sm:inline">Lumen</span>
+      <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
       <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">0{active.key} · {active.label}</span>
       <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
       <label className="sr-only" htmlFor="collection">Collection</label>
@@ -116,7 +116,7 @@ function TopBar() {
       >
         {collections.map((c) => (
           <option key={c.id} value={c.name}>
-            {c.name} · {c.document_count} docs
+            {c.name} · {c.document_count} {docsLabel(c.document_count)}
           </option>
         ))}
       </Select>
@@ -190,7 +190,7 @@ function StatusBar() {
       {collection && (
         <>
           <Cell className="border-r text-muted">{collection.name}</Cell>
-          <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> docs</Cell>
+          <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> {docsLabel(collection.document_count)}</Cell>
           <Cell className="hidden border-r md:flex">AI use <span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
         </>
       )}

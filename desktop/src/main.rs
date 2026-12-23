@@ -4,12 +4,14 @@ mod logs;
 mod pages;
 mod restarts;
 mod server;
+mod session;
 mod supervisor;
 
 use std::io;
 use std::path::PathBuf;
 
 use logs::Logs;
+use session::Session;
 use supervisor::Supervisor;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -25,12 +27,16 @@ fn main() {
             let data_dir = data_dir(app.handle())?;
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
+            let session = Session::default();
+            let shown = session.clone();
+            let handed = session.clone();
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Lumen")
                 .inner_size(1200.0, 800.0)
                 .disable_drag_drop_handler()
-                .on_navigation(|url| {
-                    let own = pages::belongs_to_lumen(url.as_str());
+                .initialization_script(session::WAIT_FOR_SECRET)
+                .on_navigation(move |url| {
+                    let own = shown.holds(url.as_str());
                     if !own {
                         pages::open_in_browser(url.as_str());
                     }
@@ -41,14 +47,27 @@ fn main() {
                     NewWindowResponse::Deny
                 })
                 .on_download(|_, _| true)
-                .on_page_load(move |_, page| {
-                    if page.event() == PageLoadEvent::Finished {
+                .on_page_load(move |window, page| {
+                    if page.event() == PageLoadEvent::Started {
+                        handed.loading(page.url());
+                    } else {
+                        handed.loaded(page.url());
+                        if let Some(script) = handed.hand_over(page.url().as_str())
+                            && window.eval(script).is_err()
+                        {
+                            loads.note("the page did not get the start secret");
+                        }
                         loads.note(&format!("page {}", page.url()));
                     }
                 })
                 .build()?;
-            let supervisor =
-                Supervisor::start(app.handle().clone(), program_dir()?, data_dir, logs);
+            let supervisor = Supervisor::start(
+                app.handle().clone(),
+                program_dir()?,
+                data_dir,
+                logs,
+                session,
+            );
             app.manage(supervisor);
             Ok(())
         })
