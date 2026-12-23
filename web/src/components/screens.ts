@@ -1,4 +1,4 @@
-import { ClipboardCheck, FlaskConical, Library, ListChecks, MessageSquareText, Orbit, Settings, Share2 } from "lucide-react";
+import { ClipboardCheck, FlaskConical, Library, ListChecks, MessageSquareText, MessagesSquare, Orbit, Settings, Share2 } from "lucide-react";
 
 export const screens = [
   { to: "/", label: "Ask", icon: MessageSquareText, key: "1", developer: false },
@@ -9,6 +9,7 @@ export const screens = [
   { to: "/certify", label: "Certify", icon: ClipboardCheck, key: "6", developer: true },
   { to: "/review", label: "Review", icon: ListChecks, key: "7", developer: true },
   { to: "/share", label: "Share", icon: Share2, key: "8", developer: true },
+  { to: "/chat", label: "Chat", icon: MessagesSquare, key: "9", developer: true },
 ] as const;
 
 export const visibleScreens = (developerTools: boolean) => screens.filter((s) => developerTools || !s.developer);

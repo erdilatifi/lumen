@@ -6,6 +6,8 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  Conversation,
+  ConversationMessage,
   DocumentDetail,
   Document,
   EvalCase,
@@ -21,6 +23,8 @@ import type {
   Labels,
   Passage,
   Problem,
+  Project,
+  ProjectCollection,
   ProjectionMeta,
   Prompt,
   QueryEvent,
@@ -39,6 +43,7 @@ import type {
   TraceDetail,
   TraceRecord,
   TraceSummary,
+  UpdateConversation,
 } from "./types";
 
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
@@ -52,6 +57,15 @@ export interface AskRequest {
   keyword?: boolean;
   verify?: boolean;
   provider?: string;
+  conversation_id?: string;
+  project_id?: string;
+  parent_id?: string | null;
+  mode?: "auto" | "sources" | "chat";
+}
+
+export interface ConversationFilter {
+  project_id?: string;
+  q?: string;
 }
 
 export type SourceSignalKind = "open_source" | "copy_span";
@@ -107,6 +121,15 @@ export interface Backend {
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
   shareWithdraw(claimId: string): Promise<void>;
+  conversations(filter: ConversationFilter): Promise<Conversation[]>;
+  conversation(id: string): Promise<Conversation>;
+  createConversation(title: string, projectId?: string): Promise<Conversation>;
+  updateConversation(id: string, change: UpdateConversation): Promise<Conversation>;
+  deleteConversation(id: string): Promise<void>;
+  messages(conversationId: string): Promise<ConversationMessage[]>;
+  project(id: string): Promise<Project>;
+  projectCollections(id: string): Promise<ProjectCollection[]>;
+  createProjectCollection(id: string, displayName: string): Promise<ProjectCollection>;
 }
 
 export class ApiError extends Error {
@@ -252,6 +275,21 @@ export class LiveBackend implements Backend {
   shareWithdraw = async (claimId: string) => {
     await this.request<undefined>("DELETE", `/v1/claims/${claimId}/consent`);
   };
+  conversations = (filter: ConversationFilter) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ ...filter, limit: 200 })}`);
+  conversation = (id: string) => this.request<Conversation>("GET", `/v1/conversations/${id}`);
+  createConversation = (title: string, project_id?: string) =>
+    this.request<Conversation>("POST", "/v1/conversations", { title, project_id });
+  updateConversation = (id: string, change: UpdateConversation) =>
+    this.request<Conversation>("PATCH", `/v1/conversations/${id}`, change);
+  deleteConversation = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/conversations/${id}`);
+  };
+  messages = (id: string) => this.request<ConversationMessage[]>("GET", `/v1/conversations/${id}/messages`);
+  project = (id: string) => this.request<Project>("GET", `/v1/projects/${id}`);
+  projectCollections = (id: string) => this.request<ProjectCollection[]>("GET", `/v1/projects/${id}/collections`);
+  createProjectCollection = (id: string, display_name: string) =>
+    this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -528,6 +566,27 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   shareWithdraw = async () => {
+    throw new ReadOnlyError();
+  };
+  conversations = async () => [] as Conversation[];
+  conversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  createConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  updateConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  deleteConversation = async () => {
+    throw new ReadOnlyError();
+  };
+  messages = async () => [] as ConversationMessage[];
+  project = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  projectCollections = async () => [] as ProjectCollection[];
+  createProjectCollection = async (): Promise<ProjectCollection> => {
     throw new ReadOnlyError();
   };
 }
