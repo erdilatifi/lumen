@@ -527,7 +527,16 @@ fn a_restart_in_the_middle_leaves_a_stopped_message_with_its_text() {
             }
         }
         std::mem::forget(events);
-        assert_eq!(rig.messages()[1].status, MessageStatus::Streaming);
+        let expected = [Part::text("A first half of a reply")];
+        for _ in 0..400 {
+            if rig.messages()[1].parts == expected {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        let kept = rig.messages().pop().unwrap();
+        assert_eq!(kept.status, MessageStatus::Streaming);
+        assert_eq!(kept.parts, expected);
         (rig.dir, rig.conversation)
     });
     drop(first);
