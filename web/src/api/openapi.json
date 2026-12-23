@@ -10,6 +10,84 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/backup": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "backup_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/export": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "export_everything",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/restore": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "prepare_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "cancel_restore",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/v1/certify/items": {
       "get": {
         "tags": [
@@ -576,6 +654,7 @@
           {
             "name": "status",
             "in": "query",
+            "description": "every conversation of an archived project counts as archived",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ConversationStatus"
@@ -602,6 +681,16 @@
                   "items": {
                     "$ref": "#/components/schemas/Conversation"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`status` or `limit` has a value it cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -635,7 +724,7 @@
         },
         "responses": {
           "201": {
-            "description": "created in the project, or in the default project when none is named",
+            "description": "created in the project, or in the default project when none is named; only the owner and keys in group `*` may use the default project",
             "content": {
               "application/json": {
                 "schema": {
@@ -645,7 +734,7 @@
             }
           },
           "400": {
-            "description": "the title is too long",
+            "description": "the body is not JSON, or the title is too long",
             "content": {
               "application/json": {
                 "schema": {
@@ -666,6 +755,26 @@
           },
           "404": {
             "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "a field has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -792,7 +901,7 @@
             }
           },
           "400": {
-            "description": "the title is too long",
+            "description": "the body is not JSON, or the title is too long",
             "content": {
               "application/json": {
                 "schema": {
@@ -813,6 +922,16 @@
           },
           "404": {
             "description": "no conversation this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, or a value a field cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1312,7 +1431,7 @@
             }
           },
           "400": {
-            "description": "a field is empty or too long",
+            "description": "the body is not JSON, or a field is empty or too long",
             "content": {
               "application/json": {
                 "schema": {
@@ -1323,6 +1442,26 @@
           },
           "403": {
             "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no connection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "a field is missing or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1459,7 +1598,7 @@
             }
           },
           "400": {
-            "description": "a field is empty or too long, or the default project would be archived",
+            "description": "the body is not JSON, a field is empty or too long, or the default project would be archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -1479,7 +1618,17 @@
             }
           },
           "404": {
-            "description": "no project this caller may use",
+            "description": "no project or connection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, or a value a field cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1509,14 +1658,11 @@
         ],
         "responses": {
           "200": {
-            "description": "the linked collections this caller may read",
+            "description": "the linked collections this caller may read, and how many links to other collections there are",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ProjectCollection"
-                  }
+                  "$ref": "#/components/schemas/ProjectCollections"
                 }
               }
             }
@@ -1570,7 +1716,7 @@
             }
           },
           "400": {
-            "description": "the name is empty or too long",
+            "description": "the body is not JSON, or the name is empty or too long",
             "content": {
               "application/json": {
                 "schema": {
@@ -1580,7 +1726,7 @@
             }
           },
           "403": {
-            "description": "the key is not an editor",
+            "description": "the key is not an editor, or the LLM policy is looser than that of the project",
             "content": {
               "application/json": {
                 "schema": {
@@ -1591,6 +1737,26 @@
           },
           "404": {
             "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "a field is missing or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1641,8 +1807,18 @@
           "204": {
             "description": "the collection is linked with this access"
           },
+          "400": {
+            "description": "the body is not JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "the key is not an editor",
+            "description": "the key is not an editor, or the LLM policy of the collection is looser than that of the project",
             "content": {
               "application/json": {
                 "schema": {
@@ -1653,6 +1829,26 @@
           },
           "404": {
             "description": "no project or collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`access` is missing or is neither `read` nor `write`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1689,7 +1885,7 @@
         ],
         "responses": {
           "204": {
-            "description": "the link is gone; the collection stays"
+            "description": "the link is gone, also when this caller may not read the collection; the collection stays"
           },
           "403": {
             "description": "the key is not an editor",
@@ -1702,7 +1898,50 @@
             }
           },
           "404": {
-            "description": "no project or linked collection this caller may use",
+            "description": "no project this caller may use, or no such link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/hidden-collections": {
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "unlink_hidden_collections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the project has no more links to collections this caller may not read; the collections stay"
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
             "content": {
               "application/json": {
                 "schema": {
@@ -2553,6 +2792,54 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "BackupFolder": {
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupStatus": {
+        "type": "object",
+        "required": [
+          "saved",
+          "restore_pending",
+          "previous"
+        ],
+        "properties": {
+          "daily_folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restore_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restore_pending": {
+            "type": "boolean"
+          },
+          "saved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -3451,6 +3738,12 @@
           "name"
         ],
         "properties": {
+          "default_connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "goal": {
             "type": "string"
           },
@@ -3993,6 +4286,17 @@
             ]
           },
           "stage": {
+            "type": "string"
+          }
+        }
+      },
+      "Exported": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
             "type": "string"
           }
         }
@@ -4783,6 +5087,7 @@
         "enum": [
           "local_only",
           "remote_allowed",
+          "ask_each_time",
           "no_llm"
         ]
       },
@@ -4906,7 +5211,7 @@
           "parts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PartContent"
+              "$ref": "#/components/schemas/MessagePart"
             }
           },
           "role": {
@@ -4923,6 +5228,26 @@
             "type": "string"
           }
         }
+      },
+      "MessagePart": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PartContent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          }
+        ]
       },
       "MessageRole": {
         "type": "string",
@@ -5418,7 +5743,8 @@
         "required": [
           "collection",
           "display_name",
-          "access"
+          "access",
+          "llm_policy"
         ],
         "properties": {
           "access": {
@@ -5429,6 +5755,28 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
+          }
+        }
+      },
+      "ProjectCollections": {
+        "type": "object",
+        "required": [
+          "collections",
+          "hidden"
+        ],
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCollection"
+            }
+          },
+          "hidden": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -8147,11 +8495,18 @@
               "null"
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "UpdateProject": {
         "type": "object",
         "properties": {
+          "default_connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "goal": {
             "type": [
               "string",
@@ -8190,7 +8545,8 @@
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "UploadBody": {
         "type": "object",

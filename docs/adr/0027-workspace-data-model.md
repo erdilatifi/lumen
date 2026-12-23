@@ -20,7 +20,7 @@ A collection was the largest unit in the database. Nothing could group collectio
    - a message (`0023_conversations.sql`) has no `deleted_at`, because it is removed only with its conversation;
    - `message_traces` only links a message to a trace and takes the workspace from the message. A trace belongs to the workspace of its collection, and a trace with no collection (`collection_id` is NULL) belongs to `local`. A message links only a trace of its own workspace.
 6. **The workspace is an argument.** Every store function on projects, and on user content added later, takes the workspace id. A row of another workspace is answered as "not found", the same as a missing one.
-7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it.
+7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it. A collection looser than its project is refused when it is made in the project or linked to it. When the project becomes stricter afterwards, the stricter of the two counts inside the project.
 
 ## Alternatives
 
@@ -32,4 +32,4 @@ A collection was the largest unit in the database. Nothing could group collectio
 
 - An upgrade only adds tables and columns. No existing row is changed or removed.
 - The older store functions on collections take no workspace. That is safe while `local` is the only workspace, so the store has no function that creates another one. See ADR 0036.
-- `projects.default_connection_id` is stored but not used until connections exist.
+- `projects.default_connection_id` names a connection of the same workspace. It is stored, and answers do not use it yet.

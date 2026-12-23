@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend } from "@/api/backend-context";
 import { keys } from "@/api/queries";
 import type { Job, ProjectCollection } from "@/api/types";
+import { DEFAULT_PROJECT } from "./project";
 import { sendFiles } from "./send-files";
 
-const DEFAULT_PROJECT = "default";
 const POLL_MS = 1000;
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif|tiff?)$/i;
 
@@ -34,7 +34,7 @@ async function attach(files: File[], project: string, selected: string | undefin
   const readable = files.filter((f) => !isPicture(f));
   const pictures = files.length - readable.length;
   if (!readable.length) return { names: [], jobs: [], place: "", problems: problemsWith({ pictures, unsupported: 0, tooLarge: 0 }) };
-  const place = placeFor(await backend().projectCollections(project), selected) ?? (await backend().createProjectCollection(project, "Files"));
+  const place = placeFor((await backend().projectCollections(project)).collections, selected) ?? (await backend().createProjectCollection(project, "Files"));
   const sent = await sendFiles(place.collection.id, undefined, readable);
   return { names: sent.names, jobs: sent.jobs, place: place.display_name, problems: problemsWith({ pictures, ...sent }) };
 }

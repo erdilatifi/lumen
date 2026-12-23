@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { LIVE_BUILD } from "./e2e/local-server";
 
 const PORT = 4174;
 
@@ -14,7 +15,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `pnpm exec vite build --outDir node_modules/.cache/lumen-live && pnpm build:replay && pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+    command: `pnpm build:replay && pnpm exec vite build --outDir ${LIVE_BUILD} --emptyOutDir && pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

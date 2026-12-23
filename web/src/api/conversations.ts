@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { backend } from "./backend-context";
-import type { Conversation } from "./types";
+import type { Conversation, ConversationStatus } from "./types";
 
 const LIST = "conversations";
 const MESSAGES = "messages";
@@ -10,10 +10,10 @@ const FOLLOW_MS = 1000;
 
 const live = () => backend().mode === "live";
 
-export const useConversations = (project: string | undefined, title: string) =>
+export const useConversations = (project: string | undefined, title: string, status: ConversationStatus) =>
   useQuery({
-    queryKey: [LIST, project, title],
-    queryFn: () => backend().conversations({ project_id: project, q: title || undefined }),
+    queryKey: [LIST, project, title, status],
+    queryFn: () => backend().conversations({ project_id: project, q: title || undefined, status }),
     placeholderData: keepPreviousData,
     enabled: live(),
   });
@@ -28,9 +28,6 @@ export const useMessages = (id: string | undefined, writingHere: boolean) =>
     enabled: live() && !!id,
     refetchInterval: (query) => (!writingHere && query.state.data?.some((m) => m.status === "streaming") ? FOLLOW_MS : false),
   });
-
-export const useProject = (id: string | undefined) =>
-  useQuery({ queryKey: ["project", id], queryFn: () => backend().project(id!), enabled: live() && !!id, retry: false });
 
 function refresh(client: QueryClient, conversation?: string) {
   void client.invalidateQueries({ queryKey: [LIST] });

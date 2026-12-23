@@ -4,8 +4,8 @@ import { Download, PanelLeft } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
-import { announce, useConversation, useConversations, useConversationSync, useMessages, useProject } from "@/api/conversations";
-import { keys, useCollection } from "@/api/queries";
+import { announce, useConversation, useConversations, useConversationSync, useMessages } from "@/api/conversations";
+import { keys, useCollection, useProject } from "@/api/queries";
 import { Composer } from "@/components/conversation/composer";
 import { ConversationList } from "@/components/conversation/list";
 import { AnswerMessage, QuestionMessage } from "@/components/conversation/message";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { fromStored, questionText, titleFrom, versionKey, visiblePath, type ChatMessage } from "@/lib/chat";
+import { DEFAULT_PROJECT } from "@/lib/project";
 import { fileName, save, toMarkdown } from "@/lib/chat-export";
 import { startRun, stopRun, useRuns, withRun, type AnswerMode } from "@/lib/chat-runs";
 
@@ -37,11 +38,12 @@ export default function ChatScreen() {
 
   const run = useRuns((s) => (id ? s.runs[id] : undefined));
   const writing = !!run?.active;
-  const list = useConversations(project, useDeferredValue(title));
   const conversation = useConversation(id);
   const messages = useMessages(id, writing);
   const inProject = conversation.data?.project_id ?? project;
-  const projectName = useProject(project ?? (inProject === "default" ? undefined : inProject));
+  const { data: shownProject } = useProject(inProject === DEFAULT_PROJECT ? undefined : inProject);
+  const archived = shownProject?.status === "archived";
+  const list = useConversations(project, useDeferredValue(title), project && archived ? "archived" : "active");
   const gone = conversation.error instanceof ApiError && conversation.error.status === 404;
 
   const all = useMemo(() => withRun((messages.data ?? []).map(fromStored), run), [messages.data, run]);
@@ -138,7 +140,7 @@ export default function ChatScreen() {
           <Button size="sm" variant="ghost" className="lg:hidden" onClick={() => setListOpen(true)}><PanelLeft /> Chats</Button>
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
             {conversation.data?.title || (id ? "Untitled chat" : "New chat")}
-            {projectName.data && <span className="ml-2 font-normal text-faint">in {projectName.data.name}</span>}
+            {shownProject && <span className="ml-2 font-normal text-faint">in {shownProject.name}</span>}
           </h1>
           {id && path.length > 0 && (
             <Button size="sm" variant="ghost" disabled={writing || exported.isPending} onClick={() => exported.mutate()} aria-label="Save this chat as a file"><Download /> <span className="hidden sm:inline">Save as file</span></Button>
@@ -176,7 +178,7 @@ export default function ChatScreen() {
                   setChosen((all) => ({ ...all, [id!]: { ...choice, [versionKey(message)]: version } }));
                 };
                 if (message.role === "user") {
-                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing} onChoose={choose} onEdit={(text) => send(id!, text, message.parent_id)} />;
+                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived} onChoose={choose} onEdit={(text) => send(id!, text, message.parent_id)} />;
                 }
                 const question = path[i - 1]?.message;
                 const again = () => {
@@ -184,14 +186,17 @@ export default function ChatScreen() {
                   if (question.id === "asked") send(id!, questionText(question), question.parent_id);
                   else send(id!, questionText(question), question.id, question);
                 };
-                return <AnswerMessage key={message.id} step={step} here={message.status !== "streaming" || (writing && message.id === run.answer.id)} busy={writing} onChoose={choose} onAgain={again} />;
+                return <AnswerMessage key={message.id} step={step} here={message.status !== "streaming" || (writing && message.id === run.answer.id)} busy={writing || archived} onChoose={choose} onAgain={again} />;
               })}
             <ErrorNote error={start.error ?? exported.error} />
             <div ref={end} />
           </div>
         </div>
         <p role="status" className="sr-only">{spoken}</p>
-        {!gone && (
+        {archived && !gone && (
+          <p className="shrink-0 border-t border-line px-3 py-4 text-center text-sm text-muted sm:px-6">This project is archived. Bring it back to ask in it again.</p>
+        )}
+        {!gone && !archived && (
           <div className="shrink-0 px-3 pb-3 sm:px-6">
             <div className="mx-auto max-w-3xl">
               <Composer
