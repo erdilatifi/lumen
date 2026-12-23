@@ -1,0 +1,127 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { router } from "@/router";
+import { useApp } from "@/state/app";
+
+const everyday = ["Ask", "Corpus", "Settings"];
+const developer = ["Observatory", "Lab", "Certify", "Review", "Share"];
+
+const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^0\d$/).map((number) => number.textContent);
+
+let app: typeof router;
+
+const open = async (to: "/" | "/settings" | "/share") => {
+  app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TooltipProvider>
+        <RouterProvider router={app} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return screen.findByRole("navigation", { name: "Screens" });
+};
+
+const menu = (nav: HTMLElement) =>
+  within(nav)
+    .getAllByRole("link")
+    .map((link) => link.getAttribute("aria-label"))
+    .filter((label) => label !== "Lumen home");
+
+const jump = async (key: string) => {
+  await act(async () => {
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key });
+  });
+};
+
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView = () => {};
+  HTMLCanvasElement.prototype.getContext = () => null;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("null", { status: 404 })));
+});
+
+describe("Developer tools", { timeout: 20_000 }, () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useApp.setState(useApp.getInitialState(), true);
+  });
+  afterEach(cleanup);
+
+  it("keeps the engineering screens out of the menu by default", async () => {
+    expect(menu(await open("/"))).toEqual(everyday);
+  });
+
+  it("adds them to the menu once switched on in Settings", async () => {
+    const nav = await open("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Developer tools" }, { timeout: 8000 });
+    expect(toggle).not.toBeChecked();
+    toggle.focus();
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(menu(nav)).toEqual([...everyday, ...developer]);
+  });
+
+  it("numbers the menu without gaps and never renumbers a screen", async () => {
+    const nav = await open("/settings");
+    await screen.findByRole("switch", { name: "Developer tools" }, { timeout: 8000 });
+    expect(numbers(nav)).toEqual(["01", "02", "03"]);
+    expect(screen.getAllByRole("banner")[0]).toHaveTextContent("03 · Settings");
+    await jump("2");
+    expect(app.state.location.pathname).toBe("/corpus");
+    act(() => useApp.getState().setDeveloperTools(true));
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08"]);
+    await jump("4");
+    expect(app.state.location.pathname).toBe("/observatory");
+  });
+
+  it("remembers the choice on the device", async () => {
+    useApp.getState().setDeveloperTools(true);
+    const saved = localStorage.getItem("lumen.app")!;
+    useApp.setState(useApp.getInitialState(), true);
+    localStorage.setItem("lumen.app", saved);
+    await useApp.persist.rehydrate();
+    expect(useApp.getState().developerTools).toBe(true);
+  });
+
+  it("still opens an engineering screen by its address while switched off", async () => {
+    const nav = await open("/share");
+    expect(await screen.findByRole("heading", { name: "Share" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(menu(nav)).toEqual(everyday);
+  });
+
+  it("gives the jump keys of the engineering screens only while switched on", async () => {
+    await open("/");
+    await jump("8");
+    expect(app.state.location.pathname).toBe("/");
+    act(() => useApp.getState().setDeveloperTools(true));
+    await jump("8");
+    expect(app.state.location.pathname).toBe("/share");
+  });
+
+  it("lists the engineering screens and traces in the command palette only while switched on", async () => {
+    await open("/");
+    act(() => useApp.getState().setPaletteOpen(true));
+    const listed = () => {
+      const palette = screen.getByRole("dialog");
+      return developer.filter((label) => within(palette).queryByRole("option", { name: new RegExp(`^${label}`) }));
+    };
+    expect(listed()).toEqual([]);
+    expect(screen.queryByText("Recent traces")).toBeNull();
+    act(() => useApp.getState().setDeveloperTools(true));
+    expect(listed()).toEqual(developer);
+    expect(screen.getByText("Recent traces")).toBeInTheDocument();
+  });
+});

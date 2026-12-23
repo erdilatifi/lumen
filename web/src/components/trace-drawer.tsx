@@ -163,7 +163,7 @@ function ProvenanceButton({ id }: { id: string }) {
 }
 
 export function TraceDrawer() {
-  const { traceId, openTrace } = useApp();
+  const { traceId, openTrace, developerTools } = useApp();
   const trace = useTrace(traceId);
   const navigate = useNavigate();
   return (
@@ -177,17 +177,19 @@ export function TraceDrawer() {
             <span className="font-mono">{trace.data.id.slice(0, 12)}</span>
             <span>· {trace.data.origin}</span>
             <span>· {timeAgo(trace.data.created_at)}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-2"
-              onClick={() => {
-                openTrace(null);
-                navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
-              }}
-            >
-              <Orbit /> Replay in Observatory
-            </Button>
+            {developerTools && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-2"
+                onClick={() => {
+                  openTrace(null);
+                  navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
+                }}
+              >
+                <Orbit /> Replay in Observatory
+              </Button>
+            )}
             {backend().mode === "live" && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
           </span>
         ) : undefined

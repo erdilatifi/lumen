@@ -6,11 +6,13 @@ type Theme = "dark" | "light";
 interface AppState {
   collection: string;
   theme: Theme;
+  developerTools: boolean;
   traceId: string | null;
   paletteOpen: boolean;
   needsKey: boolean;
   setCollection: (collection: string) => void;
   toggleTheme: () => void;
+  setDeveloperTools: (developerTools: boolean) => void;
   openTrace: (id: string | null) => void;
   setPaletteOpen: (open: boolean) => void;
   setNeedsKey: (needsKey: boolean) => void;
@@ -19,6 +21,7 @@ interface AppState {
 interface Persisted {
   collection: string;
   theme: Theme;
+  developerTools: boolean;
 }
 
 export const DEFAULT_THEME: Theme = "light";
@@ -33,6 +36,7 @@ export function migrateApp(persisted: unknown, version: number): Persisted {
   return {
     collection: state.collection ?? "rust",
     theme: version < 1 ? DEFAULT_THEME : (state.theme ?? DEFAULT_THEME),
+    developerTools: state.developerTools ?? false,
   };
 }
 
@@ -41,11 +45,13 @@ export const useApp = create<AppState>()(
     (set) => ({
       collection: "rust",
       theme: DEFAULT_THEME,
+      developerTools: false,
       traceId: null,
       paletteOpen: false,
       needsKey: false,
       setCollection: (collection) => set({ collection }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
+      setDeveloperTools: (developerTools) => set({ developerTools }),
       openTrace: (traceId) => set({ traceId }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
       setNeedsKey: (needsKey) => set({ needsKey }),
@@ -54,7 +60,7 @@ export const useApp = create<AppState>()(
       name: "lumen.app",
       version: 1,
       migrate: migrateApp,
-      partialize: (s): Persisted => ({ collection: s.collection, theme: s.theme }),
+      partialize: (s): Persisted => ({ collection: s.collection, theme: s.theme, developerTools: s.developerTools }),
     },
   ),
 );

@@ -315,6 +315,14 @@ pub async fn load_reranker(id: &str, root: &Path) -> Result<Arc<dyn Reranker>> {
 }
 
 pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
+    load_hashed(id, root, None).await
+}
+
+async fn load_hashed(
+    id: &str,
+    root: &Path,
+    known_onnx_sha256: Option<&str>,
+) -> Result<Arc<dyn Verifier>> {
     if id == "lexical" {
         return Ok(Arc::new(LexicalVerifier));
     }
@@ -328,14 +336,15 @@ pub async fn load_verifier(id: &str, root: &Path) -> Result<Arc<dyn Verifier>> {
                 let dir = crate::download::ensure(s, root).await?;
                 Ok(Arc::new(crate::onnx::OnnxNli::load(s.id, &dir)?))
             }
-            None => Ok(Arc::new(crate::onnx::OnnxNli::from_record(&backend(
-                id, root,
-            )?)?)),
+            None => Ok(Arc::new(crate::onnx::OnnxNli::from_record(
+                &backend(id, root)?,
+                known_onnx_sha256,
+            )?)),
         }
     }
     #[cfg(not(feature = "onnx"))]
     {
-        let _ = root;
+        let _ = (root, known_onnx_sha256);
         Err(onnx_disabled(id))
     }
 }
@@ -400,7 +409,7 @@ pub async fn weights_sha256(id: &str, root: &Path) -> Result<Option<String>> {
 
 pub async fn open_verifier(id: &str, root: &Path) -> Result<(Arc<dyn Verifier>, Option<String>)> {
     let sha256 = weights_sha256(id, root).await?;
-    Ok((load_verifier(id, root).await?, sha256))
+    Ok((load_hashed(id, root, sha256.as_deref()).await?, sha256))
 }
 
 pub async fn pull(id: &str, root: &Path) -> Result<std::path::PathBuf> {
@@ -505,6 +514,105 @@ mod tests {
         assert_eq!(verifier.id(), "my-judge");
         assert_eq!(verifier.tuning().unwrap().margin, 0.05);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn custom_backend(weights: &[u8], data: Option<&[u8]>) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("backends").join("fixture");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("model.onnx"), weights).unwrap();
+        let mut record: serde_json::Value = serde_json::from_str(RECORD).unwrap();
+        record["onnx_sha256"] = sha256_of(b"weights").into();
+        record["external_data_sha256"] = serde_json::json!({"model.onnx.data": sha256_of(b"data")});
+        std::fs::write(dir.join("backend.json"), record.to_string()).unwrap();
+        if let Some(data) = data {
+            std::fs::write(dir.join("model.onnx.data"), data).unwrap();
+        }
+        root
+    }
+
+    fn sha256_of(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(bytes))
+    }
+
+    #[cfg(feature = "onnx")]
+    async fn refusal(root: &Path) -> [String; 2] {
+        let loaded = load_verifier("fixture", root).await;
+        let opened = open_verifier("fixture", root).await;
+        [
+            loaded.err().unwrap().to_string(),
+            opened.err().unwrap().to_string(),
+        ]
+    }
+
+    #[cfg(feature = "onnx")]
+    #[tokio::test]
+    async fn a_custom_checker_with_a_changed_model_file_is_not_loaded() {
+        let root = custom_backend(b"changed", Some(b"data"));
+        for error in refusal(root.path()).await {
+            assert!(error.contains("model.onnx has sha256"), "{error}");
+            assert!(error.contains(&sha256_of(b"changed")), "{error}");
+            assert!(error.contains(&sha256_of(b"weights")), "{error}");
+        }
+    }
+
+    #[cfg(feature = "onnx")]
+    #[tokio::test]
+    async fn a_custom_checker_with_a_changed_data_file_is_not_loaded() {
+        let root = custom_backend(b"weights", Some(b"changed"));
+        for error in refusal(root.path()).await {
+            assert!(error.contains("model.onnx.data has sha256"), "{error}");
+            assert!(error.contains(&sha256_of(b"changed")), "{error}");
+            assert!(error.contains(&sha256_of(b"data")), "{error}");
+        }
+    }
+
+    #[cfg(feature = "onnx")]
+    #[tokio::test]
+    async fn a_custom_checker_with_a_missing_data_file_is_not_loaded() {
+        let root = custom_backend(b"weights", None);
+        for error in refusal(root.path()).await {
+            assert!(error.contains("cannot read model.onnx.data"), "{error}");
+            assert!(error.contains(&sha256_of(b"data")), "{error}");
+        }
+    }
+
+    #[test]
+    fn matching_hashes_pass_and_an_already_computed_one_is_not_computed_again() {
+        let root = custom_backend(b"weights", Some(b"data"));
+        let dir = root.path().join("backends").join("fixture");
+        let record = crate::backend::BackendRecord::load(&dir).unwrap();
+        record.check_weights(&dir, None).unwrap();
+        std::fs::remove_file(dir.join("model.onnx")).unwrap();
+        record
+            .check_weights(&dir, Some(&sha256_of(b"weights")))
+            .unwrap();
+        assert!(record.check_weights(&dir, None).is_err());
+    }
+
+    #[test]
+    fn a_record_without_stored_hashes_passes_as_before() {
+        let root = custom_backend(b"anything", Some(b"anything"));
+        let dir = root.path().join("backends").join("fixture");
+        let mut record = crate::backend::BackendRecord::load(&dir).unwrap();
+        record.onnx_sha256.clear();
+        record.external_data_sha256.clear();
+        record.check_weights(&dir, None).unwrap();
+    }
+
+    #[cfg(feature = "onnx")]
+    #[tokio::test]
+    async fn a_folder_without_a_manifest_is_refused_as_before() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("model.onnx"), b"weights").unwrap();
+        let id = format!("onnx:{}", root.path().display());
+        let error = load_verifier(&id, root.path())
+            .await
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("backend.json"), "{error}");
     }
 
     #[test]

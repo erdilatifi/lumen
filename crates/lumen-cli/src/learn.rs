@@ -370,7 +370,10 @@ pub async fn shadow(store: &Store, models: &Path, action: ShadowAction) -> anyho
             };
             let system = lumen_models::system();
             let probe = async {
-                let verifier = lumen_models::load_verifier(&backend, models).await.ok()?;
+                let verifier = lumen_models::load_verifier(&backend, models)
+                    .await
+                    .map_err(|e| eprintln!("{e}"))
+                    .ok()?;
                 lumen_server::serving::probe(verifier.as_ref())
             };
             let id = lumen_server::serving::admit_shadow(
