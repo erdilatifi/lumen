@@ -445,8 +445,9 @@ impl Store {
         need_project(&conn, workspace, project)?;
         let removed = conn
             .execute(
-                "DELETE FROM project_collections WHERE project_id = ?1 AND collection_id = ?2",
-                [project, collection_id],
+                "DELETE FROM project_collections WHERE collection_id = ?3
+                 AND project_id IN (SELECT id FROM projects WHERE workspace_id = ?1 AND id = ?2)",
+                [workspace, project, collection_id],
             )
             .map_err(db)?;
         Ok(removed > 0)
