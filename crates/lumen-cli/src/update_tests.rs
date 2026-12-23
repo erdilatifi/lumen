@@ -19,6 +19,7 @@ struct Served {
     package: Vec<u8>,
     cut_after: Option<usize>,
     ignore_ranges: bool,
+    moved_to: Option<String>,
     asked: Vec<String>,
 }
 
@@ -59,6 +60,7 @@ impl Lab {
     fn install_old(&self) {
         let install = self.install();
         fs::create_dir_all(install.join("configs")).unwrap();
+        fs::create_dir_all(install.join("web")).unwrap();
         fs::write(install.join("configs/answer"), "old").unwrap();
         fs::write(install.join("THIRD-PARTY-LICENSES.txt"), "old").unwrap();
         fs::write(install.join(program_name()), "old").unwrap();
@@ -72,19 +74,7 @@ impl Lab {
         fs::write(package.join("THIRD-PARTY-LICENSES.txt"), "new").unwrap();
         fs::write(package.join(program_name()), "new").unwrap();
         let archive = self.folder.path().join(PACKAGE);
-        let tar = match std::env::var_os("SystemRoot") {
-            Some(root) if cfg!(windows) => Path::new(&root).join("System32").join("tar.exe"),
-            _ => PathBuf::from("tar"),
-        };
-        let status = Command::new(tar)
-            .arg("-czf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(&source)
-            .arg("lumen-9.0.0")
-            .status()
-            .unwrap();
-        assert!(status.success());
+        pack(&archive, &source);
         fs::read(archive).unwrap()
     }
 
@@ -157,6 +147,22 @@ impl Lab {
     }
 }
 
+fn pack(archive: &Path, source: &Path) {
+    let tar = match std::env::var_os("SystemRoot") {
+        Some(root) if cfg!(windows) => Path::new(&root).join("System32").join("tar.exe"),
+        _ => PathBuf::from("tar"),
+    };
+    let status = Command::new(tar)
+        .arg("-czf")
+        .arg(archive)
+        .arg("-C")
+        .arg(source)
+        .arg("lumen-9.0.0")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 fn serve(served: Arc<Mutex<Served>>) -> String {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -183,6 +189,13 @@ fn serve(served: Arc<Mutex<Served>>) -> String {
             served
                 .asked
                 .push(format!("{name} from {}", range.unwrap_or(0)));
+            if let Some(host) = served.moved_to.as_ref().filter(|_| name == PACKAGE) {
+                let head = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: {host}/{PACKAGE}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes());
+                continue;
+            }
             let body = match name {
                 MANIFEST => served.manifest.clone(),
                 "latest.json.sig" => served.signature.clone(),
@@ -283,10 +296,11 @@ async fn a_server_that_cannot_continue_sends_the_file_again() {
     let lab = Lab::new();
     lab.served.lock().unwrap().cut_after = Some(40);
     lab.refused(lab.online()).await;
-    let mut served = lab.served.lock().unwrap();
-    served.cut_after = None;
-    served.ignore_ranges = true;
-    drop(served);
+    {
+        let mut served = lab.served.lock().unwrap();
+        served.cut_after = None;
+        served.ignore_ranges = true;
+    }
     lab.online().apply(&lab.install()).await.unwrap();
 }
 
@@ -312,6 +326,17 @@ async fn without_disk_space_nothing_is_downloaded() {
     let error = lab.refused(lab.online()).await;
     assert!(error.contains("not enough disk space"), "{error}");
     assert!(lab.package_requests().is_empty());
+}
+
+#[tokio::test]
+async fn a_server_cannot_send_more_than_was_signed() {
+    let lab = Lab::new();
+    lab.served.lock().unwrap().package.push(0);
+    let error = lab.refused(lab.online()).await;
+    assert!(error.contains("sent too much"), "{error}");
+    lab.served.lock().unwrap().manifest = vec![b' '; MANIFEST_LIMIT + 1];
+    let error = lab.refused(lab.online()).await;
+    assert!(error.contains("sent too much"), "{error}");
 }
 
 #[tokio::test]
@@ -343,12 +368,91 @@ async fn only_a_newer_version_of_the_followed_channel_is_offered() {
 async fn a_file_name_cannot_leave_the_update_folder() {
     let lab = Lab::new();
     let package = lab.package();
-    for name in ["../lumen", "..\\lumen", "C:lumen", ".."] {
+    for name in ["../lumen", "/lumen", "..\\lumen", "C:lumen", "..", ""] {
         lab.publish(&package, |manifest| {
             manifest["files"][0]["name"] = name.into();
         });
         assert!(lab.refused(lab.online()).await.contains("cannot be used"));
     }
+}
+
+#[tokio::test]
+async fn another_host_can_send_only_the_signed_file() {
+    let lab = Lab::new();
+    let other = Lab::new();
+    let package = lab.served.lock().unwrap().package.clone();
+    let mut changed = package.clone();
+    changed[20] ^= 1;
+    other.served.lock().unwrap().package = changed;
+    lab.served.lock().unwrap().moved_to = Some(other.address.clone());
+    let error = lab.refused(lab.online()).await;
+    assert!(error.contains("not the signed one"), "{error}");
+    assert_eq!(other.package_requests().len(), 1);
+
+    other.served.lock().unwrap().package = package;
+    lab.online().apply(&lab.install()).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_encrypted_source_never_leads_to_an_open_connection() {
+    let lab = Lab::new();
+    let entry = Entry {
+        platform: PLATFORM.to_string(),
+        kind: Kind::Archive,
+        name: PACKAGE.to_string(),
+        url: format!("{}/{PACKAGE}", lab.address),
+        sha256: String::new(),
+        size: lab.package().len() as u64,
+    };
+    let updater = lab.updater(Source::Web(format!("https://localhost/{MANIFEST}")));
+    let part = lab.folder.path().join("part");
+    assert!(updater.download(&entry, &part).await.is_err());
+    assert!(lab.package_requests().is_empty());
+}
+
+#[tokio::test]
+async fn a_file_changed_after_its_check_is_not_installed() {
+    let lab = Lab::new();
+    let package = lab.online().fetch(Kind::Archive).await.unwrap().unwrap();
+    let source = lab.folder.path().join("source/lumen-9.0.0");
+    fs::write(source.join(program_name()), "swapped").unwrap();
+    let swapped = lab.folder.path().join("swapped.tar.gz");
+    pack(&swapped, &lab.folder.path().join("source"));
+    fs::rename(&swapped, &package.path).unwrap();
+    let error = install_archive(&package.path, &package.sha256, &lab.install()).unwrap_err();
+    assert!(error.to_string().contains("not the signed one"), "{error}");
+    assert_eq!(
+        fs::read_to_string(lab.install().join(program_name())).unwrap(),
+        "old"
+    );
+    assert!(!lab.install().join(STAGING).exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn links_in_the_update_folder_are_not_followed() {
+    use std::os::unix::fs::symlink;
+
+    let lab = Lab::new();
+    let home = lab.folder.path().join("home");
+    let letter = home.join("letter");
+    fs::create_dir(&home).unwrap();
+    fs::write(&letter, "mine").unwrap();
+    let updates = lab.data().join("updates");
+    fs::create_dir(lab.data()).unwrap();
+    symlink(&home, &updates).unwrap();
+    let error = lab.refused(lab.online()).await;
+    assert!(error.contains("is a link"), "{error}");
+    assert_eq!(fs::read_to_string(&letter).unwrap(), "mine");
+
+    fs::remove_file(&updates).unwrap();
+    fs::create_dir(&updates).unwrap();
+    let hash = hex::encode(Sha256::digest(&lab.served.lock().unwrap().package));
+    symlink(&letter, updates.join(format!("{hash}.part"))).unwrap();
+    symlink(&letter, lab.data().join("update.json.new")).unwrap();
+    lab.online().apply(&lab.install()).await.unwrap();
+    Choices::default().save(&lab.data()).unwrap();
+    assert_eq!(fs::read_to_string(&letter).unwrap(), "mine");
 }
 
 #[tokio::test]
@@ -370,7 +474,21 @@ async fn an_update_installs_from_a_signed_file() {
     );
 
     fs::write(stick.join(PACKAGE), &lab.served.lock().unwrap().package).unwrap();
+    let package = lab.served.lock().unwrap().package.clone();
     from_stick().apply(&lab.install()).await.unwrap();
+
+    lab.install_old();
+    fs::remove_dir_all(lab.data()).unwrap();
+    lab.publish(&package, |manifest| {
+        manifest["files"][0]["size"] = (1u64 << 60).into();
+    });
+    {
+        let served = lab.served.lock().unwrap();
+        fs::write(stick.join(MANIFEST), &served.manifest).unwrap();
+        fs::write(stick.join("latest.json.sig"), &served.signature).unwrap();
+    }
+    let error = lab.refused(from_stick()).await;
+    assert!(error.contains("not enough disk space"), "{error}");
     assert!(lab.package_requests().is_empty());
 }
 
@@ -395,16 +513,52 @@ fn a_skipped_or_postponed_version_is_not_offered_again_too_soon() {
     assert!(!later.postpones(&version, 100));
 }
 
+#[tokio::test]
+async fn a_check_says_that_a_version_was_skipped() {
+    let lab = Lab::new();
+    let choices = Choices {
+        skipped: Some(Version::new(9, 0, 0)),
+        ..Choices::default()
+    };
+    choices.save(&lab.data()).unwrap();
+    let report = lab.online().check().await.unwrap();
+    assert!(
+        matches!(
+            report,
+            Report::Available {
+                postponed: true,
+                ..
+            }
+        ),
+        "{report:?}"
+    );
+}
+
 #[test]
 fn a_replacement_that_fails_halfway_puts_the_old_files_back() {
     let lab = Lab::new();
     let new = lab.folder.path().join("new");
     fs::create_dir(&new).unwrap();
     fs::write(new.join(program_name()), "new").unwrap();
-    let names = [program_name().into(), "THIRD-PARTY-LICENSES.txt".into()];
+    fs::write(new.join("added"), "new").unwrap();
+    let names = [
+        program_name().into(),
+        "added".into(),
+        "THIRD-PARTY-LICENSES.txt".into(),
+    ];
     let previous = lab.install().join(PREVIOUS);
     assert!(swap(&names, &new, &lab.install(), &previous).is_err());
     lab.assert_old_version();
+    assert!(!lab.install().join("added").exists());
+}
+
+#[tokio::test]
+async fn a_python_package_is_left_alone() {
+    let lab = Lab::new();
+    fs::remove_dir(lab.install().join("web")).unwrap();
+    let error = lab.refused(lab.online()).await;
+    assert!(error.contains("not installed from a release"), "{error}");
+    assert!(lab.package_requests().is_empty());
 }
 
 #[tokio::test]

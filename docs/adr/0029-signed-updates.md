@@ -36,14 +36,14 @@ A desktop app has to tell the person about a new version and install it without 
 
 2. **The key is a build setting.** `LUMEN_UPDATE_KEY` holds the public key as 64 hexadecimal characters and is compiled into `lumen` and the window. Unset or empty, the updater is off: `lumen update` says so and the window has no Updates menu. `LUMEN_UPDATE_URL` replaces the address of `latest.json`, which is otherwise the latest GitHub release, or the release tagged `preview` for the preview channel. In the workflows both come from repository variables. The private key is the owner's and is never in the repository; tests make their own.
 3. **The logic is in `lumen`.** `lumen update` has `--check`, `--download`, `--apply`, `--skip <version>`, `--later`, `--channel` and `--file`. The window runs the `lumen` next to it and reads its JSON, so there is one implementation of the checks. The web page still gets no desktop functions.
-4. **Refusals.** A wrong signature, another channel, a version that is not newer, or a running version below `minimum_version` installs nothing. The file name must be a plain name.
-5. **Downloads continue.** A download is written to `updates/<hash>.part` in the data folder and continued with an HTTP range request. It gets its real name only when size and hash match; a file that does not match is deleted. Free disk space is checked before the download.
+4. **Refusals.** A wrong signature, another channel, a version that is not newer, or a running version below `minimum_version` installs nothing. The file name must be a plain name. When the address of `latest.json` is `https`, no request, redirect included, goes out unencrypted; a redirect to another host is followed, because the signature and the hash decide what is installed.
+5. **Downloads continue.** A download is written to `updates/<hash>.part` in the data folder and continued with an HTTP range request. It gets its real name only when size and hash match; a file that does not match is deleted. Free disk space is checked before the download. An `updates` folder that is a link is refused and links inside it are removed, because the data folder may have come with someone else's files.
 6. **From a file.** A computer without internet uses `latest.json`, `latest.json.sig` and the file they name, in one folder. The same checks apply.
 7. **Installing.**
-   - Windows: the window stops the server and runs the installer in update mode, which replaces the program and opens it again.
-   - AppImage: the new file is copied next to the old one and renamed over it.
+   - Windows: the window stops the server and runs the installer in update mode, which replaces the program and opens it again. The file is hashed again after the person agrees and kept open so that it cannot be changed until the installer has started.
+   - AppImage: the new file is copied next to the old one, the copy is hashed, and it is renamed over the old one. `APPIMAGE` counts only when the running program lies in `APPDIR`, so an AppImage that started Lumen is not overwritten.
    - `.deb`: installing needs administrator rights, so the window shows where the checked file is.
-   - Command line release package: `--apply` unpacks next to the install, moves the old entries into `.update-previous` and the new ones into place, and moves the old ones back when that fails. A folder that was not installed from a release package is left alone.
+   - Command line release package: `--apply` copies the package next to the install, hashes the copy, unpacks it there, moves the old entries into `.update-previous` and the new ones into place, and moves the old ones back when that fails. A folder that was not installed from a release package, such as the Python wheel, is left alone.
 8. **The person decides.** The window asks at start and from the menu: install, skip this version, or remind in a day. A start check that cannot reach the server says nothing. Nothing installs by itself.
 9. **What a check sends.** Two requests for `latest.json` and its signature, with the version, system and channel in the user agent, and nothing about the person.
 
@@ -67,7 +67,7 @@ The first line is done once, the second prints the value of `LUMEN_UPDATE_KEY`, 
 ## Consequences
 
 - A build that loses the key cannot be updated; the person installs the next version by hand.
-- Whoever controls the server can keep an older signed description in place, so a newer version is not offered, but cannot install an older one.
+- Whoever controls the server can keep an older signed description in place, so a newer version is not offered. It can offer an older signed release that is still newer than the installed one; it can never offer one that is not newer. Closing that gap needs an expiry date in the description.
 - Going back after a failed start, and the copy of the data before an update, are not part of this decision.
 - No workflow writes or signs `latest.json` yet.
-- `lumen` gains the direct dependencies `reqwest`, `ring`, `sha2`, `hex`, `fs4` and `semver`, and the window `tauri-plugin-dialog`.
+- `lumen` gains the direct dependencies `reqwest`, `ring`, `hex`, `fs4` and `semver`, and the window `tauri-plugin-dialog`, `sha2` and `hex`.

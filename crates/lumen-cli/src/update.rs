@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -47,7 +47,12 @@ pub struct UpdateArgs {
     file: Option<PathBuf>,
     #[arg(long, help = "Follow this channel from now on")]
     channel: Option<Channel>,
-    #[arg(long, default_value = "archive", hide = true)]
+    #[arg(
+        long,
+        default_value = "archive",
+        hide = true,
+        help = "The package to fetch, chosen by the desktop app"
+    )]
     kind: Kind,
     #[arg(long, help = "Print JSON")]
     json: bool,
@@ -132,6 +137,7 @@ impl Choices {
     fn save(&self, data: &Path) -> Result<()> {
         fs::create_dir_all(data)?;
         let new = data.join("update.json.new");
+        remove_file(&new)?;
         fs::write(&new, serde_json::to_vec(self)?)?;
         fs::rename(new, Self::path(data))?;
         Ok(())
@@ -158,10 +164,17 @@ enum Report {
     Ready {
         version: Version,
         path: PathBuf,
+        sha256: String,
     },
     Installed {
         version: Version,
     },
+}
+
+struct Package {
+    version: Version,
+    path: PathBuf,
+    sha256: String,
 }
 
 enum Source {
@@ -227,7 +240,7 @@ impl Updater {
         })
     }
 
-    async fn fetch(&self, kind: Kind) -> Result<Option<(Version, PathBuf)>> {
+    async fn fetch(&self, kind: Kind) -> Result<Option<Package>> {
         let Some(manifest) = self.newer().await? else {
             return Ok(None);
         };
@@ -242,11 +255,21 @@ impl Updater {
         );
         let folder = self.data.join("updates");
         fs::create_dir_all(&folder)?;
+        ensure!(
+            !fs::symlink_metadata(&folder)?.is_symlink(),
+            "{} is a link; remove it and run this again",
+            folder.display()
+        );
         let ready = folder.join(&entry.name);
         let part = folder.join(format!("{}.part", entry.sha256));
         remove_others(&folder, &[&ready, &part])?;
+        let package = Package {
+            version: manifest.version.clone(),
+            path: ready.clone(),
+            sha256: entry.sha256.clone(),
+        };
         if verified(&ready, entry).unwrap_or(false) {
-            return Ok(Some((manifest.version, ready)));
+            return Ok(Some(package));
         }
         match &self.source {
             Source::Web(_) => self.download(entry, &part).await?,
@@ -258,10 +281,10 @@ impl Updater {
         }
         if !verified(&part, entry)? {
             fs::remove_file(&part)?;
-            bail!("the downloaded file is not the signed one; nothing was changed");
+            bail!(NOT_SIGNED);
         }
         fs::rename(&part, &ready)?;
-        Ok(Some((manifest.version, ready)))
+        Ok(Some(package))
     }
 
     async fn download(&self, entry: &Entry, part: &Path) -> Result<()> {
@@ -311,13 +334,15 @@ impl Updater {
 
     async fn apply(&self, install: &Path) -> Result<Report> {
         ensure_release_folder(install)?;
-        let Some((version, archive)) = self.fetch(Kind::Archive).await? else {
+        let Some(package) = self.fetch(Kind::Archive).await? else {
             return Ok(Report::Current {
                 version: self.current.clone(),
             });
         };
-        install_archive(&archive, install)?;
-        Ok(Report::Installed { version })
+        install_archive(&package.path, &package.sha256, install)?;
+        Ok(Report::Installed {
+            version: package.version,
+        })
     }
 
     async fn small(&self, url: &str) -> Result<Vec<u8>> {
@@ -340,7 +365,9 @@ impl Updater {
     }
 
     fn client(&self) -> Result<Client> {
+        let encrypted = matches!(&self.source, Source::Web(url) if url.starts_with("https://"));
         Ok(Client::builder()
+            .https_only(encrypted)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .user_agent(format!(
@@ -354,6 +381,7 @@ impl Updater {
 }
 
 const UNREACHABLE: &str = "the update server could not be reached; this version keeps working";
+const NOT_SIGNED: &str = "the downloaded file is not the signed one; nothing was changed";
 const STOPPED: &str = "the download stopped; run it again and it continues where it stopped";
 
 fn signature_of(manifest: &Path) -> PathBuf {
@@ -375,7 +403,7 @@ fn read_small(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn is_file_name(name: &str) -> bool {
-    !name.starts_with('.') && !name.contains(['/', '\\', ':'])
+    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', ':'])
 }
 
 fn is_hash(text: &str) -> bool {
@@ -391,8 +419,9 @@ fn verified(path: &Path, entry: &Entry) -> Result<bool> {
 
 fn remove_others(folder: &Path, kept: &[&Path]) -> Result<()> {
     for entry in fs::read_dir(folder)? {
-        let path = entry?.path();
-        if path.is_file() && !kept.contains(&path.as_path()) {
+        let entry = entry?;
+        let (path, kind) = (entry.path(), entry.file_type()?);
+        if kind.is_symlink() || (kind.is_file() && !kept.contains(&path.as_path())) {
             fs::remove_file(path)?;
         }
     }
@@ -421,34 +450,45 @@ fn ensure_release_folder(folder: &Path) -> Result<()> {
         "this program belongs to the desktop app; update it in the app"
     );
     ensure!(
-        folder.join("configs").is_dir() && folder.join("THIRD-PARTY-LICENSES.txt").is_file(),
+        ["configs", "web"]
+            .iter()
+            .all(|name| folder.join(name).is_dir())
+            && folder.join("THIRD-PARTY-LICENSES.txt").is_file(),
         "{} was not installed from a release package; update it the way it was installed",
         folder.display()
     );
     Ok(())
 }
 
-fn install_archive(archive: &Path, install: &Path) -> Result<()> {
+fn install_archive(archive: &Path, sha256: &str, install: &Path) -> Result<()> {
     let staging = install.join(STAGING);
     remove_folder(&staging)?;
-    ensure_space(install, fs::metadata(archive)?.len().saturating_mul(3))?;
+    ensure_space(install, fs::metadata(archive)?.len().saturating_mul(4))?;
     fs::create_dir(&staging)?;
-    let unpacked = unpack(archive, &staging).and_then(|()| {
-        let package = fs::read_dir(&staging)?
-            .next()
-            .context("the update package is empty")??
-            .path();
-        ensure!(
-            package.join(program_name()).is_file(),
-            "the update package holds no program"
-        );
-        let names = fs::read_dir(&package)?
-            .map(|entry| Ok(entry?.file_name()))
-            .collect::<io::Result<Vec<_>>>()?;
-        swap(&names, &package, install, &install.join(PREVIOUS))
-    });
+    let installed = install_through(&staging, archive, sha256, install);
     remove_folder(&staging)?;
-    unpacked
+    installed
+}
+
+fn install_through(staging: &Path, archive: &Path, sha256: &str, install: &Path) -> Result<()> {
+    let own = staging.join("archive");
+    io::copy(&mut File::open(archive)?, &mut File::create_new(&own)?)?;
+    ensure!(sha256_file(&own)?.eq_ignore_ascii_case(sha256), NOT_SIGNED);
+    let files = staging.join("files");
+    fs::create_dir(&files)?;
+    unpack(&own, &files)?;
+    let package = fs::read_dir(&files)?
+        .next()
+        .context("the update package is empty")??
+        .path();
+    ensure!(
+        package.join(program_name()).is_file(),
+        "the update package holds no program"
+    );
+    let names = fs::read_dir(&package)?
+        .map(|entry| Ok(entry?.file_name()))
+        .collect::<io::Result<Vec<_>>>()?;
+    swap(&names, &package, install, &install.join(PREVIOUS))
 }
 
 fn unpack(archive: &Path, into: &Path) -> Result<()> {
@@ -481,12 +521,11 @@ fn swap(names: &[OsString], from: &Path, into: &Path, previous: &Path) -> Result
     });
     if result.is_err() {
         for name in moved.into_iter().rev() {
-            let old = previous.join(name);
+            let (old, target) = (previous.join(name), into.join(name));
+            if target.exists() {
+                fs::rename(&target, from.join(name))?;
+            }
             if old.exists() {
-                let target = into.join(name);
-                if target.exists() {
-                    fs::rename(&target, from.join(name))?;
-                }
                 fs::rename(old, target)?;
             }
         }
@@ -495,9 +534,17 @@ fn swap(names: &[OsString], from: &Path, into: &Path, previous: &Path) -> Result
 }
 
 fn remove_folder(folder: &Path) -> Result<()> {
-    match fs::remove_dir_all(folder) {
+    removed(fs::remove_dir_all(folder), folder)
+}
+
+fn remove_file(file: &Path) -> Result<()> {
+    removed(fs::remove_file(file), file)
+}
+
+fn removed(result: io::Result<()>, path: &Path) -> Result<()> {
+    match result {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("{} cannot be removed", folder.display()))
+            Err(error).with_context(|| format!("{} cannot be removed", path.display()))
         }
         _ => Ok(()),
     }
@@ -555,9 +602,10 @@ pub async fn run(args: &UpdateArgs, data: PathBuf) -> Result<()> {
             .await?
     } else if args.download {
         match updater.fetch(args.kind).await? {
-            Some((version, path)) => Report::Ready {
-                version,
-                path: std::path::absolute(path)?,
+            Some(package) => Report::Ready {
+                version: package.version,
+                path: std::path::absolute(package.path)?,
+                sha256: package.sha256,
             },
             None => Report::Current {
                 version: updater.current.clone(),
@@ -594,7 +642,7 @@ fn print(report: &Report, json: bool) -> Result<()> {
             }
             println!("Install it with `lumen update --apply`. {SENDS}");
         }
-        Report::Ready { version, path } => {
+        Report::Ready { version, path, .. } => {
             println!("Lumen {version} is verified at {}", path.display());
         }
         Report::Installed { version } => println!(

@@ -409,6 +409,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | atk-sys | 0.19.0 | MIT | https://crates.io/crates/atk-sys/0.19.0 |
 | bit-set | 0.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/bit-set/0.11.1 |
 | bit-vec | 0.10.2 | Apache-2.0 OR MIT | https://crates.io/crates/bit-vec/0.10.2 |
+| block-buffer | 0.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/block-buffer/0.12.3 |
 | blocking | 1.7.0 | Apache-2.0 OR MIT | https://crates.io/crates/blocking/1.7.0 |
 | brotli | 9.1.6 | BSD-3-Clause AND MIT | https://crates.io/crates/brotli/9.1.6 |
 | brotli-decompressor | 6.4.2 | BSD-3-Clause/MIT | https://crates.io/crates/brotli-decompressor/6.4.2 |
@@ -421,6 +422,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | cfb | 0.14.0 | MIT | https://crates.io/crates/cfb/0.14.0 |
 | concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/concurrent-queue/2.5.0 |
 | cookie | 0.18.4 | MIT OR Apache-2.0 | https://crates.io/crates/cookie/0.18.4 |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.2 |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.6 |
 | ctor | 1.0.15 | Apache-2.0 OR MIT | https://crates.io/crates/ctor/1.0.15 |
 | dbus | 0.9.12 | Apache-2.0/MIT | https://crates.io/crates/dbus/0.9.12 |
@@ -459,6 +461,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 | https://crates.io/crates/hashbrown/0.17.2 |
 | heck | 0.5.0 | MIT OR Apache-2.0 | https://crates.io/crates/heck/0.5.0 |
 | http | 1.6.0 | MIT OR Apache-2.0 | https://crates.io/crates/http/1.6.0 |
+| hybrid-array | 0.4.16 | MIT OR Apache-2.0 | https://crates.io/crates/hybrid-array/0.4.16 |
 | indexmap | 1.9.3 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/1.9.3 |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT | https://crates.io/crates/indexmap/2.15.0 |
 | infer | 0.22.0 | MIT | https://crates.io/crates/infer/0.22.0 |
@@ -501,6 +504,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | serde_spanned | 1.1.3 | MIT OR Apache-2.0 | https://crates.io/crates/serde_spanned/1.1.3 |
 | serde_with | 3.25.0 | MIT OR Apache-2.0 | https://crates.io/crates/serde_with/3.25.0 |
 | serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 | https://crates.io/crates/serialize-to-javascript/0.1.2 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 | https://crates.io/crates/sha2/0.11.3 |
 | signal-hook-registry | 1.4.9 | MIT OR Apache-2.0 | https://crates.io/crates/signal-hook-registry/1.4.9 |
 | siphasher | 1.0.5 | MIT OR Apache-2.0 | https://crates.io/crates/siphasher/1.0.5 |
 | smallvec | 1.16.7 | MIT OR Apache-2.0 | https://crates.io/crates/smallvec/1.16.7 |
