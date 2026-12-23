@@ -43,3 +43,46 @@ def test_native_provider_kinds_are_refused_before_any_request(tmp_path: Path) ->
     assert provider.kind == "anthropic"
     with pytest.raises(ValueError, match="OpenAI-compatible"):
         Llm(provider, cache_dir=tmp_path)
+
+
+def answering(llm: Llm, outcomes: list[str | None]) -> list[None]:
+    asked: list[None] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        content = outcomes[len(asked)]
+        asked.append(None)
+        if content is None:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]})
+
+    llm.http = httpx.Client(base_url="http://test/v1", transport=httpx.MockTransport(reply))
+    return asked
+
+
+def test_a_timeout_is_not_tried_again_unless_asked_for(tmp_path: Path) -> None:
+    llm = Llm(Provider("t", "http://test/v1", "m", local=True), rpm=60_000, cache_dir=tmp_path)
+    assert llm.http.timeout.read == 120.0
+    asked = answering(llm, [None, "late"])
+    with pytest.raises(httpx.ReadTimeout):
+        llm.chat([{"role": "user", "content": "x"}])
+    assert len(asked) == 1
+
+
+def test_a_timeout_is_tried_a_bounded_number_of_times(tmp_path: Path) -> None:
+    provider = Provider("t", "http://test/v1", "m", local=True)
+    llm = Llm(provider, rpm=60_000, cache_dir=tmp_path, timeout=7.0, timeout_tries=2)
+    assert llm.http.timeout.read == 7.0
+    asked = answering(llm, [None, "late"])
+    assert llm.chat([{"role": "user", "content": "x"}]) == "late"
+    asked = answering(llm, [None, None, "never"])
+    with pytest.raises(httpx.ReadTimeout):
+        llm.chat([{"role": "user", "content": "y"}])
+    assert len(asked) == 2
+
+
+def test_every_reply_keeps_an_empty_one(tmp_path: Path) -> None:
+    llm = Llm(Provider("t", "http://test/v1", "m", local=True), rpm=60_000, cache_dir=tmp_path, every_reply=True)
+    answering(llm, ["", "another"])
+    messages = [{"role": "user", "content": "x"}]
+    assert [llm.chat(messages), llm.chat(messages)] == ["", ""]
+    assert llm.calls == 1

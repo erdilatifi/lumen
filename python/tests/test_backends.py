@@ -120,3 +120,45 @@ def test_only_the_t5_backend_uses_the_torchscript_exporter() -> None:
     assert chosen == {name: c.output != "first_token" for name, c in backends.CANDIDATES.items()}
     assert chosen["hhem-2.1-open"] is False
     assert chosen["minicheck-roberta-large"] is True
+
+
+@pytest.mark.parametrize("external", [True, False])
+def test_an_export_records_a_hash_for_every_external_data_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, external: bool
+) -> None:
+    onnx = pytest.importorskip("onnx")
+    name = "minicheck-roberta-large"
+    names = ("first.bin", "second")
+    weights = [onnx.helper.make_tensor(n, onnx.TensorProto.FLOAT, [2], bytes(8), raw=True) for n in names]
+    constant = onnx.helper.make_node("Constant", [], ["third"], value=weights.pop())
+    graph = onnx.helper.make_graph([constant], "tiny", [], [], weights)
+
+    def fake_fetch(candidate: backends.Candidate, dest: Path, get: object) -> None:
+        (dest / "upstream").mkdir(parents=True)
+        (dest / "tokenizer").mkdir()
+        (dest / "upstream" / "README.md").write_text("card", encoding="utf-8")
+        (dest / "upstream" / "config.json").write_text("{}", encoding="utf-8")
+        for folder in ("upstream", "tokenizer"):
+            (dest / folder / "tokenizer.json").write_text("{}", encoding="utf-8")
+
+    def fake_export(candidate: backends.Candidate, upstream: Path, dest: Path, path: Path) -> None:
+        onnx.save_model(
+            onnx.helper.make_model(graph),
+            str(path),
+            save_as_external_data=external,
+            all_tensors_to_one_file=False,
+            size_threshold=0,
+            convert_attribute=True,
+        )
+
+    monkeypatch.setattr(backends, "fetch", fake_fetch)
+    monkeypatch.setattr(backends, "run_export", fake_export)
+    backends.export(name, tmp_path, available=1 << 62)
+
+    dest = tmp_path / name
+    body = json.loads((dest / "backend.json").read_text(encoding="utf-8"))
+    files = ("first.bin", "second") if external else ()
+    assert all((dest / f).is_file() for f in files)
+    expected = {f: hashlib.sha256((dest / f).read_bytes()).hexdigest() for f in files}
+    assert body.get("external_data_sha256", {}) == expected
+    assert ("external_data_sha256" in body) is external

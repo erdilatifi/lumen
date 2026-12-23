@@ -33,6 +33,7 @@ test("a recorded answer streams with verdicts, opens its trace and replays in th
     const { pathname } = new URL(request.url());
     if (pathname.includes("/v1/") || pathname.endsWith("/mcp")) apiCalls.push(request.url());
   });
+  await page.addInitScript(() => localStorage.setItem("lumen.app", JSON.stringify({ state: { developerTools: true }, version: 1 })));
   await page.goto("./");
   await page.getByRole("button", { name: QUESTION }).first().click();
 

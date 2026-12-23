@@ -15,7 +15,7 @@ mod tagger;
 mod tier;
 mod wait;
 
-pub use backend::{BackendRecord, Input, Output, RECORD, backend_dir};
+pub use backend::{BackendRecord, Input, Output, RECORD, WeightsError, backend_dir};
 pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;

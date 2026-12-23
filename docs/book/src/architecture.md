@@ -66,7 +66,7 @@ flowchart TB
 | `lumen-core` | Spans in Unicode code points (the same in Rust, Python and the browser), text normalisation, budget tokens, time parsing |
 | `lumen-store` | SQLite schema and migrations, brute-force and Qdrant vector backends, BM25, document revisions, traces, keys |
 | `lumen-ingest` | Loaders for files, git repositories and web pages; chunkers; hidden-text and injection screening; code-symbol graph |
-| `lumen-models` | ONNX Runtime models on the CPU (or DirectML), downloaded and checksummed on first use; hardware profiles |
+| `lumen-models` | ONNX Runtime models on the CPU, downloaded and checksummed on first use; hardware profiles |
 | `lumen-llm` | OpenAI-compatible streaming client, provider order and failover, per-collection policy, circuit breaker, generation cache |
 | `lumen-server` | Retrieval, answering, verification and abstention; HTTP API with `RFC 7807` errors; MCP; OpenAI routes; web app hosting |
 | `lumen-stats` | Clopper-Pearson bounds, reviewer miss bounds from hidden controls, fixed-sequence Learn-then-Test, grounding certificates, confidence sequences and drift alarms; pure Rust |

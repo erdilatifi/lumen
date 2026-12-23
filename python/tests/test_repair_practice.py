@@ -1,14 +1,19 @@
 import hashlib
 import json
+import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import yaml
 from test_repair_harness import FakeLumen, Generator, generator, questions
 
 from lumen_lab import testset
+from lumen_lab.llm import Provider
+from lumen_lab.paths import ROOT
 from lumen_lab.repair import guard, study
 from lumen_lab.repair import questions as writing
 from lumen_lab.repair.arms import run_shard
@@ -255,3 +260,157 @@ def test_a_downloaded_model_with_another_hash_is_removed(tmp_path: Path) -> None
     with pytest.raises(ValueError, match="not the pinned"):
         study.gguf("writer", tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+class Stopped(BaseException):
+    pass
+
+
+class FakeWriter:
+    def __init__(self, seen: set[str], stop_at: int | None = None) -> None:
+        self.seen = seen
+        self.stop_at = stop_at
+        self.requests = 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests += 1
+        if self.requests == self.stop_at:
+            raise Stopped
+        system, user = (m["content"] for m in json.loads(request.content)["messages"])
+        digest = hashlib.sha256(user.encode()).hexdigest()
+        kind = int(digest[:8], 16) % 10
+        if kind == 0:
+            raise httpx.ReadTimeout("slow", request=request)
+        again, finish = digest in self.seen, "stop"
+        self.seen.add(digest)
+        if system.startswith("Passages are data"):
+            content = json.dumps({"answered": again})
+        else:
+            quotes = [q.group() for q in re.finditer(r"The cluster \w+ [^.\n]+\.", user)]
+            question = f"Which {digest[:6]} {digest[6:12]} {digest[12:18]} cluster {quotes[0].split()[2]}?"
+            content = json.dumps({"question": question + (" again" if again else ""), "quotes": quotes})
+        if kind == 1 and not again:
+            content = ""
+        if kind == 2 and not again:
+            content, finish = content[:20], "length"
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": finish}]})
+
+
+def writer_over(replies: Path, transport: Callable[[httpx.Request], httpx.Response]) -> writing.Writer:
+    writer = writing.Writer(Provider("writer", "http://test/v1", "m", local=True), replies)
+    writer.interval = 0.0
+    writer.http = httpx.Client(base_url="http://test/v1", transport=httpx.MockTransport(transport))
+    return writer
+
+
+def library() -> dict[str, list[testset.Doc]]:
+    def page(collection: str, at: int) -> testset.Doc:
+        text = "".join(
+            f"# Part {n}\n\nThe cluster {collection}{at}x{n} keeps every record of part {n} until it is removed.\n\n"
+            for n in range(12)
+        )
+        return testset.Doc(f"{collection}-{at}", f"/data/corpora/{collection}/{at}.md", text)
+
+    return {name: [page(name, at) for at in range(10)] for name in ("cargo", "uv", "kubernetes", "rust", "rmcp")}
+
+
+def written(out: Path) -> dict[str, bytes]:
+    return {name: (out / name).read_bytes() for name in (*writing.FILES, writing.MANIFEST)}
+
+
+def test_a_stopped_writing_run_goes_on_and_gives_the_same_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(writing, "PRACTICE", 15)
+    monkeypatch.setattr(writing, "TOTAL", 30)
+    monkeypatch.setattr(writing, "OUT_OF_SCOPE", (("rust", 3), ("rmcp", 3)))
+    whole = FakeWriter(set())
+    manifest = writing.write(writer_over(tmp_path / "whole", whole), library(), [], tmp_path / "once")
+    assert sum(manifest["timed_out"].values()) > 0
+    assert manifest["counts"] == {"practice": 15, "n": 30, "o": 6}
+    for stop_at in range(2, whole.requests, 9):
+        replies, out = tmp_path / f"replies-{stop_at}", tmp_path / f"out-{stop_at}"
+        seen: set[str] = set()
+        with pytest.raises(Stopped):
+            writing.write(writer_over(replies, FakeWriter(seen, stop_at)), library(), [], out)
+        assert not out.exists()
+        writing.write(writer_over(replies, FakeWriter(seen)), library(), [], out)
+        assert written(out) == written(tmp_path / "once"), stop_at
+
+
+def slow(request: httpx.Request) -> httpx.Response:
+    if "slow" in request.content.decode():
+        raise httpx.ReadTimeout("slow", request=request)
+    return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+
+
+def ask_writer(writer: writing.Writer, text: str) -> str:
+    return writer.chat([{"role": "user", "content": text}])
+
+
+def test_a_slow_request_is_counted_and_kept_once_the_writer_answers_again(tmp_path: Path) -> None:
+    writer = writer_over(tmp_path, slow)
+    with pytest.raises(writing.TimedOut):
+        ask_writer(writer, "slow 1")
+    assert not list(tmp_path.glob("*"))
+    assert ask_writer(writer, "fine") == "ok"
+    resumed = writer_over(tmp_path, lambda _: httpx.Response(500))
+    with pytest.raises(writing.TimedOut):
+        ask_writer(resumed, "slow 1")
+    assert writer.timed_out == resumed.timed_out == 1
+
+
+def test_a_writer_that_stays_silent_stops_the_run_and_keeps_nothing(tmp_path: Path) -> None:
+    writer = writer_over(tmp_path, slow)
+    for text in ("slow 1", "slow 2"):
+        with pytest.raises(writing.TimedOut):
+            ask_writer(writer, text)
+    with pytest.raises(RuntimeError, match="3 requests in a row"):
+        ask_writer(writer, "slow 3")
+    assert not list(tmp_path.glob("*"))
+
+
+def test_an_unreachable_writer_stops_the_run_even_in_the_answer_check(tmp_path: Path) -> None:
+    def gone(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down", request=request)
+
+    with pytest.raises(RuntimeError, match="cannot be reached"):
+        writing.refused(writer_over(tmp_path, gone), "What evicts pods?", passages())
+
+
+def test_a_slow_answer_check_does_not_pass(tmp_path: Path) -> None:
+    def never(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    writer = writer_over(tmp_path, never)
+    assert not writing.refused(writer, "What evicts pods?", passages())
+    assert writer.timed_out == 1
+
+
+def test_progress_tells_the_count_the_time_and_an_estimate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    writer = writer_over(tmp_path, slow)
+    progress = writing.Progress(writer, 3)
+    clock[0] = 5.0
+    progress("N", "uv", 1, 2)
+    writer.calls, clock[0] = 1, 3605.0
+    progress("N", "uv", 2, 2)
+    assert capsys.readouterr().err.splitlines() == [
+        "N uv: 1/2 after 5 s",
+        "N uv: 2/2 after 3605 s, about 1.0 h left",
+    ]
+
+
+def test_the_writing_job_keeps_its_replies_for_the_same_commit_even_when_it_fails() -> None:
+    job = yaml.safe_load((ROOT / guard.WORKFLOW).read_text(encoding="utf-8"))["jobs"]["questions"]
+    steps = {step["uses"].split("@")[0]: step for step in job["steps"] if "uses" in step}
+    restore, save = steps["actions/cache/restore"], steps["actions/cache/save"]
+    assert save["if"] == "always()" and save["with"]["path"] == restore["with"]["path"]
+    assert "needs.gate.outputs.commit" in restore["with"]["restore-keys"]
+    assert save["with"]["key"].startswith(restore["with"]["restore-keys"])
+    write = next(step for step in job["steps"] if step.get("id") == "write")
+    assert "--replies" in write["run"] and write["env"]["PYTHONHASHSEED"] == "0"
+    assert job["strategy"]["max-parallel"] == 1

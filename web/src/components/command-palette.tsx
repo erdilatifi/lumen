@@ -6,13 +6,13 @@ import { useEffect, useRef } from "react";
 import { backend, replayOnly, switchMode } from "@/api/backend-context";
 import { useCollection, useTraces } from "@/api/queries";
 import { useApp } from "@/state/app";
-import { screens } from "./screens";
+import { visibleScreens } from "./screens";
 
 const item =
   "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-muted data-[selected=true]:bg-raised data-[selected=true]:text-fg [&_svg]:size-4";
 
 export function CommandPalette() {
-  const { paletteOpen, setPaletteOpen, toggleTheme, openTrace, setCollection } = useApp();
+  const { paletteOpen, setPaletteOpen, toggleTheme, openTrace, setCollection, developerTools } = useApp();
   const navigate = useNavigate();
   const { collection, collections } = useCollection();
   const traces = useTraces(collection?.id);
@@ -32,7 +32,7 @@ export function CommandPalette() {
         return;
       }
       if (Date.now() - pendingG.current < 800) {
-        const screen = screens.find((s) => s.key === e.key);
+        const screen = visibleScreens(useApp.getState().developerTools).find((s) => s.key === e.key);
         if (screen) navigate({ to: screen.to });
         pendingG.current = 0;
       }
@@ -62,7 +62,7 @@ export function CommandPalette() {
             <Command.List className="max-h-[50vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches.</Command.Empty>
               <Command.Group heading="Screens" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
-                {screens.map(({ to, label, icon: Icon, key }) => (
+                {visibleScreens(developerTools).map(({ to, label, icon: Icon, key }) => (
                   <Command.Item key={to} value={`screen ${label}`} onSelect={() => run(() => navigate({ to }))} className={item}>
                     <Icon /> {label}
                     <span className="ml-auto font-mono text-[10px] text-faint">g {key}</span>
@@ -77,13 +77,15 @@ export function CommandPalette() {
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Recent traces" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
-                {(traces.data ?? []).slice(0, 12).map((t) => (
-                  <Command.Item key={t.id} value={`trace ${t.query} ${t.id}`} onSelect={() => run(() => openTrace(t.id))} className={item}>
-                    <ScrollText /> <span className="truncate">{t.query}</span>
-                  </Command.Item>
-                ))}
-              </Command.Group>
+              {developerTools && (
+                <Command.Group heading="Recent traces" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                  {(traces.data ?? []).slice(0, 12).map((t) => (
+                    <Command.Item key={t.id} value={`trace ${t.query} ${t.id}`} onSelect={() => run(() => openTrace(t.id))} className={item}>
+                      <ScrollText /> <span className="truncate">{t.query}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               <Command.Group heading="Actions" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                 <Command.Item value="toggle theme light dark" onSelect={() => run(toggleTheme)} className={item}>
                   <Moon /> Toggle theme
