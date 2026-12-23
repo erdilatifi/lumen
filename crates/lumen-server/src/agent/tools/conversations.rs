@@ -1,0 +1,143 @@
+use std::sync::Arc;
+
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use lumen_actions::{Action, Class, Tool};
+use lumen_core::{Error, Result};
+use lumen_store::{Conversation, LOCAL_WORKSPACE, Message, Part, PartContent};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{
+    AgentTool, Outcome, Proposal, Scope, Start, blocking, content, details, input, item, item_id,
+};
+
+const MAX_LISTED: usize = 200;
+
+impl Scope {
+    fn conversations(&self) -> Result<Vec<Conversation>> {
+        let (caller, _) = self.open()?;
+        for collection in self.linked()? {
+            self.may_read(collection.llm_policy)?;
+        }
+        let mut found = self
+            .engine
+            .store
+            .conversations(LOCAL_WORKSPACE, &self.project)?;
+        found.retain(|c| self.owns(&caller, &c.created_by));
+        Ok(found)
+    }
+}
+
+pub struct ListConversations(pub Scope);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+impl AgentTool for ListConversations {
+    fn tool(&self) -> Tool {
+        Tool::classified("list_conversations", Class::ReadInside)
+    }
+
+    fn description(&self) -> &str {
+        "List the conversations of the project with their ids and titles."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({"type": "object", "properties": {}, "additionalProperties": false})
+    }
+
+    fn propose(&self, value: Value) -> std::result::Result<Proposal, String> {
+        let Nothing {} = input(value)?;
+        Ok(Proposal {
+            target: item("conversations", &self.0.project),
+            content: Vec::new(),
+        })
+    }
+
+    fn run(self: Arc<Self>, _: Action) -> BoxFuture<'static, Outcome> {
+        blocking(move || {
+            let all = self.0.conversations()?;
+            let listed: Vec<Value> = all
+                .iter()
+                .take(MAX_LISTED)
+                .map(|c| json!({"conversation": c.id, "title": c.title}))
+                .collect();
+            Ok(json!({"conversations": listed, "total": all.len()}).to_string())
+        })
+        .boxed()
+    }
+}
+
+pub struct ReadConversation(pub Scope);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConversationInput {
+    conversation: String,
+    #[serde(default = "super::first_line")]
+    from_line: usize,
+}
+
+fn written(message: &Message) -> Option<String> {
+    let text: Vec<&str> = message
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::Known(PartContent::Text { text }) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    (!text.is_empty()).then(|| format!("{}:\n{}\n", message.role.as_str(), text.join("\n")))
+}
+
+impl ReadConversation {
+    fn read(&self, action: &Action) -> Result<String> {
+        let id = item_id(action)?;
+        let start: Start = details(action)?;
+        if !self.0.conversations()?.iter().any(|c| c.id == id) {
+            return Err(Error::NotFound("this conversation in the project".into()));
+        }
+        let messages = self.0.engine.store.messages(LOCAL_WORKSPACE, id)?;
+        let text: Vec<String> = messages.iter().filter_map(written).collect();
+        Ok(start.page(&text.join("\n")))
+    }
+}
+
+impl AgentTool for ReadConversation {
+    fn tool(&self) -> Tool {
+        Tool::classified("read_conversation", Class::ReadInside)
+    }
+
+    fn description(&self) -> &str {
+        "Read the text of one conversation of the project by its id. Long ones come in parts."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "conversation": {"type": "string", "description": "an id from list_conversations"},
+                "from_line": {"type": "integer", "minimum": 1},
+            },
+            "required": ["conversation"],
+            "additionalProperties": false,
+        })
+    }
+
+    fn propose(&self, value: Value) -> std::result::Result<Proposal, String> {
+        let ConversationInput {
+            conversation,
+            from_line,
+        } = input(value)?;
+        Ok(Proposal {
+            target: item("conversation", &conversation),
+            content: content(&Start { from_line }),
+        })
+    }
+
+    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+        blocking(move || self.read(&action)).boxed()
+    }
+}

@@ -4,6 +4,7 @@ mod record;
 mod run;
 mod stop;
 mod tool;
+pub mod tools;
 
 #[cfg(test)]
 mod tests;
