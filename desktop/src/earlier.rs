@@ -21,7 +21,7 @@ pub const GO_BACK: &str = if cfg!(windows) {
 const TRY_AGAIN: &str = "Try again";
 const FIRST_LOOK: Duration = Duration::from_millis(100);
 const BETWEEN_TRIES: Duration = Duration::from_secs(5);
-const HEALTH_LIMIT: Duration = Duration::from_secs(180);
+const HEALTH_LIMIT: Duration = Duration::from_secs(if cfg!(debug_assertions) { 30 } else { 180 });
 
 pub fn follow(app: &AppHandle, trial: Trial, session: Session, logs: Logs) {
     let app = app.clone();

@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,9 +16,9 @@ from proof import App, servers, wait_until
 from tray_proof import KEEP_RUNNING, Attributes, Screen, Tray, ended, hidden
 
 NEXT = "9.0.0"
-LUMEN = """import hashlib, http.server, json, os, pathlib, sys, threading
+LUMEN = """import contextlib, hashlib, http.server, json, os, pathlib, sqlite3, sys, threading, time
 
-version, migration = "VERSION", "MIGRATION"
+version, behaviour, real = "VERSION", "BEHAVIOUR", "REAL"
 data = pathlib.Path(os.environ["LUMEN_DATA_DIR"])
 database = data / "lumen.db"
 if sys.argv[1] == "update":
@@ -33,6 +34,11 @@ if sys.argv[1] == "update":
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         print(json.dumps({"state": "ready", "version": "9.0.0", "path": str(package), "sha256": digest}))
     sys.exit()
+if real:
+    if version == "new":
+        with contextlib.closing(sqlite3.connect(database)) as newer:
+            newer.execute("PRAGMA user_version = 999")
+    os.execv(real, [real, *sys.argv[1:]])
 if sys.argv[1] == "backup":
     saved = pathlib.Path(sys.argv[2])
     saved.mkdir()
@@ -42,11 +48,13 @@ if sys.argv[1] == "backup":
 sys.stdin.readline()
 if version == "new":
     database.write_text("half migrated")
-    if migration == "fails":
+    if behaviour == "fails to migrate":
         sys.exit("Error: the migration failed")
     database.write_text("migrated")
 elif not database.exists():
     database.write_text("old")
+elif database.read_text() != "old":
+    sys.exit("Error: the database was last used by a newer Lumen")
 PAGE = b'''<script>
 setInterval(async () => {
   if ((await fetch('/wanted')).status === 200) location.assign(window.lumenEarlierVersion.goBack)
@@ -56,6 +64,8 @@ setInterval(async () => {
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if behaviour == "does not answer":
+            time.sleep(600)
         wanted = data / "wanted"
         found = self.path != "/wanted" or wanted.exists()
         if self.path == "/wanted" and found:
@@ -118,7 +128,7 @@ def dialog(screen: Screen) -> int:
 
 
 class Computer:
-    def __init__(self, folder: Path, window: Path, *, starts: bool = True, migrates: bool = True) -> None:
+    def __init__(self, folder: Path, window: Path, new: str = "works", real: str = "") -> None:
         self.folder = folder
         self.data = folder / "data"
         (self.data / "updates").mkdir(parents=True)
@@ -129,23 +139,28 @@ class Computer:
         self.starts.touch()
         self.image = folder / "Lumen.AppImage"
         self.package = self.data / f"updates/Lumen_{NEXT}.AppImage"
-        self.old = self.write_image(self.image, "old", window, "works")
-        self.new = self.write_image(self.package, "new", window, "works" if migrates else "fails", starts)
+        self.old = self.write_image(self.image, "old", window, "works", real)
+        self.new = self.write_image(self.package, "new", window, new, real)
         self.environment = {**os.environ, "LUMEN_DATA_DIR": str(self.data)}
         self.apps: list[subprocess.Popen[bytes]] = []
 
-    def write_image(self, image: Path, version: str, window: Path, migration: str, starts: bool = True) -> str:
+    def write_image(self, image: Path, version: str, window: Path, behaviour: str, real: str) -> str:
         mounted = self.folder / version
         programs = mounted / "usr/bin"
         programs.mkdir(parents=True)
-        (mounted / "usr/lib/Lumen").mkdir(parents=True)
+        shipped = mounted / "usr/lib/Lumen"
+        shipped.mkdir(parents=True)
+        for part in ("web", "configs"):
+            (shipped / part).symlink_to(Path(__file__).resolve().parents[1] / part)
         shutil.copy(window, programs / "lumen-desktop")
         lumen = programs / "lumen"
-        text = LUMEN.replace("VERSION", version).replace("MIGRATION", migration)
+        text = LUMEN.replace("VERSION", version).replace("BEHAVIOUR", behaviour).replace("REAL", real)
         lumen.write_text(f"#!{sys.executable} -I\n{text}", encoding="utf-8")
         lumen.chmod(0o755)
         run = f'export APPDIR="{mounted}" APPIMAGE="$0"\nexec "{programs}/lumen-desktop" "$@"\n'
-        image.write_text(f'#!/bin/sh\necho "{version} $*" >> "{self.starts}"\n{run if starts else "exit 1"}\n')
+        if behaviour == "does not start":
+            run = "exit 1"
+        image.write_text(f'#!/bin/sh\necho "{version} $*" >> "{self.starts}"\n{run}\n')
         image.chmod(0o755)
         return image.read_text()
 
@@ -167,6 +182,9 @@ class Computer:
 
     def started(self) -> list[str]:
         return self.starts.read_text().splitlines()
+
+    def new_starts(self) -> int:
+        return sum(start.startswith("new") for start in self.started())
 
     def noted(self, line: str) -> bool:
         log = self.data / "desktop.log"
@@ -195,7 +213,9 @@ def is_back(computer: Computer) -> None:
 
 def updates_while_hidden(program: Path, folder: Path, screen: Screen, keyboard: Keyboard) -> None:
     computer = Computer(folder, program)
-    computer.start("--background")
+    opened = folder / "opened.md"
+    opened.write_text("# Opened\n", encoding="utf-8")
+    computer.start("--background", str(opened))
     try:
         for _ in ("the offer", "the last question"):
             question = dialog(screen)
@@ -204,10 +224,9 @@ def updates_while_hidden(program: Path, folder: Path, screen: Screen, keyboard: 
             wait_until("the question to close", 10, lambda closed=question: closed not in screen.windows())
         wait_until("the new version to be kept", 60, lambda: computer.step() == "kept")
         assert computer.serves(computer.new, "migrated")
-        assert computer.started()[-1] == "new --background", "the new program would not stay in the tray"
-        time.sleep(1)
-        assert not screen.windows(), "the update brought the hidden window back"
-        print("update: a window hidden in the tray offers it, installs it and starts the new program, still hidden")
+        assert computer.started()[-1] == "new ", "the new program would hide or add the opened file again"
+        wait_until("the window of the new version", 10, lambda: bool(screen.windows()))
+        print("update: a window hidden in the tray offers it, installs it and shows the new version")
         asked_to_go_back(computer, screen, keyboard)
     finally:
         computer.kill()
@@ -251,8 +270,8 @@ def pick_folder(screen: Screen, keyboard: Keyboard, folder: Path) -> None:
     wait_until("the choice to be made", 10, lambda: chooser not in choosers(screen))
 
 
-def fails(program: Path, folder: Path, screen: Screen, keyboard: Keyboard, **version: bool) -> None:
-    computer = Computer(folder, program, **version)
+def fails(program: Path, folder: Path, keyboard: Keyboard, new: str) -> None:
+    computer = Computer(folder, program, new)
     computer.start()
     try:
         keyboard.answer(RETURN)
@@ -263,13 +282,62 @@ def fails(program: Path, folder: Path, screen: Screen, keyboard: Keyboard, **ver
         wait_until("the update to be forgotten", 10, lambda: computer.step() == "")
         assert computer.started()[-1].startswith("old"), computer.started()
         assert f"--json --skip {NEXT}" in (computer.data / "asked").read_text(), "the broken version is offered again"
-        print(f"{version}: the old version and its data came back without a question")
+        print(f"a new version that {new}: the old version and its data came back without a question")
     finally:
         computer.kill()
 
 
-def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, **version: bool) -> str:
-    computer = Computer(folder, program, **version)
+def never_ends(program: Path, folder: Path, keyboard: Keyboard) -> None:
+    computer = Computer(folder, program, "does not answer")
+    computer.start()
+    try:
+        keyboard.answer(RETURN)
+        keyboard.answer(RETURN)
+        for start in (1, 2, 3):
+            wait_until(f"start {start} of the new version", 30, lambda count=start: computer.new_starts() == count)
+            computer.kill()
+            computer.start()
+        wait_until("the update to be undone", 60, lambda: computer.step() == "returned")
+        is_back(computer)
+        keyboard.answer(RETURN)
+        wait_until("the update to be forgotten", 10, lambda: computer.step() == "")
+        computer.kill()
+        computer.start()
+        is_back(computer)
+        time.sleep(2)
+        assert computer.new_starts() == 3 and not questions(keyboard.screen), "the update began again"
+        print("killed in each of 3 first starts: the old version and its data came back and stayed")
+    finally:
+        computer.kill()
+
+
+def schema(database: Path) -> int:
+    with contextlib.closing(sqlite3.connect(database)) as opened:
+        return opened.execute("PRAGMA user_version").fetchone()[0]
+
+
+def real_database(program: Path, folder: Path, keyboard: Keyboard, lumen: Path) -> None:
+    computer = Computer(folder, program, real=str(lumen))
+    computer.start()
+    try:
+        wait_until("a question", 60, lambda: bool(questions(keyboard.screen)))
+        wait_until("the web app", 60, lambda: computer.noted("page http"))
+        before = schema(computer.data / "lumen.db")
+        keyboard.answer(RETURN)
+        keyboard.answer(RETURN)
+        wait_until("the update to be undone", 60, lambda: computer.step() == "returned")
+        wait_until("the old version", 60, lambda: computer.noted("page http"))
+        assert computer.image.read_text() == computer.old
+        assert "newer Lumen (schema version 999" in (computer.data / "server.previous.log").read_text()
+        assert schema(computer.data / "lumen.db") == before
+        assert schema(computer.folder / "data-before-update/newer-data/lumen.db") == 999
+        print(f"a real database moved to schema 999, which Lumen refuses: schema {before} is back and is served")
+    finally:
+        computer.kill()
+
+
+def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, new: str) -> str:
+    computer = Computer(folder, program, new)
     (computer.data / "indexes/large").write_bytes(os.urandom(1 << 20) * LARGE_MB)
     computer.start()
     try:
@@ -279,7 +347,7 @@ def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, **version
         step = computer.step() or ("copying" if (folder / "data-before-update.new").exists() else "before")
         computer.kill()
         assert computer.image.read_text() in (computer.old, computer.new), "the program file is damaged"
-        if not version.get("starts", True) and computer.image.read_text() == computer.new:
+        if new == "does not start" and computer.image.read_text() == computer.new:
             assert (folder / "data-before-update/data/lumen.db").read_text() == "old", "the old data is lost"
             return f"{step}: the old data is in the copy, the program cannot start"
         computer.start()
@@ -287,7 +355,7 @@ def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, **version
         wait_until("a version with its data", 60, lambda: any(computer.serves(*one) for one in both))
         wait_until("an end", 60, lambda: computer.step() in ("", "kept", "returned"))
         assert any(computer.serves(*one) for one in both), (computer.started(), computer.database())
-        if version:
+        if new != "works":
             is_back(computer)
         return f"{step}: {computer.started()[-1].split()[0]} version with its data"
     finally:
@@ -295,11 +363,11 @@ def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, **version
 
 
 def cuts(program: Path, keyboard: Keyboard, count: int) -> None:
-    for version in ({}, {"migrates": False}, {"starts": False}):
+    for new in ("works", "fails to migrate", "does not start"):
         for number in range(count):
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 after = number / count
-                print(f"killed after {after:.2f} s {version}: {cut(program, Path(folder), keyboard, after, **version)}")
+                print(f"killed after {after:.2f} s, {new}: {cut(program, Path(folder), keyboard, after, new)}")
 
 
 def the_tray_still_works(program: Path, folder: Path, tray: Tray, screen: Screen, keyboard: Keyboard) -> None:
@@ -328,6 +396,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("program", type=Path, help="a window built with LUMEN_UPDATE_KEY")
     parser.add_argument("--cuts", type=int, default=5, help="how often everything is killed for each kind of version")
+    parser.add_argument("--lumen", type=Path, help="a built lumen, to go back from a database it refuses")
     options = parser.parse_args()
     program = options.program.resolve()
     assert servers() == 0, "a lumen process already runs on this computer"
@@ -339,9 +408,14 @@ def main() -> None:
         the_tray_still_works(program, Path(folder), tray, screen, keyboard)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         updates_while_hidden(program, Path(folder), screen, keyboard)
-    for version in ({"starts": False}, {"migrates": False}):
+    for new in ("does not start", "fails to migrate", "does not answer"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            fails(program, Path(folder), screen, keyboard, **version)
+            fails(program, Path(folder), keyboard, new)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        never_ends(program, Path(folder), keyboard)
+    if options.lumen:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            real_database(program, Path(folder), keyboard, options.lumen.resolve())
     cuts(program, keyboard, options.cuts)
 
 

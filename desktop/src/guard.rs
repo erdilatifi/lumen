@@ -17,6 +17,7 @@ const POLL: Duration = Duration::from_millis(200);
 const GONE_FOR: Duration = Duration::from_secs(2);
 const END_LIMIT: Duration = Duration::from_secs(60);
 const TRIAL_LIMIT: Duration = Duration::from_secs(20 * 60);
+const STARTS_OF_THE_NEW_VERSION: u32 = 3;
 const TRIES: u32 = 10;
 const BETWEEN_TRIES: Duration = Duration::from_secs(1);
 
@@ -165,7 +166,10 @@ fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
             }
             Step::Trying | Step::Paused => {
                 wait_until_quiet(back)?;
-                back.step(Step::Trying)?;
+                if !may_start(back)? {
+                    note("the new version was started too often");
+                    continue;
+                }
                 match start(back) {
                     Ok(program) => watch(back, program)?,
                     Err(error) => note(&format!("not started: {error}")),
@@ -187,6 +191,20 @@ fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
             }
         }
     }
+}
+
+fn may_start(back: &Rollback) -> io::Result<bool> {
+    let mut may = false;
+    back.change(|state| {
+        may = state.starts_tried < STARTS_OF_THE_NEW_VERSION;
+        if may {
+            state.step = Step::Trying;
+            state.starts_tried += 1;
+        } else {
+            state.step = Step::Returning;
+        }
+    })?;
+    Ok(may)
 }
 
 fn replace(state: &State) -> io::Result<()> {
@@ -384,6 +402,19 @@ mod tests {
                 .unwrap();
             assert_eq!(update.start(), ("stuck", 0));
         }
+    }
+
+    #[test]
+    fn a_new_version_that_never_finishes_its_start_is_given_up() {
+        let update = Update::new("often");
+        for step in [Step::Trying, Step::Paused, Step::Trying] {
+            update.back.step(step).unwrap();
+            assert!(may_start(&update.back).unwrap());
+            assert_eq!(update.step(), Step::Trying);
+        }
+        update.back.step(Step::Paused).unwrap();
+        assert!(!may_start(&update.back).unwrap());
+        assert_eq!(update.step(), Step::Returning);
     }
 
     #[test]

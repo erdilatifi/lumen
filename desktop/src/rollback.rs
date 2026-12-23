@@ -65,6 +65,8 @@ pub struct State {
     #[serde(default)]
     pub problem: Option<String>,
     #[serde(default)]
+    pub starts_tried: u32,
+    #[serde(default)]
     pub saved: u64,
     #[serde(default)]
     pub entries: Vec<String>,
@@ -82,6 +84,7 @@ impl State {
             sha256: String::new(),
             asked: false,
             problem: None,
+            starts_tried: 0,
             saved: 0,
             entries: Vec::new(),
         }
