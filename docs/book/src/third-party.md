@@ -334,6 +334,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | tree-sitter-language | 0.1.9 | MIT | https://crates.io/crates/tree-sitter-language/0.1.9 |
 | tree-sitter-python | 0.25.0 | MIT | https://crates.io/crates/tree-sitter-python/0.25.0 |
 | tree-sitter-rust | 0.24.2 | MIT | https://crates.io/crates/tree-sitter-rust/0.24.2 |
+| tree-sitter-typescript | 0.23.2 | MIT | https://crates.io/crates/tree-sitter-typescript/0.23.2 |
 | try-lock | 0.2.5 | MIT | https://crates.io/crates/try-lock/0.2.5 |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | https://crates.io/crates/ttf-parser/0.25.1 |
 | type1-encoding-parser | 0.1.1 | MIT | https://crates.io/crates/type1-encoding-parser/0.1.1 |
