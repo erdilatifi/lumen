@@ -22,6 +22,8 @@ pub enum ProviderKind {
     Azure,
 }
 
+pub const CUT_AT_LIMIT: &str = "answer cut at the token limit";
+
 #[derive(Debug, PartialEq)]
 pub enum StreamLine {
     Delta(String),
@@ -182,9 +184,7 @@ impl ProviderKind {
                 Some(Stop::Complete)
             }
             "tool_use" | "tool_calls" | "pause_turn" => Some(Stop::Complete),
-            "length" | "max_tokens" | "MAX_TOKENS" => {
-                Some(Stop::Cut("answer cut at the token limit".into()))
-            }
+            "length" | "max_tokens" | "MAX_TOKENS" => Some(Stop::Cut(CUT_AT_LIMIT.into())),
             other => Some(Stop::Cut(format!("answer cut: {}", other.to_lowercase()))),
         }
     }

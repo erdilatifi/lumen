@@ -26,8 +26,9 @@ pub struct Price {
 
 impl Price {
     fn millionths(self, spent: Spent) -> u128 {
-        u128::from(spent.input) * u128::from(self.input_micro_dollars_per_million)
-            + u128::from(spent.output) * u128::from(self.output_micro_dollars_per_million)
+        let input = u128::from(spent.input) * u128::from(self.input_micro_dollars_per_million);
+        let output = u128::from(spent.output) * u128::from(self.output_micro_dollars_per_million);
+        input.saturating_add(output)
     }
 }
 
@@ -40,20 +41,32 @@ pub struct Spent {
 
 impl Spent {
     pub fn add(&mut self, usage: Usage, estimated_input: u64, estimated_output: u64) {
-        self.input += usage.input.unwrap_or(estimated_input);
-        self.output += usage.output.unwrap_or(estimated_output);
+        let counted = |reported: Option<u64>, estimated| match reported {
+            None | Some(0) => estimated,
+            Some(tokens) => tokens,
+        };
+        self.input = self
+            .input
+            .saturating_add(counted(usage.input, estimated_input));
+        self.output = self
+            .output
+            .saturating_add(counted(usage.output, estimated_output));
+    }
+
+    fn tokens(self) -> u64 {
+        self.input.saturating_add(self.output)
     }
 
     pub fn is_over(self, limits: &Limits) -> bool {
-        self.input + self.output > limits.tokens
+        self.tokens() > limits.tokens
             || limits.spend.is_some_and(|spend| {
                 spend.price.millionths(self) > u128::from(spend.micro_dollars) * PER_MILLION
             })
     }
 
     pub fn output_room(mut self, limits: &Limits, next_input: u64) -> u64 {
-        self.input += next_input;
-        let tokens = limits.tokens.saturating_sub(self.input + self.output);
+        self.input = self.input.saturating_add(next_input);
+        let tokens = limits.tokens.saturating_sub(self.tokens());
         let Some(Spend {
             micro_dollars,
             price,
@@ -111,6 +124,28 @@ mod tests {
         total.add(reported, 100, 7);
         total.add(Usage::default(), 100, 7);
         assert_eq!(total, spent(105, 14));
+        let nothing = Usage {
+            input: Some(0),
+            output: Some(0),
+        };
+        total.add(nothing, 100, 7);
+        assert_eq!(total, spent(205, 21));
+    }
+
+    #[test]
+    fn a_count_too_large_to_add_up_is_over_every_limit() {
+        let huge = Usage {
+            input: Some(u64::MAX),
+            output: Some(u64::MAX),
+        };
+        let mut total = spent(0, 0);
+        total.add(huge, 0, 0);
+        total.add(huge, 0, 0);
+        assert!(total.is_over(&limits(1_000, None)));
+        assert_eq!(total.output_room(&limits(1_000, None), 1), 0);
+        let priced = limits(u64::MAX, Some((u64::MAX, u64::MAX, u64::MAX)));
+        assert!(total.is_over(&priced));
+        assert_eq!(total.output_room(&priced, 1), 0);
     }
 
     #[test]
