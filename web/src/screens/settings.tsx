@@ -246,7 +246,7 @@ function CollectionPolicy() {
         </Select>
         {developerTools ? (
           <p className="text-xs text-muted">
-            With local only, a question on this collection is answered by a local provider; with none running, the answer copies sentences from the sources. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
+            With local only, only a local provider may answer a question on this collection; if none can while another model is connected, the answer copies sentences from the sources, and with no model connected at all, asking reports that. With no LLM, no provider is ever called, local or hosted, and asking for one is refused. Use remote allowed only for public corpora.
           </p>
         ) : (
           <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>

@@ -21,6 +21,7 @@ $out = Join-Path $root "python/runs/trust/$Name"
 New-Item -ItemType Directory -Force $out | Out-Null
 $env:LUMEN_RATE_PER_MINUTE = "100000"
 $env:LUMEN_PIPELINE = $Pipeline
+$env:LUMEN_LLM_PROVIDER = "mock"
 
 $mock = Start-Process -FilePath $lumen -ArgumentList @("mock-llm", "--port", "7701", "--delay-ms", "0") -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out "mock.stderr.txt")
 $serve = Start-Process -FilePath $lumen -ArgumentList @("serve", "--port", "$Port", "--data-dir", $data) -WorkingDirectory $root -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out "serve.stderr.txt")

@@ -73,6 +73,7 @@ async fn build_engine(
         timeout_secs: 10,
         kind: ProviderKind::Openai,
         api_version: None,
+        named_only: false,
     };
     let configs_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs");
     let mut config = ServerConfig {
@@ -786,13 +787,76 @@ async fn overload_is_shed_with_503_and_retry_after() {
 }
 
 #[tokio::test]
-async fn unreachable_provider_falls_back_to_a_checked_extractive_answer() {
+async fn a_start_without_settings_says_no_model_is_connected() {
     let dir = tempfile::tempdir().unwrap();
+    let stand_in = mock_llm_with(MockOptions::default()).await;
     let engine = engine_with(dir.path(), |c| {
-        c.providers[0].base_url = "http://127.0.0.1:9/v1".into();
-        c.providers[0].timeout_secs = 2;
+        c.providers = ServerConfig::load(None).unwrap().providers;
+        for provider in &mut c.providers {
+            if provider.name == "mock" {
+                provider.base_url = stand_in.clone();
+                continue;
+            }
+            if provider.api_key_env.is_some() {
+                provider.api_key_env = Some("LUMEN_TEST_UNSET_KEY".into());
+            } else {
+                provider.base_url = "http://127.0.0.1:9/v1".into();
+            }
+        }
     })
     .await;
+    let question = "What happens when the owner goes out of scope?";
+    for (path, body) in [
+        (
+            "/v1/query",
+            json!({ "collection": "docs", "query": question }),
+        ),
+        (
+            "/v1/query",
+            json!({ "collection": "docs", "query": question, "stream": false }),
+        ),
+        (
+            "/v1/chat/completions",
+            json!({ "model": "lumen/docs", "messages": [{ "role": "user", "content": question }] }),
+        ),
+    ] {
+        let (status, problem) = call_json(&engine, "POST", path, Some(body)).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path}: {problem}");
+        assert_eq!(problem["type"], "/problems/no-model-connected", "{problem}");
+        assert!(
+            problem["detail"]
+                .as_str()
+                .unwrap()
+                .starts_with("no model connected"),
+            "{problem}"
+        );
+    }
+
+    let typo = json!({ "collection": "docs", "query": question, "provider": "typo" });
+    let (status, problem) = call_json(&engine, "POST", "/v1/query", Some(typo)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no LLM provider named 'typo'"),
+        "{problem}"
+    );
+
+    let named =
+        json!({ "collection": "docs", "query": question, "provider": "mock", "stream": false });
+    let (generator, _) = generator_of(&engine, named).await;
+    assert_eq!(generator, "mock/lumen-mock");
+}
+
+#[tokio::test]
+async fn failing_provider_falls_back_to_a_checked_extractive_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = MockOptions {
+        fail_every: Some(1),
+        ..MockOptions::default()
+    };
+    let engine = engine_with_mock(dir.path(), options).await;
     let (status, bytes) = call(&engine, "POST", "/v1/query", Some(json!({ "collection": "docs", "query": "What happens when the owner goes out of scope?", "stream": true }))).await;
     assert_eq!(status, StatusCode::OK);
     let events = sse_events(&bytes);
@@ -1753,6 +1817,7 @@ async fn recorded_engine(
             timeout_secs: 5,
             kind: ProviderKind::Openai,
             api_version: None,
+            named_only: false,
         }];
     })
     .await;

@@ -110,6 +110,18 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
 
+### No model connected
+
+When no provider has its key and no local server accepts a connection within one second, `/v1/query` and `/v1/chat/completions` answer `503` with an `application/problem+json` body before any search, and the MCP `ask_knowledge` tool and `lumen ask` report the same error:
+
+```json
+{"type": "/problems/no-model-connected", "title": "Service Unavailable", "status": 503, "detail": "no model connected: add a provider API key to .env or start a local model server, then try again"}
+```
+
+A provider name that is in no list, whether from the request or the pipeline, answers `400` and names it.
+
+Match on `type`. A `no_llm` collection and `LUMEN_NO_LLM` never get it: their answers are extractive by choice.
+
 ## OpenAI-compatible endpoint
 
 `/v1/chat/completions` accepts the OpenAI chat format, streaming or not. The `model` names the collection as `lumen/<collection>`; `GET /v1/models` lists them. The last user message is the question. The answer text carries the `[S1]` citation tags, so any OpenAI client works unchanged. Both forms return only the final text: the verified answer, the abstain message, or a provisional answer that starts with "Unverified draft: unsupported sentences are not removed." A streaming call sends that text in one chunk once checking is done, so it never carries a sentence the verifier rejects. A failed answer is an error, and a failed stream ends without `[DONE]`. The native `/v1/query` stream is the one that sends draft tokens as they are generated, followed by `done` with its `status`.

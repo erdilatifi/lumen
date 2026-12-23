@@ -48,11 +48,9 @@ fn providers_file_lists_a_local_mock() {
     let text = std::fs::read_to_string(configs_dir().join("providers.yaml")).unwrap();
     let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
     let providers = value["providers"].as_sequence().unwrap();
-    assert!(
-        providers
-            .iter()
-            .any(|p| p["name"].as_str() == Some("mock") && p["local"].as_bool() == Some(true))
-    );
+    assert!(providers.iter().any(|p| p["name"].as_str() == Some("mock")
+        && p["local"].as_bool() == Some(true)
+        && p["named_only"].as_bool() == Some(true)));
     assert!(
         providers.iter().all(|p| p.get("api_key").is_none()),
         "keys belong in .env, never in configs"

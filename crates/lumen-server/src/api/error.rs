@@ -48,8 +48,13 @@ impl From<Error> for ApiError {
             Error::Policy(_) | Error::Forbidden(_) => StatusCode::FORBIDDEN,
             Error::Upstream(_) => StatusCode::BAD_GATEWAY,
             Error::Model(_) | Error::Storage(_) | Error::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Error::NoModel => StatusCode::SERVICE_UNAVAILABLE,
         };
-        Self::new(status, e.to_string())
+        let kind = matches!(e, Error::NoModel).then_some("no-model-connected");
+        Self {
+            kind,
+            ..Self::new(status, e.to_string())
+        }
     }
 }
 

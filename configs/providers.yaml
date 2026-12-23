@@ -3,6 +3,7 @@ providers:
     base_url: http://127.0.0.1:7701/v1
     model: lumen-mock
     local: true
+    named_only: true
   - name: ollama
     base_url: http://127.0.0.1:11434/v1
     model: llama3.2:3b

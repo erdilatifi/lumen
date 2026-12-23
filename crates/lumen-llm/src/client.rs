@@ -3,11 +3,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bytes::Bytes;
-use futures::stream::{BoxStream, StreamExt};
+use futures::stream::{BoxStream, FuturesUnordered, StreamExt};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
@@ -33,6 +34,8 @@ pub struct ProviderConfig {
     pub kind: ProviderKind,
     #[serde(default)]
     pub api_version: Option<String>,
+    #[serde(default)]
+    pub named_only: bool,
 }
 
 fn default_concurrency() -> usize {
@@ -147,6 +150,17 @@ impl Provider {
         })
     }
 
+    fn connected_unprobed(&self) -> bool {
+        match self.config.api_key_env {
+            Some(_) => self.api_key.is_some(),
+            None => !self.local,
+        }
+    }
+
+    fn needs_probe(&self) -> bool {
+        self.local && self.config.api_key_env.is_none()
+    }
+
     async fn route(&self, policy: LlmPolicy) -> Result<&reqwest::Client> {
         let Some(judge) = &self.judge else {
             return Ok(&self.http);
@@ -163,6 +177,37 @@ impl Provider {
             self.config.name
         )))
     }
+}
+
+fn unknown_provider(name: &str) -> Error {
+    Error::Config(format!("no LLM provider named '{name}'"))
+}
+
+const PROBE: Duration = Duration::from_secs(1);
+
+async fn listening(base_url: &str) -> bool {
+    let Ok(url) = url::Url::parse(base_url) else {
+        return false;
+    };
+    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let established = async {
+        let Ok(addresses) = tokio::net::lookup_host((host, port)).await else {
+            return false;
+        };
+        let mut attempts: FuturesUnordered<_> = addresses.map(TcpStream::connect).collect();
+        while let Some(attempt) = attempts.next().await {
+            if attempt.is_ok() {
+                return true;
+            }
+        }
+        false
+    };
+    tokio::time::timeout(PROBE, established)
+        .await
+        .unwrap_or(false)
 }
 
 pub type TokenStream = BoxStream<'static, Result<String>>;
@@ -265,6 +310,37 @@ impl LlmClient {
         !self.no_llm && policy != LlmPolicy::NoLlm
     }
 
+    fn named(&self, name: &str) -> impl Iterator<Item = &Provider> {
+        self.providers
+            .iter()
+            .filter(move |p| p.config.name == name || (name == "default" && !p.config.named_only))
+    }
+
+    pub async fn require_connected(&self, name: &str) -> Result<()> {
+        if name != "default" && self.named(name).next().is_none() {
+            return Err(unknown_provider(name));
+        }
+        let others = self
+            .providers
+            .iter()
+            .filter(|p| !p.config.named_only && p.config.name != name);
+        let usable: Vec<&Provider> = self.named(name).chain(others).collect();
+        if usable.iter().any(|p| p.connected_unprobed()) {
+            return Ok(());
+        }
+        let mut probes: FuturesUnordered<_> = usable
+            .into_iter()
+            .filter(|p| p.needs_probe())
+            .map(|p| listening(&p.config.base_url))
+            .collect();
+        while let Some(answered) = probes.next().await {
+            if answered {
+                return Ok(());
+            }
+        }
+        Err(Error::NoModel)
+    }
+
     pub fn statuses(&self) -> Vec<ProviderStatus> {
         self.providers
             .iter()
@@ -298,16 +374,12 @@ impl LlmClient {
                 "collection policy is no_llm, so no LLM may read its text".into(),
             ));
         }
-        let candidates: Vec<&Provider> = if name == "default" {
-            self.providers.iter().collect()
-        } else {
-            self.providers
-                .iter()
-                .filter(|p| p.config.name == name)
-                .collect()
-        };
+        let candidates: Vec<&Provider> = self.named(name).collect();
+        if candidates.is_empty() && name == "default" {
+            return Err(Error::NoModel);
+        }
         if candidates.is_empty() {
-            return Err(Error::Config(format!("no LLM provider named '{name}'")));
+            return Err(unknown_provider(name));
         }
         let usable = |p: &&Provider| {
             (p.api_key.is_some() || p.config.api_key_env.is_none())
@@ -563,6 +635,7 @@ mod tests {
             timeout_secs: 5,
             kind: ProviderKind::Openai,
             api_version: None,
+            named_only: false,
         }
     }
 
@@ -592,6 +665,79 @@ mod tests {
                 .name,
             "mock"
         );
+    }
+
+    #[tokio::test]
+    async fn a_named_only_provider_is_used_only_when_it_is_named() {
+        let (url, _) = recording_listener().await;
+        let mut stand_in = provider("stand-in", &url, None);
+        stand_in.named_only = true;
+        let client = LlmClient::new(vec![stand_in]).unwrap();
+        assert!(matches!(
+            client.require_connected("default").await,
+            Err(Error::NoModel)
+        ));
+        assert!(matches!(
+            client.pick("default", LlmPolicy::LocalOnly),
+            Err(Error::NoModel)
+        ));
+        assert!(client.require_connected("stand-in").await.is_ok());
+        assert!(client.pick("stand-in", LlmPolicy::LocalOnly).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_provider_without_its_key_or_server_is_not_connected() {
+        let keyed = provider(
+            "hosted",
+            "https://api.example.com/v1",
+            Some("LUMEN_TEST_UNSET_KEY"),
+        );
+        let (_held, closed) = closed_port();
+        let stopped = provider("local", &closed, None);
+        let client = LlmClient::new(vec![keyed, stopped]).unwrap();
+        for name in ["default", "hosted", "local"] {
+            assert!(matches!(
+                client.require_connected(name).await,
+                Err(Error::NoModel)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_local_server_that_accepts_but_never_answers_is_connected() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", silent.local_addr().unwrap());
+        let client = LlmClient::new(vec![provider("slow", &url, None)]).unwrap();
+        assert!(client.require_connected("default").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_keyed_provider_is_connected_without_probing_a_local_one() {
+        let (url, seen) = recording_listener().await;
+        let local = provider("local", &url, None);
+        let keyed = provider(
+            "hosted",
+            "https://api.example.com/v1",
+            Some("CARGO_MANIFEST_DIR"),
+        );
+        let client = LlmClient::new(vec![local, keyed]).unwrap();
+        for name in ["default", "local"] {
+            assert!(client.require_connected(name).await.is_ok());
+        }
+        tokio::task::yield_now().await;
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_name_is_reported_with_or_without_a_model() {
+        let (_held, closed) = closed_port();
+        for url in [closed, one_reply_server("hello").await] {
+            let client = LlmClient::new(vec![provider("local", &url, None)]).unwrap();
+            assert!(matches!(
+                client.require_connected("typo").await,
+                Err(Error::Config(message)) if message.contains("typo")
+            ));
+        }
     }
 
     async fn recording_listener() -> (String, Arc<std::sync::atomic::AtomicUsize>) {

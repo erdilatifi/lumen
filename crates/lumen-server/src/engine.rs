@@ -18,6 +18,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
 use crate::capture::model_entry;
@@ -171,6 +172,17 @@ impl Engine {
             }
             _ => Ok(()),
         }
+    }
+
+    pub async fn require_model(&self, collection: &Collection, req: &AnswerRequest) -> Result<()> {
+        if !self.llm.generation_allowed(collection.llm_policy) {
+            return Ok(());
+        }
+        let provider = match &req.provider {
+            Some(name) => name.clone(),
+            None => self.effective_pipeline(&req.retrieve)?.generation.provider,
+        };
+        self.llm.require_connected(&provider).await
     }
 
     pub async fn embedder(&self, id: &str) -> Result<Arc<EmbedderHandle>> {
