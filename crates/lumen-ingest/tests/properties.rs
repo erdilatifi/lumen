@@ -4,7 +4,7 @@ use lumen_core::config::{ChunkerKind, PipelineConfig};
 use lumen_core::text::CharMap;
 use lumen_core::traits::{EmbedKind, Embedder};
 use lumen_core::types::SourceDoc;
-use lumen_ingest::symbols::rust_symbols;
+use lumen_ingest::symbols::document_symbols;
 use lumen_ingest::{build_chunker, uploaded};
 use proptest::prelude::*;
 
@@ -113,6 +113,17 @@ fn chunk_offsets_count_characters_in_multibyte_text() {
     }
 }
 
+fn symbols_point_into_the_text(doc: &SourceDoc) {
+    let len = doc.text.chars().count();
+    for s in document_symbols(doc).unwrap_or_default() {
+        assert!(!s.name.is_empty(), "{s:?}");
+        assert!(
+            s.start <= s.head_end && s.head_end <= s.end && s.end <= len,
+            "{s:?} of {len}"
+        );
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
@@ -133,7 +144,7 @@ proptest! {
     ) {
         if let Ok(Some(doc)) = uploaded(name, text.as_bytes()) {
             chunks_point_into_the_text(&doc, max_tokens, overlap);
-            rust_symbols(&doc.text);
+            symbols_point_into_the_text(&doc);
         }
     }
 

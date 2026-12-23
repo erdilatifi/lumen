@@ -1,7 +1,7 @@
 use lumen_core::config::{ChunkerKind, PipelineConfig};
 use lumen_core::traits::{EmbedKind, Embedder};
 use lumen_core::types::SourceDoc;
-use lumen_ingest::symbols::rust_symbols;
+use lumen_ingest::symbols::document_symbols;
 use lumen_ingest::{build_chunker, uploaded};
 use std::sync::Arc;
 
@@ -55,6 +55,26 @@ fn deeply_nested_rust_is_chunked_without_exhausting_the_stack() {
     for source in [modules, uses] {
         let doc = read("deep.rs", &source);
         assert!(!chunker.chunk(&doc).is_empty());
-        rust_symbols(&doc.text);
+        document_symbols(&doc);
+    }
+}
+
+#[test]
+fn deeply_nested_python_and_typescript_do_not_exhaust_the_stack() {
+    let depth = 2_000;
+    let classes: String = (0..depth)
+        .map(|i| format!("{}class A:\n", " ".repeat(i)))
+        .collect();
+    let lists = format!("x = {}{}\n", "[".repeat(20_000), "]".repeat(20_000));
+    let modules = format!("{}{}", "namespace a {".repeat(20_000), "}".repeat(20_000));
+    let types = format!("type A = {}{};", "{a:".repeat(20_000), "}".repeat(20_000));
+    for (name, source) in [
+        ("deep.py", &classes),
+        ("lists.py", &lists),
+        ("deep.ts", &modules),
+        ("deep.tsx", &modules),
+        ("types.ts", &types),
+    ] {
+        document_symbols(&read(name, source)).expect(name);
     }
 }

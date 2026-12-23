@@ -1334,6 +1334,7 @@ impl Store {
         &self,
         collection_id: &str,
         name: &str,
+        language: Option<&str>,
         limit: usize,
     ) -> Result<Vec<(String, u32, Symbol)>> {
         let conn = self.read();
@@ -1342,11 +1343,12 @@ impl Store {
                 "SELECT s.name, s.kind, s.start, s.head_end, s.end, s.document_id, s.revision
                  FROM symbols s JOIN documents d ON d.id = s.document_id AND d.revision = s.revision
                  WHERE d.collection_id = ?1 AND s.name = ?2 AND s.kind = 'item' AND s.head_end < s.end
+                   AND d.language IS ?4
                  ORDER BY s.end - s.start LIMIT ?3",
             )
             .map_err(db)?;
         collect(
-            stmt.query_map(params![collection_id, name, limit as i64], |r| {
+            stmt.query_map(params![collection_id, name, limit as i64, language], |r| {
                 Ok((r.get(5)?, r.get(6)?, symbol_row(r)?))
             })
             .map_err(db)?,
