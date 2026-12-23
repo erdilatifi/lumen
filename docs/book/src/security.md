@@ -67,6 +67,8 @@ Each release publishes a `SHA256SUMS.txt`, a CycloneDX SBOM (`lumen-<tag>-sbom.c
 
 Every third-party action in the workflows and in the root `action.yml` is pinned to a full commit SHA, and CI fails when a `uses:` line names a tag or branch instead. To update an action, resolve the new tag to its commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and replace the SHA.
 
+On Windows, `Get-AuthenticodeSignature lumen.exe` shows who signed the program. A release may be unsigned: its notes then say so, Windows will warn about an unknown publisher, and the checksum and attestation below are what show where the file came from.
+
 Check the checksum:
 
 ```
