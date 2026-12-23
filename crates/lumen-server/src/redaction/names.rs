@@ -9,7 +9,6 @@ use super::{Found, Kind, Source, Unchecked, View, pattern};
 
 const MIN_SCORE: f64 = 0.80;
 const NEAR: usize = 25;
-const NAME_LABELS: [&str; 2] = ["first_name", "last_name"];
 const ANCHOR_LABELS: [&str; 3] = ["street_address", "postcode", "coordinate"];
 const PLACE_LABELS: [&str; 4] = ["city", "state", "county", "country"];
 const CAPITAL: &str = r"[A-ZÀ-ÞĀ-ŽË][\w'’.-]*";
@@ -207,7 +206,27 @@ fn distance(text: &str, a: usize, b: usize) -> usize {
     text[a.min(b)..a.max(b)].chars().count()
 }
 
-fn select(text: &str, tags: &[TagSpan]) -> Vec<Found> {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum NamePart {
+    Absent,
+    Last,
+    First,
+}
+
+struct Candidate {
+    found: Found,
+    name: NamePart,
+}
+
+fn name_part(label: &str) -> NamePart {
+    match label {
+        "first_name" => NamePart::First,
+        "last_name" => NamePart::Last,
+        _ => NamePart::Absent,
+    }
+}
+
+fn select(text: &str, tags: &[TagSpan]) -> Vec<Candidate> {
     let kept: Vec<&TagSpan> = tags
         .iter()
         .filter(|t| f64::from(t.score) >= MIN_SCORE && t.start < t.end)
@@ -224,20 +243,22 @@ fn select(text: &str, tags: &[TagSpan]) -> Vec<Found> {
                     distance(text, a.start, t.end) < NEAR || distance(text, t.start, a.end) < NEAR
                 })
             };
-            let kind = if NAME_LABELS.contains(&label) {
+            let name = name_part(label);
+            let kind = if name != NamePart::Absent {
                 Kind::Name
             } else if ANCHOR_LABELS.contains(&label) || (PLACE_LABELS.contains(&label) && near()) {
                 Kind::Address
             } else {
                 return None;
             };
-            Some(Found {
+            let found = Found {
                 start: t.start,
                 end: t.end,
                 kind,
                 score: f64::from(t.score),
                 source: Source::Tagger,
-            })
+            };
+            Some(Candidate { found, name })
         })
         .collect()
 }
@@ -281,20 +302,23 @@ fn whole_words(text: &str, found: Found) -> Option<Found> {
     })
 }
 
-fn join(text: &str, found: Vec<Found>) -> Vec<Found> {
-    let mut out: Vec<Found> = Vec::new();
-    for next in found {
+fn join(text: &str, candidates: Vec<Candidate>) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = Vec::new();
+    for next in candidates {
         if let Some(previous) = out.last_mut() {
-            let gap = text.get(previous.end..next.start).unwrap_or_default();
+            let gap = text
+                .get(previous.found.end..next.found.start)
+                .unwrap_or_default();
             if gap.chars().count() <= 3
                 && gap.chars().all(|c| {
                     c != '\n' && (c.is_whitespace() || matches!(c, ',' | '.' | '\'' | '-'))
                 })
             {
-                previous.end = previous.end.max(next.end);
-                previous.score = previous.score.max(next.score);
-                if previous.kind != next.kind {
-                    previous.kind = Kind::Address;
+                previous.name = previous.name.max(next.name);
+                previous.found.end = previous.found.end.max(next.found.end);
+                previous.found.score = previous.found.score.max(next.found.score);
+                if previous.found.kind != next.found.kind {
+                    previous.found.kind = Kind::Address;
                 }
                 continue;
             }
@@ -344,7 +368,10 @@ fn grow(text: &str, mut found: Found) -> Result<Found, Unchecked> {
     Ok(found)
 }
 
-fn trap(text: &str, found: &Found) -> Result<bool, Unchecked> {
+fn trap(text: &str, found: &Found, name: NamePart) -> Result<bool, Unchecked> {
+    if name == NamePart::First {
+        return Ok(false);
+    }
     let p = patterns();
     let value = &text[found.start..found.end];
     let before = &text[back(text, found.start, 40)..found.start];
@@ -355,7 +382,7 @@ fn trap(text: &str, found: &Found) -> Result<bool, Unchecked> {
         || p.joined_next.is_match(after)?
         || p.joined_before.is_match(before)?
         || p.stake_before.is_match(before)?;
-    if company || found.kind != Kind::Address {
+    if company || name == NamePart::Last {
         return Ok(company);
     }
     if p.work_before.is_match(before)? {
@@ -372,15 +399,18 @@ fn trap(text: &str, found: &Found) -> Result<bool, Unchecked> {
 pub fn refine(view: &View, tags: &[TagSpan]) -> Result<Vec<Found>, Unchecked> {
     let text = view.text();
     let mut found = select(text, tags);
-    found.sort_by_key(|f| (f.start, f.end));
+    found.sort_by_key(|c| (c.found.start, c.found.end));
     let words = found
         .into_iter()
-        .filter_map(|f| whole_words(text, f))
+        .filter_map(|c| {
+            let found = whole_words(text, c.found)?;
+            Some(Candidate { found, ..c })
+        })
         .collect();
     let mut out = Vec::new();
     for joined in join(text, words) {
-        let grown = grow(text, joined)?;
-        if !trap(text, &grown)? {
+        let grown = grow(text, joined.found)?;
+        if !trap(text, &grown, joined.name)? {
             out.push(grown);
         }
     }
