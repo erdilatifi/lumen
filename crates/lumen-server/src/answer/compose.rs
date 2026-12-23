@@ -3,6 +3,7 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
+use lumen_core::injection::instruction_like;
 use lumen_core::types::LlmPolicy;
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use tokio::sync::mpsc;
@@ -29,7 +30,7 @@ pub(super) struct Draft {
     pub(super) generate_ms: f64,
 }
 
-fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
+fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Message> {
     let mut context = String::from("<sources>\n");
     for s in &retrieval.sources {
         let hit = retrieval
@@ -39,9 +40,12 @@ fn build_prompt(system: &str, retrieval: &Retrieval) -> Vec<Message> {
         let label = hit
             .map(|h| {
                 let mut l = h.document_uri.clone();
-                if !h.chunk.heading_path.is_empty() {
+                for heading in &h.chunk.heading_path {
+                    if scrubbing && instruction_like(heading) {
+                        continue;
+                    }
                     l.push_str(" > ");
-                    l.push_str(&h.chunk.heading_path.join(" > "));
+                    l.push_str(heading);
                 }
                 l
             })
@@ -70,7 +74,11 @@ impl Engine {
             .clone()
             .unwrap_or_else(|| pipeline.generation.provider.clone());
         let request = ChatRequest {
-            messages: build_prompt(&self.config.prompt(&pipeline.generation.prompt), retrieval),
+            messages: build_prompt(
+                &self.config.prompt(&pipeline.generation.prompt),
+                retrieval,
+                run.setup.scrubbing,
+            ),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,
