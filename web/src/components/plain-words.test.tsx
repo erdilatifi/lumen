@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
-const engineering = /retriev|chunk|embed|rerank|vector|pipeline|corpus|top.?k\b|top score|bm25|dense|ingest|\bindex|token|\bllm\b|\brag\b|\btrace/i;
+const engineering = /retriev|chunk|embed|rerank|vector|pipeline|corpus|top.?k\b|top score|bm25|dense|ingest|\bindex|token|\bllm\b|\brag\b|\btrace|abstention|breaker|provider|verifier|onnx|threshold|\bhash|yaml|hosted/i;
 const slow = { timeout: 8000 };
 
 const collection = { id: "c", name: "notes", llm_policy: "no_llm", document_count: 1, default_index_id: "i" };
@@ -35,7 +35,36 @@ function points() {
   return buffer;
 }
 
+const provider = { name: "groq", base_url: "https://api.groq.com/openai/v1", model: "llama", local: false, has_key: false, available: false, breaker: "half_open" };
+const settings = {
+  version: "0.0.0",
+  auth_required: false,
+  uptime_s: 60,
+  providers: [provider],
+  vector_backend: "sqlite",
+  calibration: { calibrated: false, target_risk: 0.05, threshold: 0.5, source: "default" },
+  pipeline: {
+    name: "default",
+    chunker: { kind: "recursive", max_tokens: 1, overlap_tokens: 0 },
+    embedder: "small",
+    retrieval: { dense_k: 1, keyword_k: 1, fused_k: 1 },
+    rerank: { enabled: false, model: "r", top_n: 1 },
+    pack: { budget_tokens: 1 },
+    verify: { enabled: false, model: "v" },
+  },
+};
+const system = {
+  hardware: { total_ram_mb: 8192, available_ram_mb: 4096, physical_cores: 4, logical_cores: 8, os: "windows", arch: "x86_64", execution_providers: ["cpu"] },
+  profile: { name: "lite", auto: "lite", source: "detected", overrides: [] },
+  runtime: { cpu_budget: 4, ort_threads: 2, tokio_threads: 2, rayon_threads: 2, ort_pool: 1, embed_batch: 8, embed_window_ms: 5, latency_budget_ms: 0, vector_bits: 8 },
+  quality: { verifier: "lexical", rerank: false, rerank_top_n: 0, reader: null },
+};
+
 const bodies: Record<string, unknown> = {
+  "/v1/settings": settings,
+  "/v1/system": system,
+  "/v1/keys": [],
+  "/v1/review/settings": { daily_budget: 10, default_daily_budget: 10, max_daily_budget: 1000 },
   "/v1/collections": [collection],
   "/v1/collections/c/indexes": [index],
   "/v1/collections/c/documents": [{ id: "d", uri: "garden.md", char_len: 4, revision: 1 }],
@@ -55,7 +84,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/corpus") => {
+const open = (to: "/" | "/corpus" | "/settings") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -127,6 +156,27 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     tab("Missing topics");
     await screen.findByText(/could not be answered well/, {}, slow);
     expect(words()).toEqual([]);
+  });
+
+  it("changes settings", async () => {
+    open("/settings");
+    await screen.findByRole("combobox", { name: "AI model use" }, slow);
+    await screen.findByText("AI services", {}, slow);
+    await screen.findByText("This computer", {}, slow);
+    await screen.findByText("When Lumen declines to answer", {}, slow);
+    await screen.findByText(/No keys\./, {}, slow);
+    expect(words()).toEqual([]);
+    expect(document.body).not.toHaveTextContent(/api\.groq\.com|Default pipeline|Threads/);
+  });
+
+  it("keeps the engineering settings behind the switch", async () => {
+    useApp.setState({ developerTools: true });
+    open("/settings");
+    await screen.findByText("Default pipeline", {}, slow);
+    await screen.findByText("Threads", {}, slow);
+    await screen.findByText("breaker half open", {}, slow);
+    await screen.findByText(/api\.groq\.com/, {}, slow);
+    await screen.findByText("Target risk", {}, slow);
   });
 
   it("jumps with the command palette", async () => {

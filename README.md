@@ -121,15 +121,15 @@ Without an LLM, answers are extractive: Lumen copies the best sentences from the
 
 ### The web app
 
-`lumen serve` hosts a web app. Its menu has three screens: Ask, Corpus and Settings. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
+`lumen serve` hosts a web app. Its menu has three screens: Ask, Documents and Settings. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
 
 | Screen | What you do there |
 | --- | --- |
-| **Ask** | Ask a question and watch the pipeline run: retrieve, pack, generate, verify, decide. Each sentence shows its verdict; the sources panel shows each passage with its dense and keyword ranks. |
-| **Trace** | Open any answer's trace: confidence, evidence coverage and timings, a chart of how each passage moved through dense, BM25 and fused ranking, and, with Developer tools on, a link to replay it in the Observatory. |
+| **Ask** | Ask a question and read the answer as it is written. Each sentence shows its verdict beside the sources. With Developer tools on, you also see the pipeline run (retrieve, pack, generate, verify, decide) and each passage's dense and keyword ranks. |
+| **Details** | Open any answer's details: confidence, evidence coverage and the sources used. With Developer tools on, also timings, a chart of how each passage moved through dense, BM25 and fused ranking, and a link to replay it in the Observatory. |
 | **Observatory** | Explore the index as a 3D map where every chunk sits by its embedding. Replay a query to light up its retrieved and cited evidence, overlay evaluation results, or switch to a 2D or table view. |
 | **Lab** | Compare pipelines on a leaderboard with confidence intervals and latency, inspect failures, manage test sets, fit calibration and edit prompts. |
-| **Corpus** | Manage collections, their LLM policy, documents and index variants; ingest new sources and read the gap report. |
+| **Documents** | Manage collections, what AI may read them and their documents; add files and see which topics your documents miss. With Developer tools on, also index variants. |
 | **Certify** | Review sampled answers blind as a named reviewer and flag unsupported sentences toward a certificate. |
 
 <div align="center">

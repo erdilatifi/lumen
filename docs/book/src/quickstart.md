@@ -70,7 +70,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### Ingest and ask
 
-In the web app: **Corpus** → create a collection → **Ingest**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Trace** to see how the answer was found.
+In the web app: **Documents** → create a collection → **Add files**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Details** to see how the answer was found.
 
 From a terminal:
 

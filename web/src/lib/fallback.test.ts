@@ -11,7 +11,8 @@ describe("fallbackHint", () => {
   });
 
   it("says a no LLM answer quotes the sources", () => {
-    expect(fallbackHint("extractive (no_llm)")).toContain("No LLM may read");
+    expect(fallbackHint("extractive (no_llm)")).toContain("No AI model may read");
+    expect(fallbackHint("extractive (llm_policy)")).not.toContain("LLM");
   });
 
   it("stays quiet when a model answered", () => {
