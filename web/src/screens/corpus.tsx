@@ -281,7 +281,7 @@ export default function CorpusScreen() {
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="04" title="Corpus" caption="Collections, ingestion, index variants, chunk boundaries and the gap report.">
+      <ScreenHeader index="02" title="Corpus" caption="Collections, ingestion, index variants, chunk boundaries and the gap report.">
         {collection && (
           <>
             <Stat label="Documents" value={collection.document_count.toLocaleString()} />

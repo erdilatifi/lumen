@@ -687,6 +687,7 @@ export interface components {
             curve?: components["schemas"]["CurvePoint"][];
             /** Format: float */
             retrieval_floor: number;
+            risk_kind?: components["schemas"]["RiskKind"];
             source: string;
             /** Format: float */
             target_risk: number;
@@ -1677,6 +1678,8 @@ export interface components {
             threshold?: number | null;
         };
         /** @enum {string} */
+        /** @enum {string} */
+        RiskKind: "marginal" | "selective";
         Role: "reader" | "editor" | "admin";
         RunResult: {
             config: unknown;

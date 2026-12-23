@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { contractHeadline, recalibrationDue } from "@/lib/contract";
+import { riskShare } from "@/lib/risk";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 
 const METRICS = [
@@ -233,10 +234,10 @@ function Calibration() {
         </CardHeader>
         <CardBody>
           {c.curve && c.curve.length > 1 ? (
-            <RiskCoverage curve={c.curve} target={c.target_risk} chosen={c.threshold} />
+            <RiskCoverage curve={c.curve} target={c.target_risk} share={riskShare(c.risk_kind)} chosen={c.threshold} />
           ) : (
             <Empty title="No calibration curve yet">
-              Run <code className="font-mono">lumen-lab calibrate</code> on a labelled split; it fits the confidence model, picks the threshold with conformal risk control and uploads the curve.
+              Run <code className="font-mono">lumen-lab calibrate</code> on a labelled split; it fits the confidence model, picks the threshold for your risk target and uploads the curve.
             </Empty>
           )}
         </CardBody>
@@ -244,13 +245,14 @@ function Calibration() {
       <Card>
         <CardHeader><CardTitle>Current decision rule</CardTitle></CardHeader>
         <CardBody className="space-y-2 font-mono text-xs">
-          <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)}</span></div>
+          <div className="flex justify-between"><span className="text-faint">target risk</span><span>{percent(c.target_risk)} {riskShare(c.risk_kind)}</span></div>
           <div className="flex justify-between"><span className="text-faint">threshold</span><span>{formatScore(c.threshold, 3)}</span></div>
           <div className="flex justify-between"><span className="text-faint">retrieval floor</span><span>{formatScore(c.retrieval_floor, 3)}</span></div>
           <div className="flex justify-between gap-4"><span className="text-faint">weights</span><span>top {formatScore(c.w_top, 2)} · gap {formatScore(c.w_gap, 2)} · cov {formatScore(c.w_coverage, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">bias</span><span>{formatScore(c.bias, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">cases</span><span>{c.calibration_cases}</span></div>
           <p className="pt-2 font-sans text-[11px] leading-5 text-muted">
+            {c.risk_kind !== "selective" && "Risk counts wrong answers over all questions, including refused ones, so the wrong share among answered questions is higher. "}
             The guarantee holds only for questions like the calibration set. With about 150 cases the bound is loose; the upper curve shows it.
           </p>
         </CardBody>
@@ -352,7 +354,7 @@ export default function LabScreen() {
 
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
+      <ScreenHeader index="05" title="Lab" caption="Test sets, experiments, the Pareto frontier, failures and calibration.">
         <Stat label="Experiments" value={list.length} />
         <Stat label="Configurations" value={results.length || "–"} />
         <Stat label="Eval sets" value={sets.data?.length ?? "–"} />

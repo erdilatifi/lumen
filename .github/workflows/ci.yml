@@ -6,8 +6,8 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   deny:
@@ -271,6 +271,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy lumen_lab
       - run: uv run pytest -q
+      - name: Third-party list matches the installed Python packages
+        run: uv run python -m lumen_lab.third_party --check
       - name: Portable trainer, resume equals no resume, on CPU torch
         run: |
           uv pip install torch==2.8.0 transformers==4.57.1 --index https://download.pytorch.org/whl/cpu
@@ -320,6 +322,15 @@ jobs:
       - name: Offset conformance, independent implementation
         run: node ../conformance/run.mjs
       - run: pnpm install --frozen-lockfile
+      - name: Third-party list is up to date
+        working-directory: python
+        run: python3 -m lumen_lab.third_party --check
+      - name: Every shipped part has a licence text or is named as having none
+        working-directory: python
+        run: >-
+          python3 -m lumen_lab.licence_texts "$RUNNER_TEMP/THIRD-PARTY-LICENSES.txt" --web
+          --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu
+          --target aarch64-apple-darwin --target x86_64-pc-windows-msvc
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build

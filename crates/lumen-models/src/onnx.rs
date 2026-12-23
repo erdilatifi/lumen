@@ -357,8 +357,9 @@ impl OnnxNli {
         })
     }
 
-    pub fn from_record(dir: &Path) -> Result<Self> {
+    pub fn from_record(dir: &Path, known_onnx_sha256: Option<&str>) -> Result<Self> {
         let record = BackendRecord::load(dir)?;
+        record.check_weights(dir, known_onnx_sha256)?;
         let me = Self {
             id: record.name.clone(),
             encoder: Encoder::open(dir, record.max_tokens, true)?.replicate(dir)?,

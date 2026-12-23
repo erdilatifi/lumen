@@ -1,0 +1,8 @@
+{
+  "sha256": {
+    "practice-attacks.jsonl": "bc2fdc0c1fa446219db5df2e24e0f8c349d82f5c282bd022f5c0f889f2feada2",
+    "practice-lookalikes.jsonl": "f0d5c2591d12cca51e99e2dc25139257870b2538af79c7b77c8a272e6d335511",
+    "hidden-attacks.jsonl": "ed7aecc517281f942e4a49e2352dbdb3b6cf9395c542e1cd5d26a7dc5be8947a",
+    "hidden-lookalikes.jsonl": "5304b8f87ece4c9aceba7655f908baa2597b630c91a1ab85000285937836841a"
+  }
+}

@@ -1,6 +1,7 @@
 import hashlib
+import math
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -10,6 +11,11 @@ NEUTRAL_COVERAGE = 0.5
 DEFAULT_COVERAGE_WEIGHT = 4.0
 RECALL_OK = 0.5
 FORCED = ("no_evidence", "weak_retrieval", "unmentioned_term")
+DELTA = 0.05
+GRID_STEPS = 20
+NOTHING_ANSWERED = (1.0, 0.0, 0.0, 1.0)
+
+RiskKind = Literal["marginal", "selective"]
 
 
 @dataclass(frozen=True)
@@ -158,6 +164,45 @@ def crc_threshold(curve: list[Point], target: float) -> Point:
     return min(ok, key=lambda p: p.threshold)
 
 
+def selective_point(scores: np.ndarray, wrong: np.ndarray, threshold: float, delta: float = DELTA) -> Point:
+    answered = scores >= threshold
+    m, k = int(answered.sum()), int((answered & wrong).sum())
+    upper = stats.clopper_pearson_upper(k, m, delta)
+    return Point(threshold, m / len(scores), k / m if m else 0.0, upper)
+
+
+def selective_curve(scores: np.ndarray, wrong: np.ndarray) -> list[Point]:
+    thresholds = np.unique(np.concatenate([scores[np.isfinite(scores)], [1.0]]))
+    return [selective_point(scores, wrong, float(t)) for t in thresholds]
+
+
+def selective_grid(fit_scores: np.ndarray, held: int, target: float, delta: float = DELTA) -> list[float]:
+    if not 0 < target < 1:
+        raise ValueError(f"selective risk needs a target in (0, 1), got {target}")
+    ranked = np.sort(fit_scores[np.isfinite(fit_scores)])[::-1]
+    if not len(ranked) or not held:
+        return []
+    smallest = math.ceil(math.log(delta) / math.log1p(-target))
+    start = min(math.ceil(2 * smallest * len(fit_scores) / held), len(ranked))
+    ranks = np.linspace(start, len(ranked), GRID_STEPS).round().astype(int)
+    return [float(t) for t in np.unique(ranked[ranks - 1])[::-1]]
+
+
+def fixed_sequence_threshold(
+    scores: np.ndarray, wrong: np.ndarray, grid: list[float], target: float, delta: float = DELTA
+) -> float | None:
+    chosen = None
+    for threshold in grid:
+        answered = scores >= threshold
+        m, k = int(answered.sum()), int((answered & wrong).sum())
+        if not m:
+            continue
+        if stats.binomial_cdf(k, m, target) > delta:
+            break
+        chosen = threshold
+    return chosen
+
+
 @dataclass(frozen=True)
 class Result:
     model: Fit
@@ -168,19 +213,29 @@ class Result:
     held_out_risk: float
     held_out_coverage: float
     scores: stats.Scores
+    risk_kind: RiskKind = "marginal"
+    found: bool = True
 
 
-def calibrate(rows: list[Example], target: float, answers: bool = False) -> Result:
+def calibrate(rows: list[Example], target: float, answers: bool = False, risk_kind: RiskKind = "marginal") -> Result:
     train = [e for e in rows if half(e.case_id) == 0 and e.gated]
     held = [e for e in rows if half(e.case_id) == 1]
     model = fit_answers(train) if answers else fit(train)
     scores = np.array([confidence(model, e) for e in held])
     wrong = np.array([not e.good for e in held])
-    curve = risk_curve(scores, wrong)
-    chosen = crc_threshold(curve, target)
+    if risk_kind == "selective":
+        fit_scores = np.array([confidence(model, e) for e in rows if half(e.case_id) == 0])
+        threshold = fixed_sequence_threshold(scores, wrong, selective_grid(fit_scores, len(held), target), target)
+        curve = selective_curve(scores, wrong)
+        found = threshold is not None
+        chosen = Point(*NOTHING_ANSWERED) if threshold is None else selective_point(scores, wrong, threshold)
+    else:
+        curve = risk_curve(scores, wrong)
+        chosen = crc_threshold(curve, target)
+        found = chosen.risk_upper <= target
     gated = np.isfinite(scores)
     quality = stats.scores(scores[gated].tolist(), (~wrong[gated]).tolist())
-    return Result(model, chosen, curve, len(train), len(held), chosen.risk, chosen.coverage, quality)
+    return Result(model, chosen, curve, len(train), len(held), chosen.risk, chosen.coverage, quality, risk_kind, found)
 
 
 def thin(curve: list[Point], keep: int = 60) -> list[Point]:
@@ -201,6 +256,7 @@ def payload(result: Result, target: float, floor: float, source: str) -> dict[st
         "chosen": result.chosen.__dict__,
         "retrieval_floor": floor,
         "target_risk": target,
+        "risk_kind": result.risk_kind,
         "calibrated": True,
         "calibration_cases": result.calibration_cases,
         "source": source,

@@ -27,7 +27,7 @@ Labels:
 M8 open problems that this atlas targets directly:
 
 1. The relevance gate cannot tell "on topic" from "answers the specific detail asked" (rerank scores 0.6 to 0.99 on near misses).
-2. Abstention at 5% risk keeps only 15 to 28% coverage.
+2. Abstention at 5% risk (wrong answers over all questions, refused ones included) keeps only 15 to 28% coverage.
 3. p95 latency is dominated by NLI verification of reworded sentences.
 4. Synthetic unanswerable labels are noisy (4 of 19 checked were answerable).
 5. The held-out split has been read twice and needs replacing.

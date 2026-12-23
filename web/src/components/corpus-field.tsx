@@ -14,6 +14,7 @@ import { exploreStyle, locateHits, normalisePoint, queryAnchor, reach, replayLin
 import { webglAvailable } from "@/observatory/palette";
 import { Plane } from "@/observatory/plane";
 import { Scene, type Core, type Scan } from "@/observatory/scene";
+import { useApp } from "@/state/app";
 import type { Flow } from "@/observatory/threads";
 
 const PACKED = 4;
@@ -73,6 +74,7 @@ export function CorpusField({
   onPickTag: (tag: string | null) => void;
 }) {
   const navigate = useNavigate();
+  const developerTools = useApp((s) => s.developerTools);
   const [gl] = useState(webglAvailable);
   const { meta, buffer } = useProjection(indexId);
   const palette = usePalette(meta.data?.clusters.length ?? 1);
@@ -267,15 +269,17 @@ export function CorpusField({
           <button type="button" onClick={() => setResetKey((k) => k + 1)} className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg">
             <Crosshair className="size-3" /> recentre
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              navigate(traceId ? { to: "/observatory", search: { trace: traceId, mode: "replay" } } : { to: "/observatory", search: { mode: "explore" } })
-            }
-            className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
-          >
-            observatory <ArrowUpRight className="size-3" />
-          </button>
+          {developerTools && (
+            <button
+              type="button"
+              onClick={() =>
+                navigate(traceId ? { to: "/observatory", search: { trace: traceId, mode: "replay" } } : { to: "/observatory", search: { mode: "explore" } })
+              }
+              className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
+            >
+              observatory <ArrowUpRight className="size-3" />
+            </button>
+          )}
         </span>
       </div>
 
