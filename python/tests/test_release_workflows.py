@@ -1,11 +1,15 @@
 import json
+import os
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from lumen_lab import reference
@@ -323,3 +327,138 @@ def test_ci_reference_audit_passes_on_the_committed_log() -> None:
     against = audit[audit.index("--against") + 1]
     assert reference.audit(against=against) == []
     assert reference.audit(against=against, heldout=False) != []
+
+
+def test_the_windows_program_is_signed_before_it_is_packaged() -> None:
+    build = steps(load("release.yml")["jobs"]["binaries"])
+    names = [step.get("name") or step.get("run", "") for step in build]
+    sign = names.index("Sign")
+    cargo = next(i for i, name in enumerate(names) if name.startswith("cargo build"))
+    assert cargo < sign < names.index("Package")
+    assert build[sign]["if"] == "runner.os == 'Windows'"
+    assert "deploy/release/sign_windows.ps1" in build[sign]["run"]
+    assert build[sign]["env"]["PUBLISHED"] == "${{ needs.meta.outputs.publish }}"
+    declared = load("release.yml")["on"]["workflow_call"]["secrets"]
+    passed = load("release-please.yml")["jobs"]["binaries"]["secrets"]
+    for secret in ("WINDOWS_SIGN_PFX", "WINDOWS_SIGN_PASSWORD"):
+        value = f"${{{{ secrets.{secret} }}}}"
+        assert build[sign]["env"][secret] == value
+        assert declared[secret] == {"required": False}
+        assert passed[secret] == value
+
+
+def test_a_preview_tag_is_not_published_as_the_latest_release() -> None:
+    publish = steps(load("release.yml")["jobs"]["publish"])
+    release = next(s for s in publish if s.get("uses", "").startswith("softprops/action-gh-release@"))
+    assert release["with"]["prerelease"] == "${{ contains(needs.meta.outputs.version, '-') }}"
+
+
+FAKE_TOOLS = """
+gh() {
+    if [ "$2" != view ]; then cat > edited.md && mv edited.md notes.md; return; fi
+    if [ -n "$VIEW_FAILS" ]; then return 1; fi
+    cat notes.md
+}
+python3() { "$PYTHON" "$@"; }
+"""
+
+
+def publish_step(name: str) -> dict:
+    publish = steps(load("release.yml")["jobs"]["publish"])
+    return next(s for s in publish if s.get("name") == name)
+
+
+def run_step(step: dict, folder: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    bash = shutil.which("bash")
+    assert bash
+    flags = ["--noprofile", "--norc", "-eo", "pipefail"] if step.get("shell") == "bash" else ["-e"]
+    return subprocess.run(
+        [bash, *flags, "-c", FAKE_TOOLS + step["run"]],
+        cwd=folder,
+        env={**os.environ, "PYTHON": Path(sys.executable).as_posix(), "TAG": "v1.2.0", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def publish_notes(folder: Path, notes: str, signed: str, view_fails: str = "") -> str:
+    step = publish_step("Say in the release notes when Windows is unsigned")
+    assert step["env"]["SIGNED"] == "${{ steps.windows.outputs.signed }}"
+    (folder / "notes.md").write_text(notes, encoding="utf-8", newline="\n")
+    result = run_step(step, folder, SIGNED=signed, NOTICE=step["env"]["NOTICE"], VIEW_FAILS=view_fails)
+    assert (result.returncode == 0) is not bool(view_fails), result.stderr
+    return (folder / "notes.md").read_text(encoding="utf-8")
+
+
+def test_an_unsigned_release_says_so_once_and_keeps_its_notes(tmp_path: Path) -> None:
+    first = publish_notes(tmp_path, "## Features\n\n* something\n", "false")
+    assert first.startswith("**The Windows program in this release is not signed.**")
+    assert "unknown publisher" in first
+    assert first.endswith("## Features\n\n* something\n")
+    again = publish_notes(tmp_path, first, "false")
+    assert again.count("not signed") == 1
+    assert "* something" in again
+
+
+def test_a_signed_release_carries_no_unsigned_notice(tmp_path: Path) -> None:
+    unsigned = publish_notes(tmp_path, "* something\n", "false")
+    signed = publish_notes(tmp_path, unsigned, "true")
+    assert "not signed" not in signed
+    assert "* something" in signed
+
+
+@pytest.mark.parametrize("signed", ["true", "false"])
+def test_release_notes_survive_a_failed_read(tmp_path: Path, signed: str) -> None:
+    assert publish_notes(tmp_path, "* something\n", signed, view_fails="yes") == "* something\n"
+
+
+def windows_archive(folder: Path, signature_size: int) -> None:
+    program = bytearray(512)
+    program[:2] = b"MZ"
+    program[60:64] = (128).to_bytes(4, "little")
+    program[152 + 148 : 152 + 152] = signature_size.to_bytes(4, "little")
+    program[152:154] = (0x20B).to_bytes(2, "little")
+    package = "lumen-v1.2.0-x86_64-pc-windows-msvc"
+    (folder / "dist").mkdir()
+    with zipfile.ZipFile(folder / "dist" / f"{package}.zip", "w") as archive:
+        archive.writestr(f"{package}/lumen.exe", bytes(program))
+
+
+@pytest.mark.parametrize(
+    ("signature_size", "certificate_set", "passes", "output"),
+    [
+        (4096, "true", True, "signed=true\n"),
+        (4096, "false", True, "signed=true\n"),
+        (0, "false", True, "signed=false\n"),
+        (0, "true", False, ""),
+    ],
+)
+def test_the_published_windows_program_is_checked_for_a_signature(
+    tmp_path: Path, signature_size: int, certificate_set: str, passes: bool, output: str
+) -> None:
+    step = publish_step("Check the Windows program's signature")
+    assert step["env"]["EXPECTED"] == "${{ secrets.WINDOWS_SIGN_PFX != '' }}"
+    windows_archive(tmp_path, signature_size)
+    (tmp_path / "output").touch()
+    result = run_step(step, tmp_path, EXPECTED=certificate_set, RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT="output")
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
+    assert (tmp_path / "output").read_text(encoding="utf-8") == output
+
+
+def test_the_signature_is_checked_before_anything_is_published() -> None:
+    publish = steps(load("release.yml")["jobs"]["publish"])
+    uses = [s.get("id") or s.get("uses", "").split("@")[0] for s in publish]
+    assert uses.index("windows") < uses.index("actions/attest-build-provenance")
+    assert uses.index("windows") < uses.index("softprops/action-gh-release")
+
+
+def test_the_signing_checks_run_on_windows() -> None:
+    workflow = load("desktop.yml")
+    job = workflow["jobs"]["signing"]
+    assert job["runs-on"] == "windows-latest"
+    assert any("pytest -q tests/test_sign_windows.py" in step.get("run", "") for step in steps(job))
+    for event in ("push", "pull_request"):
+        paths = workflow["on"][event]["paths"]
+        assert "deploy/release/sign_windows.ps1" in paths
+        assert "python/tests/test_sign_windows.py" in paths
