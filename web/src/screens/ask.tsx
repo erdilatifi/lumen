@@ -39,7 +39,7 @@ const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
 const PRINCIPLES = [
   { icon: Quote, title: "Cited", body: "Every sentence shows which of your documents it came from, and those sources appear first." },
   { icon: ShieldCheck, title: "Checked", body: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
-  { icon: ScanSearch, title: "Abstains", body: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing." },
+  { icon: ScanSearch, title: "Holds back", body: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing." },
 ];
 
 function highlight(text: string, needles: string[]) {
