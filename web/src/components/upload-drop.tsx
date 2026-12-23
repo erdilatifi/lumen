@@ -70,7 +70,7 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
       </div>
       {result && (
         <p className="text-xs text-muted">
-          {result.files ? `Uploaded ${result.files} file${result.files === 1 ? "" : "s"}; indexing runs in the jobs list.` : "Nothing to upload."}
+          {result.files ? `Uploaded ${result.files} file${result.files === 1 ? "" : "s"}; follow the progress in the list.` : "Nothing to upload."}
           {result.unsupported > 0 && ` Skipped ${result.unsupported} unsupported (images, Office files, binaries).`}
           {result.tooLarge > 0 && ` Skipped ${result.tooLarge} over the size limit.`}
         </p>

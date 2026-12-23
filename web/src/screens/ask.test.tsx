@@ -74,7 +74,7 @@ describe("AnswerPanel", () => {
   it("shows the refusal and hides the draft of an abstained answer", () => {
     const abstain: QueryEvent = { type: "abstain", reason: "unsupported_answer", confidence: 0.1, message: "Too weak." };
     show(run([retrieval, tokens, abstain, done({ status: "abstained", abstained: true })]));
-    expect(screen.getByText("Too weak.")).toBeInTheDocument();
+    expect(screen.getByText("Your documents do not support this answer well enough to show it.")).toBeInTheDocument();
     expect(screen.queryByText(/Kept sentence/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show unverified draft" }));
     expect(screen.getByText(/Kept sentence/)).toBeInTheDocument();

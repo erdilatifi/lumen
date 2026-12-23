@@ -2,7 +2,7 @@ import { ClipboardCheck, FlaskConical, Library, ListChecks, MessageSquareText, O
 
 export const screens = [
   { to: "/", label: "Ask", icon: MessageSquareText, key: "1", developer: false },
-  { to: "/corpus", label: "Corpus", icon: Library, key: "2", developer: false },
+  { to: "/corpus", label: "Documents", icon: Library, key: "2", developer: false },
   { to: "/settings", label: "Settings", icon: Settings, key: "3", developer: false },
   { to: "/observatory", label: "Observatory", icon: Orbit, key: "4", developer: true },
   { to: "/lab", label: "Lab", icon: FlaskConical, key: "5", developer: true },
