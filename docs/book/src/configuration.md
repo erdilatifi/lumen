@@ -83,7 +83,7 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | `LUMEN_TAGGER` | unset | A token tagger that adds name and address redactions before claims are shared: `onnx:<folder>`, or a folder name under `taggers/` in the models directory. If it is set and cannot load or run, nothing is shared. See [learned redaction](cli.md#learned-redaction). |
 | `LUMEN_WEB_DIR` | `web/dist` next to `configs/` | The built web app. Without it the server answers the API only. |
 | `LUMEN_PIPELINE` | `default` | Pipeline for new collections. |
-| `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. A `named_only` provider joins the order when it is named here. |
+| `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the order. A `named_only` provider joins the order when it is named here. |
 | `LUMEN_NO_LLM` | off | `1` or `true` lets no LLM, local or hosted, read any collection; answers are extractive. Same as `--no-llm`. See [no-LLM mode](security.md#no-llm-mode). |
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
 | `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. A burst of a quarter of the rate (at least 10) passes at once; over it the answer is `429` with `Retry-After`. |
@@ -177,7 +177,7 @@ Pruning runs at start and then hourly while the server or the proxy runs. It nev
 
 ## Providers
 
-`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. A provider with `named_only: true`, such as the `mock` stand-in, is left out of the order and used only when a request, a pipeline, `--provider` or `LUMEN_LLM_PROVIDER` names it. A model is connected when a provider has its key or a local server answers at its `base_url`; with none connected, asking fails with [`no model connected`](api.md#no-model-connected). With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
+`configs/providers.yaml` lists LLM endpoints in the order they are tried. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. A provider with `named_only: true`, such as the `mock` stand-in, is left out of the order and used only when a request, a pipeline, `--provider` or `LUMEN_LLM_PROVIDER` names it. A model is connected when a provider has its key or a local server answers at its `base_url`; with none connected, asking fails with [`no model connected`](api.md#no-model-connected). The provider `default` is the first one that can be used: a local server from this file that is not running, and has not answered since Lumen started, counts as not connected and is passed over. A provider that is connected and then fails is never replaced by another one without asking. The answer says what happened and names the next model that the policy allows, and the user decides. Hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:
@@ -190,6 +190,12 @@ providers:
     model: qwen/qwen3.8-27b
     api_key_env: GROQ_API_KEY
 ```
+
+### Connections added while Lumen runs
+
+The owner, or an admin key in group `*`, can add, change and remove connections through [`/v1/connections`](api.md#connections) without a restart. They come before the providers of this file, in the order they were added, and one that failed its test is used only when it is named by its id. The key is kept in the keychain of the computer ([ADR 0030](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0030-connection-keys-in-the-keychain.md)). `lumen serve` loads the saved connections at start; the other commands, such as `lumen ask`, use only this file and the environment.
+
+An address given for a connection must be a public `https` address, or a server on this computer, which only the owner may connect. A model server elsewhere in your own network has to be listed in this file.
 
 ### Provider kinds
 
@@ -228,9 +234,9 @@ providers:
     api_key_env: AZURE_OPENAI_API_KEY
 ```
 
-An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so the answer falls back like any other provider failure.
+An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so it is reported like any other provider failure.
 
-A collection with the `local_only` policy only uses providers marked `local: true`. When a connected model fails to answer, or the policy keeps every connected model away, Lumen falls back to an extractive answer: up to three quotes from the retrieved passages that best match the question, each a whole prose sentence and at most one of them a complete code line ([exact evidence](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0015-exact-evidence-for-quotes-and-code-lines.md)), or an abstention when nothing matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
+A collection with the `local_only` policy only uses providers marked `local: true`. When a connected model fails to answer, Lumen says so in a `model_failed` event. Then, and when the policy keeps every connected model away, it gives an extractive answer: up to three quotes from the retrieved passages that best match the question, each a whole prose sentence and at most one of them a complete code line ([exact evidence](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0015-exact-evidence-for-quotes-and-code-lines.md)), or an abstention when nothing matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
 
 ## Pipelines
 

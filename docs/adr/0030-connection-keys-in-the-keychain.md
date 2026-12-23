@@ -1,6 +1,6 @@
 # 0030. Keys of connections live in the keychain of the computer
 
-Status: accepted (built 2026-12-23; no route uses it yet)
+Status: accepted (built 2026-12-23)
 
 ## Context
 
@@ -30,7 +30,7 @@ A connection to a model provider needs a key. `lumen.db` is copied before upgrad
 ## Consequences
 
 - A backup or a copy of the data folder holds no key of a connection. After a move to another computer the keys have to be entered again.
-- Text that a caller puts in the label, the provider, the path of the address or the capabilities of a connection is stored as it is. A route must not put a key there.
+- Text that a caller puts in the label, the provider, the path of the address or the capabilities of a connection is stored as it is. The connection routes refuse text that contains the key.
 - `Cargo.lock` has 32 more packages, most of them for D-Bus on Linux.
 
 ## Not tested

@@ -86,10 +86,7 @@ impl Engine {
                 }
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
-                    if matches!(e, Error::Upstream(_)) {
-                        self.report_failed_model(&provider, policy, e.to_string(), tx)
-                            .await;
-                    }
+                    self.report_failed_model(&provider, policy, &e, tx).await;
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
@@ -119,9 +116,13 @@ impl Engine {
         &self,
         provider: &str,
         policy: LlmPolicy,
-        message: String,
+        error: &Error,
         tx: &mpsc::Sender<QueryEvent>,
     ) {
+        let Error::Upstream(message) = error else {
+            return;
+        };
+        let message = message.clone();
         let next = self.llm.next_after(provider, policy).await;
         let _ = tx.send(QueryEvent::ModelFailed { message, next }).await;
     }
@@ -160,7 +161,7 @@ impl Engine {
                 }
                 Err(e) => {
                     if let Some(served) = &generation.served {
-                        self.report_failed_model(served, generation.policy, e.to_string(), tx)
+                        self.report_failed_model(served, generation.policy, &e, tx)
                             .await;
                     }
                     failed = Some(e.to_string());
