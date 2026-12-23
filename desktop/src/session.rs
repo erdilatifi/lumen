@@ -1,6 +1,9 @@
 use std::io;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use tauri::Url;
 
 use crate::pages;
 
@@ -26,9 +29,27 @@ impl Secret {
 }
 
 #[derive(Clone, Default)]
-pub struct Session(Arc<Mutex<Option<(SocketAddr, Secret)>>>);
+pub struct Session {
+    server: Arc<Mutex<Option<(SocketAddr, Secret)>>>,
+    on_server_page: Arc<AtomicBool>,
+}
 
 impl Session {
+    pub fn loading(&self, url: &Url) {
+        if pages::on_loopback(url) {
+            self.on_server_page.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub fn loaded(&self, url: &Url) {
+        self.on_server_page
+            .store(pages::on_loopback(url), Ordering::SeqCst);
+    }
+
+    pub fn shows_server_page(&self) -> bool {
+        self.on_server_page.load(Ordering::SeqCst)
+    }
+
     pub fn open(&self, address: SocketAddr, secret: Secret) {
         *self.current() = Some((address, secret));
     }
@@ -55,7 +76,7 @@ impl Session {
     }
 
     fn current(&self) -> MutexGuard<'_, Option<(SocketAddr, Secret)>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.server.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

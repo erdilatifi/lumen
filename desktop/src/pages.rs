@@ -21,8 +21,12 @@ pub fn belongs_to_lumen(url: &str, server: Option<SocketAddr>) -> bool {
         || server.is_some_and(|server| on_server(url, server))
 }
 
+pub fn on_loopback(url: &Url) -> bool {
+    url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
+}
+
 pub fn parked(local: &Url, current: &Url) -> Option<Url> {
-    if current.scheme() != "http" || current.host_str() != Some("127.0.0.1") {
+    if !on_loopback(current) {
         return None;
     }
     let back = match current.query() {

@@ -14,6 +14,7 @@ use crate::server::Server;
 use crate::session::Session;
 
 const START_LIMIT: Duration = Duration::from_secs(120);
+const LEAVE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 const LOCAL_PAGE: &str = if cfg!(windows) {
     "http://tauri.localhost/index.html"
@@ -82,6 +83,9 @@ impl Keeper {
                 break;
             }
             self.leave_web_app();
+            if !left_server_page(&self.session, &self.stopped, LEAVE_LIMIT) {
+                return;
+            }
         }
         self.logs.note("gave up");
         self.show_failure();
@@ -162,10 +166,50 @@ impl Keeper {
     }
 }
 
+fn left_server_page(session: &Session, stopped: &Receiver<()>, limit: Duration) -> bool {
+    let asked = Instant::now();
+    while session.shows_server_page() && asked.elapsed() < limit {
+        if stopped.recv_timeout(POLL) != Err(RecvTimeoutError::Timeout) {
+            return false;
+        }
+    }
+    true
+}
+
 fn free_saved_port(file: &Path) -> u16 {
     std::fs::read_to_string(file)
         .ok()
         .and_then(|text| text.parse().ok())
         .filter(|port| TcpListener::bind((Ipv4Addr::LOCALHOST, *port)).is_ok())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_server_waits_until_the_window_has_left_the_stopped_one() {
+        let session = Session::default();
+        let (stop, stopped) = channel();
+        let server = Url::parse("http://127.0.0.1:7700/").unwrap();
+        let local = Url::parse("http://tauri.localhost/index.html?back=%2F").unwrap();
+        session.loading(&server);
+        session.loaded(&server);
+        let window = session.clone();
+        let parking = local.clone();
+        let loads = std::thread::spawn(move || {
+            window.loading(&parking);
+            std::thread::sleep(3 * POLL);
+            window.loaded(&parking);
+        });
+        let asked = Instant::now();
+        assert!(left_server_page(&session, &stopped, LEAVE_LIMIT));
+        assert!(asked.elapsed() >= 3 * POLL && !session.shows_server_page());
+        loads.join().unwrap();
+
+        session.loading(&server);
+        stop.send(()).unwrap();
+        assert!(!left_server_page(&session, &stopped, LEAVE_LIMIT));
+    }
 }

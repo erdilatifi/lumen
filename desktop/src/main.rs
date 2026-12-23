@@ -48,7 +48,10 @@ fn main() {
                 })
                 .on_download(|_, _| true)
                 .on_page_load(move |window, page| {
-                    if page.event() == PageLoadEvent::Finished {
+                    if page.event() == PageLoadEvent::Started {
+                        handed.loading(page.url());
+                    } else {
+                        handed.loaded(page.url());
                         if let Some(script) = handed.hand_over(page.url().as_str())
                             && window.eval(script).is_err()
                         {
