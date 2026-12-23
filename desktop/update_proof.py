@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from proof import App, servers, wait_until
 from tray_proof import KEEP_RUNNING, Attributes, Screen, Tray, ended, hidden
@@ -168,11 +169,14 @@ class Computer:
         app = subprocess.Popen([self.image, *arguments], env=self.environment, start_new_session=True)
         self.apps.append(app)
 
-    def step(self) -> str:
+    def state(self) -> dict[str, Any]:
         try:
-            return json.loads((self.folder / "data-before-update/state.json").read_text())["step"]
+            return json.loads((self.folder / "data-before-update/state.json").read_text())
         except (OSError, ValueError):
-            return ""
+            return {}
+
+    def step(self) -> str:
+        return self.state().get("step", "")
 
     def database(self) -> str:
         try:
@@ -182,9 +186,6 @@ class Computer:
 
     def started(self) -> list[str]:
         return self.starts.read_text().splitlines()
-
-    def new_starts(self) -> int:
-        return sum(start.startswith("new") for start in self.started())
 
     def noted(self, line: str) -> bool:
         log = self.data / "desktop.log"
@@ -293,19 +294,21 @@ def never_ends(program: Path, folder: Path, keyboard: Keyboard) -> None:
     try:
         keyboard.answer(RETURN)
         keyboard.answer(RETURN)
-        for start in (1, 2, 3):
-            wait_until(f"start {start} of the new version", 30, lambda count=start: computer.new_starts() == count)
+        for tried in (1, 2, 3):
+            wait_until(f"try {tried}", 30, lambda count=tried: computer.state().get("starts_tried") == count)
             computer.kill()
             computer.start()
         wait_until("the update to be undone", 60, lambda: computer.step() == "returned")
         is_back(computer)
         keyboard.answer(RETURN)
         wait_until("the update to be forgotten", 10, lambda: computer.step() == "")
+        before = len(computer.started())
         computer.kill()
         computer.start()
         is_back(computer)
         time.sleep(2)
-        assert computer.new_starts() == 3 and not questions(keyboard.screen), "the update began again"
+        assert computer.started()[before:] == ["old "], "the update began again"
+        assert not questions(keyboard.screen), "the broken version was offered again"
         print("killed in each of 3 first starts: the old version and its data came back and stayed")
     finally:
         computer.kill()
