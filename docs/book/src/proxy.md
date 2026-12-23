@@ -92,6 +92,8 @@ A request can choose its own collections with the header `X-Lumen-Collections: h
 
 The collection's policy decides whether its text may leave the machine. A `local_only` collection is refused, at start and per request, when `--upstream` is not on this machine; a `no_llm` collection is never used. Allow a hosted model with `lumen ingest PATH --collection NAME --policy remote_allowed`.
 
+With `generation.scrub_instructions = true` in the pipeline, instruction-like sentences are removed from retrieved passages before they reach the model or the checker, a matching file name or address is left out of the passage's header, and a passage with no text left is not added. `lumen.sources` and the footer still name the document. Evidence that the request itself carries is forwarded unchanged.
+
 ### Citations
 
 Every reply that used retrieval lists its sources in `lumen.sources`: `id`, `collection`, `document_id`, `uri`, `title`, `revision`, `start`, `end` (character offsets in the document) and `score`. `lumen.collections` names the collections searched, and `lumen.evidence.retrieved` counts the passages added. In `--mode annotate` the text also ends with a footer:
