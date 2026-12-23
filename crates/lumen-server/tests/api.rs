@@ -3899,3 +3899,56 @@ async fn a_lost_client_is_dropped_and_a_stopping_server_ends_the_rest() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn an_open_stream_follows_a_change_to_the_keys_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let open = engine.store.collection("docs").unwrap().unwrap().id;
+    let restricted = engine
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap()
+        .id;
+    engine
+        .store
+        .set_read_groups(&restricted, &["hr".into()])
+        .unwrap();
+    let (id, secret) = key(&engine, "moved", &["hr"]);
+    let mut window = listen(&engine, Some(&secret)).await;
+    resync(&mut window).await;
+    engine.events.publish(job_in(Some(&restricted), "before"));
+    assert_eq!(event(&mut window).await["job_id"], "before");
+    engine.store.set_key_groups(&id, &["eng".into()]).unwrap();
+    engine.events.publish(job_in(Some(&restricted), "after"));
+    engine.events.publish(job_in(Some(&open), "public"));
+    assert_eq!(event(&mut window).await["job_id"], "public");
+}
+
+#[tokio::test]
+async fn one_key_cannot_hold_streams_without_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, greedy) = key(&engine, "greedy", &["eng"]);
+    let (_, other) = key(&engine, "other", &["eng"]);
+    let app = lumen_server::api::router(engine.clone());
+    let open = |secret: &str| {
+        app.clone().oneshot(
+            Request::get("/v1/events")
+                .header("authorization", format!("Bearer {secret}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    let mut held = Vec::new();
+    for _ in 0..32 {
+        let response = open(&greedy).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        held.push(response);
+    }
+    let refused = open(&greedy).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(open(&other).await.unwrap().status(), StatusCode::OK);
+    held.pop();
+    assert_eq!(open(&greedy).await.unwrap().status(), StatusCode::OK);
+}

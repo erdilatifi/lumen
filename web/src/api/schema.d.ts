@@ -1707,8 +1707,8 @@ export interface components {
             threshold?: number | null;
         };
         /** @enum {string} */
-        /** @enum {string} */
         RiskKind: "marginal" | "selective";
+        /** @enum {string} */
         Role: "reader" | "editor" | "admin";
         RunResult: {
             config: unknown;
@@ -2551,6 +2551,13 @@ export interface operations {
                 content: {
                     "text/event-stream": components["schemas"]["AppEvent"];
                 };
+            };
+            /** @description this key already holds its limit of open streams */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

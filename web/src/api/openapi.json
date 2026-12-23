@@ -621,6 +621,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "this key already holds its limit of open streams"
           }
         }
       }

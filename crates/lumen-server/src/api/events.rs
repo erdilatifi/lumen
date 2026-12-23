@@ -1,25 +1,36 @@
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::Extension;
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::stream::Stream;
 use lumen_core::events::AppEvent;
 use tokio::sync::broadcast::{self, Receiver, Sender, error::RecvError};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::access::Caller;
+use crate::api::error::ApiError;
 use crate::engine::Engine;
 
 const BACKLOG: usize = 256;
 const HEARTBEAT: Duration = Duration::from_secs(15);
+const STREAMS_PER_CALLER: usize = 32;
 
-pub struct EventHub(Mutex<Option<Sender<AppEvent>>>);
+pub struct EventHub {
+    sender: Mutex<Option<Sender<AppEvent>>>,
+    seats: Mutex<HashMap<String, Arc<Semaphore>>>,
+}
 
 impl Default for EventHub {
     fn default() -> Self {
-        Self(Mutex::new(Some(broadcast::channel(BACKLOG).0)))
+        Self {
+            sender: Mutex::new(Some(broadcast::channel(BACKLOG).0)),
+            seats: Default::default(),
+        }
     }
 }
 
@@ -46,32 +57,55 @@ impl EventHub {
     }
 
     fn sender(&self) -> MutexGuard<'_, Option<Sender<AppEvent>>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.sender.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn seat(&self, principal: String) -> Option<OwnedSemaphorePermit> {
+        self.seats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(principal)
+            .or_insert_with(|| Arc::new(Semaphore::new(STREAMS_PER_CALLER)))
+            .clone()
+            .try_acquire_owned()
+            .ok()
     }
 }
 
 #[utoipa::path(get, path = "/v1/events",
-    responses((status = 200, description = "text/event-stream of AppEvent; resync means: read the present state again", body = AppEvent, content_type = "text/event-stream")))]
+    responses(
+        (status = 200, description = "text/event-stream of AppEvent; resync means: read the present state again", body = AppEvent, content_type = "text/event-stream"),
+        (status = 429, description = "this key already holds its limit of open streams")
+    ))]
 pub async fn events(
     State(engine): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    let seat = engine.events.seat(caller.principal()).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many open event streams; close one first",
+        )
+    })?;
     let receiver = engine.events.subscribe();
-    Sse::new(follow(engine, caller, receiver)).keep_alive(KeepAlive::new().interval(HEARTBEAT))
+    Ok(Sse::new(follow(engine, caller, receiver, seat))
+        .keep_alive(KeepAlive::new().interval(HEARTBEAT)))
 }
 
 fn follow(
     engine: Arc<Engine>,
     caller: Caller,
     mut receiver: Receiver<AppEvent>,
+    seat: OwnedSemaphorePermit,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     async_stream::stream! {
+        let _seat = seat;
         yield frame(&AppEvent::Resync);
         loop {
             let next = tokio::time::timeout(HEARTBEAT, receiver.recv()).await;
-            if !engine.still_admits(&caller) {
+            let Some(caller) = engine.current(&caller) else {
                 break;
-            }
+            };
             match next {
                 Ok(Ok(event)) if shows(&engine, &caller, &event) => yield frame(&event),
                 Ok(Err(RecvError::Lagged(_))) => {

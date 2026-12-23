@@ -117,13 +117,20 @@ impl Engine {
         self.config.require_auth || self.store.active_key_count().unwrap_or(0) > 0
     }
 
-    pub fn still_admits(&self, caller: &Caller) -> bool {
+    pub fn current(&self, caller: &Caller) -> Option<Caller> {
         match caller {
-            Caller::Owner => !self.requires_key(),
+            Caller::Owner => (!self.requires_key()).then_some(Caller::Owner),
             Caller::Key { id, .. } => self
                 .store
                 .api_keys()
-                .is_ok_and(|keys| keys.iter().any(|k| &k.id == id && !k.revoked)),
+                .ok()?
+                .into_iter()
+                .find(|k| &k.id == id && !k.revoked)
+                .map(|k| Caller::Key {
+                    id: k.id,
+                    groups: k.groups,
+                    role: k.role,
+                }),
         }
     }
 
