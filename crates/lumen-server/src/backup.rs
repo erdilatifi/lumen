@@ -9,8 +9,6 @@ use lumen_core::{Error, Result, now_ms};
 use lumen_store::Store;
 
 use crate::engine::Engine;
-use crate::proxy::gate::TOKEN_FILE;
-use crate::share::KEY_FILE;
 
 const KEPT: usize = 7;
 const CHECK_EVERY: Duration = Duration::from_secs(600);
@@ -18,6 +16,7 @@ const LEASE: &str = "backup";
 const LEASE_MS: i64 = 60_000;
 const PREFIX: &str = "lumen-";
 const PARTIAL: &str = "partial";
+pub const MARKER: &str = "lumen-daily-backup";
 const NOT_COPIED: [&str; 5] = [
     "lumen.db",
     "lumen.db-wal",
@@ -25,7 +24,7 @@ const NOT_COPIED: [&str; 5] = [
     "backups",
     "owners",
 ];
-const NOT_SAVED_DAILY: [&str; 3] = [KEY_FILE, TOKEN_FILE, "scratch"];
+const SAVED_DAILY: [&str; 3] = ["indexes", "calibration.json", "calibrations.json"];
 
 pub fn folder() -> Option<PathBuf> {
     std::env::var_os("LUMEN_BACKUP_DIR")
@@ -78,39 +77,46 @@ pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&OsStr) -> bool) -> Resul
 }
 
 fn daily(store: &Store, data_dir: &Path, dir: &Path, now: i64) -> Result<Option<PathBuf>> {
+    fs::create_dir_all(dir)?;
+    let data = data_dir.canonicalize()?;
+    if dir.canonicalize()?.starts_with(&data) {
+        return Err(inside_data(dir));
+    }
+    let source = data.to_string_lossy();
     let target = dir.join(format!("{PREFIX}{}", &iso_time(now)[..10]));
     if target.exists() {
-        return Ok(None);
+        return if made_from(&target, &source) {
+            Ok(None)
+        } else {
+            Err(in_the_way(&target))
+        };
     }
     let owner = lumen_store::new_id();
     let _alive = store.hold(&owner);
     if !store.try_lease(LEASE, &owner, now, LEASE_MS)? {
         return Ok(None);
     }
-    let saved = save(store, data_dir, &target);
+    let saved =
+        remove_unfinished(dir, &source).and_then(|()| save(store, data_dir, &source, &target));
     store.release_lease(LEASE, &owner)?;
     let saved = saved?;
     if saved {
-        prune(dir)?;
+        prune(dir, &source, &target)?;
     }
     Ok(saved.then_some(target))
 }
 
-fn save(store: &Store, data_dir: &Path, target: &Path) -> Result<bool> {
+fn save(store: &Store, data_dir: &Path, source: &str, target: &Path) -> Result<bool> {
     let indexes = index_dirs(data_dir)?;
     let Some(_locks) = lock_all(&indexes)? else {
         return Ok(false);
     };
     let partial = target.with_extension(PARTIAL);
-    if partial.exists() {
-        fs::remove_dir_all(&partial)?;
+    fs::create_dir_all(&partial)?;
+    if fs::read_dir(&partial)?.next().is_some() {
+        return Err(in_the_way(&partial));
     }
-    let saved = snapshot(store, data_dir, &partial, &|name| {
-        listed(&NOT_COPIED, name)
-            || listed(&NOT_SAVED_DAILY, name)
-            || Path::new(name).extension() == Some(OsStr::new("lock"))
-    })
-    .and_then(|_| {
+    let saved = fill(store, data_dir, source, &partial).and_then(|()| {
         if index_dirs(data_dir)? != indexes {
             return Err(Error::Invalid(
                 "an index was added or removed during the copy".into(),
@@ -118,10 +124,48 @@ fn save(store: &Store, data_dir: &Path, target: &Path) -> Result<bool> {
         }
         Ok(fs::rename(&partial, target)?)
     });
-    if saved.is_err() && partial.exists() {
+    if saved.is_err() {
         fs::remove_dir_all(&partial)?;
     }
     saved.map(|()| true)
+}
+
+fn fill(store: &Store, data_dir: &Path, source: &str, dest: &Path) -> Result<()> {
+    fs::write(dest.join(MARKER), source)?;
+    store.backup_into(&dest.join("lumen.db"))?;
+    for name in SAVED_DAILY {
+        let from = data_dir.join(name);
+        if from.is_dir() {
+            copy_tree(&from, &dest.join(name), &|name| {
+                Path::new(name).extension() == Some(OsStr::new("lock"))
+            })?;
+        } else if from.is_file() {
+            fs::copy(&from, dest.join(name))?;
+        }
+    }
+    flush_to_disk(dest)
+}
+
+fn flush_to_disk(path: &Path) -> Result<()> {
+    if path.is_dir() {
+        for entry in fs::read_dir(path)? {
+            flush_to_disk(&entry?.path())?;
+        }
+    } else if !fs::metadata(path)?.permissions().readonly() {
+        OpenOptions::new().write(true).open(path)?.sync_all()?;
+    }
+    Ok(())
+}
+
+fn inside_data(dir: &Path) -> Error {
+    Error::Invalid(format!("{} is inside the data directory", dir.display()))
+}
+
+fn in_the_way(path: &Path) -> Error {
+    Error::Invalid(format!(
+        "{} was not made by the daily backup of this data directory, so nothing was saved",
+        path.display()
+    ))
 }
 
 fn snapshot(
@@ -132,10 +176,7 @@ fn snapshot(
 ) -> Result<u64> {
     fs::create_dir_all(dest)?;
     if dest.canonicalize()?.starts_with(data_dir.canonicalize()?) {
-        return Err(Error::Invalid(format!(
-            "{} is inside the data directory",
-            dest.display()
-        )));
+        return Err(inside_data(dest));
     }
     store.backup_into(&dest.join("lumen.db"))?;
     copy_tree(data_dir, dest, skip)
@@ -153,6 +194,7 @@ fn index_dirs(data_dir: &Path) -> Result<Vec<PathBuf>> {
     let mut dirs = fs::read_dir(indexes)?
         .map(|entry| Ok(entry?.path()))
         .collect::<Result<Vec<_>>>()?;
+    dirs.retain(|path| path.is_dir());
     dirs.sort();
     Ok(dirs)
 }
@@ -174,26 +216,41 @@ fn lock_all(indexes: &[PathBuf]) -> Result<Option<Vec<File>>> {
     Ok(Some(locks))
 }
 
-fn prune(dir: &Path) -> Result<()> {
-    let mut days = Vec::new();
+fn made_from(path: &Path, source: &str) -> bool {
+    fs::read_to_string(path.join(MARKER)).is_ok_and(|marker| marker == source)
+}
+
+fn own_folders(dir: &Path, source: &str) -> Result<Vec<PathBuf>> {
+    let mut own = Vec::new();
     for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        let is_daily = path
+        let entry = entry?;
+        let path = entry.path();
+        let dated = path
             .file_stem()
             .and_then(OsStr::to_str)
             .and_then(|stem| stem.strip_prefix(PREFIX))
             .is_some_and(|day| day.len() == 10 && parse_time(day).is_some());
-        if !is_daily || !path.is_dir() {
-            continue;
-        }
-        match path.extension() {
-            None => days.push(path),
-            Some(extension) if extension == PARTIAL => fs::remove_dir_all(path)?,
-            Some(_) => {}
+        if dated && entry.file_type()?.is_dir() && made_from(&path, source) {
+            own.push(path);
         }
     }
-    days.sort();
-    for old in &days[..days.len().saturating_sub(KEPT)] {
+    Ok(own)
+}
+
+fn remove_unfinished(dir: &Path, source: &str) -> Result<()> {
+    for path in own_folders(dir, source)? {
+        if path.extension() == Some(OsStr::new(PARTIAL)) {
+            fs::remove_dir_all(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn prune(dir: &Path, source: &str, just_saved: &Path) -> Result<()> {
+    let mut older = own_folders(dir, source)?;
+    older.retain(|path| path.extension().is_none() && path != just_saved);
+    older.sort();
+    for old in &older[..older.len().saturating_sub(KEPT - 1)] {
         fs::remove_dir_all(old)?;
     }
     Ok(())
@@ -258,7 +315,10 @@ mod tests {
     fn only_the_newest_seven_are_kept_and_other_folders_are_left_alone() {
         let setup = Setup::new();
         fs::create_dir_all(setup.saved().join("photos")).unwrap();
-        fs::create_dir_all(setup.saved().join("lumen-2000-01-01.partial")).unwrap();
+        let unfinished = setup.saved().join("lumen-2000-01-01.partial");
+        fs::create_dir_all(&unfinished).unwrap();
+        let source = setup.data().canonicalize().unwrap();
+        fs::write(unfinished.join(MARKER), source.to_string_lossy().as_bytes()).unwrap();
         for day in 0..9 {
             setup.daily(NOW + day * DAY_MS).unwrap().unwrap();
         }
@@ -274,7 +334,7 @@ mod tests {
         let writing = File::create(setup.data().join("indexes/one/write.lock")).unwrap();
         writing.lock().unwrap();
         assert_eq!(setup.daily(NOW).unwrap(), None);
-        assert!(!setup.saved().exists());
+        assert!(setup.names().is_empty());
         drop(writing);
         assert!(setup.daily(NOW).unwrap().is_some());
     }
@@ -295,6 +355,81 @@ mod tests {
     }
 
     #[test]
+    fn folders_it_did_not_make_are_never_removed() {
+        let setup = Setup::new();
+        let other = Setup::new();
+        let theirs = [
+            "lumen-2000-01-01",
+            "lumen-2000-01-02.partial",
+            "lumen-2000-01-03",
+        ];
+        daily(&other.store, &other.data(), &setup.saved(), 0).unwrap();
+        fs::rename(
+            setup.saved().join("lumen-1970-01-01"),
+            setup.saved().join(theirs[2]),
+        )
+        .unwrap();
+        for name in &theirs[..2] {
+            fs::create_dir_all(setup.saved().join(name)).unwrap();
+            fs::write(setup.saved().join(name).join("mine"), "m").unwrap();
+        }
+        for day in 0..9 {
+            setup.daily(NOW + day * DAY_MS).unwrap().unwrap();
+        }
+        let names = setup.names();
+        for name in theirs {
+            assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+        }
+        assert_eq!(names.len(), KEPT + theirs.len(), "{names:?}");
+    }
+
+    #[test]
+    fn a_folder_in_the_place_of_todays_backup_is_reported_and_kept() {
+        for name in ["lumen-2024-10-04", "lumen-2024-10-04.partial"] {
+            let setup = Setup::new();
+            let mine = setup.saved().join(name).join("mine");
+            fs::create_dir_all(mine.parent().unwrap()).unwrap();
+            fs::write(&mine, "m").unwrap();
+            assert!(setup.daily(NOW).is_err(), "{name}");
+            assert!(mine.is_file(), "{name}");
+            assert_eq!(setup.names(), [name]);
+        }
+    }
+
+    #[test]
+    fn only_the_database_indexes_and_calibration_are_saved() {
+        let setup = Setup::new();
+        for name in [".env", "proxy.token.new", "my.token", "share.key.old"] {
+            fs::write(setup.data().join(name), "secret").unwrap();
+        }
+        fs::write(setup.data().join("calibrations.json"), "{}").unwrap();
+        let saved = setup.daily(NOW).unwrap().unwrap();
+        for name in [".env", "proxy.token.new", "my.token", "share.key.old"] {
+            assert!(!saved.join(name).exists(), "{name}");
+        }
+        assert!(saved.join("lumen.db").is_file());
+        assert!(saved.join("calibrations.json").is_file());
+    }
+
+    #[test]
+    fn a_stray_file_beside_the_indexes_does_not_stop_the_backup() {
+        let setup = Setup::new();
+        fs::write(setup.data().join("indexes/.DS_Store"), "x").unwrap();
+        assert!(setup.daily(NOW).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_backup_made_with_the_clock_set_back_is_not_removed_at_once() {
+        let setup = Setup::new();
+        for day in 0..7 {
+            setup.daily(NOW + day * DAY_MS).unwrap().unwrap();
+        }
+        let early = setup.daily(NOW - 100 * DAY_MS).unwrap().unwrap();
+        assert!(early.join("lumen.db").is_file());
+        assert_eq!(setup.names().len(), KEPT);
+    }
+
+    #[test]
     fn a_folder_inside_the_data_directory_is_refused() {
         let setup = Setup::new();
         let inside = setup.data().join("saved");
@@ -304,5 +439,7 @@ mod tests {
             "{error}"
         );
         assert_eq!(fs::read_dir(inside).unwrap().count(), 0);
+        assert!(daily(&setup.store, &setup.data(), &setup.data(), NOW).is_err());
+        assert!(setup.data().join("indexes/one/vectors.f32").is_file());
     }
 }
