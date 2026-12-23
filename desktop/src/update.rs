@@ -1,17 +1,19 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tauri::menu::{Menu, MenuItem, Submenu};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
+use crate::guard;
+use crate::rollback::{Kind, Rollback, State, window_name};
 use crate::server::{self, Folders};
-use crate::supervisor::Supervisor;
+use crate::supervisor::{LOCAL_PAGE, Supervisor};
+use crate::system::IN_BACKGROUND;
 
 const CHECK: &str = "update-check";
 const FROM_FILE: &str = "update-file";
@@ -41,6 +43,18 @@ enum Report {
         path: PathBuf,
         sha256: String,
     },
+}
+
+pub struct Busy;
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
+pub fn begin() -> Option<Busy> {
+    (!BUSY.swap(true, Ordering::SeqCst)).then_some(Busy)
 }
 
 enum Asked {
@@ -87,18 +101,18 @@ fn add_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 }
 
 fn start(app: &AppHandle, folders: &Folders, asked: Asked) {
-    if BUSY.swap(true, Ordering::SeqCst) {
+    let Some(busy) = begin() else {
         return;
-    }
+    };
     let (app, folders) = (app.clone(), folders.clone());
     std::thread::spawn(move || {
+        let _busy = busy;
         let done = offer(&app, &folders, &asked);
         if let Err(error) = done
             && !matches!(asked, Asked::AtStart)
         {
             tell(&app, &format!("{error}\n\nThis version keeps working."));
         }
-        BUSY.store(false, Ordering::SeqCst);
     });
 }
 
@@ -134,7 +148,7 @@ fn offer(app: &AppHandle, folders: &Folders, asked: &Asked) -> Result<(), String
                 match offered(app, &version, &notes, security) {
                     MessageDialogResult::Custom(choice) if choice == INSTALL => {}
                     MessageDialogResult::Custom(choice) if choice == SKIP => {
-                        return run(folders, &["--skip", &version]).map(drop);
+                        return skip(folders, &version);
                     }
                     _ => return run(folders, &["--later"]).map(drop),
                 }
@@ -153,7 +167,7 @@ fn offer(app: &AppHandle, folders: &Folders, asked: &Asked) -> Result<(), String
             version,
             path,
             sha256,
-        } => install(app, &version, &path, &sha256),
+        } => install(app, folders, &version, &path, &sha256),
         Report::Current { version } => {
             tell(
                 app,
@@ -184,7 +198,21 @@ fn offered(app: &AppHandle, version: &str, notes: &str, security: bool) -> Messa
         .blocking_show_with_result()
 }
 
-fn tell(app: &AppHandle, message: &str) {
+pub fn skip(folders: &Folders, version: &str) -> Result<(), String> {
+    run(folders, &["--skip", version]).map(drop)
+}
+
+pub fn show(app: &AppHandle, what: &str) {
+    let Ok(mut page) = Url::parse(LOCAL_PAGE) else {
+        return;
+    };
+    page.query_pairs_mut().append_pair("busy", what);
+    if let Some(window) = app.get_webview_window(crate::WINDOW) {
+        let _ = window.navigate(page);
+    }
+}
+
+pub fn tell(app: &AppHandle, message: &str) {
     app.dialog().message(message).title("Lumen").blocking_show();
 }
 
@@ -199,44 +227,78 @@ fn confirmed(app: &AppHandle, message: &str) -> bool {
         .blocking_show()
 }
 
-fn install(app: &AppHandle, version: &str, package: &Path, sha256: &str) -> Result<(), String> {
-    match kind() {
-        "nsis" => {
-            if !confirmed(
-                app,
-                &format!("Lumen will close, install {version} and open again."),
-            ) {
-                return Ok(());
-            }
-            let _held = hold(package, sha256).map_err(|error| error.to_string())?;
-            app.state::<Supervisor>().stop();
-            match Command::new(package).args(["/P", "/R", "/UPDATE"]).spawn() {
-                Ok(_) => app.exit(0),
-                Err(error) => {
-                    tell(app, &format!("The installer did not start: {error}"));
-                    app.restart();
-                }
-            }
-        }
-        "appimage" => {
-            let Some(program) = appimage() else {
-                return Err("the AppImage file is not known".to_string());
-            };
-            if !confirmed(app, &format!("Lumen will install {version} and restart.")) {
-                return Ok(());
-            }
-            replace(package, &program, sha256).map_err(|error| error.to_string())?;
-            app.restart();
-        }
-        _ => tell(
+fn install(
+    app: &AppHandle,
+    folders: &Folders,
+    version: &str,
+    package: &Path,
+    sha256: &str,
+) -> Result<(), String> {
+    let Some((kind, program)) = own_program()? else {
+        tell(
             app,
             &format!(
                 "Lumen {version} is checked and ready. Close Lumen and install this file:\n\n{}",
                 package.display()
             ),
-        ),
+        );
+        return Ok(());
+    };
+    if !confirmed(app, &question(version)) {
+        return Ok(());
+    }
+    let current = app.package_info().version.to_string();
+    let state = State {
+        package: package.to_path_buf(),
+        sha256: sha256.to_string(),
+        background: std::env::args().any(|argument| argument == IN_BACKGROUND),
+        ..State::new(&current, version, kind, &program)
+    };
+    app.state::<Supervisor>().stop();
+    show(app, "updating");
+    match hand_over(folders, state) {
+        Ok(()) => app.exit(0),
+        Err(error) => {
+            tell(
+                app,
+                &format!("The update was not installed: {error}\n\nThis version keeps working."),
+            );
+            app.restart();
+        }
     }
     Ok(())
+}
+
+fn question(version: &str) -> String {
+    format!(
+        "Lumen will close, save a copy of your data and of this version, install {version} and \
+         open again. If {version} does not start, this version and your data come back by \
+         themselves."
+    )
+}
+
+fn hand_over(folders: &Folders, state: State) -> io::Result<()> {
+    let back = Rollback::new(&folders.data)?;
+    if back.data_in_use() {
+        return Err(io::Error::other("another Lumen uses the same data"));
+    }
+    back.save(state).inspect_err(|_| back.tidy())?;
+    guard::spawn(&back).inspect_err(|_| {
+        let _ = back.forget();
+    })
+}
+
+fn own_program() -> Result<Option<(Kind, PathBuf)>, String> {
+    if cfg!(windows) {
+        let program = std::env::current_exe().map_err(|error| error.to_string())?;
+        if program.file_name() != Some(window_name().as_ref()) {
+            return Err("the program was renamed, so it cannot be updated".to_string());
+        }
+        return Ok(program
+            .parent()
+            .map(|folder| (Kind::Nsis, folder.to_path_buf())));
+    }
+    Ok(appimage().map(|file| (Kind::Appimage, file)))
 }
 
 fn kind() -> &'static str {
@@ -263,7 +325,7 @@ fn own_appimage(file: PathBuf, mounted: &Path, program: &Path) -> Option<PathBuf
         .then_some(file)
 }
 
-fn hold(package: &Path, sha256: &str) -> io::Result<File> {
+pub fn hold(package: &Path, sha256: &str) -> io::Result<File> {
     let mut options = File::options();
     options.read(true);
     #[cfg(windows)]
@@ -287,12 +349,13 @@ fn hold(package: &Path, sha256: &str) -> io::Result<File> {
     }
 }
 
-fn replace(new: &Path, old: &Path, sha256: &str) -> io::Result<()> {
+pub fn replace(new: &Path, old: &Path, sha256: &str) -> io::Result<()> {
     let mut staged = old.as_os_str().to_os_string();
     staged.push(".new");
     let staged = PathBuf::from(staged);
     let done = std::fs::copy(new, &staged)
         .and_then(|_| make_runnable(&staged))
+        .and_then(|()| File::options().write(true).open(&staged)?.sync_all())
         .and_then(|()| hold(&staged, sha256).map(drop))
         .and_then(|()| std::fs::rename(&staged, old));
     if done.is_err() {
@@ -329,7 +392,7 @@ fn run(folders: &Folders, arguments: &[&str]) -> Result<String, String> {
     }
 }
 
-fn reason(log: &str) -> String {
+pub fn reason(log: &str) -> String {
     let error = log.rsplit_once("Error: ").map_or(log, |(_, error)| error);
     error
         .split("\n\nCaused by:")

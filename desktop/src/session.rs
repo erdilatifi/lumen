@@ -61,6 +61,12 @@ impl Session {
         waits.then_some(page)
     }
 
+    pub fn page_works(&self) -> bool {
+        self.shows_server_page()
+            && self.page.load(Ordering::SeqCst) > 0
+            && self.without_secret.load(Ordering::SeqCst) == 0
+    }
+
     pub fn awaits_secret(&self, page: u64) -> bool {
         self.without_secret.load(Ordering::SeqCst) == page
     }

@@ -124,19 +124,19 @@ class Screen:
         self.handler = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda *_: 0)
         self.x.XSetErrorHandler(self.handler)
 
-    def windows(self) -> list[int]:
+    def windows(self, title: bytes = b"Lumen") -> list[int]:
         root, parent = ctypes.c_ulong(), ctypes.c_ulong()
         children, count = ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
         top = ctypes.c_ulong(self.x.XDefaultRootWindow(self.display))
         found = (ctypes.byref(part) for part in (root, parent, children, count))
         self.x.XQueryTree(self.display, top, *found)
-        return [window for window in children[: count.value] if self.shows_lumen(ctypes.c_ulong(window))]
+        return [window for window in children[: count.value] if self.shows(ctypes.c_ulong(window), title)]
 
-    def shows_lumen(self, window: ctypes.c_ulong) -> bool:
+    def shows(self, window: ctypes.c_ulong, title: bytes) -> bool:
         name, attributes = ctypes.c_char_p(), Attributes()
         self.x.XFetchName(self.display, window, ctypes.byref(name))
         self.x.XGetWindowAttributes(self.display, window, ctypes.byref(attributes))
-        return name.value == b"Lumen" and attributes.map_state == 2
+        return name.value == title and attributes.map_state == 2
 
     def close_window(self) -> None:
         (window,) = self.windows()

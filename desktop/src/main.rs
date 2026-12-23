@@ -4,6 +4,8 @@ mod api;
 #[path = "../../crates/lumen-core/src/crash.rs"]
 mod crash;
 mod desk;
+mod earlier;
+mod guard;
 mod handover;
 mod logs;
 mod notices;
@@ -11,6 +13,7 @@ mod pages;
 mod preferences;
 mod presence;
 mod restarts;
+mod rollback;
 mod server;
 mod session;
 mod supervisor;
@@ -24,6 +27,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use desk::Desk;
+use guard::{Start, Trial};
 use logs::Logs;
 use server::Folders;
 use session::Session;
@@ -35,6 +39,11 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wind
 const WINDOW: &str = "main";
 
 fn main() {
+    let mut given = std::env::args_os().skip(1);
+    if given.next().is_some_and(|first| first == guard::ARGUMENT) {
+        let ended = given.next().map(|data| guard::run(Path::new(&data)));
+        std::process::exit(i32::from(!matches!(ended, Some(Ok(())))));
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(
             |app, arguments, folder| {
@@ -64,6 +73,20 @@ fn main() {
         .setup(|app| {
             let data_dir = data_dir(app.handle())?;
             crash::record_panics(&data_dir, "lumen-desktop");
+            std::fs::create_dir_all(&data_dir)?;
+            app.manage(guard::hold_window(&data_dir));
+            let (returned, trial) = match guard::at_start(&data_dir, guard::spawn) {
+                Start::Normal(returned) => (returned, None),
+                Start::Trial(trial) => (None, Some(trial)),
+                Start::Leave => {
+                    app.handle().cleanup_before_exit();
+                    std::process::exit(0);
+                }
+                Start::Stuck(problem) => {
+                    earlier::stuck(app.handle(), data_dir, &problem);
+                    return Ok(());
+                }
+            };
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
             let session = Session::default();
@@ -80,13 +103,27 @@ fn main() {
             }
             desk.tray_seen(tray.is_ok() && tray::is_seen(&desk));
             let in_background = arguments.iter().any(|a| a == IN_BACKGROUND);
+            let folders = Folders {
+                program: program_dir()?,
+                shipped: app.path().resource_dir()?,
+                data: data_dir.clone(),
+            };
+            let (asking, asked_for) = (app.handle().clone(), folders.clone());
+            let known = [
+                Some(session::WAIT_FOR_SECRET.to_string()),
+                earlier::script(&data_dir),
+            ];
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Lumen")
                 .inner_size(1200.0, 800.0)
                 .visible(!in_background)
                 .disable_drag_drop_handler()
-                .initialization_script(session::WAIT_FOR_SECRET)
+                .initialization_script(known.into_iter().flatten().collect::<Vec<_>>().join("\n"))
                 .on_navigation(move |url| {
+                    if url.as_str() == earlier::GO_BACK {
+                        earlier::ask(&asking, &asked_for);
+                        return false;
+                    }
                     let own = shown.holds(url.as_str());
                     if !own {
                         pages::open_in_browser(url.as_str());
@@ -120,24 +157,35 @@ fn main() {
             }
             desk.open(desk::files(&arguments, &std::env::current_dir()?));
             desk.clone().watch(session.clone(), woken);
-            let folders = Folders {
-                program: program_dir()?,
-                shipped: app.path().resource_dir()?,
-                data: data_dir,
-            };
-            let supervisor =
-                Supervisor::start(app.handle().clone(), folders.clone(), logs, session, desk);
+            let supervisor = Supervisor::start(
+                app.handle().clone(),
+                folders.clone(),
+                logs.clone(),
+                session.clone(),
+                desk,
+                trial.clone(),
+            );
             app.manage(supervisor);
+            if let Some(trial) = trial {
+                app.manage(trial.clone());
+                earlier::follow(app.handle(), trial, session, logs);
+            }
+            if let Some(state) = returned {
+                earlier::tell(app.handle(), &folders, &state);
+            }
             update::set_up(app.handle(), folders)?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the desktop window could not start");
     app.run(|app, event| {
-        if let RunEvent::Exit = event
-            && let Some(supervisor) = app.try_state::<Supervisor>()
-        {
-            supervisor.stop();
+        if let RunEvent::Exit = event {
+            if let Some(trial) = app.try_state::<Trial>() {
+                trial.paused();
+            }
+            if let Some(supervisor) = app.try_state::<Supervisor>() {
+                supervisor.stop();
+            }
         }
     });
 }
