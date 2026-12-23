@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -11,6 +11,7 @@ use lumen_store::{
 };
 
 const MARKED: &str = "sk-marked-7f3a91c2e5d84b06";
+const SQLITE_LOCKS: std::ops::Range<usize> = 120..129;
 
 struct Refusing;
 
@@ -44,6 +45,21 @@ fn forms() -> Vec<Vec<u8>> {
     ]
 }
 
+fn shows_the_key(bytes: &[u8]) -> bool {
+    forms()
+        .iter()
+        .any(|form| bytes.windows(form.len()).any(|w| w == form))
+}
+
+fn around_the_locks_of_sqlite(shm: &Path) -> Vec<u8> {
+    let mut file = File::open(shm).unwrap();
+    let mut bytes = vec![0; SQLITE_LOCKS.start];
+    file.read_exact(&mut bytes).unwrap();
+    file.seek(SeekFrom::Start(SQLITE_LOCKS.end as u64)).unwrap();
+    file.read_to_end(&mut bytes).unwrap();
+    bytes
+}
+
 fn hits(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -52,11 +68,8 @@ fn hits(dir: &Path) -> Vec<String> {
             found.extend(hits(&path));
             continue;
         }
-        let bytes = fs::read(&path).unwrap();
-        for form in forms() {
-            if bytes.windows(form.len()).any(|w| w == form) {
-                found.push(path.display().to_string());
-            }
+        if shows_the_key(&fs::read(&path).unwrap()) {
+            found.push(path.display().to_string());
         }
     }
     found
@@ -123,6 +136,15 @@ fn a_marked_key_is_in_no_file_lumen_writes() {
     for file in ["lumen.db", "backup.db"] {
         assert!(dir.path().join(file).metadata().unwrap().len() > 0);
     }
+    let log = fs::read(dir.path().join("lumen.db-wal")).unwrap();
+    assert!(!log.is_empty() && !shows_the_key(&log));
+    let index = around_the_locks_of_sqlite(&dir.path().join("lumen.db-shm"));
+    assert!(!shows_the_key(&index));
+    for owner in fs::read_dir(dir.path().join("owners")).unwrap() {
+        assert_eq!(owner.unwrap().metadata().unwrap().len(), 0);
+    }
+    store.close().unwrap();
+    drop(store);
     assert_eq!(hits(dir.path()), Vec::<String>::new());
 
     fs::write(dir.path().join("control.txt"), MARKED).unwrap();
