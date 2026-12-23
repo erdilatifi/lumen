@@ -119,7 +119,12 @@ impl SecretStore for Keychain {
     fn save(&self, name: &SecretRef, secret: &Secret) -> Result<()> {
         self.entry(name)?
             .set_secret(secret.expose().as_bytes())
-            .map_err(refused)
+            .map_err(|e| match e {
+                keyring_core::Error::TooLong(_, limit) => Error::Invalid(format!(
+                    "the key is too long: the keychain of this computer keeps at most {limit} bytes"
+                )),
+                e => refused(e),
+            })
     }
 
     fn read(&self, name: &SecretRef) -> Result<Option<Secret>> {
@@ -196,6 +201,7 @@ impl Secrets {
         if let Some(keychain) = &self.keychain {
             match keychain.save(&name, secret) {
                 Ok(()) => return Ok((name, SecretPlace::Keychain)),
+                Err(e @ Error::Invalid(_)) => return Err(e),
                 Err(e) => tracing::warn!("a key is kept only until Lumen closes: {e}"),
             }
         }
@@ -227,5 +233,89 @@ impl Secrets {
                     .into(),
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::Any;
+
+    use keyring_core::api::{Credential, CredentialApi};
+
+    use super::*;
+
+    const LIMIT: usize = 2560;
+
+    #[derive(Debug)]
+    struct Limited;
+
+    impl CredentialStoreApi for Limited {
+        fn vendor(&self) -> String {
+            "test".into()
+        }
+
+        fn id(&self) -> String {
+            "limited".into()
+        }
+
+        fn build(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&HashMap<&str, &str>>,
+        ) -> keyring_core::Result<keyring_core::Entry> {
+            Ok(keyring_core::Entry::new_with_credential(Arc::new(Limited)))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    impl CredentialApi for Limited {
+        fn set_secret(&self, secret: &[u8]) -> keyring_core::Result<()> {
+            if secret.len() > LIMIT {
+                return Err(keyring_core::Error::TooLong("secret".into(), LIMIT as u32));
+            }
+            Ok(())
+        }
+
+        fn get_secret(&self) -> keyring_core::Result<Vec<u8>> {
+            Err(keyring_core::Error::NoEntry)
+        }
+
+        fn delete_credential(&self) -> keyring_core::Result<()> {
+            Err(keyring_core::Error::NoEntry)
+        }
+
+        fn get_credential(&self) -> keyring_core::Result<Option<Arc<Credential>>> {
+            Ok(None)
+        }
+
+        fn get_specifiers(&self) -> Option<(String, String)> {
+            None
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    #[test]
+    fn a_key_too_long_for_the_keychain_is_refused_and_not_kept_in_memory() {
+        let secrets = Secrets::with_keychain(Box::new(Keychain {
+            store: Arc::new(Limited),
+            modifiers: HashMap::new(),
+        }));
+        let longest = Secret::new("k".repeat(LIMIT)).unwrap();
+        assert_eq!(secrets.keep(&longest).unwrap().1, SecretPlace::Keychain);
+
+        let marked = "sk-marked-".repeat(LIMIT / 10 + 1);
+        let error = secrets.keep(&Secret::new(marked).unwrap()).unwrap_err();
+        assert!(matches!(error, Error::Invalid(_)), "{error}");
+        let text = error.to_string();
+        assert!(text.contains("too long") && text.contains("2560"), "{text}");
+        assert!(!text.contains("sk-marked"), "{text}");
+        assert!(secrets.memory.entries().is_empty());
     }
 }

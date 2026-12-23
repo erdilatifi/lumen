@@ -32,4 +32,5 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0026 | [A tiered verifier with Lumen-trained models](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0026-tiered-verifier.md) (proposed) |
 | 0027 | [Collections belong to projects, projects belong to a workspace](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0027-workspace-data-model.md) |
 | 0028 | [The desktop app is a Tauri window that runs `lumen serve`](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0028-desktop-window.md) |
+| 0030 | [Keys of connections live in the keychain of the computer](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0030-connection-keys-in-the-keychain.md) |
 | 0036 | [What is prepared for teams, and what is not built](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0036-team-boundary.md) |
