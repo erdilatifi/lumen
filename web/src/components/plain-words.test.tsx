@@ -145,13 +145,31 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     expect(words()).toEqual([]);
   });
 
+  it("says in plain words that no answer was found", async () => {
+    const unanswered = [
+      events[0],
+      { type: "abstain", reason: "no_evidence", confidence: 0.1, message: "The generator found no answer in the sources." },
+      events[2],
+    ];
+    const stream = unanswered.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(stream) : answer(url))));
+    open("/");
+    const question = await screen.findByRole("textbox", { name: "Question" }, slow);
+    await screen.findByPlaceholderText("Ask notes a question", {}, slow);
+    fireEvent.change(question, { target: { value: trace.query } });
+    fireEvent.keyDown(question, { key: "Enter" });
+    await screen.findByText("Lumen found no answer to this in your documents.", {}, slow);
+    expect(document.body).not.toHaveTextContent("generator");
+  });
+
   it("manages documents", async () => {
     open("/corpus");
     fireEvent.click(await screen.findByRole("button", { name: /garden\.md/ }, slow));
     await screen.findByText("soil", {}, slow);
     expect(words()).toEqual([]);
     tab("Add files");
-    await screen.findByText(/1 docs/, {}, slow);
+    const summary = await screen.findByText(/new or changed/, {}, slow);
+    expect(summary).toHaveAttribute("title", summary.textContent);
     expect(words()).toEqual([]);
     tab("Missing topics");
     await screen.findByText(/could not be answered well/, {}, slow);
@@ -165,7 +183,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByText("This computer", {}, slow);
     await screen.findByText("When Lumen declines to answer", {}, slow);
     await screen.findByText(/No keys\./, {}, slow);
-    await screen.findByText(/^Answers only quote your documents/, {}, slow);
+    await screen.findByText("Answers only quote your documents. No AI model writes them.", {}, slow);
     expect(words()).toEqual([]);
     expect(document.body).not.toHaveTextContent(/api\.groq\.com|Default pipeline|Threads/);
   });

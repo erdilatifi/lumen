@@ -114,7 +114,7 @@ function SystemCard({ system }: { system: SystemInfo }) {
 const POLICY_HELP: Record<string, string> = {
   local_only: "Your text never leaves this computer.",
   remote_allowed: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
-  no_llm: "Answers only quote your documents. No AI model reads them.",
+  no_llm: "Answers only quote your documents. No AI model writes them.",
 };
 
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
@@ -242,7 +242,7 @@ function CollectionPolicy() {
         <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="AI model use">
           <option value="local_only">this computer only</option>
           <option value="remote_allowed">online services allowed</option>
-          <option value="no_llm">no AI model</option>
+          <option value="no_llm">no AI writing</option>
         </Select>
         {developerTools ? (
           <p className="text-xs text-muted">

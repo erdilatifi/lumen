@@ -32,6 +32,7 @@ const fieldFallback = (
 );
 
 const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
+  no_evidence: "Lumen found no answer to this in your documents.",
   weak_retrieval: "Your documents do not say enough to answer this.",
   unsupported_answer: "Your documents do not support this answer well enough to show it.",
 };

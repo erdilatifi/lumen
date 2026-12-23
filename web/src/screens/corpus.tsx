@@ -18,7 +18,7 @@ import { useApp } from "@/state/app";
 const policyHint: Record<string, string> = {
   local_only: "never sent to online AI services",
   remote_allowed: "online AI services allowed",
-  no_llm: "never sent to any AI model",
+  no_llm: "never sent to an AI model that writes answers",
 };
 
 function CreateCollection() {
@@ -51,7 +51,7 @@ function CreateCollection() {
         <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-52">
           <option value="local_only">this computer only</option>
           <option value="remote_allowed">online services allowed</option>
-          <option value="no_llm">no AI model</option>
+          <option value="no_llm">no AI writing</option>
         </Select>
       </label>
       <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
@@ -125,7 +125,7 @@ function Ingest({ collection }: { collection: string }) {
               <li key={j.id} className="panel p-3 text-xs">
                 <div className="flex items-center gap-2">
                   <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" || j.status === "interrupted" ? "unsupported" : "dense"}>{j.status}</Badge>
-                  <span className="truncate text-muted" title={j.message ?? undefined}>{jobSummary(j.message, developerTools)}</span>
+                  <span className="truncate text-muted" title={developerTools ? (j.message ?? undefined) : jobSummary(j.message, false)}>{jobSummary(j.message, developerTools)}</span>
                   <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
                 </div>
                 <div className="segments mt-2 h-1 overflow-hidden bg-raised">
