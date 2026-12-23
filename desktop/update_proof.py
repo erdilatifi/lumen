@@ -299,6 +299,7 @@ def never_ends(program: Path, folder: Path, keyboard: Keyboard) -> None:
             computer.kill()
             computer.start()
         wait_until("the update to be undone", 60, lambda: computer.step() == "returned")
+        assert computer.state()["starts_tried"] == 3, "the new version was started a fourth time"
         is_back(computer)
         keyboard.answer(RETURN)
         wait_until("the update to be forgotten", 10, lambda: computer.step() == "")

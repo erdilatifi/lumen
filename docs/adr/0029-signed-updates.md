@@ -54,13 +54,13 @@ A desktop app has to tell the person about a new version and install it without 
     | --- | --- | --- |
     | none | the copy is written to `data-before-update.new` and renamed when it is complete | throws the unfinished copy away |
     | `prepared` | the guard replaces the program | returns to the old program and data |
-    | `trying` | the guard starts the new version, which migrates the data | tries the new version once more |
-    | `paused` | the person closed the new version before the check ended | tries the new version once more |
+    | `trying` | the guard starts the new version, which migrates the data | tries the new version again |
+    | `paused` | the person closed the new version before the check ended | tries the new version again |
     | `kept` | the check passed: the page took the start secret and the server answered a signed-in request | is a normal start |
     | `returning` | the old program is put back, the data is moved to `newer-data`, the copy is moved into place | finishes going back |
     | `returned` | the old version starts and says what happened | is a normal start |
 
-    The first start has one try. If the server ends, does not listen within 15 minutes, or the program ends, the guard goes back without asking, and the version is not offered again. From `kept` on nothing is automatic. A file named `undecided` is deleted when the check passes, which works on a full disk, so work done in the new version is never undone by mistake.
+    A version that fails its first start gets no second try. If the server ends, does not listen within 15 minutes, listens but does not answer within 3 minutes, or the program ends, the guard goes back without asking, and the version is not offered again. A start that was cut off, by a lost power supply or by closing the window, is repeated, but the new version is started 3 times at most; the next start then goes back. So Lumen never updates and goes back in a circle. From `kept` on nothing is automatic. A file named `undecided` is deleted when the check passes, which works on a full disk, so work done in the new version is never undone by mistake.
 
     Settings then shows "Go back". The window says that later work is not in the copy, saves everything with `lumen backup` into a folder the person chooses, and asks once more. The page only opens an address that the window intercepts; it gets no desktop function.
 
