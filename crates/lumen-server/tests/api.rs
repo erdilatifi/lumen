@@ -3811,6 +3811,8 @@ async fn a_new_connection_starts_from_the_present_not_the_past() {
     engine.events.publish(job_in(None, "missed"));
     let mut window = listen(&engine, None).await;
     resync(&mut window).await;
+    tokio::time::pause();
+    assert_eq!(frame(&mut window).await.as_deref(), Some(":\n\n"));
     engine.events.publish(job_in(None, "next"));
     assert_eq!(event(&mut window).await["job_id"], "next");
 }
