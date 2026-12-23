@@ -1,6 +1,6 @@
 # 0028. The desktop app is a Tauri window that runs `lumen serve`
 
-Status: accepted (built 2026-12-23; no installer yet, so nothing is shipped to users)
+Status: accepted (built 2026-12-23; installers are built and proven in CI, unsigned, and not yet part of a release)
 
 ## Context
 
@@ -17,6 +17,7 @@ Lumen is one program that serves the web app and is started from a terminal. A d
 7. **The page gets no desktop functions.** There is no capability file, so the web page cannot call into the window program. The window shows only the address and port its own running server reported, and its own screen; any other web address, such as another port on 127.0.0.1 or a link from a cited source, opens in the user's browser.
 8. **A secret for each server start.** The window makes 32 random bytes each time it starts the server and writes them, as 64 hex characters, to the server's standard input (`lumen serve --secret-stdin`), so that other programs on the machine get `401`. When a page of that exact address and port has loaded, the window hands the secret to the page in memory, and the web app sends it as a bearer token, ahead of any key saved in the browser. It is not written to disk, to an address or to a command line. A restarted server gets a new secret and the window reloads the page.
 9. **Data and logs.** Data is in the application's local data folder, or in `LUMEN_DATA_DIR`. `desktop.log` and `server.log` keep the current run, and the run before is kept as `*.previous.log`.
+10. **Packages.** `.github/workflows/desktop-packages.yml` builds a per-user Windows installer (NSIS), a `.deb` and an AppImage with the Tauri command line tool, and proves them on machines that did not build them. Each carries `lumen`, the web app, the pipeline configs and the licence texts, and the window starts the server among those files. The Windows installer needs no administrator, puts the Visual C++ runtime next to the programs, and its uninstaller keeps the data unless the person ticks the box. The settings that need built files are in `desktop/tauri.package*.json`, so a plain `cargo build` in `desktop/` needs none of them.
 
 ## Alternatives
 
@@ -28,5 +29,6 @@ Lumen is one program that serves the web app and is started from a terminal. A d
 ## Consequences
 
 - The server must keep standard input open to stay up in supervised mode. The secret for each start is written to the same pipe, which then stays open.
-- The window adds the dependencies `tauri`, `tauri-build` and `tauri-plugin-single-instance`, locked in `desktop/Cargo.lock`. The licence texts of these parts are not yet in the third-party list; that has to be done before an installer is published.
+- The window adds the dependencies `tauri`, `tauri-build` and `tauri-plugin-single-instance`, locked in `desktop/Cargo.lock`. Their licence texts ship in every package and the crates are listed on the third-party page.
+- The packages are not signed, so Windows warns before the installer runs. Signing is needed before a public release.
 - A restart of the server reloads the page, so text that was typed and not yet sent is lost.

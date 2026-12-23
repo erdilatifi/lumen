@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, BufReader};
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -11,6 +11,12 @@ use crate::session::Secret;
 const STOP_LIMIT: Duration = Duration::from_secs(8);
 const POLL: Duration = Duration::from_millis(50);
 
+pub struct Folders {
+    pub program: PathBuf,
+    pub shipped: PathBuf,
+    pub data: PathBuf,
+}
+
 pub struct Server {
     child: Child,
     address: Receiver<SocketAddr>,
@@ -18,10 +24,10 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(program_dir: &Path, data_dir: &Path, port: u16, log: &Path) -> io::Result<Self> {
+    pub fn start(folders: &Folders, port: u16, log: &Path) -> io::Result<Self> {
         let log = Logs::append(log)?;
         let secret = Secret::new()?;
-        let mut child = command(program_dir, data_dir, port)?.stderr(log).spawn()?;
+        let mut child = command(folders, port)?.stderr(log).spawn()?;
         if let Some(input) = child.stdin.as_mut() {
             secret.write_line(input)?;
         }
@@ -69,8 +75,10 @@ impl Server {
     }
 }
 
-fn command(program_dir: &Path, data_dir: &Path, port: u16) -> io::Result<Command> {
-    let program = program_dir.join(format!("lumen{}", std::env::consts::EXE_SUFFIX));
+fn command(folders: &Folders, port: u16) -> io::Result<Command> {
+    let program = folders
+        .program
+        .join(format!("lumen{}", std::env::consts::EXE_SUFFIX));
     let mut command = Command::new(program);
     command
         .args([
@@ -82,8 +90,8 @@ fn command(program_dir: &Path, data_dir: &Path, port: u16) -> io::Result<Command
             "--port",
         ])
         .arg(port.to_string())
-        .current_dir(program_dir)
-        .env("LUMEN_DATA_DIR", std::path::absolute(data_dir)?)
+        .current_dir(&folders.shipped)
+        .env("LUMEN_DATA_DIR", std::path::absolute(&folders.data)?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
     hide_console(&mut command);
@@ -105,9 +113,17 @@ fn hide_console(_: &mut Command) {}
 mod tests {
     use super::*;
 
+    fn folders(data: &str) -> Folders {
+        Folders {
+            program: "programs".into(),
+            shipped: "shipped".into(),
+            data: data.into(),
+        }
+    }
+
     #[test]
     fn a_data_folder_given_relative_to_the_window_is_the_same_folder_for_the_server() {
-        let command = command(Path::new("programs"), Path::new("data"), 0).unwrap();
+        let command = command(&folders("data"), 0).unwrap();
         let given = command
             .get_envs()
             .find(|(name, _)| *name == "LUMEN_DATA_DIR")
@@ -117,8 +133,18 @@ mod tests {
     }
 
     #[test]
+    fn the_server_starts_among_the_files_shipped_with_it() {
+        let command = command(&folders("data"), 0).unwrap();
+        assert_eq!(command.get_current_dir(), Some(Path::new("shipped")));
+        assert_eq!(
+            Path::new(command.get_program()).parent(),
+            Some(Path::new("programs"))
+        );
+    }
+
+    #[test]
     fn the_server_is_told_to_read_the_secret_from_its_input() {
-        let command = command(Path::new("programs"), Path::new("data"), 7700).unwrap();
+        let command = command(&folders("data"), 7700).unwrap();
         let arguments: Vec<_> = command.get_args().collect();
         assert_eq!(
             arguments,
