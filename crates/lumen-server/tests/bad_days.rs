@@ -457,8 +457,10 @@ async fn a_truncated_vector_file_is_named_and_is_rebuilt_with_the_index() {
             vec![source("returns.md", "# Returns\n\nReturns need a receipt.")],
         )
         .await;
-        let error = search_error(&engine, true, true).await;
-        assert_names_the_repair(&error, &index, "has lost 2 vector entries");
+        assert_eq!(
+            search(&engine, "warranty", true, false).await.len(),
+            HANDBOOK.len() + 1
+        );
     }
     remove_the_index_and_index_again(dir.path(), &index).await;
 }
@@ -531,6 +533,22 @@ async fn a_vector_file_cut_short_while_lumen_runs_is_named_and_repaired_by_index
     let error = search_error(&engine, true, false).await;
     assert_names_the_repair(&error, &index, "has lost 2 vector entries");
     index_again_in_the_running_engine(&engine).await;
+}
+
+#[tokio::test]
+async fn a_lost_entry_of_a_source_that_is_gone_is_repaired_in_the_running_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = indexed_then_closed(dir.path()).await;
+    let engine = open(dir.path());
+    change_bytes_of_one_entry(&index);
+    search_error(&engine, true, false).await;
+
+    ingest(&engine, handbook().split_off(1)).await;
+
+    assert_eq!(
+        search(&engine, "warranty", true, false).await.len(),
+        HANDBOOK.len()
+    );
 }
 
 #[tokio::test]
