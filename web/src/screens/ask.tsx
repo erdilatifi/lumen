@@ -222,7 +222,7 @@ export function AnswerPanel({
   activeTag: string | null;
   setActiveTag: (t: string | null) => void;
   setFocus: (c: ClaimCheck | null) => void;
-  onRetry: () => void;
+  onRetry: (provider?: string) => void;
 }) {
   const openTrace = useApp((s) => s.openTrace);
   const developerTools = useApp((s) => s.developerTools);
@@ -252,6 +252,8 @@ export function AnswerPanel({
   );
   const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PLAIN_PROBLEM[state.problem ?? ""]) || state.error : null;
 
+  const next = state.failedModel?.next;
+
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
       <div className="border-l border-fg pl-4">
@@ -259,6 +261,16 @@ export function AnswerPanel({
         <h1 className="text-[22px] font-normal leading-7 tracking-tight">{state.query}</h1>
       </div>
       {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Searching your documents…</p>}
+      {state.failedModel && (
+        <div className="space-y-3" data-testid="failed-model">
+          <ErrorNote error={state.failedModel.message} />
+          {next && !streaming && (
+            <Button size="sm" variant="outline" onClick={() => onRetry(next.provider)}>
+              Ask {next.name} ({next.model}, {next.local ? "on this computer" : "online"})
+            </Button>
+          )}
+        </div>
+      )}
       {state.abstain && (
         <div className="flex gap-3 border border-partial/40 bg-partial/10 p-4">
           <CircleSlash className="mt-0.5 size-5 shrink-0 text-partial" />
@@ -304,8 +316,8 @@ export function AnswerPanel({
       {final?.status === "abstained" && state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
       {lost && (
         <div className="space-y-3">
-          <ErrorNote error={lost} />
-          <Button size="sm" variant="outline" onClick={onRetry}>
+          {!state.failedModel && <ErrorNote error={lost} />}
+          <Button size="sm" variant="outline" onClick={() => onRetry()}>
             Retry
           </Button>
           {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
@@ -418,11 +430,11 @@ export function AskScreen() {
   const fieldIndex = indexId || collection?.default_index_id || undefined;
   useProjection(fieldIndex);
 
-  const submit = (e?: FormEvent, q = query) => {
+  const submit = (e?: FormEvent, q = query, provider?: string) => {
     e?.preventDefault();
     if (!q.trim() || !collection) return;
     setActiveTag(null);
-    ask({ collection: collection.id, query: q.trim(), rerank, index_id: indexId || undefined });
+    ask({ collection: collection.id, query: q.trim(), rerank, index_id: indexId || undefined, provider });
   };
 
   const hitsByChunk = useMemo(() => {
@@ -507,7 +519,7 @@ export function AskScreen() {
               ))}
             </ul>
           ) : (
-            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} onRetry={() => submit(undefined, state.query)} />
+            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} onRetry={(provider) => submit(undefined, state.query, provider)} />
           )}
         </div>
         <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />

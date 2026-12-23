@@ -53,7 +53,11 @@ fn word_stream(text: String) -> TokenStream {
 }
 
 impl Engine {
-    pub(super) async fn open_generation(&self, run: &Run) -> (TokenStream, Generation) {
+    pub(super) async fn open_generation(
+        &self,
+        run: &Run,
+        tx: &mpsc::Sender<QueryEvent>,
+    ) -> (TokenStream, Generation) {
         let retrieval = &run.retrieval;
         let pipeline = &run.setup.pipeline;
         let policy = retrieval.collection.llm_policy;
@@ -82,6 +86,7 @@ impl Engine {
                 }
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
+                    self.report_failed_model(&provider, policy, &e, tx).await;
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
@@ -105,6 +110,21 @@ impl Engine {
             started: generation_started,
         };
         (tokens, generation)
+    }
+
+    async fn report_failed_model(
+        &self,
+        provider: &str,
+        policy: LlmPolicy,
+        error: &Error,
+        tx: &mpsc::Sender<QueryEvent>,
+    ) {
+        let Error::Upstream(message) = error else {
+            return;
+        };
+        let message = message.clone();
+        let next = self.llm.next_after(provider, policy).await;
+        let _ = tx.send(QueryEvent::ModelFailed { message, next }).await;
     }
 
     pub(super) async fn compose_answer(
@@ -140,6 +160,10 @@ impl Engine {
                         .await;
                 }
                 Err(e) => {
+                    if let Some(served) = &generation.served {
+                        self.report_failed_model(served, generation.policy, &e, tx)
+                            .await;
+                    }
                     failed = Some(e.to_string());
                     break;
                 }

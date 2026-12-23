@@ -165,6 +165,10 @@
       "type": "retrieval"
     },
     {
+      "message": "mock: mock failure",
+      "type": "model_failed"
+    },
+    {
       "message": "upstream: mock: mock failure",
       "type": "error"
     },

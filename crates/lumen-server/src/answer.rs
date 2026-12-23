@@ -105,7 +105,7 @@ impl Engine {
             self.record_refusal(run, reason, message, tx).await;
             return Ok(());
         }
-        let (tokens, generation) = self.open_generation(&run).await;
+        let (tokens, generation) = self.open_generation(&run, tx).await;
         let checking = self.start_checking(&run, generation.policy, tx).await;
         let mut draft = self
             .compose_answer(&run, tokens, &generation, &checking, tx)

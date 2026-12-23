@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 use crate::abstain::{AbstainReason, Signals};
 use crate::pack::Source;
 use crate::question::{Question, Slot};
-use crate::types::{Hit, Verdict};
+use crate::types::{Hit, ModelOffer, Verdict};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct StageTimings {
@@ -272,6 +272,11 @@ pub enum QueryEvent {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         suspect: Vec<String>,
     },
+    ModelFailed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<ModelOffer>,
+    },
     Token {
         text: String,
     },
@@ -320,6 +325,7 @@ impl QueryEvent {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Retrieval { .. } => "retrieval",
+            Self::ModelFailed { .. } => "model_failed",
             Self::Token { .. } => "token",
             Self::Citation { .. } => "citation",
             Self::ClaimCheck(_) => "claim_check",

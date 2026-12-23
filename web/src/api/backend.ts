@@ -2,6 +2,7 @@ import { readSse } from "@/lib/sse";
 import { verifiedText } from "@/lib/verified";
 import type {
   ApiKey,
+  BackupStatus,
   Assignment,
   Calibration,
   ClaimRef,
@@ -114,6 +115,10 @@ export interface Backend {
   keys(): Promise<ApiKey[]>;
   createKey(name: string): Promise<ApiKey & { key: string }>;
   revokeKey(id: string): Promise<void>;
+  backupStatus(): Promise<BackupStatus>;
+  exportAll(folder: string): Promise<{ path: string }>;
+  prepareRestore(folder: string): Promise<void>;
+  cancelRestore(): Promise<void>;
   prompts(): Promise<Prompt[]>;
   pipelines(): Promise<string[]>;
   certifyItems(reviewer: string): Promise<Assignment>;
@@ -278,6 +283,10 @@ export class LiveBackend implements Backend {
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
+  backupStatus = () => this.request<BackupStatus>("GET", "/v1/backup");
+  exportAll = (folder: string) => this.request<{ path: string }>("POST", "/v1/backup/export", { folder });
+  prepareRestore = (folder: string) => this.request<undefined>("POST", "/v1/backup/restore", { folder });
+  cancelRestore = () => this.request<undefined>("DELETE", "/v1/backup/restore");
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   judgeClaim = (claimId: string, body: InlineJudgementBody) =>
@@ -580,6 +589,18 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   revokeKey = async () => {
+    throw new ReadOnlyError();
+  };
+  backupStatus = async (): Promise<BackupStatus> => {
+    throw new ReadOnlyError();
+  };
+  exportAll = async (): Promise<{ path: string }> => {
+    throw new ReadOnlyError();
+  };
+  prepareRestore = async () => {
+    throw new ReadOnlyError();
+  };
+  cancelRestore = async () => {
     throw new ReadOnlyError();
   };
   prompts = async () => (await this.manifest()).prompts ?? [];
