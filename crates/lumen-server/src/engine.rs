@@ -18,6 +18,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::api::guard::StartSecret;
 use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
@@ -53,6 +54,7 @@ pub struct Engine {
     pub(crate) clusters: Mutex<HashMap<String, Clusters>>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
+    pub start_secret: std::sync::OnceLock<StartSecret>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
 }
@@ -93,6 +95,7 @@ impl Engine {
             clusters: Mutex::new(HashMap::new()),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
+            start_secret: std::sync::OnceLock::new(),
             last_request: Default::default(),
             consolidating: Default::default(),
         }))

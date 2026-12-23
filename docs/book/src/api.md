@@ -11,6 +11,14 @@ lumen key create ci
 curl -H "Authorization: Bearer $LUMEN_KEY" http://127.0.0.1:7700/v1/collections
 ```
 
+A program that starts Lumen for itself can also close the API to every other program on the machine. `lumen serve --secret-stdin` reads one line from standard input, 32 to 256 printable ASCII characters without spaces, and then every `/v1/*` and `/mcp` request needs `Authorization: Bearer <that secret>` or an API key, even while no key exists. The secret acts as the owner, lasts until the server stops and is not written to disk. It is taken only from standard input, because other programs can read a command line, and only from the `Authorization` header, never from the address. Make a new random one for each start:
+
+```
+secret=$(openssl rand -hex 32)
+printf '%s\n' "$secret" | lumen serve --secret-stdin &
+curl -H "Authorization: Bearer $secret" http://127.0.0.1:7700/v1/collections
+```
+
 `/health`, `/ready`, `/metrics` and `/openapi.json` are open. A body that is not valid JSON, or that misses a required field, is also answered as problem details (`400` or `422`).
 
 Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in `POST /v1/keys`), and collections list the groups that may read them (`lumen collection groups <name> hr`). A collection with no groups is open to every key. A key outside a collection's groups gets `404` for it on every route below, as if it did not exist. Each key also has a role, `reader`, `editor` or `admin` (`"role"` in `POST /v1/keys`); a write the role does not allow answers `403` (ADR 0018).

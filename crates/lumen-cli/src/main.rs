@@ -26,6 +26,7 @@ use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
+use lumen_server::api::guard::StartSecret;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 
@@ -186,6 +187,11 @@ enum Command {
             help = "Append every /v1/verify request and report to a local lumen-record/1 log"
         )]
         record: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Read a secret from the first line of standard input; the API then answers only requests that send it, or an API key, as a bearer token"
+        )]
+        secret_stdin: bool,
     },
     #[command(about = "Run the MCP server over stdio for a coding agent")]
     Mcp,
@@ -995,7 +1001,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             on_alarm,
             certify,
             record,
+            secret_stdin,
         } => {
+            let secret = secret_stdin
+                .then(|| read_start_secret(std::io::stdin().lock()))
+                .transpose()?;
             if let Some(backend) = backend {
                 config.pipeline.verify.model = backend;
             }
@@ -1005,6 +1015,9 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let addr = listen_address(&host, port).await?;
             eprintln!("{}", serve_banner(&config, addr));
             let engine = Engine::new(config)?;
+            if let Some(secret) = secret {
+                engine.start_secret.get_or_init(|| secret);
+            }
             let mount = lumen_server::certify::Mount {
                 certificate,
                 monitor,
@@ -1609,6 +1622,15 @@ fn profile_line() -> String {
         hw.logical_cores,
         cpu.total,
         cpu.ort
+    )
+}
+
+fn read_start_secret(input: impl std::io::BufRead) -> Result<StartSecret> {
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::Read::take(input, 1024), &mut line)
+        .context("cannot read the start secret from standard input")?;
+    StartSecret::new(line.trim_end_matches(['\r', '\n'])).context(
+        "--secret-stdin needs one line of 32 to 256 printable ASCII characters without spaces on standard input",
     )
 }
 
