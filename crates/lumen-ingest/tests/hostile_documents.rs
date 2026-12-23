@@ -3,7 +3,8 @@ use lumen_core::traits::{EmbedKind, Embedder};
 use lumen_core::types::SourceDoc;
 use lumen_ingest::symbols::document_symbols;
 use lumen_ingest::{build_chunker, uploaded};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 struct NoEmbedder;
 
@@ -76,5 +77,32 @@ fn deeply_nested_python_and_typescript_do_not_exhaust_the_stack() {
         ("types.ts", &types),
     ] {
         document_symbols(&read(name, source)).expect(name);
+    }
+}
+
+#[test]
+fn long_runs_of_doc_comments_are_read_in_reasonable_time() {
+    let count = 20_000;
+    let comments = "/** a */\n".repeat(count);
+    let decorated = format!("class A {{\n{}run() {{}}\n}}\n", "@a\n".repeat(count));
+    let attributes = format!("{}fn run() {{}}\n", "#[a]\n".repeat(count));
+    let (done, read_all) = mpsc::channel();
+    std::thread::spawn(move || {
+        for (name, source) in [
+            ("comments.ts", format!("{comments}function run() {{}}\n")),
+            ("comments.rs", format!("{comments}fn run() {{}}\n")),
+            ("decorated.ts", decorated),
+            ("attributes.rs", attributes),
+        ] {
+            let symbols = document_symbols(&read(name, &source)).expect(name);
+            let run = symbols.into_iter().find(|s| s.name == "run").expect(name);
+            done.send((name, run.end - run.start)).unwrap();
+        }
+    });
+    for _ in 0..4 {
+        let (name, length) = read_all
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the symbols were not read in time");
+        assert!(length > 3 * count, "{name} {length}");
     }
 }

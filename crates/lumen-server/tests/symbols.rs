@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{LlmPolicy, SymbolKind};
-use lumen_ingest::uploaded;
+use lumen_ingest::load::load;
+use lumen_ingest::{IngestSource, uploaded};
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 use serde_json::json;
@@ -58,6 +59,52 @@ fn engine(dir: &std::path::Path) -> Arc<Engine> {
         consolidation: Default::default(),
     })
     .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn broken_source_files_do_not_stop_an_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(&dir.path().join("data"));
+    let collection = engine
+        .store
+        .create_collection("code", LlmPolicy::LocalOnly)
+        .unwrap();
+    let source = dir.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    let files: [(&str, &[u8]); 9] = [
+        ("a.py", b"def (:\n  class\n\tdef x(\n"),
+        ("b.py", b"from . import\nfrom import (\n"),
+        ("c.ts", b"import { from './x';\nexport class {{{ <T<T<\n"),
+        ("d.tsx", b"const A = () => <div><p></div>;\n"),
+        ("e.ts", b"function \xff\xfe() { `${\n"),
+        ("f.py", b"def nul():\n    return '\0'\n"),
+        ("g.py", b""),
+        ("h.rs", b"fn ( { impl for\n"),
+        ("z.ts", b"export function whole() {\n  return 1;\n}\n"),
+    ];
+    for (name, bytes) in files {
+        std::fs::write(source.join(name), bytes).unwrap();
+    }
+    let scratch = dir.path().join("scratch");
+    let loaded = load(&IngestSource::Path(source), &scratch, &|_, _| {})
+        .await
+        .unwrap();
+    let pipeline = engine.pipeline(None).unwrap();
+    let report = engine
+        .ingest(&collection, loaded, &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(report.documents + report.skipped.len(), files.len());
+    let documents = engine.store.documents(&collection.id).unwrap();
+    let whole = documents
+        .iter()
+        .find(|d| d.uri.ends_with("z.ts"))
+        .expect("the whole file is imported");
+    let symbols = engine
+        .store
+        .symbols_within(&whole.id, whole.revision, (0, usize::MAX >> 1))
+        .unwrap();
+    assert_eq!(symbols[0].name, "whole");
 }
 
 #[tokio::test(flavor = "multi_thread")]

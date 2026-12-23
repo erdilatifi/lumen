@@ -192,4 +192,13 @@ mod tests {
             assert!(all(name).is_empty(), "{name}");
         }
     }
+
+    #[test]
+    fn a_broken_file_keeps_the_functions_around_the_damage() {
+        let source = "def before():\n    return 1\n\ndef (:\nx = = 2\n\ndef after():\n    return 2\n\nclass Open(\n";
+        let names: Vec<_> = python_symbols(source).into_iter().map(|s| s.name).collect();
+        for name in ["before", "after"] {
+            assert!(names.iter().any(|n| n == name), "{name} of {names:?}");
+        }
+    }
 }

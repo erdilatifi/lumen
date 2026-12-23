@@ -69,9 +69,7 @@ fn parsed(
 type Raw = (String, SymbolKind, (usize, usize, usize));
 
 fn walk(node: Node, text: &str, out: &mut Vec<Raw>, depth: usize) {
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        let start = leading(child);
+    for (child, start) in documented(node, outer_doc) {
         let end = child.end_byte();
         if child.kind() == "use_declaration" {
             let mut names = Vec::new();
@@ -127,20 +125,28 @@ fn declared(node: Node, text: &str) -> Option<(String, SymbolKind, usize)> {
     }
 }
 
-fn leading(node: Node) -> usize {
-    let mut start = node.start_byte();
-    let mut prev = node.prev_sibling();
-    while let Some(p) = prev {
-        let doc = matches!(p.kind(), "attribute_item")
-            || (p.kind() == "line_comment" && p.child_by_field_name("outer").is_some())
-            || (p.kind() == "block_comment" && p.child_by_field_name("outer").is_some());
-        if !doc {
-            break;
+fn documented<'a>(node: Node<'a>, doc: impl Fn(Node<'a>) -> bool) -> Vec<(Node<'a>, usize)> {
+    let mut cursor = node.walk();
+    let mut lead = None;
+    let mut out = Vec::new();
+    for child in node.children(&mut cursor) {
+        let start = *lead.get_or_insert(child.start_byte());
+        if !doc(child) {
+            lead = None;
         }
-        start = p.start_byte();
-        prev = p.prev_sibling();
+        if child.is_named() {
+            out.push((child, start));
+        }
     }
-    start
+    out
+}
+
+fn outer_doc(node: Node) -> bool {
+    match node.kind() {
+        "attribute_item" => true,
+        "line_comment" | "block_comment" => node.child_by_field_name("outer").is_some(),
+        _ => false,
+    }
 }
 
 fn imported(node: Node, text: &str, out: &mut Vec<String>, depth: usize) {

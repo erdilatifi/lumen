@@ -1,15 +1,13 @@
 use lumen_core::types::SymbolKind;
 use tree_sitter::Node;
 
-use super::{MAX_DEPTH, Raw};
+use super::{MAX_DEPTH, Raw, documented};
 
 pub fn walk(node: Node, text: &str, out: &mut Vec<Raw>, depth: usize) {
     if depth > MAX_DEPTH {
         return;
     }
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        let start = leading(child, text);
+    for (child, start) in documented(node, |n| leads(n, text)) {
         match child.kind() {
             "import_statement" => imported(child, text, out),
             "export_statement" => {
@@ -97,19 +95,9 @@ fn function_body(node: Node) -> Option<Node> {
         .child_by_field_name("body")
 }
 
-fn leading(node: Node, text: &str) -> usize {
-    let mut start = node.start_byte();
-    let mut prev = node.prev_sibling();
-    while let Some(p) = prev {
-        let doc = p.kind() == "decorator"
-            || (p.kind() == "comment" && text[p.byte_range()].starts_with("/**"));
-        if !doc {
-            break;
-        }
-        start = p.start_byte();
-        prev = p.prev_sibling();
-    }
-    start
+fn leads(node: Node, text: &str) -> bool {
+    node.kind() == "decorator"
+        || (node.kind() == "comment" && text[node.byte_range()].starts_with("/**"))
 }
 
 fn imported(node: Node, text: &str, out: &mut Vec<Raw>) {
@@ -236,5 +224,17 @@ mod tests {
         assert_eq!(names(markup, true), ["Panel", "after"]);
         let cast = "function a() {\n  return <Foo>value;\n}\nfunction b() {}\n";
         assert_eq!(names(cast, false), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_broken_file_keeps_the_functions_around_the_damage() {
+        let source = "export function before() {\n  return 1;\n}\nfunction (((\nexport const = ;\nexport function after() {\n  return 2;\n}\nclass Open {\n  run(";
+        let names: Vec<_> = typescript_symbols(source, false)
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        for name in ["before", "after"] {
+            assert!(names.iter().any(|n| n == name), "{name} of {names:?}");
+        }
     }
 }
