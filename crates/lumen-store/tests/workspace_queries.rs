@@ -120,6 +120,7 @@ fn every_store_function_on_projects_and_conversations_takes_the_workspace() {
     let mut checked = 0;
     for source in [
         include_str!("../src/conversation.rs"),
+        include_str!("../src/output.rs"),
         include_str!("../src/workspace.rs"),
     ] {
         for found in function.captures_iter(shipped_code(source)) {

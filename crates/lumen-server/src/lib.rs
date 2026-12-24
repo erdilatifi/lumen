@@ -18,6 +18,7 @@ pub mod mcp;
 pub mod metrics;
 pub mod mock;
 pub mod mutate;
+pub mod output_text;
 pub mod plan;
 pub mod projection;
 pub mod promote;
