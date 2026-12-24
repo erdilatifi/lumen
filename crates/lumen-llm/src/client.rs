@@ -13,7 +13,7 @@ use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
@@ -116,16 +116,7 @@ impl Provider {
             .as_deref()
             .and_then(|v| std::env::var(v).ok())
             .filter(|k| !k.is_empty());
-        let builder = || {
-            reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(if local {
-                    Duration::from_millis(300)
-                } else {
-                    Duration::from_secs(5)
-                })
-                .timeout(Duration::from_secs(config.timeout_secs))
-        };
+        let builder = || http_builder(local).timeout(Duration::from_secs(config.timeout_secs));
         let http = if local {
             builder().no_proxy()
         } else {
@@ -184,6 +175,16 @@ impl Provider {
             self.config.name
         )))
     }
+}
+
+pub(crate) fn http_builder(local: bool) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(if local {
+            Duration::from_millis(300)
+        } else {
+            Duration::from_secs(5)
+        })
 }
 
 fn unknown_provider(name: &str) -> Error {
@@ -256,9 +257,9 @@ fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
 
-type LineStream = BoxStream<'static, Result<String>>;
+pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
-fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStream {
+pub(crate) fn lines(response: reqwest::Response, permit: impl Send + 'static) -> LineStream {
     async_stream::try_stream! {
         let _permit = permit;
         let mut bytes = response.bytes_stream();
@@ -284,12 +285,27 @@ fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStrea
     .boxed()
 }
 
+fn hide_key(message: &str, key: Option<&str>) -> String {
+    let Some(key) = key.filter(|k| !k.is_empty()) else {
+        return message.into();
+    };
+    let (searched, key) = (message.to_ascii_lowercase(), key.to_ascii_lowercase());
+    let mut shown = String::new();
+    let mut end = 0;
+    for (start, found) in searched.match_indices(&key) {
+        shown.push_str(&message[end..start]);
+        shown.push_str("[key]");
+        end = start + found.len();
+    }
+    shown + &message[end..]
+}
+
 fn pass_over(p: &Provider, error: Error, failed: &mut Vec<String>) {
     tracing::warn!(provider = %p.config.name, error = %error, "provider failed");
     failed.push(error.to_string());
 }
 
-fn client_error(error: reqwest::Error) -> Error {
+pub(crate) fn client_error(error: reqwest::Error) -> Error {
     let cause = std::error::Error::source(&error).map_or_else(String::new, |c| format!(": {c}"));
     Error::Config(format!("cannot build the HTTP client: {error}{cause}"))
 }
@@ -536,6 +552,7 @@ impl LlmClient {
             .await?;
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
+        let key = p.api_key.clone();
         let stream = async_stream::try_stream! {
             let mut ended = false;
             while let Some(line) = lines.next().await {
@@ -555,7 +572,7 @@ impl LlmClient {
                         break;
                     }
                     StreamLine::Fail(_) if judge => Err(Error::Upstream(format!("{name}: the reply ended with an error or was cut")))?,
-                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {message}")))?,
+                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_deref()))))?,
                     StreamLine::Skip => {}
                 }
             }

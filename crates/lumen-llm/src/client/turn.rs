@@ -2,7 +2,7 @@ use futures::stream::{BoxStream, StreamExt};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 
-use super::{ChatRequest, LineStream, LlmClient, pass_over};
+use super::{ChatRequest, LineStream, LlmClient, hide_key, pass_over};
 use crate::content::{Tools, TurnEvent};
 use crate::decode::Decoder;
 use crate::wire::ProviderKind;
@@ -39,7 +39,7 @@ impl LlmClient {
             match self.open(p, &p.http, &model, &body).await {
                 Ok(lines) => {
                     return Ok(TurnGeneration {
-                        events: events(kind, p.config.name.clone(), lines),
+                        events: events(kind, p.config.name.clone(), p.api_key.clone(), lines),
                         provider: p.config.name.clone(),
                         model,
                     });
@@ -51,13 +51,18 @@ impl LlmClient {
     }
 }
 
-fn events(kind: ProviderKind, name: String, mut lines: LineStream) -> TurnStream {
+fn events(
+    kind: ProviderKind,
+    name: String,
+    key: Option<String>,
+    mut lines: LineStream,
+) -> TurnStream {
     async_stream::try_stream! {
         let mut decoder = Decoder::new(kind);
         while let Some(line) = lines.next().await {
             let text = decoder
                 .line(&line?)
-                .map_err(|message| Error::Upstream(format!("{name}: {message}")))?;
+                .map_err(|message| Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_deref()))))?;
             if let Some(text) = text {
                 yield TurnEvent::Text(text);
             }
