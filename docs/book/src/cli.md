@@ -95,6 +95,30 @@ Two reviewers label every item in the web app at `/certify` (keys: `j`/`k` move 
 
 `--monitor <monitor.json>` (with `--certificate`) watches the stream on `verify` and `serve`. A monitor bound to another certificate, or one whose stored state does not replay from its outcomes, is exit 5 or a refusal to start. While the monitor is in alarm, `--on-alarm` decides what is released: `abstain` (the default, announced with a notice when the flag is not set) releases nothing, `exact` releases only verbatim quotes and marks the report not released under the certificate, `annotate` releases as usual and says so in the report. Every report then carries `certificate.monitor` with the state. Without a label stream the state is `unmonitored`, never `healthy`. The server reloads `monitor.json` when the file changes.
 
+### lumen certify corpus
+
+A developer tool for the [corpus certificate](statistics.md#certifying-what-was-not-read): no passage of a collection contradicts a claim, although only a few were read.
+
+```
+lumen certify corpus start wiki-1 --collection wiki --claims claims.jsonl
+lumen certify corpus issue wiki-1 --judgements ana.jsonl --judgements ben.jsonl
+lumen certify corpus status wiki-1
+lumen certify corpus check wiki-1 "The bridge opened in 1932."
+lumen certify corpus watch wiki-1 --claims later.jsonl --judgements later-ana.jsonl --judgements later-ben.jsonl
+```
+
+| Action | What it does |
+| --- | --- |
+| `start <name>` | Score every passage of the collection named with `--collection` for each claim, read the best ones with the checker (`--budget`, default 50), and write `items.jsonl` for the reviewers. It holds the claims without their purpose or whether they are controls. `--preset certified\|high` |
+| `issue <name>` | Issue `certificate.json` from the judgements of exactly two reviewers. A name is issued once |
+| `status <name>` | Compare the certificate with the running setup and the collection, save its state and print `valid`, `aged` or `withdrawn` with the bound, the target and the reasons |
+| `check <name> <claim>` | Do the same, then check one claim: certified, contradicted by a named passage, or undetermined. A withdrawn certificate is exit 5 |
+| `watch <name>` | Do the same, then add judged claims to the drift alarm |
+
+A line of the claims file is `{"text": …, "purpose": …}`. The purpose is `calibration` (the pilot, with at least 10 contradicted claims) or `certificate` for `start`, and `evaluation` for `watch`. `"answer"` groups the claims of one answer. `"control": "synthetic"` or `"natural"` marks a claim known to be contradicted; at least 60 are needed and at most 20% of the certificate claims. A line of a judgement file is `{"claim": …, "reviewer": …, "contradicted": …, "passage": …}`, where `claim` is the value from `items.jsonl` and `passage` is a key of `corpus.json` such as `notes.md#3`. A contradicted calibration claim needs its passage.
+
+Everything is stored under `certificates/<name>/` in the data directory. `scores.f32` takes four bytes for each claim and passage. `lumen verify` and `lumen serve` refuse a corpus certificate.
+
 ### Sources
 
 `<source>` for `ingest` is read as:
