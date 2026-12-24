@@ -33,6 +33,7 @@ pub mod secrets;
 pub mod serving;
 pub mod shadow;
 pub mod share;
+pub mod sources;
 pub mod symbols;
 
 pub use config::ServerConfig;
