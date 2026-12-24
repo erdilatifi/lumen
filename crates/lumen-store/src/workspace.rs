@@ -88,18 +88,6 @@ pub struct Project {
     pub updated_at: i64,
 }
 
-impl Project {
-    pub fn require_active(&self) -> Result<()> {
-        if self.status == ProjectStatus::Archived {
-            return Err(Error::Conflict(format!(
-                "project '{}' is archived; set its status to active first",
-                self.id
-            )));
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct NewProject {
     pub name: String,
@@ -213,7 +201,11 @@ fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project>
 
 pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
     let project = need_project(conn, workspace, id)?;
-    project.require_active()?;
+    if project.status == ProjectStatus::Archived {
+        return Err(Error::Conflict(format!(
+            "project '{id}' is archived; set its status to active first"
+        )));
+    }
     Ok(project)
 }
 
@@ -344,6 +336,10 @@ impl Store {
 
     pub fn project(&self, workspace: &str, id: &str) -> Result<Option<Project>> {
         find_project(&self.read(), workspace, id)
+    }
+
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
     }
 
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {

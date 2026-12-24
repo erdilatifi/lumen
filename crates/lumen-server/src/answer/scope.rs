@@ -63,8 +63,7 @@ impl Engine {
         let project = match project_id {
             Some(id) => {
                 let project = self.readable_project(caller, &id)?;
-                project.require_active()?;
-                Some(project)
+                Some(self.store.active_project(LOCAL_WORKSPACE, &project.id)?)
             }
             None => None,
         };
