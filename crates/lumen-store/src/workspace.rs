@@ -148,7 +148,7 @@ fn project_row(r: &Row) -> rusqlite::Result<Project> {
     })
 }
 
-fn checked_name(name: &str) -> Result<&str> {
+pub(crate) fn checked_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
         return Err(Error::Invalid(format!(

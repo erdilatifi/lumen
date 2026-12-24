@@ -49,6 +49,8 @@ macro_rules! stored_names {
     };
 }
 
+pub(crate) use stored_names;
+
 stored_names!(ConversationStatus { Active = "active", Archived = "archived" });
 stored_names!(MessageRole { User = "user", Assistant = "assistant" });
 stored_names!(AnswerKind { Model = "model", Checked = "checked", NotFound = "not_found" });
@@ -1060,6 +1062,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 24);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 25);
     }
 }

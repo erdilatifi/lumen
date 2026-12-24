@@ -214,7 +214,7 @@ fn install(app: &AppHandle, version: &str, package: &Path, sha256: &str) -> Resu
                 Ok(_) => app.exit(0),
                 Err(error) => {
                     tell(app, &format!("The installer did not start: {error}"));
-                    app.restart();
+                    crate::open_again(app);
                 }
             }
         }
@@ -226,7 +226,7 @@ fn install(app: &AppHandle, version: &str, package: &Path, sha256: &str) -> Resu
                 return Ok(());
             }
             replace(package, &program, sha256).map_err(|error| error.to_string())?;
-            app.restart();
+            crate::open_again(app);
         }
         _ => tell(
             app,
