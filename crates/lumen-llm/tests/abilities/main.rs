@@ -1,6 +1,8 @@
 mod key_leak;
 mod stub;
 
+use std::time::{Duration, Instant};
+
 use lumen_llm::{
     Ability, Catalogue, LimitSource, LongestInput, ModelAbilities, Problem, ProviderKind,
     test_abilities,
@@ -278,6 +280,7 @@ async fn a_wrong_key_gives_a_plain_sentence_and_stops_the_test() {
 async fn every_other_refusal_is_named() {
     let kind = ProviderKind::Openai;
     let quota = json!({"error": {"code": "insufficient_quota"}});
+    let balance = json!({"error": {"message": "Your credit balance is too low."}});
     for (status, body, problem) in [
         (402, json!({}), Problem::NoCredit),
         (429, quota, Problem::NoCredit),
@@ -285,6 +288,7 @@ async fn every_other_refusal_is_named() {
         (403, json!({}), Problem::NoPermission),
         (404, json!({}), Problem::UnknownModel),
         (500, json!({}), Problem::ServerTrouble),
+        (400, balance, Problem::NoCredit),
         (302, json!({}), Problem::NotReachable),
     ] {
         let (abilities, _) = tested(kind, move |_| Reply::json(status, &body)).await;
@@ -312,4 +316,99 @@ async fn a_server_that_stays_silent_or_is_not_there_is_named() {
         .await
         .unwrap();
     assert_eq!(abilities.problem, Some(Problem::NotReachable));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_without_end_is_stopped() {
+    let kind = ProviderKind::Openai;
+    let event = "data: {\"choices\": [{\"delta\": {\"content\": \"ready\"}}]}\n\n";
+    for (flood, text) in [("x", Ability::NotKnown), (event, Ability::Works)] {
+        let stub = Stub::start(move |_| Reply::Flood(flood)).await;
+        let mut patient = config(kind, &stub.url);
+        patient.timeout_secs = 30;
+        let test = test_abilities(&patient, Some(KEY), None);
+        let abilities = tokio::time::timeout(Duration::from_secs(20), test)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(abilities.problem, Some(Problem::BrokenStream));
+        assert_eq!(abilities.text, text);
+    }
+}
+
+#[tokio::test]
+async fn a_model_that_declines_is_not_a_provider_in_trouble() {
+    for (kind, reason) in [
+        (ProviderKind::Openai, "content_filter"),
+        (ProviderKind::Azure, "content_filter"),
+        (ProviderKind::Anthropic, "refusal"),
+        (ProviderKind::Gemini, "SAFETY"),
+    ] {
+        let event = match kind {
+            ProviderKind::Anthropic => {
+                json!({"type": "message_delta", "delta": {"stop_reason": reason}})
+            }
+            ProviderKind::Gemini => json!({"candidates": [{"finishReason": reason}]}),
+            _ => json!({"choices": [{"delta": {}, "finish_reason": reason}]}),
+        };
+        let declines = stub::stream(kind, &[event]);
+        let reply = declines.clone();
+        let (abilities, _) = tested(kind, move |_| reply.clone()).await;
+        assert_eq!(found(&abilities), [Ability::NotKnown; 4], "{kind:?}");
+        assert_eq!(abilities.problem, Some(Problem::Refused), "{kind:?}");
+
+        let (abilities, _) = tested(kind, move |ask| match ask {
+            Ask::Picture => declines.clone(),
+            ask => able(kind, ask),
+        })
+        .await;
+        assert_eq!(abilities.tools, Ability::Works, "{kind:?}");
+        assert_eq!(abilities.images, Ability::NotKnown, "{kind:?}");
+        assert_eq!(abilities.problem, None, "{kind:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_limit_that_is_too_large_or_too_late_is_left_out() {
+    let kind = ProviderKind::Openai;
+    let mut large = limit(kind);
+    large["padding"] = "x".repeat(9 << 20).into();
+    let (abilities, _) = tested(kind, move |ask| match ask {
+        Ask::Limit(_) => Reply::json(200, &large),
+        ask => able(kind, ask),
+    })
+    .await;
+    assert_eq!(found(&abilities), PASSES);
+    assert_eq!(abilities.longest_input, None);
+
+    let stub = Stub::start(move |ask| match ask {
+        Ask::Limit(_) => Reply::Silence,
+        ask => able(kind, ask),
+    })
+    .await;
+    let mut hasty = config(kind, &stub.url);
+    hasty.timeout_secs = 1;
+    let started = Instant::now();
+    let abilities = test_abilities(&hasty, Some(KEY), None).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(found(&abilities), PASSES);
+    assert_eq!(abilities.longest_input, None);
+}
+
+#[tokio::test]
+async fn a_web_page_is_not_a_model_server() {
+    let (abilities, _) = tested(ProviderKind::Openai, |_| Reply::Page).await;
+    assert_eq!(abilities.problem, Some(Problem::NotReachable));
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_sent_is_a_wrong_key() {
+    for kind in KINDS {
+        let stub = Stub::start(move |ask| able(kind, ask)).await;
+        let abilities = test_abilities(&config(kind, &stub.url), Some("two\nlines"), None)
+            .await
+            .unwrap();
+        assert_eq!(abilities.problem, Some(Problem::WrongKey), "{kind:?}");
+        assert!(stub.seen().is_empty(), "{kind:?}");
+    }
 }

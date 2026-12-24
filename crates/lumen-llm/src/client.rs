@@ -6,8 +6,8 @@ mod turn;
 
 pub use turn::{TurnGeneration, TurnStream};
 
-use bytes::Bytes;
-use futures::stream::{BoxStream, FuturesUnordered, StreamExt};
+use bytes::{Bytes, BytesMut};
+use futures::stream::{BoxStream, FuturesUnordered, Stream, StreamExt};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -191,6 +191,9 @@ fn unknown_provider(name: &str) -> Error {
     Error::Config(format!("no LLM provider named '{name}'"))
 }
 
+const LARGEST_REPLY: usize = 64 << 20;
+pub(crate) const REPLY_TOO_LARGE: &str = "the reply is too large";
+
 const PROBE: Duration = Duration::from_secs(1);
 
 async fn listening(base_url: &str) -> bool {
@@ -259,34 +262,40 @@ fn up(e: impl std::fmt::Display) -> Error {
 
 pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
-pub(crate) fn lines(response: reqwest::Response, permit: impl Send + 'static) -> LineStream {
+pub(crate) fn lines<E: std::fmt::Display + Send>(
+    bytes: impl Stream<Item = std::result::Result<Bytes, E>> + Send + 'static,
+    largest: usize,
+    permit: impl Send + 'static,
+) -> LineStream {
     async_stream::try_stream! {
         let _permit = permit;
-        let mut bytes = response.bytes_stream();
-        let mut buffer = Vec::new();
-        let mut last = false;
-        while !last {
-            match bytes.next().await {
-                Some(chunk) => {
-                    let chunk: Bytes = chunk.map_err(up)?;
-                    buffer.extend_from_slice(&chunk);
-                }
-                None => {
-                    buffer.push(b'\n');
-                    last = true;
-                }
+        let mut bytes = Box::pin(bytes);
+        let mut buffer = BytesMut::new();
+        let (mut received, mut searched) = (0, 0);
+        while let Some(chunk) = bytes.next().await {
+            let chunk = chunk.map_err(up)?;
+            received += chunk.len();
+            if received > largest {
+                Err(Error::Upstream(REPLY_TOO_LARGE.into()))?;
             }
-            while let Some(newline) = buffer.iter().position(|&b| b == b'\n') {
-                let line: Vec<u8> = buffer.drain(..=newline).collect();
+            buffer.extend_from_slice(&chunk);
+            while let Some(found) = buffer[searched..].iter().position(|&b| b == b'\n') {
+                let line = buffer.split_to(searched + found + 1);
+                searched = 0;
                 yield String::from_utf8_lossy(&line).into_owned();
             }
+            searched = buffer.len();
+            tokio::task::consume_budget().await;
+        }
+        if !buffer.is_empty() {
+            yield String::from_utf8_lossy(&buffer).into_owned();
         }
     }
     .boxed()
 }
 
 fn hide_key(message: &str, key: Option<&str>) -> String {
-    let Some(key) = key.filter(|k| !k.is_empty()) else {
+    let Some(key) = key.map(str::trim).filter(|k| !k.is_empty()) else {
         return message.into();
     };
     let (searched, key) = (message.to_ascii_lowercase(), key.to_ascii_lowercase());
@@ -503,7 +512,7 @@ impl LlmClient {
         match self.send_with_retry(p, http, &url, body).await {
             Ok(response) => {
                 p.breaker.success();
-                Ok(lines(response, permit))
+                Ok(lines(response.bytes_stream(), LARGEST_REPLY, permit))
             }
             Err(e) => {
                 p.breaker.failure();
@@ -690,6 +699,59 @@ fn chunk_words(text: &str) -> Vec<String> {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+
+    const FAST: Duration = Duration::from_secs(20);
+
+    fn sent(
+        chunk: &'static [u8],
+    ) -> impl Stream<Item = std::result::Result<Bytes, std::io::Error>> {
+        futures::stream::repeat_with(move || Ok(Bytes::from_static(chunk)))
+    }
+
+    #[tokio::test]
+    async fn a_long_line_in_many_pieces_is_read_once() {
+        let pieces = 1 << 17;
+        let mut lines = lines(sent(&[b'x'; 64]).take(pieces), LARGEST_REPLY, ());
+        let line = tokio::time::timeout(FAST, lines.next()).await.unwrap();
+        assert_eq!(line.unwrap().unwrap().len(), pieces * 64);
+        assert!(lines.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn lines_are_split_wherever_the_pieces_end() {
+        let pieces = ["a", "b\n\nc", "\n", "d"];
+        let bytes = futures::stream::iter(pieces.map(|p| Ok::<_, std::io::Error>(p.into())));
+        let read: Vec<_> = lines(bytes, LARGEST_REPLY, ())
+            .map(|line| line.unwrap())
+            .collect()
+            .await;
+        assert_eq!(read, ["ab\n", "\n", "c\n", "d"]);
+    }
+
+    #[tokio::test]
+    async fn a_reply_without_a_line_break_gives_way_to_a_time_limit() {
+        let mut endless = lines(sent(b""), LARGEST_REPLY, ());
+        let waited = tokio::time::timeout(Duration::from_millis(100), endless.next()).await;
+        assert!(waited.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_reply_over_the_size_limit_is_an_error() {
+        for chunk in [b"xxxxxxxx", b"xxxxxxx\n"] {
+            let read: Vec<_> = lines(sent(chunk).take(1000), 100, ()).collect().await;
+            let error = read.last().unwrap().as_ref().unwrap_err();
+            assert!(error.to_string().contains(REPLY_TOO_LARGE), "{error}");
+            assert!(read.len() < 14);
+        }
+    }
+
+    #[test]
+    fn a_key_with_spaces_around_it_is_hidden_too() {
+        for key in ["Marked-Key ", " Marked-Key\n"] {
+            assert_eq!(hide_key("bad key marked-key", Some(key)), "bad key [key]");
+        }
+        assert_eq!(hide_key("a b", Some(" ")), "a b");
+    }
     use crate::content::Part;
     use serde_json::json;
 
@@ -712,10 +774,12 @@ pub(super) mod tests {
     fn local_only_blocks_remote_providers() {
         let client =
             LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]).unwrap();
-        assert!(matches!(
-            client.pick("default", LlmPolicy::LocalOnly),
-            Err(Error::Policy(_))
-        ));
+        for policy in [LlmPolicy::LocalOnly, LlmPolicy::AskEachTime] {
+            assert!(matches!(
+                client.pick("default", policy),
+                Err(Error::Policy(_))
+            ));
+        }
         assert!(client.pick("default", LlmPolicy::RemoteAllowed).is_ok());
     }
 

@@ -2,6 +2,7 @@ mod adapter;
 mod alive;
 mod artefacts;
 mod claim_feedback;
+mod connection;
 mod conversation;
 mod forget;
 mod influence;
@@ -10,6 +11,7 @@ mod labels;
 mod learning;
 mod memory;
 mod meta;
+mod output;
 mod qdrant;
 mod records;
 mod rerank;
@@ -22,7 +24,7 @@ mod vector;
 mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
-pub use alive::Alive;
+pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
     Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
@@ -30,9 +32,10 @@ pub use artefacts::{
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
+pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
-    AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
-    MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+    AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
+    MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
@@ -49,6 +52,7 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{

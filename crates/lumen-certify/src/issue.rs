@@ -316,7 +316,7 @@ pub fn issue(
     })
 }
 
-fn tiers(batches: [Vec<ControlBatch>; 2]) -> [ControlTier; 2] {
+pub(crate) fn tiers(batches: [Vec<ControlBatch>; 2]) -> [ControlTier; 2] {
     let [synthetic, natural] = batches;
     let natural_controls: u64 = natural.iter().map(|b| b.controls).sum();
     let natural = if natural_controls == 0 {
