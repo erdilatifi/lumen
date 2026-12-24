@@ -34,7 +34,7 @@ impl StreamBatch {
     }
 
     pub fn miss_rate(&self) -> Option<f64> {
-        (self.controls > 0).then(|| self.missed as f64 / self.controls as f64)
+        (self.controls > 0).then_some(self.missed as f64 / self.controls as f64)
     }
 }
 
