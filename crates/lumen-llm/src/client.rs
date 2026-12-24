@@ -787,10 +787,12 @@ pub(super) mod tests {
     fn local_only_blocks_remote_providers() {
         let client =
             LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]).unwrap();
-        assert!(matches!(
-            pick(&client, "default", LlmPolicy::LocalOnly),
-            Err(Error::Policy(_))
-        ));
+        for policy in [LlmPolicy::LocalOnly, LlmPolicy::AskEachTime] {
+            assert!(matches!(
+                pick(&client, "default", policy),
+                Err(Error::Policy(_))
+            ));
+        }
         assert!(pick(&client, "default", LlmPolicy::RemoteAllowed).is_ok());
     }
 

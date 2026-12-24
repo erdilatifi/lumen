@@ -193,15 +193,23 @@ async fn a_local_only_project_is_never_offered_an_online_model() {
         names
     };
     assert_eq!(offered().await, [made["id"].clone()]);
-    let change = lumen_store::ProjectChange {
-        llm_policy: Some(LlmPolicy::RemoteAllowed),
-        ..Default::default()
-    };
-    engine
-        .store
-        .update_project(LOCAL_WORKSPACE, "default", &change)
-        .unwrap();
-    assert_eq!(offered().await, [made["id"].clone(), json!("online")]);
+    for (policy, expected) in [
+        (LlmPolicy::AskEachTime, vec![made["id"].clone()]),
+        (
+            LlmPolicy::RemoteAllowed,
+            vec![made["id"].clone(), json!("online")],
+        ),
+    ] {
+        let change = lumen_store::ProjectChange {
+            llm_policy: Some(policy),
+            ..Default::default()
+        };
+        engine
+            .store
+            .update_project(LOCAL_WORKSPACE, "default", &change)
+            .unwrap();
+        assert_eq!(offered().await, expected, "{policy:?}");
+    }
     let (status, _) = call(&engine, "GET", "/v1/projects/none/models", Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
@@ -467,8 +475,10 @@ async fn a_project_lists_the_connections_it_may_use_with_their_models() {
         "model": "m1", "local": true, "status": "working"});
     let far = json!({"id": cloud["id"], "label": "far", "provider": "far",
         "model": "big:cloud", "local": false, "status": "working"});
-    set(LlmPolicy::LocalOnly);
-    assert_eq!(listed().await, json!([here]));
+    for policy in [LlmPolicy::LocalOnly, LlmPolicy::AskEachTime] {
+        set(policy);
+        assert_eq!(listed().await, json!([here]), "{policy:?}");
+    }
     set(LlmPolicy::NoLlm);
     assert_eq!(listed().await, json!([]));
     set(LlmPolicy::RemoteAllowed);

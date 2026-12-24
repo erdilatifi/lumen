@@ -200,28 +200,23 @@ pub async fn project_models(
 }
 
 #[utoipa::path(get, path = "/v1/projects/{id}/connections", params(("id" = String, Path)),
-    responses((status = 200, description = "the connections this caller may make the default of the project, with their models; a local_only project gets no online one", body = Vec<ProjectConnection>), (status = 404, description = "no project this caller may use", body = super::error::Problem)))]
+    responses((status = 200, description = "the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one", body = Vec<ProjectConnection>), (status = 404, description = "no project this caller may use", body = super::error::Problem)))]
 pub async fn project_connections(
     State(e): S,
     Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<ProjectConnection>>> {
-    let owns = |created_by: &str| caller.sees_everything() || caller.principal() == created_by;
-    let project = e
-        .store
-        .project(LOCAL_WORKSPACE, &id)?
-        .filter(|p| owns(&p.created_by))
-        .ok_or_else(|| ApiError::not_found(format!("project '{id}'")))?;
+    let project = e.readable_project(&caller, &id)?;
     let live = e.llm.statuses();
     let saved = e.store.connections(LOCAL_WORKSPACE)?;
     let listed = saved.into_iter().filter_map(|c| {
         let model = live.iter().find(|p| p.connection && p.id == c.id)?;
         let allowed = match project.llm_policy {
             LlmPolicy::NoLlm => false,
-            LlmPolicy::LocalOnly => model.local,
+            LlmPolicy::LocalOnly | LlmPolicy::AskEachTime => model.local,
             LlmPolicy::RemoteAllowed => true,
         };
-        (allowed && owns(&c.created_by)).then(|| ProjectConnection {
+        (allowed && caller.owns(&c.created_by)).then(|| ProjectConnection {
             model: model.model.clone(),
             local: model.local,
             id: c.id,
