@@ -40,6 +40,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/answers/{id}/lineage` | For each sentence of a stored answer whether its evidence still holds ([below](#is-an-old-answer-still-true)). |
 | `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
@@ -79,6 +80,19 @@ The one who made a project can always remove a link from it, also to a collectio
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
 
+## Is an old answer still true
+
+`GET /v1/answers/{id}/lineage` takes the `trace_id` of an answer and needs the same access as `GET /v1/traces/{id}`. Each entry of `sentences` has `sentence_index`, `sentence`, a `state`, a `reason`, `since` (milliseconds) and its `places`.
+
+| `state` | Meaning |
+| --- | --- |
+| `live` | The sentence was supported and its places still hold the same text. Only this state means supported. |
+| `dirty` | A place or its document changed, was removed or is no longer valid, and nobody has checked the sentence again. |
+| `withdrawn` | A new check did not support the sentence. |
+| `unknown` | The sentence was not supported, or its places are not known. |
+
+`reason` is `checked`, `document_changed`, `place_changed`, `place_vanished`, `document_removed` or `document_not_valid`, and `null` for `unknown`. A place names its document, `revision`, `start` and `end`, the `text` it had when the sentence was supported, and `current` with the text there now. `current` is `null` when the place or the document is gone. A place in a collection you may not read is left out.
+
 ## Live events
 
 `GET /v1/events` stays open and sends one server-sent event for each change. Every key may listen, and it gets only the changes of collections it may read.
@@ -87,8 +101,9 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 | --- | --- | --- |
 | `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
 | `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
+| `answer` | `type`, `answer_id`, `collection_id`, `sentences` (each `sentence_index`, `state`) | The state of these sentences changed. Read `GET /v1/answers/{id}/lineage` again. |
 
-Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
+Skip an event whose name you do not know. When more than 100 answers change at once, one `resync` is sent instead. Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. A job of another process that shares the database, such as `lumen ingest` on the command line, sends no `job` event. An `answer` event is sent within about a second, also when another process changed the document.
 
 ## Checking an answer you already have
 
