@@ -185,6 +185,10 @@ fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
     .map_err(db)
 }
 
+pub(crate) fn need_workspace(conn: &Connection, id: &str) -> Result<Workspace> {
+    find_workspace(conn, id)?.ok_or_else(|| missing_workspace(id))
+}
+
 fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Project>> {
     conn.query_row(
         &format!("{PROJECT_SQL} AND id = ?2"),

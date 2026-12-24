@@ -151,7 +151,7 @@ fn first_verdict(conn: &Connection, workspace: &str, claim: &str) -> Result<Stri
     .ok_or_else(|| missing_claim(claim))
 }
 
-fn add_span(
+pub(crate) fn add_span(
     conn: &Connection,
     workspace: &str,
     document: &str,
@@ -184,6 +184,37 @@ fn add_span(
     .map_err(db)
 }
 
+pub(crate) fn current_span(
+    conn: &Connection,
+    workspace: &str,
+    document: &str,
+    checked_revision: u32,
+    (start, end): (usize, usize),
+) -> Result<String> {
+    let (revision, removed, text): (u32, bool, String) = conn
+        .query_row(
+            "SELECT d.revision, d.removed_at IS NOT NULL, d.text FROM documents d
+             JOIN collections k ON k.id = d.collection_id WHERE k.workspace_id = ?1 AND d.id = ?2",
+            [workspace, document],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| Error::NotFound(format!("document '{document}'")))?;
+    if removed || revision != checked_revision {
+        return Err(Error::Invalid(format!(
+            "document '{document}' has changed since the check"
+        )));
+    }
+    if start >= end || end > CharMap::new(&text).char_len() {
+        return Err(Error::Invalid(format!(
+            "{start}..{end} is not a place in document '{document}'"
+        )));
+    }
+    let anchor = Anchor::capture(&text, start, end);
+    add_span(conn, workspace, document, revision, (start, end), &anchor)
+}
+
 fn link_places(
     conn: &Connection,
     workspace: &str,
@@ -199,35 +230,12 @@ fn link_places(
     conn.execute("DELETE FROM claim_evidence WHERE claim_id = ?1", [claim])
         .map_err(db)?;
     for place in places {
-        let (revision, removed, text): (u32, bool, String) = conn
-            .query_row(
-                "SELECT d.revision, d.removed_at IS NOT NULL, d.text FROM documents d
-                 JOIN collections k ON k.id = d.collection_id WHERE k.workspace_id = ?1 AND d.id = ?2",
-                [workspace, &place.document_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(db)?
-            .ok_or_else(|| Error::NotFound(format!("document '{}'", place.document_id)))?;
-        if removed || revision != place.revision {
-            return Err(Error::Invalid(format!(
-                "document '{}' has changed since the check",
-                place.document_id
-            )));
-        }
-        if place.start >= place.end || place.end > CharMap::new(&text).char_len() {
-            return Err(Error::Invalid(format!(
-                "{}..{} is not a place in document '{}'",
-                place.start, place.end, place.document_id
-            )));
-        }
-        let span = add_span(
+        let span = current_span(
             conn,
             workspace,
             &place.document_id,
-            revision,
+            place.revision,
             (place.start, place.end),
-            &Anchor::capture(&text, place.start, place.end),
         )?;
         conn.execute(
             "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
@@ -381,7 +389,8 @@ pub(crate) fn follow_revision(
 
 pub(crate) fn drop_unused_spans(conn: &Connection) -> Result<()> {
     conn.execute(
-        "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)",
+        "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)
+         AND NOT EXISTS (SELECT 1 FROM fact_sources l WHERE l.span_id = spans.id)",
         [],
     )
     .map_err(db)?;
