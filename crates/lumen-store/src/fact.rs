@@ -320,12 +320,14 @@ fn check_scope(conn: &Connection, workspace: &str, project: Option<&str>) -> Res
 fn same_statement(
     conn: &Connection,
     workspace: &str,
+    owner: &str,
     project: Option<&str>,
     statement: &str,
 ) -> Result<Option<Fact>> {
     let statement = comparable(statement);
     Ok(all_facts(conn, workspace)?.into_iter().find(|fact| {
         fact.status == FactStatus::Active
+            && fact.created_by == owner
             && fact.project_id.as_deref() == project
             && comparable(&fact.statement) == statement
     }))
@@ -389,7 +391,13 @@ fn span_of(conn: &Connection, workspace: &str, place: &FactPlace) -> Result<Stri
     )
 }
 
-fn insert(conn: &Connection, workspace: &str, new: &Draft, by: &str, now: i64) -> Result<String> {
+fn insert(
+    conn: &Connection,
+    workspace: &str,
+    new: &Draft,
+    (owner, by): (&str, &str),
+    now: i64,
+) -> Result<String> {
     let id = new_id();
     conn.execute(
         "INSERT INTO facts (id, workspace_id, project_id, kind, statement, level, origin, valid_from, expires_at,
@@ -406,7 +414,7 @@ fn insert(conn: &Connection, workspace: &str, new: &Draft, by: &str, now: i64) -
             new.valid_from,
             new.expires_at,
             (new.level >= CONFIRMED).then_some(now),
-            by,
+            owner,
             now
         ],
     )
@@ -539,10 +547,10 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let project = new.project_id.as_deref();
         check_scope(&tx, workspace, project)?;
-        if let Some(known) = same_statement(&tx, workspace, project, &new.statement)? {
+        if let Some(known) = same_statement(&tx, workspace, by, project, &new.statement)? {
             return Ok((known, false));
         }
-        let id = insert(&tx, workspace, &new, by, now_ms())?;
+        let id = insert(&tx, workspace, &new, (by, by), now_ms())?;
         let fact = need_fact(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok((fact, true))
@@ -635,8 +643,13 @@ impl Store {
         if project != old.project_id {
             check_scope(&tx, workspace, project.as_deref())?;
         }
-        if let Some(other) = same_statement(&tx, workspace, project.as_deref(), &statement)?
-            && other.id != id
+        if let Some(other) = same_statement(
+            &tx,
+            workspace,
+            &old.created_by,
+            project.as_deref(),
+            &statement,
+        )? && other.id != id
         {
             return Err(already_there(&other));
         }
@@ -682,11 +695,13 @@ impl Store {
         }
         let project = new.project_id.as_deref();
         check_scope(&tx, workspace, project)?;
-        if let Some(known) = same_statement(&tx, workspace, project, &new.statement)? {
+        if let Some(known) =
+            same_statement(&tx, workspace, &old.created_by, project, &new.statement)?
+        {
             return Err(already_there(&known));
         }
         let now = now_ms();
-        let next = insert(&tx, workspace, &new, by, now)?;
+        let next = insert(&tx, workspace, &new, (&old.created_by, by), now)?;
         tx.execute(
             "UPDATE facts SET status = 'replaced', replaced_by = ?2, updated_at = ?3 WHERE id = ?1",
             params![id, next, now],

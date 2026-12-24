@@ -14,13 +14,13 @@ The tables and code already called "memory" in this repository (`0016_memory.sql
 2. **Levels.** 0 is observed, 1 suggested, 2 confirmed by the user, 3 confirmed and supported by a place in a document. 4 is reserved and refused.
 3. **The origin sets the highest level a fact starts with.** `user` starts at 2 at most. `conversation`, `document`, `tool` and `import` start at 1 at most. A higher level is refused, not lowered.
 4. **Only three calls raise a level.** `confirm_fact` and a new wording in `correct_fact` lead to 2, and `verify_fact` leads from 2 to 3. They stand for an action of the user. Code that handles the text of a model, a document or a tool must not call them. The origin stays as it was, so a confirmed suggestion still shows where it came from.
-5. **Repeating does nothing.** The same statement in the same project, apart from case and spaces, returns the fact that is there with its level unchanged. This also holds when the user repeats a suggestion: it has to be confirmed.
+5. **Repeating does nothing.** The same statement of the same person in the same project, apart from case and spaces, returns the fact that is there with its level unchanged. This also holds when the user repeats a suggestion: it has to be confirmed.
 6. **Support is a place in a document.** A message cannot support a fact, because a statement does not prove itself. When the place changes, vanishes, or its document is removed or deleted, the fact goes back to 2 with the reason, in the same transaction. A place that only moved is linked again, by the rules of ADR 0032. Going back to the old text does not bring 3 back.
 7. **A confirmed fact is replaced only by the user.** Otherwise a document could push a confirmed fact aside. The old fact stays as `replaced` and names the new one.
 8. **`expired` is read, not written.** An active fact whose `expires_at` has passed reads as expired, so no job has to run in time.
 9. **Forgetting removes the fact and every earlier fact it replaced**, with their links and events. Newer facts stay. Nothing remains that says a fact was forgotten.
 10. **Forgotten text leaves the files.** SQLite leaves old bytes behind in two ways. Every connection sets `secure_delete`, so freed space is overwritten. That is not enough: when SQLite moves rows between pages, a copy can stay in the unused part of a page. So `forget_fact` also empties the `facts` table and writes the kept rows back, and then empties the write-ahead log.
-11. **Workspace.** `facts` has a workspace and `created_by`. The other two tables take the workspace from the fact.
+11. **Workspace.** `facts` has a workspace and `created_by`. The other two tables take the workspace from the fact. A fact belongs to the person in `created_by`, and a replacement belongs to the same person, whoever made it.
 
 ## Alternatives
 

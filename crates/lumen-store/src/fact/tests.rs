@@ -261,6 +261,21 @@ fn saying_it_again_never_raises_the_level() {
 }
 
 #[test]
+fn a_fact_belongs_to_the_one_who_said_it() {
+    let d = desk();
+    let mine = d.remember("I work from home", FactOrigin::User);
+    let same = said("I work from home", FactOrigin::User);
+    let (theirs, new) = d.store.remember_fact(HERE, &same, "key:1").unwrap();
+    assert!(new);
+    assert_ne!(theirs.id, mine.id);
+    let other = said("I work from Rome", FactOrigin::User);
+    let next = d.store.replace_fact(HERE, &theirs.id, &other, ME).unwrap();
+    assert_eq!(next.created_by, "key:1");
+    let events = d.store.fact_events(HERE, &next.id).unwrap();
+    assert_eq!(events[0].created_by, ME);
+}
+
+#[test]
 fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let d = desk();
     let old = d.write(TEXT);
