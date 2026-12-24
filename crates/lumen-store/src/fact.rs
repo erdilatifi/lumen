@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use lumen_core::remap::{Follower, Remap};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -8,7 +6,7 @@ use utoipa::ToSchema;
 
 use crate::conversation::stored_names;
 use crate::evidence::{add_span, current_span, drop_unused_spans};
-use crate::meta::{Store, collect, db};
+use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 use crate::workspace::{need_open_project, need_workspace};
 
@@ -447,7 +445,8 @@ pub(crate) fn follow_revision(
             .prepare(
                 "SELECT l.fact_id, s.id, s.workspace_id, s.start, s.\"end\" FROM fact_sources l
                  JOIN spans s ON s.id = l.span_id WHERE s.document_id = ?1 AND l.supports = 1
-                 ORDER BY l.fact_id",
+                 AND s.workspace_id = (SELECT k.workspace_id FROM documents d
+                     JOIN collections k ON k.id = d.collection_id WHERE d.id = ?1) ORDER BY l.fact_id",
             )
             .map_err(db)?;
         collect(
@@ -484,8 +483,8 @@ pub(crate) fn follow_revision(
             Remap::Stale => FactReason::PlaceVanished,
         };
         conn.execute(
-            "UPDATE facts SET level = ?2, verified_at = NULL, updated_at = ?3 WHERE id = ?1",
-            params![fact, CONFIRMED, now],
+            "UPDATE facts SET level = ?2, verified_at = NULL, updated_at = ?3 WHERE id = ?1 AND workspace_id = ?4",
+            params![fact, CONFIRMED, now, workspace],
         )
         .map_err(db)?;
         stop_support(conn, &fact)?;
@@ -495,42 +494,32 @@ pub(crate) fn follow_revision(
     Ok(())
 }
 
-fn with_all_it_replaced(conn: &Connection, id: &str) -> Result<Vec<String>> {
+fn with_all_it_replaced(conn: &Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let mut stmt = conn
         .prepare(
-            "WITH RECURSIVE gone(id) AS (SELECT ?1 UNION SELECT f.id FROM facts f JOIN gone g ON f.replaced_by = g.id)
+            "WITH RECURSIVE gone(id) AS (SELECT ?1 UNION SELECT f.id FROM facts f JOIN gone g ON f.replaced_by = g.id
+                 WHERE f.workspace_id = ?2)
              SELECT id FROM gone",
         )
         .map_err(db)?;
-    collect(stmt.query_map([id], |r| r.get(0)).map_err(db)?)
+    collect(stmt.query_map([id, workspace], |r| r.get(0)).map_err(db)?)
 }
 
 fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
-    let ids = with_all_it_replaced(&tx, id)?;
+    let ids = with_all_it_replaced(&tx, workspace, id)?;
     for id in &ids {
         tx.execute("DELETE FROM fact_sources WHERE fact_id = ?1", [id])
             .map_err(db)?;
         tx.execute("DELETE FROM fact_events WHERE fact_id = ?1", [id])
             .map_err(db)?;
     }
-    tx.execute_batch("CREATE TEMP TABLE kept_facts AS SELECT * FROM facts WHERE 0;")
-        .map_err(db)?;
-    let gone: HashSet<&String> = ids.iter().collect();
-    let all: Vec<String> = {
-        let mut stmt = tx
-            .prepare("SELECT id FROM facts ORDER BY rowid")
-            .map_err(db)?;
-        collect(stmt.query_map([], |r| r.get(0)).map_err(db)?)?
-    };
-    for id in all.iter().filter(|id| !gone.contains(id)) {
-        tx.execute(
-            "INSERT INTO kept_facts SELECT * FROM facts WHERE id = ?1",
-            [id],
-        )
-        .map_err(db)?;
-    }
+    tx.execute(
+        "CREATE TEMP TABLE kept_facts AS SELECT * FROM facts WHERE id NOT IN (SELECT value FROM json_each(?1))",
+        [to_json(&ids)],
+    )
+    .map_err(db)?;
     tx.execute_batch(
         "DELETE FROM facts; INSERT INTO facts SELECT * FROM kept_facts ORDER BY rowid; DROP TABLE kept_facts;",
     )
@@ -575,8 +564,8 @@ impl Store {
         }
         let now = now_ms();
         tx.execute(
-            "UPDATE facts SET level = ?2, confirmed_at = ?3, updated_at = ?3 WHERE id = ?1",
-            params![id, CONFIRMED, now],
+            "UPDATE facts SET level = ?2, confirmed_at = ?3, updated_at = ?3 WHERE id = ?1 AND workspace_id = ?4",
+            params![id, CONFIRMED, now, workspace],
         )
         .map_err(db)?;
         let levels = (Some(old.level), CONFIRMED);
@@ -611,8 +600,8 @@ impl Store {
         )
         .map_err(db)?;
         tx.execute(
-            "UPDATE facts SET level = ?2, verified_at = ?3, updated_at = ?3 WHERE id = ?1",
-            params![id, VERIFIED, now],
+            "UPDATE facts SET level = ?2, verified_at = ?3, updated_at = ?3 WHERE id = ?1 AND workspace_id = ?4",
+            params![id, VERIFIED, now, workspace],
         )
         .map_err(db)?;
         let levels = (Some(old.level), VERIFIED);
@@ -658,7 +647,7 @@ impl Store {
         let level = if reworded { CONFIRMED } else { old.level };
         tx.execute(
             "UPDATE facts SET project_id = ?2, kind = ?3, statement = ?4, valid_from = ?5, expires_at = ?6,
-             level = ?7, confirmed_at = ?8, verified_at = ?9, updated_at = ?10 WHERE id = ?1",
+             level = ?7, confirmed_at = ?8, verified_at = ?9, updated_at = ?10 WHERE id = ?1 AND workspace_id = ?11",
             params![
                 id,
                 project,
@@ -669,7 +658,8 @@ impl Store {
                 level,
                 if reworded { Some(now) } else { old.confirmed_at },
                 if reworded { None } else { old.verified_at },
-                now
+                now,
+                workspace
             ],
         )
         .map_err(db)?;
@@ -703,8 +693,8 @@ impl Store {
         let now = now_ms();
         let next = insert(&tx, workspace, &new, (&old.created_by, by), now)?;
         tx.execute(
-            "UPDATE facts SET status = 'replaced', replaced_by = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, next, now],
+            "UPDATE facts SET status = 'replaced', replaced_by = ?2, updated_at = ?3 WHERE id = ?1 AND workspace_id = ?4",
+            params![id, next, now, workspace],
         )
         .map_err(db)?;
         let levels = (Some(old.level), old.level);
@@ -720,8 +710,8 @@ impl Store {
         let old = need_active_or_expired(&tx, workspace, id)?;
         let now = now_ms();
         tx.execute(
-            "UPDATE facts SET status = 'revoked', updated_at = ?2 WHERE id = ?1",
-            params![id, now],
+            "UPDATE facts SET status = 'revoked', updated_at = ?2 WHERE id = ?1 AND workspace_id = ?3",
+            params![id, now, workspace],
         )
         .map_err(db)?;
         let levels = (Some(old.level), old.level);
@@ -751,11 +741,12 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT l.message_id, s.document_id, s.revision, s.start, s.\"end\", l.supports FROM fact_sources l
-                 LEFT JOIN spans s ON s.id = l.span_id WHERE l.fact_id = ?1 ORDER BY l.rowid",
+                 JOIN facts f ON f.id = l.fact_id LEFT JOIN spans s ON s.id = l.span_id
+                 WHERE l.fact_id = ?1 AND f.workspace_id = ?2 ORDER BY l.rowid",
             )
             .map_err(db)?;
         collect(
-            stmt.query_map([id], |r| {
+            stmt.query_map([id, workspace], |r| {
                 let source = match r.get::<_, Option<String>>(0)? {
                     Some(message) => FactSource::Message(message),
                     None => FactSource::Place(FactPlace {

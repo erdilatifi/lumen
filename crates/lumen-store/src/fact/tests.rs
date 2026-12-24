@@ -5,6 +5,7 @@ use crate::{
     NewMessage, NewProject, ProjectChange, ProjectStatus, Sampling,
 };
 use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
+use std::collections::HashSet;
 use std::path::Path;
 
 const HERE: &str = LOCAL_WORKSPACE;
