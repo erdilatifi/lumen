@@ -15,6 +15,7 @@ const PROGRAM: &str = "program";
 const NEWER_DATA: &str = "newer-data";
 const NEWER_PROGRAM: &str = "newer-program";
 const IMAGE: &str = "Lumen.AppImage";
+const NEXT: &str = ".new-version";
 const PROBE: &str = "desktop.probe";
 const OWNERS: &str = "owners";
 const STAYS: [&str; 13] = [
@@ -96,6 +97,24 @@ impl State {
             Kind::Nsis => self.program.join(window_name()),
         }
     }
+
+    pub fn next(&self) -> PathBuf {
+        match self.kind {
+            Kind::Appimage => with_ending(&self.program, NEXT),
+            Kind::Nsis => self.starts(),
+        }
+    }
+
+    pub fn next_waits(&self) -> bool {
+        self.kind == Kind::Appimage && self.next().exists()
+    }
+}
+
+pub fn lasting_place(image: PathBuf) -> PathBuf {
+    image
+        .to_str()
+        .and_then(|name| name.strip_suffix(NEXT))
+        .map_or_else(|| image.clone(), PathBuf::from)
 }
 
 #[derive(Default)]
@@ -232,6 +251,13 @@ impl Rollback {
         Ok(())
     }
 
+    pub fn place_next(&self, state: &State) -> io::Result<()> {
+        if state.next_waits() {
+            self.disk.rename(&state.next(), &state.program)?;
+        }
+        Ok(())
+    }
+
     pub fn save(&self, mut state: State) -> io::Result<()> {
         let (partial, older) = (self.beside(".new"), self.beside(".old"));
         self.disk.remove(&partial)?;
@@ -342,7 +368,10 @@ impl Rollback {
     fn program_back(&self, state: &State) -> io::Result<()> {
         let kept = self.folder.join(PROGRAM);
         match state.kind {
-            Kind::Appimage => self.file_back(&kept.join(IMAGE), &state.program),
+            Kind::Appimage => {
+                self.file_back(&kept.join(IMAGE), &state.program)?;
+                self.disk.remove(&state.next())
+            }
             Kind::Nsis => {
                 self.disk.create_dir(&state.program)?;
                 self.folder_back(&kept, &state.program, &self.folder.join(NEWER_PROGRAM))

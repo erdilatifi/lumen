@@ -81,7 +81,8 @@ fn main() {
             crash::record_panics(&data_dir, "lumen-desktop");
             std::fs::create_dir_all(&data_dir)?;
             app.manage(guard::hold_window(&data_dir));
-            let (returned, trial) = match guard::at_start(&data_dir, guard::spawn) {
+            let first_start = std::env::args_os().any(|argument| argument == guard::FIRST_START);
+            let (returned, trial) = match guard::at_start(&data_dir, first_start, guard::spawn) {
                 Start::Normal(returned) => (returned, None),
                 Start::Trial(trial) => (None, Some(trial)),
                 Start::Leave => {
@@ -194,8 +195,7 @@ fn main() {
             }
             if app.state::<OpensAgain>().0.load(Ordering::SeqCst) {
                 app.cleanup_before_exit();
-                let _ = tauri::process::current_binary(&app.env())
-                    .and_then(|program| Command::new(program).spawn());
+                let _ = system::program().and_then(|program| Command::new(program).spawn());
             }
         }
         #[cfg(target_os = "macos")]

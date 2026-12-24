@@ -41,8 +41,8 @@ A desktop app has to tell the person about a new version and install it without 
 6. **From a file.** A computer without internet uses `latest.json`, `latest.json.sig` and the file they name, in one folder. The same checks apply.
 7. **Installing.**
    - Windows and AppImage: the window stops the server, saves a copy and hands over to a guard (point 10).
-   - Windows: the guard runs the installer in update mode, which replaces the program. The file is hashed again right before and kept open so that it cannot be changed while the installer runs.
-   - AppImage: the new file is copied next to the old one, the copy is hashed, and it is renamed over the old one. `APPIMAGE` counts only when the running program lies in `APPDIR`, so an AppImage that started Lumen is not overwritten.
+   - Windows: a one-time entry in the current user's `RunOnce` key starts the guard at the next sign-in, and is removed when the update has ended. It is written before the installer runs; without it nothing is installed. The guard then runs the installer in update mode, which replaces the program. The file is hashed again right before and kept open so that it cannot be changed while the installer runs.
+   - AppImage: the new file is copied next to the old one as `<name>.new-version`, the copy is hashed, and its first start runs from there. It is renamed over the old one only after the check has passed. `APPIMAGE` counts only when the running program lies in `APPDIR`, so an AppImage that started Lumen is not overwritten.
    - `.deb`: installing needs administrator rights, so the window shows where the checked file is.
    - Command line release package: `--apply` copies the package next to the install, hashes the copy, unpacks it there, moves the old entries into `.update-previous` and the new ones into place, and moves the old ones back when that fails. A file that cannot be moved back does not stop the others; it is named together with the folder. `.update-previous` is deleted by the next update only when it is empty or carries the mark of a finished update, so it never takes the only copy of an installed file with it. A folder that was not installed from a release package, such as the Python wheel, is left alone.
 8. **The person decides.** The window asks at start and from the menu: install, skip this version, or remind in a day. A start check that cannot reach the server says nothing. Nothing installs by itself.
@@ -53,16 +53,18 @@ A desktop app has to tell the person about a new version and install it without 
     | Step in `state.json` | What happens | When the power goes here, the next start |
     | --- | --- | --- |
     | none | the copy is written to `data-before-update.new` and renamed when it is complete | throws the unfinished copy away |
-    | `prepared` | the guard replaces the program | returns to the old program and data |
+    | `prepared` | the guard runs the installer, or puts the new AppImage file next to the old one | returns to the old program and data |
     | `trying` | the guard starts the new version, which migrates the data | tries the new version again |
     | `paused` | the person closed the new version before the check ended | tries the new version again |
-    | `kept` | the check passed: the page took the start secret and the server answered a signed-in request | is a normal start |
+    | `kept` | the check passed: the page took the start secret and the server answered a signed-in request; a new AppImage file takes the place of the old one | puts the new file in its place if that is still missing, and is a normal start |
     | `returning` | the old program is put back, the data is moved to `newer-data`, the copy is moved into place | finishes going back |
     | `returned` | the old version starts and says what happened | is a normal start |
 
     A version that fails its first start gets no second try. If the server ends, does not listen within 15 minutes, listens but does not answer within 3 minutes, or the program ends, the guard goes back without asking, and the version is not offered again. A start that was cut off, by a lost power supply or by closing the window, is repeated, but the new version is started 3 times at most; the next start then goes back. So Lumen never updates and goes back in a circle. From `kept` on nothing is automatic. A file named `undecided` is deleted when the check passes, which works on a full disk, so work done in the new version is never undone by mistake.
 
-    Settings then shows "Go back". The window says that later work is not in the copy, saves everything with `lumen backup` into a folder the person chooses, and asks once more. The page only opens an address that the window intercepts; it gets no desktop function.
+    A power cut in the first start of a version that cannot start at all leaves nothing to look for. With an AppImage the file the person opens is still the old version, which starts the guard. On Windows the installer has already replaced the program, so the `RunOnce` entry starts the guard when the person signs in.
+
+    Settings then shows "Go back", and so does the screen that says that Lumen cannot keep running. The window says that later work is not in the copy, saves everything with `lumen backup` into a folder the person chooses, and asks once more. When that backup fails, the window says so and offers to go back all the same, because the newer data is kept in `newer-data`. The page only opens an address that the window intercepts; it gets no desktop function.
 
     Every move is a rename on one disk and nothing in the data folder is deleted. Logs, `updates`, `backups` and `models` in the data folder stay where they are and are not copied. The copy stays until the next update.
 

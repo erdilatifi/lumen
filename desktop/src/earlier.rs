@@ -143,8 +143,12 @@ fn go_back(app: &AppHandle, folders: &Folders) -> Result<(), String> {
     let saved = free_name(&chosen, &state.to);
     app.state::<Supervisor>().stop();
     update::show(app, "saving");
-    let ready = export(folders, &saved).and_then(|()| {
-        if !confirmed(app, &last_question(&state, &saved), "Go back") {
+    let last = match export(folders, &saved) {
+        Ok(()) => last_question(&state, &saved),
+        Err(error) => without_export(&state, &error, &back.newer_data()),
+    };
+    let ready = (|| -> Result<bool, String> {
+        if !confirmed(app, &last, "Go back") {
             return Ok(false);
         }
         back.change(|state| {
@@ -158,7 +162,7 @@ fn go_back(app: &AppHandle, folders: &Folders) -> Result<(), String> {
             })
             .map_err(|error| error.to_string())?;
         Ok(true)
-    });
+    })();
     match ready {
         Ok(true) => app.exit(0),
         Ok(false) => crate::open_again(app),
@@ -185,6 +189,16 @@ fn last_question(state: &State, saved: &Path) -> String {
          the keys of this Lumen.\n\nGo back to Lumen {} now? What you did since the update will \
          not be in it.",
         saved.display(),
+        state.from
+    )
+}
+
+fn without_export(state: &State, error: &str, newer: &Path) -> String {
+    format!(
+        "Lumen could not save everything in the folder you chose: {error}\n\nYou can still go \
+         back. Your data as it is now then stays in this folder until the next update:\n\n{}\n\n\
+         Go back to Lumen {} now? What you did since the update will not be in it.",
+        newer.display(),
         state.from
     )
 }

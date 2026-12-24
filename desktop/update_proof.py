@@ -42,11 +42,15 @@ if real:
     os.execv(real, [real, *sys.argv[1:]])
 if sys.argv[1] == "backup":
     saved = pathlib.Path(sys.argv[2])
+    if (data / "broken").exists():
+        sys.exit("Error: the data cannot be read")
     saved.mkdir()
     (saved / "lumen.db").write_text(database.read_text())
     sys.exit()
 
 sys.stdin.readline()
+if (data / "broken").exists():
+    sys.exit("Error: the server is broken")
 if version == "new":
     database.write_text("half migrated")
     if behaviour == "fails to migrate":
@@ -90,6 +94,7 @@ os._exit(0)
 """
 RETURN = 0xFF0D
 ESCAPE = 0xFF1B
+TAB = 0xFF09
 NARROWER_THAN_LUMEN = 1000
 LARGE_MB = 200
 
@@ -224,8 +229,8 @@ def updates_while_hidden(program: Path, folder: Path, screen: Screen, keyboard: 
             keyboard.press(question, RETURN)
             wait_until("the question to close", 10, lambda closed=question: closed not in screen.windows())
         wait_until("the new version to be kept", 60, lambda: computer.step() == "kept")
-        assert computer.serves(computer.new, "migrated")
-        assert computer.started()[-1] == "new ", "the new program would hide or add the opened file again"
+        wait_until("the new version in its place", 10, lambda: computer.serves(computer.new, "migrated"))
+        assert computer.started()[-1] == "new --first-start", "the new program would hide or add the opened file again"
         wait_until("the window of the new version", 10, lambda: bool(screen.windows()))
         print("update: a window hidden in the tray offers it, installs it and shows the new version")
         asked_to_go_back(computer, screen, keyboard)
@@ -284,6 +289,36 @@ def fails(program: Path, folder: Path, keyboard: Keyboard, new: str) -> None:
         assert computer.started()[-1].startswith("old"), computer.started()
         assert f"--json --skip {NEXT}" in (computer.data / "asked").read_text(), "the broken version is offered again"
         print(f"a new version that {new}: the old version and its data came back without a question")
+    finally:
+        computer.kill()
+
+
+def fails_later(program: Path, folder: Path, screen: Screen, keyboard: Keyboard) -> None:
+    computer = Computer(folder, program)
+    computer.start()
+    try:
+        keyboard.answer(RETURN)
+        keyboard.answer(RETURN)
+        wait_until("the new version in its place", 60, lambda: computer.serves(computer.new, "migrated"))
+        (computer.data / "broken").touch()
+        subprocess.run(["pkill", "-KILL", "-x", "lumen"], check=True)
+        wait_until("the failure screen", 60, lambda: computer.noted("?log="))
+        time.sleep(1)
+        (window,) = screen.windows()
+        keyboard.press(window, TAB)
+        keyboard.press(window, RETURN)
+        keyboard.answer(RETURN)
+        chosen = Path(tempfile.gettempdir(), f"lumenchosen{os.getpid()}")
+        chosen.mkdir()
+        try:
+            pick_folder(screen, keyboard, chosen)
+            keyboard.answer(RETURN)
+            is_back(computer)
+        finally:
+            shutil.rmtree(chosen)
+        kept = computer.folder / "data-before-update/newer-data"
+        assert (kept / "lumen.db").read_text() == "migrated" and (kept / "broken").exists()
+        print("a server that fails for good later: the failure screen goes back, also when nothing can be exported")
     finally:
         computer.kill()
 
@@ -351,14 +386,12 @@ def cut(program: Path, folder: Path, keyboard: Keyboard, after: float, new: str)
         step = computer.step() or ("copying" if (folder / "data-before-update.new").exists() else "before")
         computer.kill()
         assert computer.image.read_text() in (computer.old, computer.new), "the program file is damaged"
-        if new == "does not start" and computer.image.read_text() == computer.new:
-            assert (folder / "data-before-update/data/lumen.db").read_text() == "old", "the old data is lost"
-            return f"{step}: the old data is in the copy, the program cannot start"
         computer.start()
         both = [(computer.old, "old"), (computer.new, "migrated")]
         wait_until("a version with its data", 60, lambda: any(computer.serves(*one) for one in both))
         wait_until("an end", 60, lambda: computer.step() in ("", "kept", "returned"))
-        assert any(computer.serves(*one) for one in both), (computer.started(), computer.database())
+        wait_until("a version with its data in its place", 10, lambda: any(computer.serves(*one) for one in both))
+        assert not Path(f"{computer.image}.new-version").exists(), "the first start left a file"
         if new != "works":
             is_back(computer)
         return f"{step}: {computer.started()[-1].split()[0]} version with its data"
@@ -415,6 +448,8 @@ def main() -> None:
     for new in ("does not start", "fails to migrate", "does not answer"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             fails(program, Path(folder), keyboard, new)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        fails_later(program, Path(folder), screen, keyboard)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         never_ends(program, Path(folder), keyboard)
     if options.lumen:

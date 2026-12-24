@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 
 use crate::logs::Logs;
 use crate::rollback::{Kind, Rollback, State, Step, is_locked};
+use crate::system;
 use crate::update;
 
 pub const ARGUMENT: &str = "--guard-update";
+pub const FIRST_START: &str = "--first-start";
 const WINDOW_LOCK: &str = "desktop.lock";
 const GUARD_LOCK: &str = "guard.lock";
 const LOG: &str = "guard.log";
@@ -74,7 +76,7 @@ pub fn hold_window(data: &Path) -> Option<File> {
     Some(lock)
 }
 
-pub fn at_start(data: &Path, spawn: impl Fn(&Rollback) -> io::Result<()>) -> Start {
+pub fn at_start(data: &Path, first: bool, spawn: impl Fn(&Rollback) -> io::Result<()>) -> Start {
     let Ok(back) = Rollback::new(data) else {
         return Start::Normal(None);
     };
@@ -84,17 +86,17 @@ pub fn at_start(data: &Path, spawn: impl Fn(&Rollback) -> io::Result<()>) -> Sta
     };
     let guarded = is_guarded(&back);
     if let Some(problem) = state.problem.clone().filter(|_| !guarded)
-        && !matches!(state.step, Step::Kept | Step::Returned)
+        && (state.next_waits() || !matches!(state.step, Step::Kept | Step::Returned))
     {
         return Start::Stuck(problem);
     }
     let ready = match state.step {
-        Step::Kept => return Start::Normal(None),
+        Step::Kept if !state.next_waits() => return Start::Normal(None),
         Step::Returned => return Start::Normal(Some(state)),
-        Step::Trying if guarded => return Start::Trial(Trial::new(back)),
+        Step::Trying if guarded && first => return Start::Trial(Trial::new(back)),
         _ if guarded => return Start::Leave,
         Step::Prepared => back.step(Step::Returning),
-        Step::Trying | Step::Paused | Step::Returning => Ok(()),
+        Step::Trying | Step::Paused | Step::Kept | Step::Returning => Ok(()),
     };
     match ready.and_then(|()| spawn(&back)) {
         Ok(()) => Start::Leave,
@@ -106,8 +108,11 @@ pub fn spawn(back: &Rollback) -> io::Result<()> {
     let state = back
         .state()
         .ok_or_else(|| io::Error::other("no update is being followed"))?;
-    let mut command = Command::new(back.guard(state.kind));
-    command
+    let guard = back.guard(state.kind);
+    if state.kind == Kind::Nsis {
+        system::run_at_next_login(Some((&guard, ARGUMENT, back.data())))?;
+    }
+    Command::new(guard)
         .arg(ARGUMENT)
         .arg(back.data())
         .current_dir(back.folder())
@@ -136,18 +141,29 @@ pub fn run(data: &Path) -> io::Result<()> {
             let _ = io::Write::write_all(&mut file, format!("{line}\n").as_bytes());
         }
     };
+    let installs = back.state().is_some_and(|state| state.kind == Kind::Nsis);
+    if installs {
+        let guard = back.guard(Kind::Nsis);
+        if let Err(error) = system::run_at_next_login(Some((&guard, ARGUMENT, back.data()))) {
+            note(&format!("no entry for the next login: {error}"));
+        }
+    }
     let ran = follow(&back, &note);
+    if installs && ran.is_ok() {
+        let _ = system::run_at_next_login(None);
+    }
     if let Err(error) = &ran {
         note(&format!("stuck: {error}"));
         let problem = error.to_string();
         back.change(|state| state.problem = Some(problem))?;
         drop(guard);
-        start(&back)?;
+        start(&back, false)?;
     }
     ran
 }
 
 fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
+    let mut tried = false;
     loop {
         let state = back
             .state()
@@ -156,7 +172,7 @@ fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
         match state.step {
             Step::Prepared => {
                 wait_until_quiet(back)?;
-                match replace(&state) {
+                match install(&state) {
                     Ok(()) => back.step(Step::Trying)?,
                     Err(error) => {
                         note(&format!("not installed: {error}"));
@@ -170,7 +186,8 @@ fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
                     note("the new version was started too often");
                     continue;
                 }
-                match start(back) {
+                tried = true;
+                match start(back, true) {
                     Ok(program) => watch(back, program)?,
                     Err(error) => note(&format!("not started: {error}")),
                 }
@@ -184,8 +201,12 @@ fn follow(back: &Rollback, note: &impl Fn(&str)) -> io::Result<()> {
                 wait_until_quiet(back)?;
                 patiently(|| back.go_back())?;
             }
-            Step::Returned => return start(back).map(drop),
+            Step::Returned => return start(back, false).map(drop),
             Step::Kept => {
+                patiently(|| back.place_next(&state))?;
+                if !tried {
+                    start(back, false)?;
+                }
                 let _ = std::fs::remove_file(&state.package);
                 return Ok(());
             }
@@ -207,9 +228,9 @@ fn may_start(back: &Rollback) -> io::Result<bool> {
     Ok(may)
 }
 
-fn replace(state: &State) -> io::Result<()> {
+fn install(state: &State) -> io::Result<()> {
     match state.kind {
-        Kind::Appimage => update::replace(&state.package, &state.program, &state.sha256),
+        Kind::Appimage => update::stage(&state.package, &state.next(), &state.sha256),
         Kind::Nsis => {
             let _held = update::hold(&state.package, &state.sha256)?;
             let status = Command::new(&state.package)
@@ -226,13 +247,18 @@ fn replace(state: &State) -> io::Result<()> {
     }
 }
 
-fn start(back: &Rollback) -> io::Result<Child> {
+fn start(back: &Rollback, first: bool) -> io::Result<Child> {
     let state = back
         .state()
         .ok_or_else(|| io::Error::other("no update is being followed"))?;
-    Command::new(state.starts())
-        .current_dir(back.data())
-        .spawn()
+    let mut command = if first {
+        let mut next = Command::new(state.next());
+        next.arg(FIRST_START);
+        next
+    } else {
+        Command::new(state.starts())
+    };
+    command.current_dir(back.data()).spawn()
 }
 
 fn watch(back: &Rollback, mut program: Child) -> io::Result<()> {
@@ -331,8 +357,12 @@ mod tests {
         }
 
         fn start(&self) -> (&'static str, u32) {
+            self.start_as(false)
+        }
+
+        fn start_as(&self, first: bool) -> (&'static str, u32) {
             let guards = Cell::new(0);
-            let start = at_start(&self.root.join("data"), |_| {
+            let start = at_start(&self.root.join("data"), first, |_| {
                 guards.set(guards.get() + 1);
                 Ok(())
             });
@@ -385,8 +415,30 @@ mod tests {
             (Step::Returning, "leave"),
         ] {
             update.back.step(step).unwrap();
-            assert_eq!(update.start(), (start, 0));
+            assert_eq!(update.start_as(true), (start, 0));
+            assert_eq!(update.start(), ("leave", 0));
         }
+    }
+
+    #[test]
+    fn a_version_that_works_but_has_not_taken_its_place_is_put_there_first() {
+        let update = Update::new("place");
+        let next = update.back.state().unwrap().next();
+        std::fs::write(&next, "new").unwrap();
+        update.back.step(Step::Kept).unwrap();
+        assert_eq!(update.start(), ("leave", 1));
+        update
+            .back
+            .change(|state| state.problem = Some("no".into()))
+            .unwrap();
+        assert_eq!(update.start(), ("stuck", 0));
+        update
+            .back
+            .place_next(&update.back.state().unwrap())
+            .unwrap();
+        let program = update.root.join("Lumen.AppImage");
+        assert_eq!(std::fs::read_to_string(program).unwrap(), "new");
+        assert_eq!(update.start(), ("normal", 0));
     }
 
     #[test]

@@ -25,6 +25,10 @@
       <p>The part of Lumen that does the work stopped. Lumen started it again 3 times, and it stopped again.</p>
       <p>Close this window and open Lumen again. If this screen comes back, the reason is written in this file:</p>
       <p><code id="log"></code></p>
+      <div id="earlier" hidden>
+        <p>The version from before the last update is still on this computer, with your data as it was then. Lumen first saves everything as it is now and asks once more.</p>
+        <button type="button"></button>
+      </div>
     </main>
     <script>
       const given = new URLSearchParams(location.search)
@@ -38,6 +42,14 @@
         document.getElementById('starting').hidden = true
         document.getElementById('failed').hidden = false
         document.getElementById('log').textContent = log
+        const earlier = window.lumenEarlierVersion
+        if (earlier) {
+          const offer = document.getElementById('earlier')
+          const button = offer.querySelector('button')
+          button.textContent = `Go back to Lumen ${earlier.version}`
+          button.addEventListener('click', () => location.assign(earlier.goBack))
+          offer.hidden = false
+        }
       }
     </script>
   </body>

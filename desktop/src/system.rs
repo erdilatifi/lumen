@@ -2,9 +2,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::rollback::lasting_place;
+
 pub const IN_BACKGROUND: &str = "--background";
 
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_ONCE_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce";
+const RESUME: &str = "LumenUpdate";
+const LONGEST_RUN_ONCE: usize = 260;
 const OPEN_KEY: &str = r"HKCU\Software\Classes\Applications\lumen-desktop.exe";
 const KINDS: [(&str, &str); 6] = [
     ("md", "text/markdown"),
@@ -74,7 +79,33 @@ pub fn program() -> io::Result<PathBuf> {
 
 fn lasting(program: PathBuf, image: Option<PathBuf>, unpacked: Option<PathBuf>) -> PathBuf {
     let ours = unpacked.is_none_or(|folder| program.starts_with(folder));
-    image.filter(|_| ours).unwrap_or(program)
+    image.filter(|_| ours).map_or(program, lasting_place)
+}
+
+pub fn run_at_next_login(command: Option<(&Path, &str, &Path)>) -> io::Result<()> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let Some((program, argument, folder)) = command else {
+        return reg(&["delete", RUN_ONCE_KEY, "/v", RESUME, "/f"]);
+    };
+    let line = login_line(program, argument, folder)?;
+    reg(&["add", RUN_ONCE_KEY, "/v", RESUME, "/d", &line, "/f"])
+}
+
+fn login_line(program: &Path, argument: &str, folder: &Path) -> io::Result<String> {
+    let folder: PathBuf = folder.components().collect();
+    let line = format!(
+        "\"{}\" {argument} \"{}\"",
+        program.display(),
+        folder.display()
+    );
+    if line.encode_utf16().count() > LONGEST_RUN_ONCE {
+        return Err(io::Error::other(
+            "the path of the data folder is too long to finish an update after a power cut",
+        ));
+    }
+    Ok(line)
 }
 
 fn windows_changes(offer: Offer, on: bool, program: &Path) -> Vec<Vec<String>> {
@@ -170,6 +201,8 @@ mod tests {
             lasting(mounted.clone(), image(), folder()),
             image().unwrap()
         );
+        let first = Some(PathBuf::from("/home/me/Lumen.AppImage.new-version"));
+        assert_eq!(lasting(mounted.clone(), first, folder()), image().unwrap());
         assert_eq!(lasting(mounted, image(), None), image().unwrap());
         assert_eq!(lasting(installed.clone(), None, None), installed);
         assert_eq!(lasting(installed.clone(), image(), folder()), installed);
@@ -189,6 +222,27 @@ mod tests {
             linux_entry(Offer::AtLogin, Path::new("/opt/100% \"x\"/lumen"))
                 .contains("Exec=\"/opt/100%% \\\"x\\\"/lumen\" --background\n")
         );
+    }
+
+    #[test]
+    fn a_login_line_that_windows_would_not_run_is_refused() {
+        let guard = Path::new("lumen-guard.exe");
+        assert_eq!(
+            login_line(guard, "--guard-update", Path::new("my data/")).unwrap(),
+            r#""lumen-guard.exe" --guard-update "my data""#
+        );
+        assert!(login_line(guard, "--guard-update", Path::new(&"d".repeat(230))).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_entry_for_the_next_login_is_written_and_removed() {
+        let there = || reg(&["query", RUN_ONCE_KEY, "/v", RESUME]).is_ok();
+        let command = (Path::new("cmd.exe"), "/c", Path::new("rem"));
+        run_at_next_login(Some(command)).unwrap();
+        assert!(there());
+        run_at_next_login(None).unwrap();
+        assert!(!there());
     }
 
     #[test]

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 use crate::guard;
-use crate::rollback::{Kind, Rollback, State, window_name};
+use crate::rollback::{Kind, Rollback, State, lasting_place, window_name};
 use crate::server::{self, Folders};
 use crate::supervisor::{LOCAL_PAGE, Supervisor};
 
@@ -317,7 +317,7 @@ fn kind() -> &'static str {
 
 fn appimage() -> Option<PathBuf> {
     own_appimage(
-        std::env::var_os("APPIMAGE")?.into(),
+        lasting_place(std::env::var_os("APPIMAGE")?.into()),
         Path::new(&std::env::var_os("APPDIR")?),
         &std::env::current_exe().ok()?,
     )
@@ -353,17 +353,13 @@ pub fn hold(package: &Path, sha256: &str) -> io::Result<File> {
     }
 }
 
-pub fn replace(new: &Path, old: &Path, sha256: &str) -> io::Result<()> {
-    let mut staged = old.as_os_str().to_os_string();
-    staged.push(".new");
-    let staged = PathBuf::from(staged);
-    let done = std::fs::copy(new, &staged)
-        .and_then(|_| make_runnable(&staged))
-        .and_then(|()| File::options().write(true).open(&staged)?.sync_all())
-        .and_then(|()| hold(&staged, sha256).map(drop))
-        .and_then(|()| std::fs::rename(&staged, old));
+pub fn stage(package: &Path, next: &Path, sha256: &str) -> io::Result<()> {
+    let done = std::fs::copy(package, next)
+        .and_then(|_| make_runnable(next))
+        .and_then(|()| File::options().write(true).open(next)?.sync_all())
+        .and_then(|()| hold(next, sha256).map(drop));
     if done.is_err() {
-        let _ = std::fs::remove_file(&staged);
+        let _ = std::fs::remove_file(next);
     }
     done
 }
@@ -417,23 +413,17 @@ mod tests {
     }
 
     #[test]
-    fn the_program_is_replaced_only_by_a_complete_copy() {
-        let folder = scratch("replace");
+    fn only_a_complete_copy_of_the_checked_package_is_staged() {
+        let folder = scratch("stage");
         let signed = hex::encode(Sha256::digest("new"));
-        let (old, new) = (folder.join("Lumen.AppImage"), folder.join("download"));
-        std::fs::write(&old, "old").unwrap();
-        assert!(replace(&new, &old, &signed).is_err());
-        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
-
-        std::fs::write(&new, "swapped").unwrap();
-        assert!(replace(&new, &old, &signed).is_err());
-        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
-
-        std::fs::write(&new, "new").unwrap();
-        replace(&new, &old, &signed).unwrap();
-        assert_eq!(std::fs::read_to_string(&old).unwrap(), "new");
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+        let (next, package) = (folder.join("next"), folder.join("download"));
+        assert!(stage(&package, &next, &signed).is_err());
+        std::fs::write(&package, "swapped").unwrap();
+        assert!(stage(&package, &next, &signed).is_err());
+        assert!(!next.exists());
+        std::fs::write(&package, "new").unwrap();
+        stage(&package, &next, &signed).unwrap();
+        assert_eq!(std::fs::read_to_string(&next).unwrap(), "new");
         std::fs::remove_dir_all(folder).unwrap();
     }
 
