@@ -1,3 +1,5 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -154,5 +156,83 @@ fn a_daily_backup_of_a_running_server_restores_elsewhere_without_keys() {
     ));
     assert!(backup.join("lumen-daily-backup").is_file());
     assert!(!root.join("second").join("lumen-daily-backup").exists());
+    assert_eq!(answer(root, "second"), before);
+}
+
+struct Server {
+    child: std::process::Child,
+    address: String,
+}
+
+impl Server {
+    fn start(root: &Path, data: &str) -> Self {
+        let mut child = command(root, data, &["serve", "--port", "0", "--supervised"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut address = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        Self {
+            child,
+            address: address.trim().to_string(),
+        }
+    }
+
+    fn post(&self, path: &str, body: &str) -> String {
+        let mut stream = TcpStream::connect(&self.address).unwrap();
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            self.address,
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+    }
+
+    fn stop(mut self) {
+        drop(self.child.stdin.take());
+        self.child.wait().unwrap();
+    }
+}
+
+fn folder(path: &Path) -> String {
+    serde_json::json!({ "folder": path }).to_string()
+}
+
+#[test]
+fn an_export_restores_into_an_empty_server_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    workspace(root);
+    let docs = root.join("docs");
+    ok(&lumen(
+        root,
+        "data",
+        &["ingest", docs.to_str().unwrap(), "--collection", "docs"],
+    ));
+    let before = answer(root, "data");
+    std::fs::write(root.join("data").join("share.key"), "secret").unwrap();
+
+    let saved = root.join("saved");
+    let first = Server::start(root, "data");
+    let exported = first.post("/v1/backup/export", &folder(&saved));
+    first.stop();
+    assert!(exported.starts_with("HTTP/1.1 200"), "{exported}");
+    let export = finished_backup(&saved).expect("no export was written");
+    assert!(!export.join("share.key").exists());
+
+    let second = Server::start(root, "second");
+    let accepted = second.post("/v1/backup/restore", &folder(&export));
+    second.stop();
+    assert!(accepted.starts_with("HTTP/1.1 202"), "{accepted}");
+
+    Server::start(root, "second").stop();
     assert_eq!(answer(root, "second"), before);
 }

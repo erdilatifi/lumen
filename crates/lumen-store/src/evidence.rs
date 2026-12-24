@@ -1,7 +1,9 @@
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use lumen_core::remap::{Follower, Remap};
 use lumen_core::span::Anchor;
+use lumen_core::temporal::Timeline;
 use lumen_core::text::CharMap;
 use lumen_core::{Error, Result, content_hash, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -175,8 +177,8 @@ fn add_span(
     )
     .map_err(db)?;
     conn.query_row(
-        "SELECT id FROM spans WHERE document_id = ?1 AND revision = ?2 AND start = ?3 AND \"end\" = ?4",
-        params![document, revision, start as i64, end as i64],
+        "SELECT id FROM spans WHERE document_id = ?1 AND revision = ?2 AND start = ?3 AND \"end\" = ?4 AND workspace_id = ?5",
+        params![document, revision, start as i64, end as i64, workspace],
         |r| r.get(0),
     )
     .map_err(db)
@@ -279,7 +281,9 @@ fn live_spans(conn: &Connection, document: &str) -> Result<Vec<LinkedSpan>> {
         .prepare(
             "SELECT DISTINCT s.id, s.workspace_id, s.start, s.\"end\" FROM spans s
              JOIN claim_evidence e ON e.span_id = s.id JOIN verdict_state v ON v.claim_id = e.claim_id
-             WHERE s.document_id = ?1 AND v.state = 'live' ORDER BY s.start, s.\"end\"",
+             WHERE s.document_id = ?1 AND s.workspace_id = (SELECT k.workspace_id FROM documents d
+                 JOIN collections k ON k.id = d.collection_id WHERE d.id = ?1)
+             AND v.state = 'live' ORDER BY s.start, s.\"end\"",
         )
         .map_err(db)?;
     collect(
@@ -329,7 +333,9 @@ pub(crate) fn follow_revision(
         "INSERT INTO verdict_events (claim_id, old_state, new_state, reason, document_id, document_revision, created_at)
          SELECT claim_id, state, state, ?2, ?1, ?3, ?4 FROM verdict_state
          WHERE state = 'dirty' AND claim_id IN (SELECT e.claim_id FROM spans s
-             JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = ?1)",
+             JOIN claim_evidence e ON e.span_id = s.id
+             WHERE s.document_id = ?1 AND s.workspace_id = (SELECT k.workspace_id FROM documents d
+                 JOIN collections k ON k.id = d.collection_id WHERE d.id = ?1))",
         params![document, VerdictReason::DocumentChanged.as_str(), revision, now],
     )
     .map_err(db)?;
@@ -442,15 +448,16 @@ impl Store {
     }
 
     pub fn support(&self, workspace: &str, claim: &str) -> Result<Support> {
-        let conn = self.read();
-        let found: Option<(String, bool)> = conn
+        let found: Option<(String, bool)> = self
+            .read()
             .query_row(
                 &format!(
                     "SELECT v.state,
                      EXISTS (SELECT 1 FROM claim_evidence e WHERE e.claim_id = v.claim_id AND e.role = 'support')
                      AND NOT EXISTS (SELECT 1 FROM claim_evidence e JOIN spans s ON s.id = e.span_id
                          JOIN documents d ON d.id = s.document_id
-                         WHERE e.claim_id = v.claim_id AND (d.revision <> s.revision OR d.removed_at IS NOT NULL))
+                         WHERE e.claim_id = v.claim_id
+                         AND s.workspace_id = ?1 AND (d.revision <> s.revision OR d.removed_at IS NOT NULL))
                      FROM verdict_state v JOIN claims c ON c.id = v.claim_id
                      WHERE {CLAIM_IN_WORKSPACE} AND v.claim_id = ?2"
                 ),
@@ -463,10 +470,45 @@ impl Store {
             return Ok(Support::Unknown);
         };
         Ok(match VerdictState::parse(&state).map_err(db)? {
-            VerdictState::Live if current => Support::Supported,
+            VerdictState::Live if current && self.places_are_valid(workspace, claim)? => {
+                Support::Supported
+            }
             VerdictState::Withdrawn => Support::Withdrawn,
             _ => Support::NeedsCheck,
         })
+    }
+
+    fn places_are_valid(&self, workspace: &str, claim: &str) -> Result<bool> {
+        let documents: Vec<(String, String, String)> = {
+            let conn = self.read();
+            let mut stmt = conn
+                .prepare(
+                    "SELECT DISTINCT d.collection_id, d.id, d.uri FROM claim_evidence e
+                     JOIN spans s ON s.id = e.span_id JOIN documents d ON d.id = s.document_id
+                     WHERE e.claim_id = ?1 AND s.workspace_id = ?2",
+                )
+                .map_err(db)?;
+            collect(
+                stmt.query_map([claim, workspace], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .map_err(db)?,
+            )?
+        };
+        let now = now_ms();
+        let mut timelines = HashMap::new();
+        for (collection, id, uri) in &documents {
+            let timeline = match timelines.entry(collection) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(new) => {
+                    new.insert(Timeline::valid_at(&self.dated(collection, None)?, now))
+                }
+            };
+            if timeline.absent.contains(id) || timeline.stale(id, uri) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub fn dirty_claims(&self, workspace: &str, limit: usize) -> Result<Vec<Verdict>> {

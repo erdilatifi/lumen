@@ -3801,6 +3801,28 @@ async fn a_start_secret_closes_the_api_to_callers_without_it() {
 }
 
 #[tokio::test]
+async fn what_an_idle_desktop_window_asks_does_not_count_as_use() {
+    use std::sync::atomic::Ordering;
+
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let bearer = format!("Bearer {START_SECRET}");
+    let with = [
+        ("host", "127.0.0.1:7700"),
+        ("authorization", bearer.as_str()),
+    ];
+    engine.last_request.store(1, Ordering::Relaxed);
+    for uri in ["/v1/jobs", "/health"] {
+        let (status, _) = send(&engine, "GET", uri, &with).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(engine.last_request.load(Ordering::Relaxed), 1, "{uri}");
+    }
+    let (status, _) = send(&engine, "GET", "/v1/collections", &with).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(engine.last_request.load(Ordering::Relaxed) > 1);
+}
+
+#[tokio::test]
 async fn a_start_secret_does_not_open_the_api_to_other_sites() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine_started_with_secret(dir.path()).await;
@@ -4292,6 +4314,66 @@ async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
     for stream in [&mut earlier, &mut later] {
         assert_eq!(event(stream).await["job_id"], "j");
     }
+}
+
+#[tokio::test]
+async fn backup_routes_need_an_admin_of_every_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let admin = key_in(&engine, "admin", &["*"]);
+    let refused = [
+        key_as(&engine, "reader", &["*"], Some(lumen_store::Role::Reader)),
+        key_as(&engine, "editor", &["*"], Some(lumen_store::Role::Editor)),
+        key_as(&engine, "hr-admin", &["hr"], Some(lumen_store::Role::Admin)),
+    ];
+    let saved = dir.path().join("saved");
+    let folder = json!({ "folder": saved.to_string_lossy() });
+    for key in &refused {
+        for (method, uri, body) in [
+            ("GET", "/v1/backup", None),
+            ("POST", "/v1/backup/export", Some(folder.clone())),
+            ("POST", "/v1/backup/restore", Some(folder.clone())),
+            ("DELETE", "/v1/backup/restore", None),
+        ] {
+            let (status, body) = call_as(&engine, key, method, uri, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri} {body}");
+        }
+    }
+    assert!(!saved.exists());
+    let (status, body) = call_as(&engine, &admin, "GET", "/v1/backup", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["restore_pending"], false);
+}
+
+#[tokio::test]
+async fn a_failed_restore_says_why_and_a_running_data_folder_is_no_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let data = engine.config.data_dir.clone();
+    let saved = tempfile::tempdir().unwrap();
+
+    let own = json!({ "folder": data.to_string_lossy() });
+    let (status, body) = call_json(&engine, "POST", "/v1/backup/restore", Some(own)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.to_string().contains("running Lumen"), "{body}");
+
+    let folder = json!({ "folder": saved.path().to_string_lossy() });
+    let (_, exported) = call_json(&engine, "POST", "/v1/backup/export", Some(folder)).await;
+    let export = json!({ "folder": exported["path"] });
+    let (status, body) = call_json(&engine, "POST", "/v1/backup/restore", Some(export)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let (_, waiting) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(waiting["restore_error"], Value::Null);
+
+    lumen_server::restore::apply(&data, lumen_core::now_ms()).unwrap();
+    let (_, failed) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(failed["restore_pending"], true);
+    let reason = failed["restore_error"].as_str().unwrap();
+    assert!(reason.contains("another Lumen process"), "{reason}");
+
+    call_json(&engine, "DELETE", "/v1/backup/restore", None).await;
+    let (_, cancelled) = call_json(&engine, "GET", "/v1/backup", None).await;
+    assert_eq!(cancelled["restore_error"], Value::Null);
 }
 
 #[tokio::test]

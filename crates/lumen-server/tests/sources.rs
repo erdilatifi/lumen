@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_core::content_hash;
-use lumen_core::types::{Collection, LlmPolicy, SourceDoc};
+use lumen_core::types::{ChunkDraft, Collection, DocKind, LlmPolicy, SourceDoc};
 use lumen_ingest::load::load_dir;
 use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::mock::MockOptions;
@@ -135,9 +136,10 @@ impl Desk {
             files: docs.iter().map(seen).collect(),
             ..SourceListing::default()
         };
-        let changes = store
-            .apply_listing(LOCAL_WORKSPACE, &run, &listing)
-            .unwrap();
+        let Ok(changes) = store.apply_listing(LOCAL_WORKSPACE, &run, &listing) else {
+            store.source_not_reachable(LOCAL_WORKSPACE, &run).unwrap();
+            return;
+        };
         self.engine.forget_removed(&self.collection).await.unwrap();
         let read: Vec<SourceDoc> = docs
             .into_iter()
@@ -197,11 +199,27 @@ impl Desk {
         answered
     }
 
+    fn list_without(&self, uri: &str) {
+        let store = &self.engine.store;
+        let run = store.start_sync(LOCAL_WORKSPACE, &self.source).unwrap();
+        let docs = load_dir(&self.folder, "").unwrap().docs;
+        let kept = SourceListing {
+            files: docs
+                .map(|d| seen(&d.unwrap()))
+                .filter(|f| f.path != uri)
+                .collect(),
+            ..SourceListing::default()
+        };
+        store.apply_listing(LOCAL_WORKSPACE, &run, &kept).unwrap();
+    }
+
+    fn index_id(&self) -> String {
+        let indexes = self.engine.store.indexes(&self.collection.id).unwrap();
+        indexes[0].id.clone()
+    }
+
     async fn entries(&self) -> (u64, usize) {
-        let id = self.engine.store.indexes(&self.collection.id).unwrap()[0]
-            .id
-            .clone();
-        let index = self.engine.index(&id).await.unwrap();
+        let index = self.engine.index(&self.index_id()).await.unwrap();
         (index.keyword.len(), index.vector.len().await.unwrap())
     }
 
@@ -230,18 +248,7 @@ async fn no_answer_comes_from_a_deleted_file() {
 #[tokio::test]
 async fn a_deleted_file_is_not_found_even_before_the_indexes_are_cleared() {
     let desk = desk().await;
-    let store = &desk.engine.store;
-    let run = store.start_sync(LOCAL_WORKSPACE, &desk.source).unwrap();
-    let kept = SourceListing {
-        files: load_dir(&desk.folder, "")
-            .unwrap()
-            .docs
-            .map(|d| seen(&d.unwrap()))
-            .filter(|f| f.path != "ownership.md")
-            .collect(),
-        ..SourceListing::default()
-    };
-    store.apply_listing(LOCAL_WORKSPACE, &run, &kept).unwrap();
+    desk.list_without("ownership.md");
     assert_eq!(desk.entries().await, (2, 2));
     assert!(!desk.answers_from("ownership.md").await);
 }
@@ -269,4 +276,108 @@ async fn an_answer_names_a_renamed_file_by_its_new_name() {
     desk.sync().await;
     assert_eq!(desk.document(to), id);
     assert!(desk.answers_from(to).await);
+}
+
+#[tokio::test]
+async fn an_empty_folder_in_place_of_a_drive_deletes_nothing() {
+    let desk = desk().await;
+    std::fs::rename(&desk.folder, desk.data.path().join("away")).unwrap();
+    std::fs::create_dir(&desk.folder).unwrap();
+    desk.sync().await;
+    assert_eq!(desk.status(), SourceStatus::NotReachable);
+    assert_eq!(desk.entries().await, (2, 2));
+    assert!(desk.answers_from("ownership.md").await);
+}
+
+#[tokio::test]
+async fn no_answer_comes_from_a_file_deleted_after_its_import_was_cut_off() {
+    let desk = desk().await;
+    std::fs::rename(
+        desk.folder.join("ownership.md"),
+        desk.data.path().join("kept"),
+    )
+    .unwrap();
+    desk.sync().await;
+    std::fs::rename(desk.data.path().join("kept"), desk.folder.join("new.md")).unwrap();
+    let store = &desk.engine.store;
+    let run = store.start_sync(LOCAL_WORKSPACE, &desk.source).unwrap();
+    let docs: Vec<SourceDoc> = load_dir(&desk.folder, "")
+        .unwrap()
+        .docs
+        .map(|d| d.unwrap())
+        .collect();
+    let listing = SourceListing {
+        files: docs.iter().map(seen).collect(),
+        ..SourceListing::default()
+    };
+    store
+        .apply_listing(LOCAL_WORKSPACE, &run, &listing)
+        .unwrap();
+    let pipeline = desk.engine.pipeline(None).unwrap();
+    desk.engine
+        .ingest(&desk.collection, docs.into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert!(desk.answers_from("new.md").await);
+    std::fs::remove_file(desk.folder.join("new.md")).unwrap();
+    desk.sync().await;
+    assert!(!desk.answers_from("new.md").await);
+    assert_eq!(desk.entries().await, (1, 1));
+}
+
+#[tokio::test]
+async fn entries_of_a_deleted_file_are_cleared_after_a_stop_in_the_middle_of_an_import() {
+    let desk = desk().await;
+    let index = desk.engine.index(&desk.index_id()).await.unwrap();
+    let store = &desk.engine.store;
+    let changed = SourceDoc {
+        uri: "ownership.md".into(),
+        title: "ownership.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "Changed text.".into(),
+    };
+    let (document, _) = store
+        .upsert_document(&desk.collection.id, &changed)
+        .unwrap();
+    let draft = ChunkDraft {
+        start: 0,
+        end: 13,
+        heading_path: vec![],
+        text: changed.text.clone(),
+    };
+    let (old, new) = store
+        .replace_chunks(&index.info.id, &document.id, &[draft])
+        .unwrap();
+    index.vector.delete(&old).await.unwrap();
+    index
+        .vector
+        .upsert(&[(new[0].0, vec![1.0; index.info.dim])])
+        .await
+        .unwrap();
+    std::fs::remove_file(desk.folder.join("ownership.md")).unwrap();
+    desk.sync().await;
+    assert_eq!(desk.entries().await, (1, 1));
+}
+
+#[tokio::test]
+async fn clearing_waits_for_a_running_import_and_updates_the_open_index() {
+    let desk = desk().await;
+    let id = desk.index_id();
+    let index_dir = desk.data.path().join("data/indexes").join(&id);
+    let running = std::fs::File::open(index_dir.join("write.lock")).unwrap();
+    running.lock().unwrap();
+    desk.list_without("ownership.md");
+    let clearing = {
+        let (engine, collection) = (desk.engine.clone(), desk.collection.clone());
+        tokio::spawn(async move { engine.forget_removed(&collection).await })
+    };
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!clearing.is_finished());
+    assert_eq!(desk.entries().await, (2, 2));
+    running.unlock().unwrap();
+    clearing.await.unwrap().unwrap();
+    assert_eq!(desk.entries().await, (1, 1));
+    let index = desk.engine.index(&id).await.unwrap();
+    assert_eq!(index.info.chunk_count, 1);
 }

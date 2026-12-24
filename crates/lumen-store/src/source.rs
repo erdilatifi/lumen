@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -9,6 +9,11 @@ use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 
 const UNREADABLE_FOLDER: &str = "the folder could not be read";
+const CAN_SYNC: &str =
+    "EXISTS (SELECT 1 FROM project_collections l JOIN projects p ON p.id = l.project_id
+    WHERE p.workspace_id = s.workspace_id AND l.project_id = s.project_id
+    AND l.collection_id = s.collection_id AND l.access = 'write'
+    AND p.deleted_at IS NULL)";
 const SOURCE_SQL: &str = "SELECT s.id, s.workspace_id, s.project_id, s.collection_id, s.kind, s.location,
     s.include, s.exclude, s.watch, s.status, s.trust, s.last_sync_at, s.created_by, s.created_at, s.updated_at
     FROM sources s JOIN projects p ON p.id = s.project_id WHERE s.workspace_id = ?1 AND p.deleted_at IS NULL";
@@ -25,7 +30,8 @@ stored_names!(ItemState {
     Partial = "partial",
     Skipped = "skipped",
     Failed = "failed",
-    Removed = "removed"
+    Removed = "removed",
+    Waiting = "waiting"
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +120,7 @@ pub struct SourceChanges {
 }
 
 struct OpenRun {
+    workspace: String,
     source: String,
     collection: String,
 }
@@ -204,15 +211,35 @@ fn need_source(conn: &Connection, workspace: &str, id: &str) -> Result<Source> {
     find_source(conn, workspace, id)?.ok_or_else(|| Error::NotFound(format!("source '{id}'")))
 }
 
+fn no_write_access(collection: &str, project: &str) -> Error {
+    Error::NotFound(format!(
+        "collection '{collection}' that project '{project}' can write to"
+    ))
+}
+
+fn need_write_access(conn: &Connection, source: &Source) -> Result<()> {
+    let can_sync: bool = conn
+        .query_row(
+            &format!("SELECT {CAN_SYNC} FROM sources s WHERE s.workspace_id = ?1 AND s.id = ?2"),
+            [&source.workspace_id, &source.id],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    if !can_sync {
+        return Err(no_write_access(&source.collection_id, &source.project_id));
+    }
+    Ok(())
+}
+
 fn need_open_run(conn: &Connection, workspace: &str, run: &str) -> Result<OpenRun> {
     let (open, ended) = conn
         .query_row(
             "SELECT s.id, s.collection_id, r.ended_at IS NOT NULL FROM sync_runs r
-             JOIN sources s ON s.id = r.source_id JOIN projects p ON p.id = s.project_id
-             WHERE s.workspace_id = ?1 AND r.id = ?2 AND p.deleted_at IS NULL",
+             JOIN sources s ON s.id = r.source_id WHERE s.workspace_id = ?1 AND r.id = ?2",
             [workspace, run],
             |r| {
                 let open = OpenRun {
+                    workspace: workspace.into(),
                     source: r.get(0)?,
                     collection: r.get(1)?,
                 };
@@ -225,6 +252,7 @@ fn need_open_run(conn: &Connection, workspace: &str, run: &str) -> Result<OpenRu
     if ended {
         return Err(Error::Invalid(format!("sync '{run}' has ended")));
     }
+    need_write_access(conn, &need_source(conn, workspace, &open.source)?)?;
     Ok(open)
 }
 
@@ -240,12 +268,59 @@ fn items(conn: &Connection, source: &str) -> Result<Vec<SourceItem>> {
 
 fn held_elsewhere(conn: &Connection, document: &str, source: &str, path: &str) -> Result<bool> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM source_items WHERE document_id = ?1 AND state <> 'removed'
-         AND NOT (source_id = ?2 AND path = ?3))",
+        &format!(
+            "SELECT EXISTS (SELECT 1 FROM source_items i JOIN sources s ON s.id = i.source_id
+             WHERE i.document_id = ?1 AND i.state <> 'removed' AND NOT (i.source_id = ?2 AND i.path = ?3)
+             AND s.workspace_id = (SELECT k.workspace_id FROM documents d
+                 JOIN collections k ON k.id = d.collection_id WHERE d.id = ?1)
+             AND {CAN_SYNC})"
+        ),
         [document, source, path],
         |r| r.get(0),
     )
     .map_err(db)
+}
+
+fn paths_of_removed_documents(conn: &Connection, source: &str) -> Result<HashSet<String>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT i.path FROM source_items i JOIN documents d ON d.id = i.document_id
+             WHERE i.source_id = ?1 AND d.removed_at IS NOT NULL",
+        )
+        .map_err(db)?;
+    stmt.query_map([source], |r| r.get(0))
+        .map_err(db)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db)
+}
+
+fn is_removed(conn: &Connection, document: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT removed_at IS NOT NULL FROM documents WHERE id = ?1",
+        [document],
+        |r| r.get(0),
+    )
+    .map_err(db)
+}
+
+fn expect_file(conn: &Connection, run: &OpenRun, file: &SeenFile) -> Result<()> {
+    conn.execute(
+        "INSERT INTO source_items (source_id, path, uri, document_id, size, modified_at, state)
+         VALUES (?1, ?2, ?3, (SELECT id FROM documents WHERE collection_id = ?4 AND uri = ?3), ?5, ?6, 'waiting')
+         ON CONFLICT(source_id, path) DO UPDATE SET uri = excluded.uri,
+         document_id = COALESCE(document_id, excluded.document_id),
+         state = CASE state WHEN 'removed' THEN 'waiting' ELSE state END",
+        params![
+            run.source,
+            file.path,
+            file.uri,
+            run.collection,
+            file.size,
+            file.modified_at
+        ],
+    )
+    .map_err(db)?;
+    Ok(())
 }
 
 fn remove_document(conn: &Connection, document: &str, now: i64) -> Result<()> {
@@ -306,6 +381,12 @@ fn move_document(
         [document, &file.uri, title],
     )
     .map_err(db)?;
+    conn.execute(
+        "UPDATE source_items SET document_id = ?1 WHERE uri = ?2 AND document_id IS NULL AND state <> 'removed'
+         AND source_id IN (SELECT id FROM sources WHERE workspace_id = ?3 AND collection_id = ?4)",
+        [document, &file.uri, &run.workspace, &run.collection],
+    )
+    .map_err(db)?;
     Ok(true)
 }
 
@@ -316,20 +397,23 @@ fn move_item(conn: &Connection, source: &str, from: &str, file: &SeenFile) -> Re
     )
     .map_err(db)?;
     conn.execute(
-        "UPDATE source_items SET path = ?3, size = ?4, modified_at = ?5 WHERE source_id = ?1 AND path = ?2",
-        params![source, from, file.path, file.size, file.modified_at],
+        "UPDATE source_items SET path = ?3, uri = ?4, size = ?5, modified_at = ?6 WHERE source_id = ?1 AND path = ?2",
+        params![source, from, file.path, file.uri, file.size, file.modified_at],
     )
     .map_err(db)?;
     Ok(())
 }
 
 fn inside(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder.trim_end_matches('/'))
-        .is_some_and(|rest| rest.starts_with('/'))
+    fn parts(path: &str) -> impl Iterator<Item = &str> {
+        path.split('/').filter(|p| !matches!(*p, "" | "."))
+    }
+    let mut path = parts(path);
+    parts(folder).all(|part| path.next() == Some(part)) && path.next().is_some()
 }
 
 fn is_current(item: &SourceItem, file: &SeenFile) -> bool {
-    item.state != ItemState::Failed
+    !matches!(item.state, ItemState::Failed | ItemState::Waiting)
         && file.content_hash.is_some()
         && item.content_hash == file.content_hash
 }
@@ -370,10 +454,7 @@ impl Store {
             )
             .map_err(db)?;
         if added == 0 {
-            return Err(Error::NotFound(format!(
-                "collection '{}' that project '{}' can write to",
-                new.collection_id, new.project_id
-            )));
+            return Err(no_write_access(&new.collection_id, &new.project_id));
         }
         need_source(&conn, workspace, &id)
     }
@@ -445,7 +526,7 @@ impl Store {
     pub fn start_sync(&self, workspace: &str, source: &str) -> Result<String> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_source(&tx, workspace, source)?;
+        need_write_access(&tx, &need_source(&tx, workspace, source)?)?;
         let (id, now) = (new_id(), now_ms());
         tx.execute(
             "UPDATE sync_runs SET ended_at = ?2 WHERE source_id = ?1 AND ended_at IS NULL",
@@ -467,6 +548,20 @@ impl Store {
         run: &str,
         listing: &SourceListing,
     ) -> Result<SourceChanges> {
+        self.apply_files(workspace, run, listing, false)
+    }
+
+    pub fn apply_emptied(&self, workspace: &str, run: &str) -> Result<SourceChanges> {
+        self.apply_files(workspace, run, &SourceListing::default(), true)
+    }
+
+    fn apply_files(
+        &self,
+        workspace: &str,
+        run: &str,
+        listing: &SourceListing,
+        emptied: bool,
+    ) -> Result<SourceChanges> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let open = need_open_run(&tx, workspace, run)?;
@@ -484,6 +579,13 @@ impl Store {
                 .map(|(path, item)| (path.as_str(), item))
                 .filter(|(path, _)| !seen.contains_key(path))
                 .partition(|(path, _)| listing.unreadable_folders.iter().any(|f| inside(path, f)));
+        if listing.files.is_empty() && !missing.is_empty() && !emptied {
+            return Err(Error::Invalid(
+                "the source had files and the listing has none; the folder may not be mounted"
+                    .into(),
+            ));
+        }
+        let removed = paths_of_removed_documents(&tx, source)?;
         let mut by_hash: HashMap<&str, Vec<&SourceItem>> = HashMap::new();
         for item in missing.values() {
             if let Some(hash) = &item.content_hash {
@@ -504,13 +606,14 @@ impl Store {
                 changes.renamed.push((old.path.clone(), file.path.clone()));
                 item = Some(old);
             }
-            if item.is_some_and(|i| is_current(i, file)) {
+            if item.is_some_and(|i| is_current(i, file) && !removed.contains(&i.path)) {
                 tx.execute(
-                    "UPDATE source_items SET size = ?3, modified_at = ?4 WHERE source_id = ?1 AND path = ?2",
-                    params![source, path, file.size, file.modified_at],
+                    "UPDATE source_items SET uri = ?3, size = ?4, modified_at = ?5 WHERE source_id = ?1 AND path = ?2",
+                    params![source, path, file.uri, file.size, file.modified_at],
                 )
                 .map_err(db)?;
             } else {
+                expect_file(&tx, &open, file)?;
                 changes.to_read.push((*path).to_owned());
             }
         }
@@ -550,9 +653,9 @@ impl Store {
     }
 
     pub fn record_item(&self, workspace: &str, run: &str, item: &SourceItem) -> Result<()> {
-        if item.state == ItemState::Removed {
+        if matches!(item.state, ItemState::Removed | ItemState::Waiting) {
             return Err(Error::Invalid(
-                "an item is removed when it is missing from a listing".into(),
+                "only a listing says that an item is removed or waiting".into(),
             ));
         }
         let mut conn = self.write();
@@ -570,7 +673,7 @@ impl Store {
         }
         let before: Option<(Option<String>, Option<String>, bool)> = tx
             .query_row(
-                "SELECT document_id, content_hash, state = 'removed' FROM source_items
+                "SELECT document_id, content_hash, state IN ('removed', 'waiting') FROM source_items
                  WHERE source_id = ?1 AND path = ?2",
                 [&open.source, &item.path],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -578,6 +681,18 @@ impl Store {
             .optional()
             .map_err(db)?;
         let read = matches!(item.state, ItemState::Ok | ItemState::Partial);
+        let document = item
+            .document_id
+            .as_ref()
+            .or(before.as_ref().and_then(|(document, ..)| document.as_ref()));
+        if let Some(document) = document
+            && read
+            && is_removed(&tx, document)?
+        {
+            return Err(Error::Invalid(format!(
+                "document '{document}' was removed since it was read"
+            )));
+        }
         let (added, changed) = match &before {
             Some((Some(_), hash, false)) => (false, read && *hash != item.content_hash),
             _ => (read, false),
@@ -636,8 +751,8 @@ impl Store {
         .map_err(db)?;
         tx.execute(
             "UPDATE sources SET status = ?2, last_sync_at = CASE WHEN ?3 THEN ?4 ELSE last_sync_at END,
-             updated_at = ?4 WHERE id = ?1",
-            params![open.source, status.as_str(), synced, now],
+             updated_at = ?4 WHERE id = ?1 AND workspace_id = ?5",
+            params![open.source, status.as_str(), synced, now, workspace],
         )
         .map_err(db)?;
         tx.commit().map_err(db)
@@ -782,7 +897,11 @@ mod tests {
 
         fn sync_listing(&self, listing: &SourceListing) -> SourceChanges {
             let run = self.store.start_sync(HERE, &self.source.id).unwrap();
-            let changes = self.store.apply_listing(HERE, &run, listing).unwrap();
+            let changes = if listing.files.is_empty() {
+                self.store.apply_emptied(HERE, &run).unwrap()
+            } else {
+                self.store.apply_listing(HERE, &run, listing).unwrap()
+            };
             for file in listing
                 .files
                 .iter()
@@ -796,6 +915,48 @@ mod tests {
 
         fn sync(&self, files: &[(&str, &str)]) -> SourceChanges {
             self.sync_listing(&listing(files))
+        }
+
+        fn import(&self, file: &SeenFile) -> String {
+            let text = file.content_hash.as_deref().unwrap();
+            let doc = doc(&file.uri, text);
+            let added = self.store.upsert_document(&self.collection.id, &doc);
+            added.unwrap().0.id
+        }
+
+        fn cut_off(&self, files: &[(&str, &str)]) {
+            let run = self.store.start_sync(HERE, &self.source.id).unwrap();
+            let files = listing(files);
+            let changes = self.store.apply_listing(HERE, &run, &files).unwrap();
+            for file in &files.files {
+                if changes.to_read.contains(&file.path) {
+                    self.import(file);
+                }
+            }
+        }
+
+        fn project(&self) -> String {
+            let new = NewProject {
+                name: "p".into(),
+                ..NewProject::default()
+            };
+            let id = self.store.create_project(HERE, &new, "owner").unwrap().id;
+            self.link(&id, ProjectAccess::Write);
+            id
+        }
+
+        fn link(&self, project: &str, access: ProjectAccess) {
+            self.store
+                .link_collection(HERE, project, &self.collection.id, access)
+                .unwrap();
+        }
+
+        fn source_of(&self, project: &str) -> Source {
+            let new = NewSource {
+                project_id: project.into(),
+                ..new_source(&self.collection.id)
+            };
+            self.store.create_source(HERE, &new, "owner").unwrap()
         }
 
         fn documents(&self) -> Vec<(String, String)> {
@@ -847,6 +1008,10 @@ mod tests {
             let found = self.store.source(HERE, &self.source.id).unwrap();
             found.unwrap().status
         }
+    }
+
+    fn refused<T: std::fmt::Debug>(result: Result<T>) {
+        assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
     }
 
     fn not_found<T: std::fmt::Debug>(result: Result<T>) {
@@ -1219,6 +1384,251 @@ mod tests {
     }
 
     #[test]
+    fn a_file_deleted_after_a_cut_off_import_leaves_search() {
+        let f = folder();
+        f.cut_off(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(f.uris(), ["notes/a.md", "notes/b.md"]);
+        let waiting = |path: &str| (path.into(), ItemState::Waiting);
+        assert_eq!(f.states(), [waiting("a.md"), waiting("b.md")]);
+        let changes = f.sync(&[("b.md", "two")]);
+        assert_eq!(changes.removed, ["a.md"]);
+        assert_eq!(changes.to_read, ["b.md"]);
+        assert_eq!(f.counts(), (1, 0, 1, 0));
+        assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn a_file_that_came_back_and_was_cut_off_leaves_search_when_it_is_deleted_again() {
+        let f = folder();
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        f.sync(&[("b.md", "two")]);
+        f.cut_off(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(f.uris(), ["notes/a.md", "notes/b.md"]);
+        assert_eq!(f.sync(&[("b.md", "two")]).removed, ["a.md"]);
+        assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn a_failed_read_after_a_cut_off_import_still_knows_its_document() {
+        let f = folder();
+        f.cut_off(&[("a.md", "one"), ("b.md", "two")]);
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let files = listing(&[("a.md", "one"), ("b.md", "two")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        let failed = SourceItem {
+            path: "a.md".into(),
+            state: ItemState::Failed,
+            ..SourceItem::default()
+        };
+        f.store.record_item(HERE, &run, &failed).unwrap();
+        f.sync(&[("b.md", "two")]);
+        assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn a_document_renamed_to_the_name_of_a_waiting_file_belongs_to_both() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let id = f.id_of("notes/a.md");
+        let other = f.source_of(DEFAULT_PROJECT);
+        let run = f.store.start_sync(HERE, &other.id).unwrap();
+        let waiting = listing(&[("b.md", "one")]);
+        f.store.apply_listing(HERE, &run, &waiting).unwrap();
+        assert_eq!(f.sync(&[("b.md", "one")]).renamed.len(), 1);
+        let items = f.store.source_items(HERE, &other.id).unwrap();
+        assert_eq!(items[0].document_id, Some(id));
+    }
+
+    #[test]
+    fn a_renamed_file_is_known_by_its_new_name() {
+        let f = folder();
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        f.sync(&[("b.md", "two"), ("c.md", "one")]);
+        let id = f.id_of("notes/c.md");
+        f.store
+            .write()
+            .execute("DELETE FROM documents WHERE id = ?1", [&id])
+            .unwrap();
+        f.import(&seen("c.md", "one"));
+        assert_eq!(f.sync(&[("b.md", "two")]).removed, ["c.md"]);
+        assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn an_empty_listing_deletes_nothing_unless_the_caller_means_it() {
+        let f = folder();
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let nothing = f.store.apply_listing(HERE, &run, &listing(&[])).unwrap();
+        assert_eq!(nothing, SourceChanges::default());
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        let states = f.states();
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        refused(f.store.apply_listing(HERE, &run, &listing(&[])));
+        assert_eq!(f.uris(), ["notes/a.md", "notes/b.md"]);
+        assert_eq!(f.states(), states);
+        let changes = f.store.apply_emptied(HERE, &run).unwrap();
+        assert_eq!(changes.removed, ["a.md", "b.md"]);
+        assert!(f.uris().is_empty());
+    }
+
+    #[test]
+    fn a_top_folder_that_cannot_be_read_deletes_nothing() {
+        for folder_name in ["", "/", ".", "./"] {
+            let f = folder();
+            f.sync(&[("a.md", "one"), ("in/b.md", "two")]);
+            let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+            let unreadable = SourceListing {
+                unreadable_folders: vec![folder_name.into()],
+                ..SourceListing::default()
+            };
+            let changes = f.store.apply_listing(HERE, &run, &unreadable).unwrap();
+            assert_eq!(changes, SourceChanges::default(), "{folder_name:?}");
+            assert_eq!(f.uris(), ["notes/a.md", "notes/in/b.md"]);
+        }
+        let path = "in/b.md";
+        for name in ["in", "in/", "./in", "./in/", ".//in"] {
+            assert!(inside(path, name), "{name:?}");
+        }
+        for name in ["i", "in/b", "in/b.md", "other", "in/b.md/c"] {
+            assert!(!inside(path, name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_project_that_lost_write_access_changes_nothing() {
+        let f = folder();
+        let project = f.project();
+        let source = f.source_of(&project);
+        let f = Folder { source, ..f };
+        f.sync(&[("a.md", "one")]);
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        f.link(&project, ProjectAccess::Read);
+        not_found(f.store.start_sync(HERE, &f.source.id));
+        not_found(f.store.apply_emptied(HERE, &run));
+        not_found(f.store.record_item(HERE, &run, &SourceItem::default()));
+        assert_eq!(f.uris(), ["notes/a.md"]);
+        f.link(&project, ProjectAccess::Write);
+        f.store.apply_emptied(HERE, &run).unwrap();
+        assert!(f.uris().is_empty());
+    }
+
+    #[test]
+    fn a_run_opened_before_its_project_was_deleted_changes_nothing() {
+        let f = folder();
+        let project = f.project();
+        let source = f.source_of(&project);
+        let f = Folder { source, ..f };
+        f.sync(&[("a.md", "one")]);
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        f.store.delete_project(HERE, &project).unwrap();
+        not_found(f.store.apply_emptied(HERE, &run));
+        not_found(
+            f.store
+                .apply_listing(HERE, &run, &listing(&[("b.md", "two")])),
+        );
+        not_found(f.store.record_item(HERE, &run, &SourceItem::default()));
+        not_found(f.store.finish_sync(HERE, &run));
+        assert_eq!(f.uris(), ["notes/a.md"]);
+    }
+
+    #[test]
+    fn a_source_that_can_no_longer_sync_holds_no_document() {
+        for deleted in [true, false] {
+            let f = folder();
+            let first = f.source.clone();
+            let project = f.project();
+            let source = f.source_of(&project);
+            let f = Folder { source, ..f };
+            f.sync(&[("a.md", "one")]);
+            let f = Folder { source: first, ..f };
+            f.sync(&[("a.md", "one")]);
+            if deleted {
+                f.store.delete_project(HERE, &project).unwrap();
+            } else {
+                f.link(&project, ProjectAccess::Read);
+            }
+            f.sync(&[]);
+            assert!(f.uris().is_empty(), "deleted: {deleted}");
+        }
+    }
+
+    #[test]
+    fn a_source_that_can_sync_again_reads_what_was_removed_meanwhile() {
+        let f = folder();
+        let first = f.source.clone();
+        let project = f.project();
+        let second = f.source_of(&project);
+        let f = Folder {
+            source: second.clone(),
+            ..f
+        };
+        f.sync(&[("a.md", "one")]);
+        let f = Folder { source: first, ..f };
+        f.sync(&[("a.md", "one")]);
+        f.link(&project, ProjectAccess::Read);
+        f.sync(&[]);
+        f.link(&project, ProjectAccess::Write);
+        let f = Folder {
+            source: second,
+            ..f
+        };
+        assert_eq!(f.sync(&[("a.md", "one")]).to_read, ["a.md"]);
+        assert_eq!(f.uris(), ["notes/a.md"]);
+    }
+
+    #[test]
+    fn a_file_another_source_is_reading_stays() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let first = f.source.clone();
+        let source = f.source_of(DEFAULT_PROJECT);
+        let f = Folder { source, ..f };
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let files = listing(&[("a.md", "one")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        f.import(&files.files[0]);
+        let f = Folder { source: first, ..f };
+        f.sync(&[]);
+        assert_eq!(f.uris(), ["notes/a.md"]);
+        f.read(&run, &files.files[0]);
+        assert_eq!(f.chunk_texts(), ["one"]);
+    }
+
+    #[test]
+    fn a_document_removed_after_it_was_read_is_not_recorded() {
+        let f = folder();
+        let file = seen("a.md", "one");
+        let id = f.import(&file);
+        f.store
+            .write()
+            .execute("UPDATE documents SET removed_at = 5", [])
+            .unwrap();
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let read = SourceItem {
+            path: "a.md".into(),
+            document_id: Some(id),
+            ..SourceItem::default()
+        };
+        refused(f.store.record_item(HERE, &run, &read));
+        let files = listing(&[("a.md", "one")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        let unnamed = SourceItem {
+            document_id: None,
+            ..read
+        };
+        refused(f.store.record_item(HERE, &run, &unnamed));
+        for state in [ItemState::Removed, ItemState::Waiting] {
+            let item = SourceItem {
+                state,
+                ..unnamed.clone()
+            };
+            refused(f.store.record_item(HERE, &run, &item));
+        }
+        assert_eq!(f.sync(&[("a.md", "one")]).to_read, ["a.md"]);
+        assert_eq!(f.uris(), ["notes/a.md"]);
+    }
+
+    #[test]
     fn another_workspace_sees_and_changes_nothing() {
         let f = folder();
         let s = &f.store;
@@ -1239,6 +1649,7 @@ mod tests {
         not_found(s.sync_runs("far", id, 9));
         not_found(s.start_sync("far", id));
         not_found(s.apply_listing("far", &run, &listing(&[])));
+        not_found(s.apply_emptied("far", &run));
         not_found(s.record_item("far", &run, &SourceItem::default()));
         not_found(s.finish_sync("far", &run));
         not_found(s.source_not_reachable("far", &run));

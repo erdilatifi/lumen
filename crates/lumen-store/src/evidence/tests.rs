@@ -2,9 +2,10 @@ use super::*;
 use crate::meta::tests::answer_trace;
 use crate::workspace::tests::{assert_rows_kept, dump, older_database};
 use crate::{
-    ClaimDraft, ClaimRecord, DEFAULT_PROJECT, ItemState, LOCAL_WORKSPACE, NewSource, Sampling,
-    SeenFile, SourceItem, SourceListing,
+    ClaimDraft, ClaimRecord, DEFAULT_PROJECT, DocumentChange, ItemState, LOCAL_WORKSPACE,
+    NewSource, Sampling, SeenFile, SourceItem, SourceListing,
 };
+use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -480,7 +481,7 @@ fn a_change_of_a_place_with_any_role_makes_the_sentence_dirty() {
 fn two_places_that_end_up_as_one_make_the_sentence_dirty() {
     let d = desk();
     let part = format!("{RULE} Ask the desk on the ground floor before you send a parcel.");
-    let filler = |word: &str| format!("{word} ").repeat(400);
+    let filler = |word: &str| format!("{word}. ").repeat(400);
     let before = format!("{part} {} {part}", filler("alpha"));
     let doc = d.write("a.md", &before);
     let first = place(&doc, &before, RULE);
@@ -545,9 +546,7 @@ fn removing_a_document_makes_its_sentences_dirty_and_bringing_it_back_does_not_h
     d.write("b.md", &TEXT.replace("noon", "dusk"));
     let seen = d.verdict(&changed).last_event;
     let run = d.started_sync(&doc);
-    d.store
-        .apply_listing(HERE, &run, &SourceListing::default())
-        .unwrap();
+    d.store.apply_emptied(HERE, &run).unwrap();
     assert_eq!(d.verdict(&claim).state, VerdictState::Dirty);
     assert_eq!(d.verdict(&claim).reason, VerdictReason::DocumentRemoved);
     let event = d.last_event(&claim);
@@ -570,14 +569,101 @@ fn removing_a_document_makes_its_sentences_dirty_and_bringing_it_back_does_not_h
     assert_eq!(d.support(&claim), Support::NeedsCheck);
 }
 
+#[test]
+fn more_words_in_the_sentence_of_a_place_make_the_claim_dirty() {
+    for (old, new, part) in [
+        ("The limit is 30", "The limit is 300", "The limit is 30"),
+        (
+            "Refunds take 30 days",
+            "Refunds take 30 days only until 2019",
+            "Refunds take 30 days",
+        ),
+    ] {
+        let d = desk();
+        let doc = d.write("a.md", old);
+        let claim = d.live("t1", &[place(&doc, old, part)]);
+        d.write("a.md", new);
+        assert_eq!(d.support(&claim), Support::NeedsCheck, "{new}");
+        assert_eq!(d.verdict(&claim).reason, VerdictReason::PlaceChanged);
+    }
+}
+
+#[test]
+fn a_changed_heading_counts_only_when_it_is_linked() {
+    let d = desk();
+    let old = "## Rules today\n\nRefunds take 30 days.\n";
+    let doc = d.write("a.md", old);
+    let heading = Place {
+        role: EvidenceRole::Context,
+        ..place(&doc, old, "Rules today")
+    };
+    let linked = d.live("t1", &[place(&doc, old, RULE), heading]);
+    let alone = d.live("t2", &[place(&doc, old, RULE)]);
+    d.write("a.md", &old.replace("today", "until 2019, no longer valid"));
+    assert_eq!(d.support(&linked), Support::NeedsCheck);
+    assert_eq!(d.support(&alone), Support::Supported);
+}
+
+#[test]
+fn a_document_that_is_not_valid_now_supports_nothing() {
+    let d = desk();
+    let doc = d.write("a.md", TEXT);
+    let other = d.write("b.md", TEXT);
+    let claim = d.live("t1", &[place(&doc, TEXT, RULE)]);
+    let elsewhere = d.live("t2", &[place(&other, TEXT, RULE)]);
+    let dated = |uri: &str, validity: Validity| {
+        let doc = SourceDoc {
+            uri: uri.into(),
+            title: uri.into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: TEXT.into(),
+        };
+        let (_, change) = d
+            .store
+            .upsert_dated(&d.collection, &doc, &validity)
+            .unwrap();
+        assert_eq!(change, DocumentChange::Unchanged);
+    };
+    let now = now_ms();
+    for (uri, validity) in [
+        (
+            "a.md",
+            Validity {
+                valid_until: Some(now - 1000),
+                ..Validity::default()
+            },
+        ),
+        (
+            "a.md",
+            Validity {
+                valid_from: Some(now + 1_000_000),
+                ..Validity::default()
+            },
+        ),
+        (
+            "b.md",
+            Validity {
+                supersedes: Some("a.md".into()),
+                ..Validity::default()
+            },
+        ),
+    ] {
+        dated(uri, validity);
+        assert_eq!(d.support(&claim), Support::NeedsCheck, "{uri}");
+        assert_eq!(d.support(&elsewhere), Support::Supported, "{uri}");
+        dated(uri, Validity::default());
+        assert_eq!(d.support(&claim), Support::Supported, "{uri}");
+    }
+}
+
 const CHILD_DATABASE: &str = "LUMEN_TEST_EVIDENCE_DATABASE";
 const CHILD_STOP: &str = "LUMEN_TEST_EVIDENCE_STOP";
 const CHILD_RUN: &str = "LUMEN_TEST_EVIDENCE_RUN";
 
 fn change_documents(s: &Store, run: Option<&str>) {
     if let Some(run) = run {
-        s.apply_listing(HERE, run, &SourceListing::default())
-            .unwrap();
+        s.apply_emptied(HERE, run).unwrap();
         return;
     }
     let doc = SourceDoc {

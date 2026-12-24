@@ -330,6 +330,27 @@ impl<'a> Follower<'a> {
     }
 
     pub fn follow(&self, start: usize, end: usize) -> Remap {
+        let found = self.place(start, end);
+        match found {
+            Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e } => {
+                let (old, new) = (
+                    around(self.old, &self.old_map, start, end),
+                    around(self.new, &self.new_map, s, e),
+                );
+                if old == new {
+                    return found;
+                }
+                Remap::Changed {
+                    start: s,
+                    end: e,
+                    changed: other_text(old.0, new.0) + other_text(old.1, new.1),
+                }
+            }
+            found => found,
+        }
+    }
+
+    fn place(&self, start: usize, end: usize) -> Remap {
         let diff = self.diff.as_ref();
         if let Some(found @ (Remap::Exact { .. } | Remap::Moved { .. })) =
             diff.map(|d| d.span(start, end))
@@ -346,6 +367,34 @@ impl<'a> Follower<'a> {
             found => found,
         }
     }
+}
+
+fn ends_sentence(before: &str, after: &str) -> bool {
+    before.ends_with(['.', '!', '?']) && after.starts_with(char::is_whitespace)
+}
+
+fn around<'a>(text: &'a str, map: &CharMap, start: usize, end: usize) -> (&'a str, &'a str) {
+    let (start, end) = (map.to_byte(start), map.to_byte(end));
+    let breaks = |at: usize| text[..at].ends_with('\n') || ends_sentence(&text[..at], &text[at..]);
+    let head = text[..start]
+        .char_indices()
+        .rev()
+        .map(|(at, c)| at + c.len_utf8())
+        .find(|at| breaks(*at))
+        .unwrap_or(0);
+    let tail = text[end..]
+        .char_indices()
+        .map(|(at, _)| end + at)
+        .find(|at| breaks(*at) || text[*at..].starts_with('\n'))
+        .unwrap_or(text.len());
+    (text[head..start].trim_start(), text[end..tail].trim_end())
+}
+
+fn other_text(old: &str, new: &str) -> usize {
+    if old == new {
+        return 0;
+    }
+    old.chars().count().max(new.chars().count())
 }
 
 fn same_neighbour(old: &Anchor, new: &Anchor) -> bool {
@@ -557,6 +606,36 @@ T
         ));
         let new = OLD.replace("Caches expire hourly.\n", "");
         assert_eq!(followed(OLD, &new, "Caches expire hourly."), Remap::Stale);
+    }
+
+    #[test]
+    fn follow_wants_the_rest_of_the_sentence_to_stay() {
+        for (old, new) in [
+            ("The limit is 30", "The limit is 300"),
+            ("The limit is 30", "The limit is 30.5"),
+            ("The limit is 30.", "The limit is 30.5"),
+            ("The limit is 30\n", "The limit is 30 only until 2019\n"),
+            ("The limit is 30\n", "Not: The limit is 30\n"),
+            ("A. The limit is 30, now.", "A. The limit is 30, then."),
+        ] {
+            let kept = "The limit is 30";
+            for found in [followed(old, new, kept), without_a_diff(old, new, kept)] {
+                assert!(
+                    matches!(found, Remap::Changed { .. } | Remap::Stale),
+                    "{new}: {found:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn follow_keeps_a_place_when_only_other_sentences_change() {
+        let old = "Tea is free. The limit is 30. Ask the desk.\nNext line.";
+        let new = "Tea is not free! The limit is 30. Ask nobody.\nOther line.";
+        for part in ["The limit is 30.", "The limit is 30", "limit is"] {
+            let (start, end) = find(new, part);
+            assert_eq!(followed(old, new, part), Remap::Moved { start, end });
+        }
     }
 
     #[test]

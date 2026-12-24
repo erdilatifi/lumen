@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use lumen_core::{Error, Result};
 use regex::Regex;
 use std::sync::LazyLock;
-use tantivy::collector::TopDocs;
+use tantivy::collector::{Count, TopDocs};
 use tantivy::fieldnorm::FieldNormReader;
-use tantivy::query::{Bm25Weight, BooleanQuery, Occur, Query, TermQuery};
+use tantivy::query::{Bm25Weight, BooleanQuery, Occur, Query, TermQuery, TermSetQuery};
 use tantivy::schema::{
     Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
     Value,
@@ -269,10 +269,15 @@ impl KeywordIndex {
     }
 
     pub fn has_chunk(&self, pk: u64) -> Result<bool> {
+        self.has_any_chunk(&[pk])
+    }
+
+    pub fn has_any_chunk(&self, pks: &[u64]) -> Result<bool> {
         self.refresh()?;
+        let terms = pks.iter().map(|pk| Term::from_field_u64(self.pk, *pk));
         self.reader
             .searcher()
-            .doc_freq(&Term::from_field_u64(self.pk, pk))
+            .search(&TermSetQuery::new(terms), &Count)
             .map(|n| n > 0)
             .map_err(err)
     }
@@ -335,6 +340,24 @@ mod tests {
                 "missing {expected} in {toks:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_deleted_chunk_is_not_counted_as_present() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = KeywordIndex::open(dir.path()).unwrap();
+        for (pk, document) in [(1, "a"), (2, "b")] {
+            index
+                .replace_document(document, &[(pk, document.into())])
+                .unwrap();
+        }
+        index.commit().unwrap();
+        assert!(index.has_any_chunk(&[9, 1]).unwrap());
+        assert!(!index.has_any_chunk(&[9]).unwrap());
+        index.replace_document("a", &[]).unwrap();
+        index.commit().unwrap();
+        assert!(!index.has_any_chunk(&[9, 1]).unwrap());
+        assert!(index.has_chunk(2).unwrap());
     }
 
     #[test]

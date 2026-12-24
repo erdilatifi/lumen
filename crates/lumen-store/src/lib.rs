@@ -26,7 +26,7 @@ mod vector;
 mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
-pub use alive::Alive;
+pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
     Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
@@ -36,8 +36,8 @@ pub use artefacts::{
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
-    AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
-    MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+    AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
+    MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
     CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
