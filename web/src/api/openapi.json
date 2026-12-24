@@ -1651,11 +1651,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
           "202": {
-            "description": "the folder is checked again; files that were not read are tried again",
+            "description": "the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first",
             "content": {
               "application/json": {
                 "schema": {

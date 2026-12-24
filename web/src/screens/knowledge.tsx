@@ -115,7 +115,7 @@ function AddFolder({ collection }: { collection: string }) {
   );
 }
 
-function UnreadFiles({ folder, state, again }: { folder: ConnectedFolder; state: FileState; again?: () => void }) {
+function UnreadFiles({ folder, state, again }: { folder: ConnectedFolder; state: FileState; again?: (path: string) => void }) {
   const files = useFolderFiles(folder, state);
   const list = files.data?.pages.flat() ?? [];
   if (files.isLoading) return <Skeleton className="h-16" />;
@@ -128,7 +128,7 @@ function UnreadFiles({ folder, state, again }: { folder: ConnectedFolder; state:
               <p className="break-all font-mono">{file.path}</p>
               <p className="mt-0.5 text-muted">{file.reason}</p>
             </div>
-            {again && <Button size="sm" variant="outline" aria-label={`Try ${file.path} again`} onClick={again}>Try again</Button>}
+            {again && <Button size="sm" variant="outline" aria-label={`Try ${file.path} again`} onClick={() => again(file.path)}>Try again</Button>}
           </li>
         ))}
       </ul>
@@ -168,7 +168,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
   const [open, setOpen] = useState<FileState | null>(null);
   const [removing, setRemoving] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: keys.folders(folder.collection_id) });
-  const sync = useMutation({ mutationFn: () => backend().syncFolder(folder.id), onSuccess: refresh });
+  const sync = useMutation({ mutationFn: (path?: string) => backend().syncFolder(folder.id, path), onSuccess: refresh });
   const remove = useMutation({ mutationFn: () => backend().removeFolder(folder.id), onSuccess: refresh });
   const usable = readable(folder);
   useEffect(() => {
@@ -194,7 +194,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
         </div>
         {manages && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => sync.mutate()} disabled={busy}><RotateCw /> {again}</Button>
+            <Button size="sm" variant="outline" onClick={() => sync.mutate(undefined)} disabled={busy}><RotateCw /> {again}</Button>
             <Button size="sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${folder.name}`}><Trash2 /></Button>
           </div>
         )}
@@ -225,7 +225,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
           ))}
           <span className="ml-auto">{folder.last_sync_at ? `Last update ${timeAgo(folder.last_sync_at)}` : "Not finished yet"}</span>
         </div>
-        {shown && <UnreadFiles key={shown} folder={folder} state={shown} again={manages && !busy ? () => sync.mutate() : undefined} />}
+        {shown && <UnreadFiles key={shown} folder={folder} state={shown} again={manages && !busy ? sync.mutate : undefined} />}
         {removing && (
           <div className="space-y-2 border border-line-strong p-3">
             <p>Remove this folder from Lumen? Its files are no longer searched. The files on your disk stay, and old answers keep their sources.</p>

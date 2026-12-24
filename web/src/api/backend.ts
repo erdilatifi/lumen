@@ -79,7 +79,7 @@ export interface Backend {
   folders(collection: string): Promise<ConnectedFolder[]>;
   estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
   addFolder(collection: string, location: string): Promise<ConnectedFolder>;
-  syncFolder(id: string): Promise<ConnectedFolder>;
+  syncFolder(id: string, path?: string): Promise<ConnectedFolder>;
   removeFolder(id: string): Promise<void>;
   folderFiles(id: string, state: FileState, offset: number): Promise<FolderFile[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
@@ -204,7 +204,8 @@ export class LiveBackend implements Backend {
     this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
   addFolder = (collection: string, location: string) =>
     this.request<ConnectedFolder>("POST", "/v1/sources", { collection, location });
-  syncFolder = (id: string) => this.request<ConnectedFolder>("POST", `/v1/sources/${id}/sync`);
+  syncFolder = (id: string, path?: string) =>
+    this.request<ConnectedFolder>("POST", `/v1/sources/${id}/sync${qs({ path })}`);
   removeFolder = (id: string) => this.request<undefined>("DELETE", `/v1/sources/${id}`);
   folderFiles = (id: string, state: FileState, offset: number) =>
     this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);

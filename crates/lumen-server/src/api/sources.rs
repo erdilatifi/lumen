@@ -68,6 +68,11 @@ pub struct FileQuery {
     limit: Option<usize>,
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct SyncQuery {
+    path: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct FolderFile {
     pub path: String,
@@ -209,16 +214,17 @@ pub async fn list_source_files(
     Ok(Json(files.collect()))
 }
 
-#[utoipa::path(post, path = "/v1/sources/{id}/sync", params(("id" = String, Path)),
-    responses((status = 202, description = "the folder is checked again; files that were not read are tried again", body = ConnectedFolder),
+#[utoipa::path(post, path = "/v1/sources/{id}/sync", params(("id" = String, Path), SyncQuery),
+    responses((status = 202, description = "the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first", body = ConnectedFolder),
         (status = 403, description = "the key is not an admin", body = Problem),
         (status = 404, description = "no source this caller may read", body = Problem)))]
 pub async fn sync_source(
     State(e): S,
     Extension(caller): C,
     Path(id): Path<String>,
+    Query(q): Query<SyncQuery>,
 ) -> ApiResult<(StatusCode, Json<ConnectedFolder>)> {
     let source = e.administrable_source(&caller, &id)?;
-    e.start_source_sync(&source);
+    e.start_source_sync(&source, q.path);
     Ok((StatusCode::ACCEPTED, Json(shown(&e, &caller, source)?)))
 }

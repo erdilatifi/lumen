@@ -22,6 +22,8 @@ An import reads files once. It adds and changes documents, and it never notices 
 11. **The scanner leaves out what should not be read, and says so.** `.env` files, private keys, password files, browser profiles, system folders, empty files, unknown formats and files over the size limit are recorded as skipped with a reason. Links are never followed. A link that leads outside the folder is listed as skipped. Hidden files, build folders and files named in a `.gitignore` inside the folder are left out without a note.
 12. **Reading goes in batches, newest files first.** The first batch has 100 files and the next ones 400. A batch can be searched as soon as it is done.
 13. **A partly read or skipped file is tried again at every sync.** Only a file that was read in full and has not changed is left alone.
+14. **Reading continues by itself after a restart.** The server checks every folder again whose last run did not end. When the last three runs since the last complete one recorded no file, it waits for the user, so a file that stops Lumen cannot do so at every start.
+15. **One file can be tried again alone.** The folder is listed, so the rules of point 11 hold, but only that file is read, and the time of the last check stays. If the last run did not end, the folder is not reachable or the file is not there any more, the whole folder is checked instead, because only that finds changes and deletions.
 
 ## Alternatives
 
@@ -36,6 +38,6 @@ An import reads files once. It adds and changes documents, and it never notices 
 - With the pipeline setting `chunker.context`, the old file name stays in the indexed text of a renamed file until its content changes.
 - A file that fails or is skipped keeps the last text that was read. It is not a deleted file.
 - For a file that was deleted and came back, a question about the time in between finds it.
-- Progress is kept in memory. After a restart a folder that was being read is shown as stopped, and the user continues it.
-- The time in the estimate counts reading, splitting and embedding, measured on a few files of the folder. It does not count writing the indexes, about 2 ms per file on a 4-core Linux machine, so with a very fast embedder it is too low.
+- Progress is kept in memory. After a restart it starts again with the files that are left. A folder whose reading ended with an error is shown as stopped with the reason until the next start or until the user continues it.
+- The time in the estimate counts reading, splitting, embedding and writing, measured on a few files of the folder. Writing is measured in an index in the temporary folder of the system, which is deleted at once. For 5,001 short files on a 4-core Linux machine with a very fast embedder it said 5 to 14 seconds, and reading took 10. A disk that is slower than that one, or Qdrant, takes longer than the estimate says.
 - `watch`, `include` and `exclude` are stored. Neither the store nor the scanner acts on them yet.

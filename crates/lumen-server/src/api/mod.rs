@@ -409,6 +409,9 @@ pub async fn serve(
         latency_budget_ms = engine.config.latency_budget_ms,
         "lumen listening"
     );
+    if let Err(error) = engine.continue_reading() {
+        tracing::warn!(%error, "folders that were being read are not continued");
+    }
     if engine.config.consolidation.nightly {
         crate::consolidate::spawn(engine.clone());
     }

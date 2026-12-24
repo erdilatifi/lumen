@@ -3675,12 +3675,13 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+                path: string | null;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description the folder is checked again; files that were not read are tried again */
+            /** @description the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first */
             202: {
                 headers: {
                     [name: string]: unknown;

@@ -18,7 +18,7 @@ const estimate = {
 let collections: unknown[];
 let folders: ConnectedFolder[];
 let files: Record<string, FolderFile[]>;
-let calls: { method: string; path: string; body: unknown }[];
+let calls: { method: string; path: string; query?: string; body: unknown }[];
 
 const folder = (patch: Partial<ConnectedFolder> = {}): ConnectedFolder => ({
   id: "s",
@@ -71,7 +71,7 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         const method = init?.method ?? "GET";
-        calls.push({ method, path: url.split("?")[0]!, body: init?.body ? JSON.parse(init.body as string) : undefined });
+        calls.push({ method, path: url.split("?")[0]!, query: url.split("?")[1], body: init?.body ? JSON.parse(init.body as string) : undefined });
         return new Response(JSON.stringify(answer(method, url)));
       }),
     );
@@ -135,7 +135,7 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     const row = (await screen.findByText("scan.pdf", {}, slow)).closest("li")!;
     expect(row).toHaveTextContent("The PDF has no text.");
     fireEvent.click(within(row).getByRole("button", { name: "Try scan.pdf again" }));
-    await waitFor(() => expect(called("POST", "/v1/sources/s/sync")).toHaveLength(1), slow);
+    await waitFor(() => expect(called("POST", "/v1/sources/s/sync").map((c) => c.query)).toEqual(["path=scan.pdf"]), slow);
   });
 
   it("shows a folder that is away as not reachable, never as deleted", async () => {
@@ -146,7 +146,7 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     expect(screen.getByText("3 files read")).toBeInTheDocument();
     expect(screen.getByText("Last update 2m ago")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(called("POST", "/v1/sources/s/sync")).toHaveLength(1), slow);
+    await waitFor(() => expect(called("POST", "/v1/sources/s/sync").map((c) => c.query)).toEqual([undefined]), slow);
   });
 
   it("removes a folder only after a second yes", async () => {

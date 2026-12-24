@@ -747,6 +747,117 @@ async fn a_sync_that_was_cut_off_is_shown_as_stopped() {
     assert_eq!(shelf.sync(&id).await["state"], "ready");
 }
 
+#[tokio::test]
+async fn reading_continues_by_itself_after_a_restart() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    shelf.write("notes/light.md", "The lighthouse is white.");
+    shelf.engine.store.start_sync(LOCAL_WORKSPACE, &id).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(lumen_server::api::serve(
+        shelf.engine.clone(),
+        listener,
+        async {
+            let _ = stopped.await;
+        },
+    ));
+    let folder = shelf.until(&id, |f| f["state"] == "ready").await;
+    assert_eq!(folder["counts"]["ok"], 2);
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn one_file_can_be_tried_again_alone() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    shelf.write("notes/one.txt", "");
+    shelf.write("notes/two.txt", "");
+    let (id, before) = shelf.read("notes").await;
+    assert_eq!(before["counts"]["skipped"], 2);
+    shelf.write("notes/one.txt", "The lighthouse is white.");
+    shelf.write("notes/two.txt", "The ferry is blue.");
+    let again = async |path: &str| {
+        let uri = format!("/v1/sources/{id}/sync?path={path}");
+        let (status, body) = shelf.send(None, "POST", &uri, Value::Null).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        shelf.until(&id, |f| f["state"] != "reading").await
+    };
+    let alone = again("one.txt").await;
+    assert_eq!(alone["state"], "ready");
+    assert_eq!(alone["counts"]["ok"], 2);
+    assert_eq!(alone["counts"]["skipped"], 1);
+    assert_eq!(alone["last_sync_at"], before["last_sync_at"]);
+    assert!(
+        shelf
+            .found("What colour is the lighthouse?")
+            .await
+            .contains(&"notes/one.txt".into())
+    );
+
+    std::fs::remove_file(shelf.data.path().join("notes/one.txt")).unwrap();
+    let whole = again("one.txt").await;
+    assert_eq!(
+        whole["counts"],
+        json!({ "ok": 2, "partial": 0, "skipped": 0, "failed": 0 })
+    );
+    assert_eq!(shelf.uris(), ["notes/crane.md", "notes/two.txt"]);
+
+    shelf.write("notes/three.txt", "The harbour is deep.");
+    shelf.engine.store.start_sync(LOCAL_WORKSPACE, &id).unwrap();
+    assert_eq!(again("two.txt").await["counts"]["ok"], 3);
+
+    let folder = shelf.data.path().join("notes");
+    std::fs::rename(&folder, shelf.data.path().join("away")).unwrap();
+    let gone = again("two.txt").await;
+    assert_eq!(gone["state"], "not_reachable");
+    assert_eq!(gone["counts"]["ok"], 3);
+}
+
+#[tokio::test]
+async fn a_source_deleted_after_its_import_was_cut_off_leaves_search() {
+    let shelf = Shelf::new().await;
+    let crane = shelf.write("notes/crane.md", NOTE);
+    let collection = shelf.engine.store.collection("docs").unwrap().unwrap();
+    let new = NewSource {
+        project_id: DEFAULT_PROJECT.into(),
+        collection_id: collection.id.clone(),
+        location: shelf.data.path().join("notes").display().to_string(),
+        ..NewSource::default()
+    };
+    let store = &shelf.engine.store;
+    let source = store.create_source(LOCAL_WORKSPACE, &new, "owner").unwrap();
+    let run = store.start_sync(LOCAL_WORKSPACE, &source.id).unwrap();
+    let listing = SourceListing {
+        files: vec![SeenFile {
+            path: "crane.md".into(),
+            uri: "notes/crane.md".into(),
+            ..SeenFile::default()
+        }],
+        ..SourceListing::default()
+    };
+    store
+        .apply_listing(LOCAL_WORKSPACE, &run, &listing)
+        .unwrap();
+    let doc = folder::read_file(crane.parent().unwrap(), &crane, "notes/crane.md".into())
+        .unwrap()
+        .doc;
+    let pipeline = shelf.engine.pipeline(None).unwrap();
+    shelf
+        .engine
+        .ingest(&collection, vec![doc].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(shelf.found(CRANE).await, ["notes/crane.md"]);
+    let uri = format!("/v1/sources/{}", source.id);
+    let (status, _) = shelf.send(None, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(shelf.found(CRANE).await.is_empty());
+    assert_eq!(shelf.entries().await, 0);
+}
+
 const ROUTES: [(&str, &str); 5] = [
     ("GET", ""),
     ("GET", "/files?state=failed"),

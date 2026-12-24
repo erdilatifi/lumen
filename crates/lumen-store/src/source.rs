@@ -10,6 +10,7 @@ use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 
 const UNREADABLE_FOLDER: &str = "the folder could not be read";
+const FRUITLESS_RUNS: i64 = 3;
 const CAN_SYNC: &str =
     "EXISTS (SELECT 1 FROM project_collections l JOIN projects p ON p.id = l.project_id
     WHERE l.project_id = s.project_id AND l.collection_id = s.collection_id AND l.access = 'write'
@@ -547,6 +548,24 @@ impl Store {
         )
     }
 
+    pub fn sources_to_continue(&self, workspace: &str) -> Result<Vec<Source>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{SOURCE_SQL} AND (EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id AND r.ended_at IS NULL)
+                 OR NOT EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id))
+                 AND (SELECT COUNT(*) FROM (SELECT added + changed + failed AS found FROM sync_runs r
+                 WHERE r.source_id = s.id AND r.started_at >= COALESCE(s.last_sync_at, 0)
+                 ORDER BY r.started_at DESC, r.id DESC LIMIT ?2) WHERE found = 0) < ?2
+                 ORDER BY s.created_at, s.id"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, FRUITLESS_RUNS], source_row)
+                .map_err(db)?,
+        )
+    }
+
     pub fn delete_source(&self, workspace: &str, id: &str) -> Result<()> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
@@ -871,6 +890,10 @@ impl Store {
 
     pub fn finish_sync(&self, workspace: &str, run: &str) -> Result<()> {
         self.close_run(workspace, run, SourceStatus::Ready, true)
+    }
+
+    pub fn finish_file(&self, workspace: &str, run: &str) -> Result<()> {
+        self.close_run(workspace, run, SourceStatus::Ready, false)
     }
 
     pub fn source_not_reachable(&self, workspace: &str, run: &str) -> Result<()> {
@@ -1599,6 +1622,51 @@ mod tests {
             f.store.record_item(HERE, &run, &refused),
             Err(Error::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn a_source_is_continued_until_it_is_finished_or_gets_nowhere() {
+        let f = folder();
+        let waiting = || {
+            let sources = f.store.sources_to_continue(HERE).unwrap();
+            sources.into_iter().map(|s| s.id).collect::<Vec<_>>()
+        };
+        let start = || f.store.start_sync(HERE, &f.source.id).unwrap();
+        let id = [f.source.id.clone()];
+        assert_eq!(waiting(), id);
+        assert!(f.store.sources_to_continue("other").unwrap().is_empty());
+        for _ in 0..3 {
+            f.sync(&[("a.md", "one")]);
+        }
+        assert!(waiting().is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        start();
+        start();
+        assert_eq!(waiting(), id);
+        let run = start();
+        assert!(waiting().is_empty());
+        let files = listing(&[("a.md", "two")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        f.read(&run, &files.files[0]);
+        assert_eq!(waiting(), id);
+        f.store.source_not_reachable(HERE, &run).unwrap();
+        assert!(waiting().is_empty());
+    }
+
+    #[test]
+    fn reading_one_file_is_no_check_of_the_folder() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let checked = || {
+            let source = f.store.source(HERE, &f.source.id).unwrap().unwrap();
+            (source.status, source.last_sync_at)
+        };
+        let before = checked();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        f.store.finish_file(HERE, &run).unwrap();
+        assert_eq!(checked(), before);
+        assert!(f.store.sources_to_continue(HERE).unwrap().is_empty());
     }
 
     #[test]

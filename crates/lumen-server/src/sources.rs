@@ -4,13 +4,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use lumen_core::traits::EmbedKind;
-use lumen_core::types::Collection;
-use lumen_core::{Error, Result};
+use lumen_core::types::{ChunkDraft, Collection, LlmPolicy, SourceDoc};
+use lumen_core::{Error, Result, content_hash};
 use lumen_ingest::folder::{
     FolderScan, FoundFile, LeftOut, Unread, hash_file, read_file, refusal, scan_folder,
 };
 use lumen_ingest::{Loaded, build_chunker};
-use lumen_store::{ItemState, NewSource, SeenFile, Source, SourceItem, SourceListing};
+use lumen_store::{
+    DEFAULT_PROJECT, FlatIndex, ItemState, KeywordIndex, LOCAL_WORKSPACE, NewSource, SeenFile,
+    Source, SourceItem, SourceListing, SourceStatus, Store, VectorIndex,
+};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -20,6 +23,8 @@ const FIRST_BATCH: usize = 100;
 const NEXT_BATCHES: usize = 400;
 const EXAMPLES: usize = 3;
 const SAMPLE_CHUNKS: usize = 32;
+const SAMPLE_WRITES: usize = 64;
+const SAMPLE_WRITING: Duration = Duration::from_secs(1);
 const SAMPLING: Duration = Duration::from_secs(3);
 const SAMPLING_LIMIT: Duration = Duration::from_secs(20);
 
@@ -201,6 +206,70 @@ fn samples(files: &[FoundFile]) -> Vec<(u64, Vec<FoundFile>)> {
         .collect()
 }
 
+struct WritingTime {
+    file: f64,
+    commit: f64,
+}
+
+fn without_stalls(mut times: Vec<f64>) -> f64 {
+    times.sort_by(f64::total_cmp);
+    times.truncate(times.len() - times.len() / 8);
+    times.iter().sum::<f64>() / times.len().max(1) as f64
+}
+
+async fn writing_time(dim: usize, read: Vec<(SourceDoc, Vec<ChunkDraft>)>) -> Result<WritingTime> {
+    let scratch = tempfile::tempdir()?;
+    let store = Store::open(&scratch.path().join("sample.db"))?;
+    let vector = FlatIndex::open(&scratch.path().join("vectors"), dim)?;
+    let keyword = KeywordIndex::open(&scratch.path().join("keyword"))?;
+    let collection = store.create_collection("sample", LlmPolicy::LocalOnly)?;
+    let nothing = serde_json::Value::Null;
+    let (index, _) = store.find_or_create_index(&collection.id, "", "", "flat", dim, &nothing)?;
+    let new = NewSource {
+        project_id: DEFAULT_PROJECT.into(),
+        collection_id: collection.id.clone(),
+        location: "sample".into(),
+        ..NewSource::default()
+    };
+    let source = store.create_source(LOCAL_WORKSPACE, &new, "")?;
+    let run = store.start_sync(LOCAL_WORKSPACE, &source.id)?;
+    let began = Instant::now();
+    let mut times = Vec::with_capacity(SAMPLE_WRITES);
+    for (doc, drafts) in read.iter().cycle().take(SAMPLE_WRITES) {
+        if times.len() >= read.len() && began.elapsed() > SAMPLE_WRITING {
+            break;
+        }
+        let started = Instant::now();
+        let doc = SourceDoc {
+            uri: times.len().to_string(),
+            ..doc.clone()
+        };
+        let (document, _) = store.upsert_document(&collection.id, &doc)?;
+        let (_, chunks) = store.replace_chunks(&index.id, &document.id, drafts)?;
+        let texts: Vec<(u64, String)> = chunks.into_iter().map(|(pk, c)| (pk, c.text)).collect();
+        let vectors: Vec<(u64, Vec<f32>)> =
+            texts.iter().map(|(pk, _)| (*pk, vec![1.0; dim])).collect();
+        let cached = texts.iter().map(|(_, text)| content_hash(text));
+        let cached: Vec<_> = cached.zip(vectors.iter().map(|(_, v)| v.clone())).collect();
+        store.cache_vectors("", &cached)?;
+        vector.upsert(&vectors).await?;
+        keyword.replace_document(&document.id, &texts)?;
+        let item = SourceItem {
+            path: doc.uri,
+            document_id: Some(document.id),
+            state: ItemState::Ok,
+            ..SourceItem::default()
+        };
+        store.record_item(LOCAL_WORKSPACE, &run, &item)?;
+        times.push(started.elapsed().as_secs_f64());
+    }
+    let file = without_stalls(times);
+    let started = Instant::now();
+    keyword.commit()?;
+    let commit = started.elapsed().as_secs_f64();
+    Ok(WritingTime { file, commit })
+}
+
 fn blocking_failed(e: tokio::task::JoinError) -> Error {
     Error::Io(std::io::Error::other(e))
 }
@@ -226,7 +295,7 @@ impl Engine {
             ..NewSource::default()
         };
         let source = self.store.create_source(workspace, &new, created_by)?;
-        self.start_source_sync(&source);
+        self.start_source_sync(&source, None);
         Ok(source)
     }
 
@@ -288,7 +357,7 @@ impl Engine {
         let chunker = Arc::new(build_chunker(&pipeline, embedder.model.clone()));
         let started = Instant::now();
         let (mut seconds, mut chunks) = (0.0, 0.0);
-        let mut texts = Vec::new();
+        let mut sampled = Vec::new();
         for (bytes, picked) in samples(files) {
             let (mut read_bytes, mut read_seconds, mut read_chunks) = (0, 0.0, 0);
             for file in picked {
@@ -298,27 +367,35 @@ impl Engine {
                 let (root, chunker, size) = (root.to_path_buf(), chunker.clone(), file.size);
                 let (took, found) = tokio::task::spawn_blocking(move || {
                     let started = Instant::now();
-                    let found = match read_file(&root, &file.file, file.path) {
-                        Ok(read) => chunker.chunk(&read.doc),
-                        Err(_) => Vec::new(),
-                    };
+                    let found = read_file(&root, &file.file, file.path).ok().map(|read| {
+                        let drafts = chunker.chunk(&read.doc);
+                        (read.doc, drafts)
+                    });
                     (started.elapsed().as_secs_f64(), found)
                 })
                 .await
                 .map_err(blocking_failed)?;
                 read_bytes += size;
                 read_seconds += took;
-                read_chunks += found.len();
-                texts.extend(found.into_iter().map(|c| c.text));
+                read_chunks += found.as_ref().map_or(0, |(_, drafts)| drafts.len());
+                sampled.extend(found);
             }
             let share = bytes as f64 / read_bytes.max(1) as f64;
             seconds += read_seconds * share;
             chunks += read_chunks as f64 * share;
         }
-        texts.truncate(SAMPLE_CHUNKS);
+        let drafts = sampled.iter().flat_map(|(_, drafts)| drafts);
+        let texts: Vec<String> = drafts.take(SAMPLE_CHUNKS).map(|c| c.text.clone()).collect();
         if texts.is_empty() {
             return Ok(None);
         }
+        let dim = embedder.model.dim();
+        let writing = writing_time(dim, sampled).await?;
+        let commits = 1 + files
+            .len()
+            .saturating_sub(FIRST_BATCH)
+            .div_ceil(NEXT_BATCHES);
+        seconds += files.len() as f64 * writing.file + commits as f64 * writing.commit;
         let model = embedder.model.clone();
         let each = tokio::task::spawn_blocking(move || {
             model.embed(&texts[..1], EmbedKind::Passage)?;
@@ -331,7 +408,14 @@ impl Engine {
         Ok(Some(seconds + chunks * each))
     }
 
-    pub fn start_source_sync(self: &Arc<Self>, source: &Source) {
+    pub fn continue_reading(self: &Arc<Self>) -> Result<()> {
+        for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
+            self.start_source_sync(&source, None);
+        }
+        Ok(())
+    }
+
+    pub fn start_source_sync(self: &Arc<Self>, source: &Source, only: Option<String>) {
         {
             let mut syncs = self.syncs();
             if matches!(syncs.get(&source.id), Some(SyncState::Reading(_))) {
@@ -346,7 +430,7 @@ impl Engine {
         };
         tokio::spawn(async move {
             let engine = running.engine.clone();
-            if let Err(e) = engine.sync_source(&source).await
+            if let Err(e) = engine.sync_source(&source, only.as_deref()).await
                 && engine.is_connected(&source)
             {
                 let stopped = SyncState::Stopped(e.to_string());
@@ -394,7 +478,12 @@ impl Engine {
         Ok(free.next().unwrap_or_default())
     }
 
-    async fn sync_source(self: &Arc<Self>, source: &Source) -> Result<()> {
+    async fn sync_source(self: &Arc<Self>, source: &Source, only: Option<&str>) -> Result<()> {
+        if let Some(path) = only
+            && let Some(file) = self.file_to_read(source, path).await?
+        {
+            return self.read_one(source, file).await;
+        }
         let (store, workspace) = (&self.store, source.workspace_id.as_str());
         let run = store.start_sync(workspace, &source.id)?;
         let known = store.source_items(workspace, &source.id)?;
@@ -443,6 +532,42 @@ impl Engine {
             }
         }
         store.finish_sync(workspace, &run)
+    }
+
+    async fn file_to_read(&self, source: &Source, path: &str) -> Result<Option<FoundFile>> {
+        let (store, workspace) = (&self.store, source.workspace_id.as_str());
+        let runs = store.sync_runs(workspace, &source.id, 1)?;
+        let finished = runs.first().is_some_and(|run| run.ended_at.is_some());
+        let known = store.source_items(workspace, &source.id)?;
+        if !finished
+            || source.status != SourceStatus::Ready
+            || !known
+                .iter()
+                .any(|i| i.path == path && i.state != ItemState::Removed)
+        {
+            return Ok(None);
+        }
+        let root = PathBuf::from(&source.location);
+        let scan = tokio::task::spawn_blocking(move || scan_folder(&root))
+            .await
+            .map_err(blocking_failed)?;
+        let files = scan.map(|scan| scan.files).unwrap_or_default();
+        Ok(files.into_iter().find(|f| f.path == path))
+    }
+
+    async fn read_one(self: &Arc<Self>, source: &Source, file: FoundFile) -> Result<()> {
+        let (store, workspace) = (&self.store, source.workspace_id.as_str());
+        let prefix = self.uri_prefix(source)?;
+        let run = store.start_sync(workspace, &source.id)?;
+        self.report_reading(source, |r| r.total = 1);
+        let root = Path::new(&source.location);
+        if self
+            .read_batch(source, &run, root, &prefix, vec![file])
+            .await?
+        {
+            store.finish_file(workspace, &run)?;
+        }
+        Ok(())
     }
 
     fn report_reading(&self, source: &Source, change: impl FnOnce(&mut Reading)) {
@@ -567,5 +692,40 @@ impl Engine {
             index.keyword.commit()?;
         }
         Ok(cleared)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumen_core::types::DocKind;
+
+    #[test]
+    fn a_stall_of_the_disk_does_not_change_the_time_of_a_file() {
+        let mut times = vec![0.5; 8];
+        times[3] = 700.0;
+        assert_eq!(without_stalls(times), 0.5);
+        assert_eq!(without_stalls(vec![0.5, 1.5]), 1.0);
+        assert_eq!(without_stalls(Vec::new()), 0.0);
+    }
+
+    #[tokio::test]
+    async fn writing_is_measured_with_and_without_text() {
+        let doc = |text: &str| SourceDoc {
+            uri: "a".into(),
+            title: "a".into(),
+            kind: DocKind::Markdown,
+            language: None,
+            text: text.into(),
+        };
+        let draft = ChunkDraft {
+            start: 0,
+            end: 4,
+            heading_path: vec![],
+            text: "Text".into(),
+        };
+        let read = vec![(doc("Text"), vec![draft]), (doc(""), vec![])];
+        let time = writing_time(8, read).await.unwrap();
+        assert!(time.file > 0.0 && time.commit > 0.0);
     }
 }
