@@ -58,7 +58,7 @@ function Rail() {
           );
         })}
       </div>
-      <span className="label-mono mt-auto [writing-mode:vertical-rl] rotate-180 tracking-[0.3em]">lumen</span>
+      <span className="label-mono mt-auto [writing-mode:vertical-rl] [@media(max-height:640px)]:hidden rotate-180 tracking-[0.3em]">lumen</span>
     </nav>
   );
 }
