@@ -30,6 +30,7 @@ pub struct ListQuery {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateConversation {
     pub project_id: Option<String>,
     #[serde(default)]
@@ -83,7 +84,7 @@ pub async fn list_conversations(
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem),
         (status = 409, description = "the project is archived", body = Problem),
-        (status = 422, description = "a field has a value it cannot have", body = Problem)))]
+        (status = 422, description = "a field is unknown or has a value it cannot have", body = Problem)))]
 pub async fn create_conversation(
     State(e): S,
     Extension(caller): C,

@@ -736,6 +736,27 @@ async fn a_change_that_changes_nothing_or_is_misspelt_leaves_the_order_alone() {
 }
 
 #[tokio::test]
+async fn a_misspelt_field_makes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = made(&e, None, "/v1/projects", json!({"name": "P"})).await;
+    let collections = format!("/v1/projects/{project}/collections");
+    for (uri, body) in [
+        ("/v1/projects", json!({"name": "N", "llm_polcy": "no_llm"})),
+        ("/v1/conversations", json!({"projectid": project})),
+        (
+            collections.as_str(),
+            json!({"display_name": "C", "llm_polcy": "no_llm"}),
+        ),
+    ] {
+        let (_, before) = call(&e, None, "GET", uri, None).await;
+        let (got, _) = call(&e, None, "POST", uri, Some(body.clone())).await;
+        assert_eq!(got, StatusCode::UNPROCESSABLE_ENTITY, "{uri} {body}");
+        assert_eq!(call(&e, None, "GET", uri, None).await.1, before, "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn a_project_that_asks_each_time_keeps_looser_collections_out() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
