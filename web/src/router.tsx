@@ -36,6 +36,7 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: "/corpus",
+    validateSearch: (s: Record<string, unknown>): { document?: string } => ({ document: typeof s.document === "string" ? s.document : undefined }),
     component: CorpusScreen,
   }),
   createRoute({

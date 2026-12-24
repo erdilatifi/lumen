@@ -708,6 +708,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings": {
         parameters: {
             query?: never;
@@ -1304,6 +1320,24 @@ export interface components {
             trace_id: string;
             verdict: string;
         };
+        Found: {
+            id: string;
+            kind?: components["schemas"]["OutputKind"] | null;
+            project_id: string;
+            project_name: string;
+            text: string;
+            title: string;
+            /** Format: int64 */
+            updated_at: number;
+        };
+        FoundFile: {
+            by_word: boolean;
+            collection_id: string;
+            collection_name: string;
+            document_id: string;
+            name: string;
+            text: string;
+        };
         FrontierPoint: {
             config_name: string;
             /** Format: double */
@@ -1552,6 +1586,8 @@ export interface components {
             mode?: string | null;
             signals?: boolean | null;
         };
+        /** @enum {string} */
+        OutputKind: "document" | "table" | "checklist" | "code";
         PackConfig: {
             /** @default 2000 */
             budget_tokens: number;
@@ -2130,6 +2166,13 @@ export interface components {
             probability_at_cut?: components["schemas"]["Interval"] | null;
             risk?: components["schemas"]["Interval"] | null;
             scope: string;
+        };
+        SearchResults: {
+            conversations: components["schemas"]["Found"][];
+            files: components["schemas"]["FoundFile"][];
+            not_searched: string[];
+            results: components["schemas"]["Found"][];
+            words_only: string[];
         };
         SentenceReport: {
             backend?: string | null;
@@ -4257,6 +4300,60 @@ export interface operations {
                 };
             };
             /** @description the item was already labelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description what to look for, at most 2000 characters */
+                q: string;
+                /** @description only in this project; in every active project when left out */
+                project_id?: string;
+                /** @description how many of each kind, 8 by default, at most 50 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description files by word and by meaning, conversations and results by word; `text` is plain text, never markup. `words_only` names the collections whose files could be searched only by word, `not_searched` those that could not be searched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description `q` is missing, empty or too long, or `limit` is not a number */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
             409: {
                 headers: {
                     [name: string]: unknown;

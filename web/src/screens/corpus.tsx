@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import { Check, Database, FileText, FolderGit2, Plus, Radar, Search } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
@@ -192,10 +193,11 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
   );
 }
 
-function Documents({ collectionId, defaultIndex }: { collectionId: string; defaultIndex?: string | null }) {
+function Documents({ collectionId, defaultIndex, open }: { collectionId: string; defaultIndex?: string | null; open?: string }) {
   const docs = useDocuments(collectionId);
   const [filter, setFilter] = useState("");
-  const [selected, setSelected] = useState<string | undefined>();
+  const [picked, setSelected] = useState(open);
+  const selected = docs.data?.find((d) => d.id === picked)?.id;
   const detail = useDocument(selected, defaultIndex ?? undefined);
   const developerTools = useApp((s) => s.developerTools);
   const list = useMemo(
@@ -290,6 +292,7 @@ function Gaps({ collectionId }: { collectionId: string }) {
 
 export default function CorpusScreen() {
   const { collection, isLoading, error } = useCollection();
+  const { document } = useSearch({ from: "/corpus" });
   const indexes = useIndexes(collection?.id);
   const developerTools = useApp((s) => s.developerTools);
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
@@ -317,14 +320,14 @@ export default function CorpusScreen() {
         <Empty icon={<Database />} title="No collections yet">Create one above, then add a folder, a git repository or a list of web addresses.</Empty>
       ) : (
         <>
-          <Tabs defaultValue="documents">
+          <Tabs key={document} defaultValue="documents">
             <TabsList>
               <TabsTrigger value="documents">Documents</TabsTrigger>
               {developerTools && <TabsTrigger value="indexes">Index variants</TabsTrigger>}
               {backend().mode === "live" && <TabsTrigger value="ingest">Add files</TabsTrigger>}
               <TabsTrigger value="gaps">Missing topics</TabsTrigger>
             </TabsList>
-            <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
+            <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} open={document} /></TabsContent>
             <TabsContent value="indexes"><Indexes key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
             <TabsContent value="ingest"><Ingest key={collection.id} collection={collection.id} /></TabsContent>
             <TabsContent value="gaps"><Gaps collectionId={collection.id} /></TabsContent>

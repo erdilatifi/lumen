@@ -25,6 +25,7 @@ import type {
   Problem,
   Project,
   ProjectCollections,
+  SearchResults,
   ProjectStatus,
   ProjectionMeta,
   Prompt,
@@ -74,6 +75,7 @@ export interface Backend {
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
   projectCollections(id: string): Promise<ProjectCollections>;
   projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
+  search(query: string, project?: string): Promise<SearchResults>;
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
@@ -199,6 +201,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
   projectConversations = (id: string, status: ProjectStatus) =>
     this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status })}`);
+  search = (q: string, project_id?: string) => this.request<SearchResults>("GET", `/v1/search${qs({ q, project_id })}`);
   linkCollection = (project: string, collection: string) =>
     this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
   unlinkCollection = (project: string, collection: string) =>
@@ -436,6 +439,7 @@ export class ReplayBackend implements Backend {
   updateProject = async (): Promise<Project> => {
     throw new ReadOnlyError();
   };
+  search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
   linkCollection = async () => {
