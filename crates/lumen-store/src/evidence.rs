@@ -15,7 +15,7 @@ use crate::new_id;
 
 mod links;
 
-pub(crate) use links::link_answer;
+pub(crate) use links::{find_places, link_claims};
 
 const SUPPORTED: &str = "supported";
 const CLAIM_IN_WORKSPACE: &str = "((c.collection_id IS NULL AND ?1 = 'local')
