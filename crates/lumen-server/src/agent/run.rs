@@ -6,13 +6,14 @@ use futures::StreamExt;
 use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, Task};
 use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{
-    ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools, Turn, TurnEvent,
+    CUT_AT_LIMIT, ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools,
+    Turn, TurnEvent,
 };
 use lumen_store::{ActionRecord, ActionState};
 use serde::Serialize;
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, consume_budget, spawn_blocking};
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::limits::estimated_tokens;
@@ -24,6 +25,8 @@ use super::{
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
 pub(super) const MAX_RESULT_BYTES: usize = 48 * 1024;
 const MAX_NOTE_CHARS: usize = 300;
+const MAX_BYTES_PER_TOKEN: usize = 16;
+const FREE_BYTES: usize = 1024;
 
 const RULES: &str = "You work on a task for the user and can call tools.\n\
 Before the first tool call, say in a few short lines what you plan to do. Then call the tools you need, read each result and decide the next step.\n\
@@ -192,10 +195,11 @@ impl<'a> Run<'a> {
             () = self.job.stop.pressed() => Err(Ending::Stopped),
             () = sleep_until(self.deadline) => Err(Ending::TimeLimit),
             turn = self.listen(request, &mut heard) => turn.map_err(|error| {
-                if max_tokens < self.job.max_tokens {
+                let error = error.to_string();
+                if max_tokens < self.job.max_tokens && error.ends_with(CUT_AT_LIMIT) {
                     Ending::CostLimit
                 } else {
-                    Ending::ModelFailed(error.to_string())
+                    Ending::ModelFailed(error)
                 }
             }),
         };
@@ -208,23 +212,28 @@ impl<'a> Run<'a> {
     }
 
     async fn listen(&self, request: ChatRequest, heard: &mut usize) -> Result<Turn> {
+        let asked_for = request.max_tokens as usize * MAX_BYTES_PER_TOKEN + FREE_BYTES;
         let mut events = self.model.turn(request, &self.tools).await?;
         while let Some(event) = events.next().await {
             match event? {
                 TurnEvent::Text(text) => {
                     *heard += text.len();
+                    if *heard > asked_for {
+                        return Err(Error::Upstream(
+                            "the model wrote more than it was asked for".into(),
+                        ));
+                    }
                     self.tell(Event::Text(text));
                 }
                 TurnEvent::Done(turn) => return Ok(turn),
             }
+            consume_budget().await;
         }
         Err(Error::Upstream("the model stopped in mid-turn".into()))
     }
 
     async fn call(&mut self, call: ToolCall) -> Flow<ToolResult> {
-        if self.job.stop.is_pressed() {
-            return Err(Halt::End(Ending::Stopped));
-        }
+        self.may_go_on()?;
         if self.spent.is_over(&self.job.limits) {
             return Err(Halt::End(Ending::CostLimit));
         }
@@ -232,7 +241,7 @@ impl<'a> Run<'a> {
             return Err(Halt::End(Ending::StepLimit));
         }
         self.spent.steps += 1;
-        let (state, text) = match self.proposed(&call) {
+        let (state, text) = match self.proposed(&call).await? {
             Ok((tool, action)) => {
                 let (state, text) = self.carry_out(tool, action).await?;
                 (state.as_str(), text)
@@ -253,22 +262,42 @@ impl<'a> Run<'a> {
         })
     }
 
-    fn proposed(
+    fn may_go_on(&self) -> Flow<()> {
+        if self.job.stop.is_pressed() {
+            return Err(Halt::End(Ending::Stopped));
+        }
+        if Instant::now() >= self.deadline {
+            return Err(Halt::End(Ending::TimeLimit));
+        }
+        Ok(())
+    }
+
+    async fn proposed(
         &self,
         call: &ToolCall,
-    ) -> std::result::Result<(Arc<dyn AgentTool>, Action), String> {
-        let tool = self.job.kit.get(&call.name).ok_or_else(|| {
-            format!(
+    ) -> Flow<std::result::Result<(Arc<dyn AgentTool>, Action), String>> {
+        let Some(tool) = self.job.kit.get(&call.name).cloned() else {
+            return Ok(Err(format!(
                 "there is no tool with this name; the tools are: {}",
                 self.job.kit.names()
-            )
-        })?;
-        let input = call
-            .input()
-            .ok_or("the arguments are not a complete JSON object")?;
-        let proposal = tool.propose(input)?;
-        let action = Action::new(tool.tool(), proposal.target, proposal.content);
-        Ok((tool.clone(), action))
+            )));
+        };
+        let Some(input) = call.input() else {
+            return Ok(Err("the arguments are not a complete JSON object".into()));
+        };
+        let proposing = spawn_blocking(move || {
+            let proposal = tool.propose(input)?;
+            let action = Action::new(tool.tool(), proposal.target, proposal.content);
+            Ok((tool, action))
+        });
+        let proposed = tokio::select! {
+            biased;
+            () = self.job.stop.pressed() => return Err(Halt::End(Ending::Stopped)),
+            () = sleep_until(self.deadline) => return Err(Halt::End(Ending::TimeLimit)),
+            proposed = proposing => proposed,
+        };
+        Ok(proposed
+            .unwrap_or_else(|_| Err("the tool broke off before it proposed anything".into())))
     }
 
     async fn carry_out(
@@ -303,11 +332,9 @@ impl<'a> Run<'a> {
                 return Ok((ActionState::Refused, because.into()));
             }
         };
-        if self.job.stop.is_pressed() {
-            return Err(Halt::End(Ending::Stopped));
-        }
+        self.may_go_on()?;
         tracked.advance(ActionState::Running, None, "")?;
-        let mut work = AbortOnDrop(tokio::spawn(tool.run(action)));
+        let mut work = AbortOnDrop(tokio::spawn(started(tool, action)));
         let outcome = tokio::select! {
             biased;
             joined = &mut work.0 => joined.unwrap_or_else(|_| {
@@ -410,6 +437,13 @@ impl<'a> Run<'a> {
 
     fn tell(&self, event: Event) {
         let _ = self.job.events.send(event);
+    }
+}
+
+async fn started(tool: Arc<dyn AgentTool>, action: Action) -> Outcome {
+    match spawn_blocking(move || tool.run(action)).await {
+        Ok(work) => work.await,
+        Err(_) => Outcome::Unknown("the tool broke off before it reported a result".into()),
     }
 }
 

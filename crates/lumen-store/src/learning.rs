@@ -1052,7 +1052,7 @@ mod tests {
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE actions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
+            "DROP TABLE actions; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
              DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts;
              DROP TABLE shadow_scores; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE near_vectors; DROP TABLE probes; DROP TABLE retrieval_exposures; DROP TABLE chunk_support; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 10;",
         )

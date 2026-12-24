@@ -47,6 +47,8 @@ macro_rules! stored_names {
     };
 }
 
+pub(crate) use stored_names;
+
 stored_names!(ConversationStatus { Active = "active", Archived = "archived" });
 stored_names!(MessageRole { User = "user", Assistant = "assistant" });
 stored_names!(AnswerKind { Model = "model", Checked = "checked", NotFound = "not_found" });
