@@ -3,8 +3,11 @@ use std::sync::Arc;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use lumen_actions::{Action, Class, Tool};
+use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
-use lumen_store::{Conversation, LOCAL_WORKSPACE, Message, Part, PartContent};
+use lumen_store::{
+    AnswerKind, Conversation, ConversationSearch, LOCAL_WORKSPACE, Message, Part, PartContent,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,12 +23,31 @@ impl Scope {
         for collection in self.linked()? {
             self.may_read(collection.llm_policy)?;
         }
-        let mut found = self
-            .engine
-            .store
-            .conversations(LOCAL_WORKSPACE, &self.project)?;
-        found.retain(|c| self.owns(&caller, &c.created_by));
+        let search = ConversationSearch {
+            project: Some(self.project.clone()),
+            ..ConversationSearch::default()
+        };
+        let mut found = self.engine.store.conversations(LOCAL_WORKSPACE, &search)?;
+        found.retain(|c| caller.owns(&c.created_by));
         Ok(found)
+    }
+
+    fn may_read_answer(&self, message: &Message) -> Result<()> {
+        let store = &self.engine.store;
+        let traces = store.message_traces(LOCAL_WORKSPACE, &message.id)?;
+        if traces.is_empty() && message.answer_kind == Some(AnswerKind::Checked) {
+            return self.may_read(LlmPolicy::LocalOnly);
+        }
+        for id in traces {
+            let trace = store.trace(&id)?;
+            let Some(collection) = trace.and_then(|trace| trace.collection_id) else {
+                self.may_read(LlmPolicy::LocalOnly)?;
+                continue;
+            };
+            let policy = store.collection(&collection)?.map(|c| c.llm_policy);
+            self.may_read(policy.unwrap_or(LlmPolicy::LocalOnly))?;
+        }
+        Ok(())
     }
 }
 
@@ -100,6 +122,9 @@ impl ReadConversation {
             return Err(Error::NotFound("this conversation in the project".into()));
         }
         let messages = self.0.engine.store.messages(LOCAL_WORKSPACE, id)?;
+        for message in &messages {
+            self.0.may_read_answer(message)?;
+        }
         let text: Vec<String> = messages.iter().filter_map(written).collect();
         Ok(start.page(&text.join("\n")))
     }

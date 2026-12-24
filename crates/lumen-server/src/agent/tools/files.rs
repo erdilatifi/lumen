@@ -150,12 +150,19 @@ impl ListProjectFolder {
             _ => (self.0.root.clone(), String::new()),
         };
         let mut names = Vec::new();
+        let mut unreadable = 0;
         for entry in fs::read_dir(folder)? {
             let entry = entry?;
-            let Ok(name) = entry.file_name().into_string() else {
+            let name = entry.file_name();
+            if name.as_encoded_bytes().starts_with(b".") {
                 continue;
-            };
-            let Ok((real, _)) = self.0.resolve(&format!("{prefix}{name}")) else {
+            }
+            let found = name.into_string().ok().and_then(|name| {
+                let (real, _) = self.0.resolve(&format!("{prefix}{name}")).ok()?;
+                Some((name, real))
+            });
+            let Some((name, real)) = found else {
+                unreadable += 1;
                 continue;
             };
             names.push(if real.is_dir() {
@@ -170,6 +177,11 @@ impl ListProjectFolder {
         let mut listed = names.join("\n");
         if total > MAX_ENTRIES {
             listed.push_str(&format!("\n[the first {MAX_ENTRIES} of {total} names]"));
+        }
+        if unreadable > 0 {
+            listed.push_str(&format!(
+                "\n[left out, because their names or links cannot be used here: {unreadable}]"
+            ));
         }
         Ok(listed)
     }
