@@ -480,4 +480,27 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn a_link_across_workspaces_shows_nothing() {
+        let r = rig();
+        for name in ["ours", "theirs"] {
+            r.store.create_collection(name, Default::default()).unwrap();
+        }
+        r.store
+            .write()
+            .execute_batch(
+                "INSERT INTO workspaces (id, name, created_by, created_at, updated_at) VALUES ('far', 'Far', 'owner', 1, 1);
+                 INSERT INTO projects (id, workspace_id, name, created_by, created_at, updated_at)
+                 VALUES ('away', 'far', 'Away', 'owner', 1, 1);
+                 UPDATE project_collections SET project_id = 'away'
+                 WHERE collection_id = (SELECT id FROM collections WHERE name = 'ours');
+                 UPDATE collections SET workspace_id = 'far' WHERE name = 'theirs';",
+            )
+            .unwrap();
+        for workspace in [HERE, "far"] {
+            let found = r.store.searchable_collections(workspace, None).unwrap();
+            assert!(found.is_empty(), "{workspace} {found:?}");
+        }
+    }
 }
