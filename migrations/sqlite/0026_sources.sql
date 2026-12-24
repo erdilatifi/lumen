@@ -24,6 +24,7 @@ CREATE INDEX sources_by_collection ON sources (collection_id);
 CREATE TABLE source_items (
     source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
     path TEXT NOT NULL,
+    uri TEXT,
     document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
     size INTEGER,
     modified_at INTEGER,
@@ -34,6 +35,13 @@ CREATE TABLE source_items (
     PRIMARY KEY (source_id, path)
 );
 CREATE INDEX source_items_by_document ON source_items (document_id);
+CREATE INDEX source_items_without_document ON source_items (uri) WHERE document_id IS NULL;
+CREATE TRIGGER new_documents_join_their_source AFTER INSERT ON documents
+BEGIN
+    UPDATE source_items SET document_id = NEW.id
+    WHERE uri = NEW.uri AND document_id IS NULL AND state <> 'removed'
+    AND source_id IN (SELECT id FROM sources WHERE collection_id = NEW.collection_id);
+END;
 
 CREATE TABLE sync_runs (
     id TEXT PRIMARY KEY,

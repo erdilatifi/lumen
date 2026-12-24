@@ -556,10 +556,8 @@ impl Engine {
     async fn clear_removed(&self, index: &IndexHandle) -> Result<bool> {
         let mut cleared = false;
         for (document, chunks) in self.store.removed_chunks(&index.info.id)? {
-            let Some(&first) = chunks.first() else {
-                continue;
-            };
-            if index.keyword.has_chunk(first)? {
+            if index.keyword.has_any_chunk(&chunks)? || index.vector.count_held(&chunks).await? > 0
+            {
                 index.vector.delete(&chunks).await?;
                 index.keyword.replace_document(&document, &[])?;
                 cleared = true;

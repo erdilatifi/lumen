@@ -151,11 +151,11 @@ fn is_browser_profile(folder: &Path) -> bool {
 }
 
 pub fn refusal(folder: &Path) -> Option<&'static str> {
-    if folder == Path::new("/") || folder.ancestors().any(is_system_folder) {
-        return Some(SYSTEM);
-    }
     if folder.ancestors().any(is_browser_profile) {
         return Some(BROWSER);
+    }
+    if folder == Path::new("/") || folder.ancestors().any(is_system_folder) {
+        return Some(SYSTEM);
     }
     folder
         .iter()
@@ -567,8 +567,11 @@ mod tests {
         }
         assert_eq!(refusal(Path::new("/home/me/etc/usr")), None);
         let place = Place::new();
-        place.write("Login Data", "x");
-        assert_eq!(refusal(&place.root()), Some(BROWSER));
+        place.write("AppData/Browser/Login Data", "x");
+        place.write("AppData/Editor/state.json", "x");
+        let programs = place.root().join("AppData");
+        assert_eq!(refusal(&programs.join("Browser/Default")), Some(BROWSER));
+        assert_eq!(refusal(&programs.join("Editor")), Some(SYSTEM));
     }
 
     #[cfg(unix)]
