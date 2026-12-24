@@ -796,6 +796,42 @@ fn forgotten_text_is_nowhere_in_the_database_files() {
 }
 
 #[test]
+fn text_of_a_fact_that_moved_between_pages_is_forgotten_too() {
+    let d = desk();
+    let mut facts: Vec<(String, String)> = Vec::new();
+    for n in 0..300 {
+        let word = format!("secret-{n:04}a");
+        let statement = format!("{word} {}", "a".repeat((n * 37) % 400));
+        let fact = d.remember(&statement, FactOrigin::User);
+        facts.push((fact.id, word));
+    }
+    for (n, (id, word)) in facts.iter().enumerate() {
+        let change = FactChange {
+            statement: Some(format!("{word} {}", "a".repeat((n * 101) % 900))),
+            ..FactChange::default()
+        };
+        d.store.correct_fact(HERE, id, &change, ME).unwrap();
+    }
+    let (gone, kept): (Vec<_>, Vec<_>) = facts.iter().enumerate().partition(|(n, _)| n % 3 > 0);
+    for (_, (id, _)) in gone.iter() {
+        assert!(d.store.forget_fact(HERE, id).unwrap().log_cleaned);
+    }
+    let bytes = std::fs::read(d.dir.path().join("lumen.db")).unwrap();
+    let found: HashSet<&[u8]> = bytes
+        .windows(12)
+        .filter(|part| part.starts_with(b"secret-"))
+        .collect();
+    let left = gone
+        .iter()
+        .filter(|(_, (_, word))| found.contains(word.as_bytes()));
+    assert_eq!(left.count(), 0);
+    assert!(
+        kept.iter()
+            .all(|(_, (_, word))| found.contains(word.as_bytes()))
+    );
+}
+
+#[test]
 fn an_upgrade_from_schema_27_keeps_every_row_and_starts_without_facts() {
     let dir = tempfile::tempdir().unwrap();
     let path = older_database(dir.path(), 27);
