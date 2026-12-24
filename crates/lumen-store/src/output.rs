@@ -1,6 +1,7 @@
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};
@@ -21,7 +22,7 @@ stored_names!(OutputKind {
 });
 stored_names!(MadeBy { User = "user", Model = "model" });
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Output {
     pub id: String,
     pub workspace_id: String,
@@ -35,7 +36,7 @@ pub struct Output {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct OutputVersion {
     pub id: String,
     pub output_id: String,
@@ -60,6 +61,7 @@ pub struct NewVersion {
     pub content: String,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
+    pub after: Option<String>,
 }
 
 fn output_row(r: &Row) -> rusqlite::Result<Output> {
@@ -143,6 +145,7 @@ fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Opti
                 content: r.get(0)?,
                 made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
                 message_id: r.get(2)?,
+                after: None,
             })
         },
     )
@@ -257,6 +260,13 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let found = need_output(&tx, workspace, output)?;
+        if let Some(after) = &new.after
+            && *after != found.current_version_id
+        {
+            return Err(Error::Conflict(
+                "a newer version was added in the meantime".into(),
+            ));
+        }
         if let Some(message) = &new.message_id {
             need_message(&tx, workspace, &found.project_id, None, message)?;
         }
@@ -503,6 +513,30 @@ mod tests {
             None
         );
         assert_eq!(texts(&s, &made.id).len(), 3);
+    }
+
+    #[test]
+    fn a_version_made_from_an_older_text_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let made = make(&s, &plan(DEFAULT_PROJECT));
+        let after = |version: &str, content| NewVersion {
+            after: Some(version.into()),
+            ..text(content)
+        };
+        let first = made.current_version_id;
+        let second = s
+            .add_output_version(HERE, &made.id, &after(&first, "two"), "owner")
+            .unwrap()
+            .current_version_id;
+        assert!(matches!(
+            s.add_output_version(HERE, &made.id, &after(&first, "lost"), "owner"),
+            Err(Error::Conflict(_))
+        ));
+        s.add_output_version(HERE, &made.id, &after(&second, "three"), "owner")
+            .unwrap();
+        let kept: Vec<String> = texts(&s, &made.id).into_iter().map(|(_, t)| t).collect();
+        assert_eq!(kept, ["one", "two", "three"]);
     }
 
     #[test]
