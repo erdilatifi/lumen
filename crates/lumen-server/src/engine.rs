@@ -309,7 +309,7 @@ impl Engine {
         trace: TraceRecord,
         claims: Vec<ClaimRecord>,
         exposures: Vec<lumen_store::Exposure>,
-    ) {
+    ) -> tokio::task::JoinHandle<()> {
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
@@ -317,7 +317,7 @@ impl Engine {
             } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
                 tracing::warn!(error = %e, "failed to write retrieval features");
             }
-        });
+        })
     }
 
     pub async fn strict_verifier(

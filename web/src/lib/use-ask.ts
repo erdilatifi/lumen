@@ -38,6 +38,10 @@ export function reduce(state: AskState, event: QueryEvent): AskState {
   if (state.status === "error" || state.status === "done") return state;
   const events = [...state.events, event];
   switch (event.type) {
+    case "started":
+    case "context":
+    case "sections":
+      return { ...state, events };
     case "retrieval":
       return { ...state, events, status: "streaming", retrieval: event };
     case "token":

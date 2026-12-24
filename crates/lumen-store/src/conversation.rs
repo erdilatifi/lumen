@@ -1,3 +1,4 @@
+use lumen_core::events::SectionLabel;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -85,6 +86,16 @@ pub enum PartContent {
     },
     Output {
         id: String,
+    },
+    Section {
+        label: SectionLabel,
+        text: String,
+    },
+    Summary {
+        text: String,
+    },
+    Unsearched {
+        collections: Vec<String>,
     },
 }
 
@@ -819,6 +830,24 @@ mod tests {
         };
         let added = s.add_message(HERE, &c.id, &new, "owner").unwrap();
         assert_eq!(read(&s, &added.id).parts, parts);
+    }
+
+    #[test]
+    fn sections_and_a_summary_keep_their_label() {
+        let stored = r#"[{"type":"section","version":1,"label":"unchecked","text":"a"},{"type":"summary","version":1,"text":"b"}]"#;
+        let parts: Vec<Part> = serde_json::from_str(stored).unwrap();
+        assert_eq!(
+            parts,
+            [
+                Part::Known(PartContent::Section {
+                    label: SectionLabel::Unchecked,
+                    text: "a".into()
+                }),
+                Part::Known(PartContent::Summary { text: "b".into() })
+            ]
+        );
+        let written: Value = serde_json::from_str(&stored_parts(&parts).unwrap()).unwrap();
+        assert_eq!(written, serde_json::from_str::<Value>(stored).unwrap());
     }
 
     #[test]

@@ -338,6 +338,10 @@ impl Store {
         find_project(&self.read(), workspace, id)
     }
 
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
+    }
+
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {
         let conn = self.read();
         let mut stmt = conn
