@@ -2030,7 +2030,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lumen-actions"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "fastrand",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-certify"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "fastrand",
  "hex",
@@ -2056,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-cli"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "hex",
@@ -2103,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-ingest"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "futures",
@@ -2124,7 +2124,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-llm"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "async-stream",
  "bytes",
@@ -2143,7 +2143,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-models"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "hex",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-server"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "apple-native-keyring-store",
  "async-stream",
@@ -2208,7 +2208,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-stats"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "fastrand",
  "proptest",
@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-store"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "fs4",
@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-verify"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "hex",
  "lumen-core",
