@@ -118,7 +118,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### The web app
 
-`lumen serve` hosts a web app. Its menu has three screens: Ask, Documents and Settings. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
+`lumen serve` hosts a web app. Its menu has five screens: Ask, Documents, Settings, Projects and Memory. Switching on Developer tools in Settings adds five more: Observatory, Lab, Certify, Review and Share, and the links into the Observatory from answers and traces.
 
 | Screen | What you do there |
 | --- | --- |

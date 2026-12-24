@@ -246,7 +246,7 @@ function FactList({ facts, projects }: { facts: Fact[]; projects: Project[] }) {
           </Button>
         }
       >
-        <span id="remembered">What Lumen remembers</span>
+        <span id="remembered">Remembered</span>
       </SectionTitle>
       <ErrorNote error={copy.error} />
       <Filters
