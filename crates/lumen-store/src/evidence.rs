@@ -13,6 +13,10 @@ use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};
 use crate::new_id;
 
+mod links;
+
+pub(crate) use links::link_answer;
+
 const SUPPORTED: &str = "supported";
 const CLAIM_IN_WORKSPACE: &str = "((c.collection_id IS NULL AND ?1 = 'local')
     OR c.collection_id IN (SELECT id FROM collections WHERE workspace_id = ?1))";
@@ -184,6 +188,31 @@ fn add_span(
     .map_err(db)
 }
 
+fn add_place(
+    conn: &Connection,
+    workspace: &str,
+    claim: &str,
+    place: &Place,
+    text: &str,
+    checker: &str,
+) -> Result<String> {
+    let span = add_span(
+        conn,
+        workspace,
+        &place.document_id,
+        place.revision,
+        (place.start, place.end),
+        &Anchor::capture(text, place.start, place.end),
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![claim, span, place.role.as_str(), place.score, checker],
+    )
+    .map_err(db)?;
+    Ok(span)
+}
+
 fn link_places(
     conn: &Connection,
     workspace: &str,
@@ -221,20 +250,7 @@ fn link_places(
                 place.start, place.end, place.document_id
             )));
         }
-        let span = add_span(
-            conn,
-            workspace,
-            &place.document_id,
-            revision,
-            (place.start, place.end),
-            &Anchor::capture(&text, place.start, place.end),
-        )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![claim, span, place.role.as_str(), place.score, checker],
-        )
-        .map_err(db)?;
+        add_place(conn, workspace, claim, place, &text, checker)?;
     }
     Ok(())
 }
