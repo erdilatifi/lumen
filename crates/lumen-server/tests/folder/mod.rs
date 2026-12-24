@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -81,7 +83,31 @@ fn queue(engine: &Arc<Engine>, settle: Duration) -> Option<Running> {
     ))
 }
 
+const HOUR_MS: i64 = 3_600_000;
+
 impl Lumen {
+    pub fn on(runtime: &tokio::runtime::Runtime, dir: &Path) -> Self {
+        let _inside = runtime.enter();
+        Self::start(dir)
+    }
+
+    pub async fn kill(self, runtime: tokio::runtime::Runtime) {
+        let (dir, engine) = (self.dir.clone(), Arc::downgrade(&self.engine));
+        let ended = std::thread::spawn(move || runtime.shutdown_timeout(Duration::from_secs(10)));
+        ended.join().unwrap();
+        drop(self);
+        let started = Instant::now();
+        while engine.strong_count() > 0 {
+            assert!(started.elapsed() < Duration::from_secs(20), "still alive");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let database = rusqlite::Connection::open(dir.join("lumen.db")).unwrap();
+        for table in ["jobs", "indexes"] {
+            let earlier = format!("UPDATE {table} SET heartbeat_at = heartbeat_at - ?1");
+            database.execute(&earlier, [HOUR_MS]).unwrap();
+        }
+    }
+
     pub fn start(dir: &Path) -> Self {
         Self::with_settle(dir, Duration::ZERO)
     }
