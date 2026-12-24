@@ -1,7 +1,6 @@
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};

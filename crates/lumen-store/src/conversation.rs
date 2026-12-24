@@ -23,7 +23,7 @@ const MESSAGE_SQL: &str = "SELECT m.id, m.workspace_id, m.conversation_id, m.par
 
 macro_rules! stored_names {
     ($name:ident { $($variant:ident = $text:literal),+ }) => {
-        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             #[default]
