@@ -60,6 +60,7 @@ pub struct Engine {
     pub start_secret: std::sync::OnceLock<StartSecret>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
+    pub background: crate::background::Signals,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -102,6 +103,7 @@ impl Engine {
             start_secret: std::sync::OnceLock::new(),
             last_request: Default::default(),
             consolidating: Default::default(),
+            background: Default::default(),
         }))
     }
 

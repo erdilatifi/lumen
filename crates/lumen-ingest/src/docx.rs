@@ -15,6 +15,14 @@ pub fn is_docx(path: &Path) -> bool {
 }
 
 pub fn docx_text(bytes: &[u8]) -> Result<String> {
+    let text = read_docx(bytes)?;
+    if text.is_empty() {
+        return Err(invalid("it contains no text"));
+    }
+    Ok(text)
+}
+
+pub fn read_docx(bytes: &[u8]) -> Result<String> {
     let entries = central_directory(bytes)?;
     let document = entries
         .get("word/document.xml")
@@ -24,11 +32,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String> {
         Some(entry) => heading_styles(&entry.read(bytes)?),
         None => HashMap::new(),
     };
-    let text = paragraphs(&document, &styles).join("\n\n");
-    if text.is_empty() {
-        return Err(invalid("it contains no text"));
-    }
-    Ok(text)
+    Ok(paragraphs(&document, &styles).join("\n\n"))
 }
 
 fn invalid(why: &str) -> Error {
