@@ -15,16 +15,25 @@ use super::{
 use crate::learning::{ClaimEvidence, ClaimRecord, hash};
 use crate::meta::db;
 
-struct Known {
-    revision: u32,
-    removed: bool,
+struct Text {
     text: String,
     map: CharMap,
 }
 
-struct Links<'a> {
+struct Found {
+    place: Place,
+    anchor: Anchor,
+}
+
+pub(crate) struct LinkedClaim {
+    id: String,
+    checker_id: String,
+    places: Vec<Found>,
+}
+
+struct Texts<'a> {
     conn: &'a Connection,
-    known: HashMap<(String, u32), Option<Known>>,
+    read: HashMap<(String, u32), Option<Text>>,
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -45,36 +54,31 @@ fn refuted_from_memory(claim: &ClaimRecord) -> bool {
     memory["applied"] == true && memory["supported"] == false
 }
 
-impl Links<'_> {
-    fn known(&mut self, collection: &str, document: &str, revision: u32) -> Result<Option<&Known>> {
-        let known = match self.known.entry((document.to_string(), revision)) {
+impl Texts<'_> {
+    fn at(&mut self, collection: &str, document: &str, revision: u32) -> Result<Option<&Text>> {
+        let text = match self.read.entry((document.to_string(), revision)) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(new) => new.insert(
                 self.conn
                     .query_row(
-                        "SELECT d.revision, d.removed_at IS NOT NULL,
-                         CASE WHEN d.revision = ?3 THEN d.text ELSE r.text END FROM documents d
+                        "SELECT CASE WHEN d.revision = ?3 THEN d.text ELSE r.text END FROM documents d
                          LEFT JOIN document_revisions r ON r.document_id = d.id AND r.revision = ?3
                          WHERE d.id = ?1 AND d.collection_id = ?2 AND (d.revision = ?3 OR r.text IS NOT NULL)",
                         params![document, collection, revision],
-                        |r| {
-                            let text: String = r.get(2)?;
-                            Ok(Known {
-                                revision: r.get(0)?,
-                                removed: r.get(1)?,
-                                map: CharMap::new(&text),
-                                text,
-                            })
-                        },
+                        |r| r.get::<_, String>(0),
                     )
                     .optional()
-                    .map_err(db)?,
+                    .map_err(db)?
+                    .map(|text| Text {
+                        map: CharMap::new(&text),
+                        text,
+                    }),
             ),
         };
-        Ok(known.as_ref())
+        Ok(text.as_ref())
     }
 
-    fn places(&mut self, shown: &[ClaimCheck], claim: &ClaimRecord) -> Result<Option<Vec<Place>>> {
+    fn places(&mut self, shown: &[ClaimCheck], claim: &ClaimRecord) -> Result<Vec<Found>> {
         let shown = shown
             .iter()
             .find(|c| c.sentence_index == claim.sentence_index);
@@ -82,13 +86,13 @@ impl Links<'_> {
             && shown.is_none_or(|c| c.verdict == Shown::Supported)
             && !refuted_from_memory(claim);
         let Some(collection) = claim.collection_id.as_deref().filter(|_| supported) else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let mut places = Vec::new();
         for evidence in &claim.evidence {
             let revision = evidence.revision.as_deref().and_then(|r| r.parse().ok());
             let Some(revision) = revision else {
-                return Ok(None);
+                return Ok(Vec::new());
             };
             let quote = shown.and_then(|c| {
                 c.evidence.iter().find(|e| {
@@ -97,93 +101,110 @@ impl Links<'_> {
                         && hash(e.text.as_bytes()) == evidence.text_hash
                 })
             });
-            let Some(known) = self.known(collection, &evidence.source_id, revision)? else {
-                return Ok(None);
+            let Some(Text { text, map }) = self.at(collection, &evidence.source_id, revision)?
+            else {
+                return Ok(Vec::new());
             };
-            let map = &known.map;
             let inside = evidence.start < evidence.end && evidence.end <= map.char_len();
             if !inside
                 || !holds(
-                    &known.text[map.to_byte(evidence.start)..map.to_byte(evidence.end)],
+                    &text[map.to_byte(evidence.start)..map.to_byte(evidence.end)],
                     evidence,
                     quote.map(|q| q.text.as_str()),
                 )
             {
-                return Ok(None);
+                return Ok(Vec::new());
             }
-            places.push(Place {
-                document_id: evidence.source_id.clone(),
-                revision,
-                start: evidence.start,
-                end: evidence.end,
-                role: EvidenceRole::Support,
-                score: quote.map_or(claim.score, |q| f64::from(q.score)),
+            places.push(Found {
+                anchor: Anchor::capture_at(text, map, evidence.start, evidence.end),
+                place: Place {
+                    document_id: evidence.source_id.clone(),
+                    revision,
+                    start: evidence.start,
+                    end: evidence.end,
+                    role: EvidenceRole::Support,
+                    score: quote.map_or(claim.score, |q| f64::from(q.score)),
+                },
             });
         }
-        Ok((!places.is_empty()).then_some(places))
-    }
-
-    fn link(&mut self, shown: &[ClaimCheck], claim: &ClaimRecord) -> Result<bool> {
-        let Some(places) = self.places(shown, claim)? else {
-            return Ok(false);
-        };
-        let conn = self.conn;
-        let Some(workspace) = conn
-            .query_row(
-                "SELECT k.workspace_id FROM claims c JOIN collections k ON k.id = c.collection_id
-                 WHERE c.id = ?1 AND NOT EXISTS (SELECT 1 FROM verdict_state v WHERE v.claim_id = c.id)",
-                [&claim.id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(db)?
-        else {
-            return Ok(false);
-        };
-        let by = CheckedBy {
-            checker_id: claim.model_id.clone(),
-            calibration_id: None,
-        };
-        let mut outdated = Vec::new();
-        for place in &places {
-            let key = (place.document_id.clone(), place.revision);
-            let Some(known) = self.known.get(&key).and_then(Option::as_ref) else {
-                return Ok(false);
-            };
-            let span = add_place(
-                conn,
-                &workspace,
-                &claim.id,
-                place,
-                &Anchor::capture_at(&known.text, &known.map, place.start, place.end),
-                &by.checker_id,
-            )?;
-            if known.removed {
-                outdated.push((span, VerdictReason::DocumentRemoved, place, known.revision));
-            } else if known.revision != place.revision {
-                outdated.push((span, VerdictReason::DocumentChanged, place, known.revision));
-            }
-        }
-        decide(conn, &claim.id, None, VerdictState::Live, &by)?;
-        for (span, reason, place, revision) in outdated {
-            let now = now_ms();
-            mark_dirty(conn, &span, reason, (&place.document_id, revision), now)?;
-        }
-        Ok(true)
+        Ok(places)
     }
 }
 
-pub(crate) fn link_answer(
+pub(crate) fn find_places(
     conn: &Connection,
     shown: &[ClaimCheck],
     claims: &[ClaimRecord],
-) -> Result<()> {
-    let mut links = Links {
+) -> Result<Vec<LinkedClaim>> {
+    let mut texts = Texts {
         conn,
-        known: HashMap::new(),
+        read: HashMap::new(),
     };
+    let mut found = Vec::new();
     for claim in claims {
-        links.link(shown, claim)?;
+        let places = texts.places(shown, claim)?;
+        if !places.is_empty() {
+            found.push(LinkedClaim {
+                id: claim.id.clone(),
+                checker_id: claim.model_id.clone(),
+                places,
+            });
+        }
+    }
+    Ok(found)
+}
+
+pub(crate) fn link_claims(conn: &Connection, claims: &[LinkedClaim]) -> Result<()> {
+    for claim in claims {
+        link(conn, claim)?;
+    }
+    Ok(())
+}
+
+fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
+    let workspace: Option<String> = conn
+        .query_row(
+            "SELECT k.workspace_id FROM claims c JOIN collections k ON k.id = c.collection_id
+             WHERE c.id = ?1 AND NOT EXISTS (SELECT 1 FROM verdict_state v WHERE v.claim_id = c.id)",
+            [&claim.id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db)?;
+    let Some(workspace) = workspace else {
+        return Ok(());
+    };
+    let mut outdated = Vec::new();
+    for Found { place, anchor } in &claim.places {
+        let span = add_place(
+            conn,
+            &workspace,
+            &claim.id,
+            place,
+            anchor,
+            &claim.checker_id,
+        )?;
+        let (revision, removed): (u32, bool) = conn
+            .query_row(
+                "SELECT revision, removed_at IS NOT NULL FROM documents WHERE id = ?1",
+                [&place.document_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(db)?;
+        if removed {
+            outdated.push((span, VerdictReason::DocumentRemoved, place, revision));
+        } else if revision != place.revision {
+            outdated.push((span, VerdictReason::DocumentChanged, place, revision));
+        }
+    }
+    let by = CheckedBy {
+        checker_id: claim.checker_id.clone(),
+        calibration_id: None,
+    };
+    decide(conn, &claim.id, None, VerdictState::Live, &by)?;
+    for (span, reason, place, revision) in outdated {
+        let document = (place.document_id.as_str(), revision);
+        mark_dirty(conn, &span, reason, document, now_ms())?;
     }
     Ok(())
 }

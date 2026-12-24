@@ -16,7 +16,7 @@ use crate::new_id;
 mod links;
 mod older;
 
-pub(crate) use links::link_answer;
+pub(crate) use links::{find_places, link_claims};
 pub use older::OLDER_ANSWERS;
 
 const SUPPORTED: &str = "supported";

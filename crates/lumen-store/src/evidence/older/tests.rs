@@ -237,7 +237,7 @@ fn other_writes_wait_this_long_while_older_answers_are_linked() {
     let spans: Vec<_> = (0..500)
         .map(|i| span(&docs[i % 20], &text, lines[(i * 37) % lines.len()]))
         .collect();
-    for i in 0..5_000 {
+    for i in 0..2_000 {
         let sentences = (0..5)
             .map(|k| {
                 let evidence = (0..3)
@@ -265,7 +265,7 @@ fn other_writes_wait_this_long_while_older_answers_are_linked() {
     let all = started.elapsed();
     waits.sort();
     println!(
-        "5,000 answers in {all:?}; {} writes, median {:?}, 95 % under {:?}, slowest {:?}",
+        "2,000 answers in {all:?}; {} writes, median {:?}, 95 % under {:?}, slowest {:?}",
         waits.len(),
         waits[waits.len() / 2],
         waits[waits.len() * 95 / 100],

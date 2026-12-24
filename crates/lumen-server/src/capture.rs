@@ -85,22 +85,19 @@ impl Capture {
     }
 }
 
-pub fn link_older_answers(store: Arc<Store>) -> JoinHandle<()> {
-    tokio::spawn(async move {
+pub fn link_older_answers(store: Arc<Store>) {
+    std::thread::spawn(move || {
         loop {
-            let store = store.clone();
-            let linked = tokio::task::spawn_blocking(move || store.link_older_answers()).await;
-            match linked {
-                Ok(Ok(ControlFlow::Continue(()))) => tokio::time::sleep(BETWEEN_BATCHES).await,
-                Ok(Ok(ControlFlow::Break(()))) => return,
-                Ok(Err(error)) => {
+            match store.link_older_answers() {
+                Ok(ControlFlow::Continue(())) => std::thread::sleep(BETWEEN_BATCHES),
+                Ok(ControlFlow::Break(())) => return,
+                Err(error) => {
                     tracing::warn!(%error, "older answers are linked again at the next start");
                     return;
                 }
-                Err(_) => return,
             }
         }
-    })
+    });
 }
 
 pub fn model_entry(role: &str, id: &str, sha256: Option<&str>) -> String {

@@ -1,32 +1,25 @@
 use std::ops::ControlFlow;
 
 use lumen_core::Result;
-use lumen_core::events::ClaimCheck;
 use rusqlite::{OptionalExtension, params};
 
-use super::links::link_answer;
-use crate::learning::ClaimRecord;
+use super::links::{LinkedClaim, find_places, link_claims};
 use crate::meta::{Store, collect, db};
 
 pub const OLDER_ANSWERS: usize = 1_000;
 const IN_ONE_WRITE: usize = 20;
 const LINKED_UP_TO: &str = "evidence_linked_up_to";
 
-struct Older {
-    shown: Vec<ClaimCheck>,
-    claims: Vec<ClaimRecord>,
-}
-
 impl Store {
     pub fn link_older_answers(&self) -> Result<ControlFlow<()>> {
         let after = self.setting(LINKED_UP_TO)?.unwrap_or_default();
         let ids = self.answers_after(&after)?;
         for group in ids.chunks(IN_ONE_WRITE) {
-            let answers = group
-                .iter()
-                .filter_map(|id| self.older(id).transpose())
-                .collect::<Result<Vec<_>>>()?;
-            self.link_group(&answers, group.last().map_or("", String::as_str))?;
+            let mut claims = Vec::new();
+            for id in group {
+                claims.extend(self.older_answer(id)?);
+            }
+            self.link_group(&claims, group.last().map_or("", String::as_str))?;
         }
         Ok(if ids.len() < OLDER_ANSWERS {
             ControlFlow::Break(())
@@ -46,36 +39,34 @@ impl Store {
         )
     }
 
-    fn older(&self, id: &str) -> Result<Option<Older>> {
+    fn older_answer(&self, id: &str) -> Result<Vec<LinkedClaim>> {
         let claims = self.claims_for_trace(id)?;
         if claims.is_empty() {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        let shown: Option<String> = self
-            .read()
+        let conn = self.read();
+        let shown: Option<String> = conn
             .query_row("SELECT claims FROM traces WHERE id = ?1", [id], |r| {
                 r.get(0)
             })
             .optional()
             .map_err(db)?;
         let Some(shown) = shown else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
-        match serde_json::from_str(&shown) {
-            Ok(shown) => Ok(Some(Older { shown, claims })),
+        match serde_json::from_str::<Vec<_>>(&shown) {
+            Ok(shown) => find_places(&conn, &shown, &claims),
             Err(error) => {
                 tracing::warn!(answer = id, %error, "an older answer stays without links");
-                Ok(None)
+                Ok(Vec::new())
             }
         }
     }
 
-    fn link_group(&self, answers: &[Older], last: &str) -> Result<()> {
+    fn link_group(&self, claims: &[LinkedClaim], last: &str) -> Result<()> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        for answer in answers {
-            link_answer(&tx, &answer.shown, &answer.claims)?;
-        }
+        link_claims(&tx, claims)?;
         tx.execute(
             "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = max(value, excluded.value)",
