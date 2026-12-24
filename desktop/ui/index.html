@@ -12,18 +12,44 @@
   </head>
   <body>
     <main id="starting">Starting Lumen</main>
+    <main id="updating" role="status" hidden>
+      <h1>Saving a copy</h1>
+      <p>Lumen saves a copy of your data and of this version, then installs the new one and opens again. This can take a few minutes.</p>
+    </main>
+    <main id="saving" role="status" hidden>
+      <h1>Saving everything</h1>
+      <p>Lumen saves everything as it is now in the folder you chose. This can take a few minutes.</p>
+    </main>
     <main id="failed" role="alert" hidden>
       <h1>Lumen cannot keep running</h1>
       <p>The part of Lumen that does the work stopped. Lumen started it again 3 times, and it stopped again.</p>
       <p>Close this window and open Lumen again. If this screen comes back, the reason is written in this file:</p>
       <p><code id="log"></code></p>
+      <div id="earlier" hidden>
+        <p>The version from before the last update is still on this computer, with your data as it was then. Lumen first saves everything as it is now and asks once more.</p>
+        <button type="button"></button>
+      </div>
     </main>
     <script>
-      const log = new URLSearchParams(location.search).get('log')
+      const given = new URLSearchParams(location.search)
+      const log = given.get('log')
+      const busy = given.get('busy')
+      if (busy === 'updating' || busy === 'saving') {
+        document.getElementById('starting').hidden = true
+        document.getElementById(busy).hidden = false
+      }
       if (log) {
         document.getElementById('starting').hidden = true
         document.getElementById('failed').hidden = false
         document.getElementById('log').textContent = log
+        const earlier = window.lumenEarlierVersion
+        if (earlier) {
+          const offer = document.getElementById('earlier')
+          const button = offer.querySelector('button')
+          button.textContent = `Go back to Lumen ${earlier.version}`
+          button.addEventListener('click', () => location.assign(earlier.goBack))
+          offer.hidden = false
+        }
       }
     </script>
   </body>
