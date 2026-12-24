@@ -1,0 +1,593 @@
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+
+use super::*;
+use crate::agent::changes::Step;
+use crate::agent::tools::Writer;
+
+const OLD: &str = "old\ntext\n";
+const NEW: &str = "new\ntext\n";
+const CHILD_FOLDER: &str = "LUMEN_CHILD_FOLDER";
+const CHILD_STEP: &str = "LUMEN_CHILD_STEP";
+const CHILD_CHANGE: &str = "LUMEN_CHILD_CHANGE";
+const STEPS: [Step; 4] = [Step::SaveCopy, Step::WriteNew, Step::Replace, Step::Finish];
+
+struct Change {
+    path: &'static str,
+    tool: &'static str,
+    before: Option<&'static str>,
+    after: Option<&'static str>,
+}
+
+const CHANGES: [Change; 3] = [
+    Change {
+        path: "notes/plan.md",
+        tool: "write_project_file",
+        before: Some(OLD),
+        after: Some(NEW),
+    },
+    Change {
+        path: "notes/fresh.md",
+        tool: "write_project_file",
+        before: None,
+        after: Some(NEW),
+    },
+    Change {
+        path: "notes/plan.md",
+        tool: "delete_project_file",
+        before: Some(OLD),
+        after: None,
+    },
+];
+
+impl Change {
+    fn call(&self) -> (&str, String) {
+        let input = match self.after {
+            Some(text) => json!({"path": self.path, "text": text}),
+            None => json!({"path": self.path}),
+        };
+        (self.tool, input.to_string())
+    }
+
+    fn steps(&self) -> impl Iterator<Item = Step> {
+        let deletes = self.after.is_none();
+        STEPS
+            .into_iter()
+            .filter(move |step| !deletes || *step != Step::WriteNew)
+    }
+}
+
+fn prepared() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["project/notes", "project/other", "project/.git", "outside"] {
+        std::fs::create_dir_all(dir.path().join(name)).unwrap();
+    }
+    for name in [
+        "project/notes/plan.md",
+        "project/other/plan.md",
+        "outside/plan.md",
+    ] {
+        std::fs::write(dir.path().join(name), OLD).unwrap();
+    }
+    dir
+}
+
+fn desk() -> OpenAgent {
+    OpenAgent::in_folder(prepared())
+}
+
+fn watched(at: impl Fn(&Path, Step) -> io::Result<()> + Send + Sync + 'static) -> OpenAgent {
+    let dir = prepared();
+    let root = dir.path().to_owned();
+    let changes = Changes::watched(root.join("changes"), move |step| at(&root, step));
+    OpenAgent::with(dir, changes)
+}
+
+impl OpenAgent {
+    fn at(&self, path: &str) -> PathBuf {
+        self.dir.path().join("project").join(path)
+    }
+
+    fn text(&self, path: &str) -> Option<String> {
+        text_of(&self.at(path))
+    }
+
+    fn writer(&self) -> Kit {
+        let folder = ProjectFolder::open(&self.at("")).unwrap();
+        let changes = Arc::clone(&self.changes);
+        Kit::new(Writer { folder, changes }.tools()).unwrap()
+    }
+
+    async fn carry_out(
+        &self,
+        calls_made: &[(&str, &str)],
+        mut decide: impl FnMut(&Pending) -> Answer,
+    ) -> Report {
+        let script = Script::new(vec![calls("", calls_made), says("ok")]);
+        let (job, mut events) = job(self.writer());
+        let answering = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    let answer = decide(&pending);
+                    self.answer(&pending.record.id, answer, "key:7").unwrap();
+                }
+            }
+        };
+        let (report, ()) = tokio::join!(self.run(&script, job), answering);
+        report.unwrap()
+    }
+
+    async fn change(&self, change: &Change) -> ActionRecord {
+        self.change_after(change, || {}).await
+    }
+
+    async fn change_after(&self, change: &Change, meanwhile: impl Fn()) -> ActionRecord {
+        let (tool, input) = change.call();
+        let report = self
+            .carry_out(&[(tool, &input)], |_| {
+                meanwhile();
+                Answer::Once
+            })
+            .await;
+        report.actions[0].clone()
+    }
+
+    fn undone(&self, id: &str, seen: Option<&str>) -> ActionRecord {
+        match self.undo(id, "key:7", seen).unwrap() {
+            Undo::Ended(record) => record,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn nothing_is_left_over(&self) {
+        let names = std::fs::read_dir(self.at("notes")).unwrap();
+        let hidden: Vec<_> = names
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        assert!(hidden.is_empty(), "{hidden:?}");
+    }
+}
+
+fn text_of(path: &Path) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+fn swap_for_a_link(root: &Path, to: &str) {
+    let notes = root.join("project/notes");
+    std::fs::rename(&notes, root.join("moved")).unwrap();
+    crate::agent::tools::link_folder(&root.join(to), &notes);
+}
+
+#[tokio::test]
+async fn every_change_is_shown_and_asked_and_written_as_shown() {
+    let desk = desk();
+    let made: Vec<_> = CHANGES.iter().map(Change::call).collect();
+    let made: Vec<_> = made.iter().map(|(tool, i)| (*tool, i.as_str())).collect();
+    let mut asked = Vec::new();
+    let report = desk
+        .carry_out(&made[..2], |pending| {
+            assert_eq!(desk.text("notes/fresh.md"), None);
+            assert_eq!(pending.answers, [Answer::No, Answer::Once]);
+            asked.push(pending.preview.clone().unwrap());
+            Answer::Once
+        })
+        .await;
+    assert_eq!(states(&report), [ActionState::Done; 2]);
+    let shown = |before: Option<&str>, after: Option<&str>| Preview {
+        before: before.map(str::to_owned),
+        after: after.map(str::to_owned),
+    };
+    assert_eq!(asked, [shown(Some(OLD), Some(NEW)), shown(None, Some(NEW))]);
+    assert_eq!(desk.text("notes/plan.md").as_deref(), Some(NEW));
+    assert_eq!(desk.text("notes/fresh.md").as_deref(), Some(NEW));
+
+    let report = desk
+        .carry_out(&made[2..], |pending| {
+            assert_eq!(pending.preview, Some(shown(Some(NEW), None)));
+            Answer::Once
+        })
+        .await;
+    assert_eq!(states(&report), [ActionState::Done]);
+    assert_eq!(desk.text("notes/plan.md"), None);
+    desk.nothing_is_left_over();
+}
+
+#[tokio::test]
+async fn a_refused_change_leaves_no_trace_on_the_disk() {
+    let desk = desk();
+    for change in &CHANGES {
+        let (tool, input) = change.call();
+        let report = desk.carry_out(&[(tool, &input)], |_| Answer::No).await;
+        assert_eq!(states(&report), [ActionState::Refused]);
+        assert_eq!(desk.text(change.path).as_deref(), change.before);
+        let id = &report.actions[0].id;
+        assert!(desk.undo(id, "key:7", None).is_err());
+    }
+    assert!(!desk.dir.path().join("changes").exists());
+}
+
+#[tokio::test]
+async fn a_file_changed_after_the_question_is_left_as_the_person_wrote_it() {
+    const THEIRS: &str = "written by the person";
+    for change in &CHANGES {
+        let early = desk();
+        let path = early.at(change.path);
+        let record = early
+            .change_after(change, || std::fs::write(&path, THEIRS).unwrap())
+            .await;
+        let place = change.path;
+        let late = watched(move |root, step| match step {
+            Step::Replace => std::fs::write(root.join("project").join(place), THEIRS),
+            _ => Ok(()),
+        });
+        let late_record = late.change(change).await;
+        for (desk, record) in [(early, record), (late, late_record)] {
+            assert_eq!(record.state, ActionState::Failed, "{}", record.note);
+            assert_eq!(desk.text(change.path).as_deref(), Some(THEIRS));
+            desk.nothing_is_left_over();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_file_deleted_after_the_question_does_not_come_back() {
+    for change in [&CHANGES[0], &CHANGES[2]] {
+        let desk = desk();
+        let path = desk.at(change.path);
+        let record = desk
+            .change_after(change, || std::fs::remove_file(&path).unwrap())
+            .await;
+        assert_eq!(record.state, ActionState::Failed);
+        assert_eq!(desk.text(change.path), None);
+        desk.nothing_is_left_over();
+    }
+}
+
+#[tokio::test]
+async fn a_folder_swapped_for_a_link_after_the_yes_is_not_followed() {
+    for to in ["outside", "project/other"] {
+        for change in &CHANGES {
+            let early = desk();
+            let root = early.dir.path().to_owned();
+            let record = early
+                .change_after(change, || swap_for_a_link(&root, to))
+                .await;
+            let late = watched(move |root, step| {
+                if step == Step::Replace {
+                    swap_for_a_link(root, to);
+                }
+                Ok(())
+            });
+            let late_record = late.change(change).await;
+            for (desk, record) in [(early, record), (late, late_record)] {
+                assert_eq!(record.state, ActionState::Failed, "{}", record.note);
+                let there = desk.dir.path().join(to);
+                assert_eq!(text_of(&there.join("plan.md")).as_deref(), Some(OLD));
+                assert_eq!(text_of(&there.join("fresh.md")), None);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_full_disk_at_any_step_leaves_the_old_or_the_new_file_whole() {
+    for change in &CHANGES {
+        for fails_at in change.steps() {
+            let desk = watched(move |_, step| match step == fails_at {
+                true => Err(ErrorKind::StorageFull.into()),
+                false => Ok(()),
+            });
+            let record = desk.change(change).await;
+            let now = desk.text(change.path);
+            if fails_at == Step::Finish {
+                assert_eq!(record.state, ActionState::Unknown);
+                assert_eq!(now.as_deref(), change.after);
+                let desk = desk.restarted();
+                assert_eq!(desk.undone(&record.id, None).state, ActionState::Done);
+                assert_eq!(desk.text(change.path).as_deref(), change.before);
+            } else {
+                assert_eq!(record.state, ActionState::Failed, "{fails_at:?}");
+                assert_eq!(now.as_deref(), change.before);
+                desk.nothing_is_left_over();
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_before_the_file_is_replaced_keeps_the_old_file() {
+    for change in &CHANGES {
+        let stop: Arc<OnceLock<Stop>> = Arc::default();
+        let (ended, wait) = std::sync::mpsc::channel::<()>();
+        let (left, has_left) = std::sync::mpsc::channel::<()>();
+        let (wait, left) = (StdMutex::new(wait), StdMutex::new(Some(left)));
+        let pressed = Arc::clone(&stop);
+        let desk = watched(move |_, step| {
+            if step == Step::Replace {
+                let _left = locked(&left).take();
+                pressed.get().unwrap().press();
+                let _ = locked(&wait).recv();
+            }
+            Ok(())
+        });
+        let (tool, input) = change.call();
+        let script = Script::new(vec![calls("", &[(tool, &input)])]);
+        let (job, mut events) = job(desk.writer());
+        stop.set(job.stop.clone()).ok().unwrap();
+        let answering = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    let id = &pending.record.id;
+                    desk.answer(id, Answer::Once, "key:7").unwrap();
+                }
+            }
+        };
+        let (report, ()) = tokio::join!(desk.run(&script, job), answering);
+        assert_eq!(states(&report.unwrap()), [ActionState::Unknown]);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(ended);
+        assert!(has_left.recv().is_err());
+        let settled = locked(&desk.changes.one_at_a_time);
+        assert_eq!(desk.text(change.path).as_deref(), change.before);
+        desk.nothing_is_left_over();
+        drop(settled);
+    }
+}
+
+#[tokio::test]
+async fn a_change_is_undone_after_a_restart_and_the_undo_can_be_undone() {
+    for change in &CHANGES {
+        let desk = desk();
+        let record = desk.change(change).await;
+        assert_eq!(record.state, ActionState::Done, "{}", record.note);
+        let desk = desk.restarted();
+        let undo = desk.undone(&record.id, None);
+        assert_eq!(undo.state, ActionState::Done, "{}", undo.note);
+        assert_eq!(
+            (undo.tool.as_str(), &undo.target),
+            ("undo_change", &record.target)
+        );
+        assert_eq!(undo.decided_by.as_deref(), Some("key:7"));
+        assert_eq!(desk.text(change.path).as_deref(), change.before);
+        assert!(desk.undo(&record.id, "key:7", None).is_err());
+
+        let desk = desk.restarted();
+        assert_eq!(desk.undone(&undo.id, None).state, ActionState::Done);
+        assert_eq!(desk.text(change.path).as_deref(), change.after);
+        desk.nothing_is_left_over();
+    }
+}
+
+#[tokio::test]
+async fn an_undo_shows_what_the_person_changed_since_and_asks() {
+    for change in &CHANGES {
+        let desk = desk();
+        let id = desk.change(change).await.id;
+        let mut seen: Option<String> = None;
+        for theirs in ["first", "second"] {
+            std::fs::write(desk.at(change.path), theirs).unwrap();
+            let Undo::ChangedSince { state, now, saved } =
+                desk.undo(&id, "key:7", seen.as_deref()).unwrap()
+            else {
+                panic!("the change of the person was not shown");
+            };
+            assert_eq!(now.as_deref(), Some(theirs));
+            assert_eq!(saved.as_deref(), change.before);
+            assert_eq!(desk.text(change.path).as_deref(), Some(theirs));
+            seen = Some(state);
+        }
+        let undo = desk.undone(&id, seen.as_deref());
+        assert_eq!(undo.state, ActionState::Done);
+        assert_eq!(desk.text(change.path).as_deref(), change.before);
+        desk.undone(&undo.id, None);
+        assert_eq!(desk.text(change.path).as_deref(), Some("second"));
+    }
+}
+
+#[tokio::test]
+async fn a_file_the_person_deleted_since_is_not_brought_back_without_a_question() {
+    let desk = desk();
+    let id = desk.change(&CHANGES[0]).await.id;
+    std::fs::remove_file(desk.at(CHANGES[0].path)).unwrap();
+    let shown = desk.undo(&id, "key:7", None).unwrap();
+    let Undo::ChangedSince { state, now, .. } = shown else {
+        panic!("{shown:?}");
+    };
+    assert_eq!((now, desk.text(CHANGES[0].path)), (None, None));
+    desk.undone(&id, Some(&state));
+    assert_eq!(desk.text(CHANGES[0].path).as_deref(), Some(OLD));
+}
+
+#[tokio::test]
+async fn only_the_person_who_asked_can_undo_and_only_a_change() {
+    let desk = desk();
+    let id = desk.change(&CHANGES[0]).await.id;
+    for (id, by) in [
+        (id.as_str(), "key:8"),
+        ("../changes", "key:7"),
+        ("", "key:7"),
+        ("none", "key:7"),
+    ] {
+        let refused = desk.undo(id, by, None);
+        assert!(matches!(refused, Err(Error::NotFound(_))), "{refused:?}");
+    }
+    assert_eq!(desk.text(CHANGES[0].path).as_deref(), Some(NEW));
+}
+
+#[tokio::test]
+async fn an_undo_does_not_follow_a_link_or_write_a_damaged_copy() {
+    let linked = desk();
+    let id = linked.change(&CHANGES[0]).await.id;
+    std::fs::write(linked.dir.path().join("outside/plan.md"), NEW).unwrap();
+    swap_for_a_link(linked.dir.path(), "outside");
+    assert!(linked.undo(&id, "key:7", None).is_err());
+    let outside = text_of(&linked.dir.path().join("outside/plan.md"));
+    assert_eq!(outside.as_deref(), Some(NEW));
+
+    let damaged = desk();
+    let id = damaged.change(&CHANGES[0]).await.id;
+    let copy = damaged.dir.path().join("changes").join(&id).join("before");
+    std::fs::write(copy, "something else").unwrap();
+    assert!(damaged.undo(&id, "key:7", None).is_err());
+    assert_eq!(damaged.text(CHANGES[0].path).as_deref(), Some(NEW));
+}
+
+#[tokio::test]
+async fn a_path_that_may_not_be_read_may_not_be_written() {
+    let desk = desk();
+    let root = desk.dir.path();
+    crate::agent::tools::link_folder(&root.join("outside"), &desk.at("way-out"));
+    crate::agent::tools::link_folder(&desk.at(".git"), &desk.at("git"));
+    let locked_file = desk.at("locked.md");
+    std::fs::write(&locked_file, OLD).unwrap();
+    let mut permissions = std::fs::metadata(&locked_file).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&locked_file, permissions).unwrap();
+    std::fs::write(desk.at("picture.png"), [0xff, 0xfe, 0x00]).unwrap();
+    for path in [
+        "../outside/plan.md",
+        "../outside/fresh.md",
+        "notes/../../outside/fresh.md",
+        "..\\outside\\fresh.md",
+        "/tmp/fresh.md",
+        "C:/fresh.md",
+        "C:fresh.md",
+        "//localhost/C$/fresh.md",
+        "",
+        ".env",
+        ".git/config",
+        "git/config",
+        "way-out/plan.md",
+        "way-out/fresh.md",
+        "missing/fresh.md",
+        "notes",
+        "notes/plan.md:stream",
+        "notes/fresh.md.",
+        "notes/fresh.md ",
+        "notes/NUL",
+        "NOTES~1/fresh.md",
+        "locked.md",
+        "picture.png",
+    ] {
+        for change in [&CHANGES[0], &CHANGES[2]] {
+            let input = match change.after {
+                Some(text) => json!({"path": path, "text": text}),
+                None => json!({"path": path}),
+            };
+            let made = [(change.tool, &*input.to_string())];
+            let report = desk.carry_out(&made, |_| panic!("asked for {path}")).await;
+            assert!(report.actions.is_empty(), "{path}");
+        }
+    }
+    let same = json!({"path": "notes/plan.md", "text": OLD}).to_string();
+    let nothing_new = [("write_project_file", &*same)];
+    let report = desk.carry_out(&nothing_new, |_| panic!("asked")).await;
+    assert!(report.actions.is_empty());
+    assert_eq!(text_of(&root.join("outside/plan.md")).as_deref(), Some(OLD));
+    assert_eq!(std::fs::read_dir(root.join("outside")).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_private_file_stays_private_in_the_copy_and_after_the_undo() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for change in [&CHANGES[0], &CHANGES[2]] {
+        let desk = desk();
+        let path = desk.at(change.path);
+        std::fs::set_permissions(&path, PermissionsExt::from_mode(0o600)).unwrap();
+        let id = desk.change(change).await.id;
+        let copy = desk.dir.path().join("changes").join(&id).join("before");
+        assert_eq!(mode(&copy), 0o600);
+        if change.after.is_some() {
+            assert_eq!(mode(&path), 0o600);
+        }
+        desk.undone(&id, None);
+        assert_eq!(mode(&path), 0o600);
+    }
+}
+
+#[tokio::test]
+async fn child_that_is_stopped_while_writing() {
+    let (Ok(dir), Ok(step), Ok(change)) = (
+        std::env::var(CHILD_FOLDER),
+        std::env::var(CHILD_STEP),
+        std::env::var(CHILD_CHANGE),
+    ) else {
+        return;
+    };
+    let root = PathBuf::from(dir);
+    let reached = root.join("reached");
+    let changes = Changes::watched(root.join("changes"), move |now| {
+        if format!("{now:?}") == step {
+            std::fs::write(&reached, "")?;
+            std::thread::sleep(Duration::from_secs(60));
+        }
+        Ok(())
+    });
+    let store = Store::open(&root.join("lumen.db")).unwrap();
+    let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE, Arc::new(changes));
+    let folder = ProjectFolder::open(&root.join("project")).unwrap();
+    let changes = Arc::clone(&agent.changes);
+    let (tool, input) = CHANGES[change.parse::<usize>().unwrap()].call();
+    let script = Script::new(vec![calls("", &[(tool, &input)])]);
+    let (job, mut events) = job(Kit::new(Writer { folder, changes }.tools()).unwrap());
+    let answering = async {
+        while let Some(event) = events.recv().await {
+            if let Event::Asked(pending) = event {
+                let id = &pending.record.id;
+                agent.answer(id, Answer::Once, "key:7").unwrap();
+            }
+        }
+    };
+    let _ = tokio::join!(agent.run(&script, job), answering);
+}
+
+#[test]
+fn a_forced_stop_at_any_step_leaves_a_whole_file_that_can_be_undone() {
+    for (number, change) in CHANGES.iter().enumerate() {
+        for step in change.steps() {
+            let dir = prepared();
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "agent::tests::writing::child_that_is_stopped_while_writing",
+                ])
+                .env(CHILD_FOLDER, dir.path())
+                .env(CHILD_STEP, format!("{step:?}"))
+                .env(CHILD_CHANGE, number.to_string())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            while !dir.path().join("reached").exists() {
+                assert!(child.try_wait().unwrap().is_none(), "{step:?}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            child.kill().unwrap();
+            child.wait().unwrap();
+
+            let desk = OpenAgent::in_folder(dir);
+            desk.nothing_is_left_over();
+            let records = desk.records();
+            assert_eq!(records[0].state, ActionState::Unknown);
+            let id = &records[0].id;
+            let now = desk.text(change.path);
+            if step == Step::Finish {
+                assert_eq!(now.as_deref(), change.after);
+                assert_eq!(desk.undone(id, None).state, ActionState::Done);
+                assert_eq!(desk.text(change.path).as_deref(), change.before);
+            } else {
+                assert_eq!(now.as_deref(), change.before, "{step:?}");
+                assert!(desk.undo(id, "key:7", None).is_err());
+            }
+        }
+    }
+}

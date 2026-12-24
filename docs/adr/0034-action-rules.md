@@ -35,7 +35,6 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 - **Trust the hints of a connected tool.** They are written by the maker of the tool. They can raise the class, but not lower it.
 - **Compare the parts of an action without a hash.** Also exact, but every pending yes would keep a copy of the content.
 - **End remembered places as well once outside text was read.** Stricter, but every remembered place would work for one page per task.
-
 - **Keep the content in the record.** A user could read later what an action contained, but a copy of a mail or a file would outlive its original. The hash still proves whether a given content is the one that was decided.
 
 ## Consequences

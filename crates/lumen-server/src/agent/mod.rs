@@ -1,3 +1,4 @@
+mod changes;
 mod limits;
 mod model;
 mod run;
@@ -12,16 +13,24 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Task};
+use changes::{Edit, NotChanged, current, hash_of};
+use lumen_actions::{
+    Action, Approval, AskedBecause, Class, Permissions, Question, Target, Task, Tool,
+};
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ActionRecord, ActionState, Store};
+use serde_json::json;
 use tokio::sync::oneshot;
 
+pub use changes::Changes;
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
-pub use tool::{AgentTool, Kit, Outcome, Proposal};
+pub use tool::{AgentTool, Kit, Outcome, Preview, Proposal};
+use tools::ProjectFolder;
+
+const NO_FILE: &str = "no file";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
@@ -35,8 +44,19 @@ pub enum Answer {
 pub struct Pending {
     pub record: ActionRecord,
     pub action: Action,
+    pub preview: Option<Preview>,
     pub reason: AskedBecause,
     pub answers: Vec<Answer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Undo {
+    Ended(ActionRecord),
+    ChangedSince {
+        state: String,
+        now: Option<String>,
+        saved: Option<String>,
+    },
 }
 
 struct Waiting {
@@ -54,6 +74,7 @@ pub struct Agent {
     permissions: Mutex<Permissions>,
     store: Arc<Store>,
     workspace: String,
+    changes: Arc<Changes>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -63,11 +84,20 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Agent {
-    pub fn new(store: Arc<Store>, workspace: impl Into<String>) -> Self {
+    pub fn new(store: Arc<Store>, workspace: impl Into<String>, changes: Arc<Changes>) -> Self {
+        let workspace = workspace.into();
+        let is_running = |id: &str| {
+            let record = store.action(&workspace, id)?;
+            Ok(record.is_some_and(|record| record.state == ActionState::Running))
+        };
+        if let Err(error) = changes.sweep(is_running) {
+            tracing::warn!(%error, "cannot remove what an interrupted change left behind");
+        }
         Self {
+            changes,
             permissions: Mutex::default(),
             store,
-            workspace: workspace.into(),
+            workspace,
             waiting: Mutex::default(),
             running: Mutex::default(),
         }
@@ -114,6 +144,73 @@ impl Agent {
             .map_err(|_| gone())
     }
 
+    pub fn undo(&self, id: &str, by: &str, seen: Option<&str>) -> Result<Undo> {
+        let missing = || Error::NotFound(format!("change '{id}'"));
+        let record = self
+            .store
+            .action(&self.workspace, id)?
+            .filter(|record| record.created_by == by)
+            .ok_or_else(missing)?;
+        let change = self.changes.find(id)?.ok_or_else(missing)?;
+        if !matches!(record.state, ActionState::Done | ActionState::Unknown) {
+            return Err(Error::Invalid(format!(
+                "action '{id}' is {} and has nothing to undo",
+                record.state.as_str()
+            )));
+        }
+        let folder = ProjectFolder::open(&change.root)?;
+        if folder.root() != change.root {
+            return Err(Error::Forbidden(
+                "the project folder now leads to another place".into(),
+            ));
+        }
+        let path = folder.writable(&change.path)?;
+        let now = current(&folder.place(&path)?)?;
+        let now_hash = now.as_deref().map(hash_of);
+        if now_hash == change.before {
+            return Err(Error::Invalid(
+                "the file is already as it was before this change".into(),
+            ));
+        }
+        let saved = self.changes.saved_copy(id, &change)?;
+        let state = now_hash.as_deref().unwrap_or(NO_FILE);
+        if now_hash != change.after && seen != Some(state) {
+            return Ok(Undo::ChangedSince {
+                state: state.to_owned(),
+                now: now.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                saved: saved.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+            });
+        }
+        let action = Action::new(
+            Tool::classified("undo_change", Class::Undoable),
+            Target::Project(path.clone()),
+            json!({"undo": id, "before": now_hash, "after": change.before}).to_string(),
+        );
+        let undo = self
+            .store
+            .add_action(&self.workspace, &record.task, &action, false, by)?;
+        let step = |next, note: &str| {
+            self.store
+                .advance_action(&self.workspace, &undo.id, next, Some(by), note)
+        };
+        step(ActionState::Approved, "the user asked for this undo")?;
+        step(ActionState::Running, "")?;
+        let edit = Edit {
+            id: &undo.id,
+            path: &path,
+            before: now_hash.as_deref(),
+            after: saved.as_deref(),
+            permissions: self.changes.saved_permissions(id),
+        };
+        let done = self.changes.apply(&folder, edit, || true);
+        let ended = match done {
+            Ok(()) => step(ActionState::Done, ""),
+            Err(NotChanged::Failed(error)) => step(ActionState::Failed, &error.to_string()),
+            Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
+        };
+        ended.map(Undo::Ended)
+    }
+
     fn recall(&self, task: &Task) -> Result<()> {
         let records = self.store.actions_of_task(&self.workspace, task)?;
         let mut permissions = locked(&self.permissions);
@@ -150,8 +247,7 @@ fn answers(question: &Question) -> Vec<Answer> {
             }
             answers.push(Answer::ForProject);
         }
-        Question::PreviewChange(_) => answers.push(Answer::ForTask),
-        Question::Irreversible(_) => {}
+        Question::PreviewChange(_) | Question::Irreversible(_) => {}
     }
     answers
 }
@@ -164,12 +260,11 @@ fn approval(question: Question, answer: Answer, now: SystemTime) -> Option<Appro
             Some(request.yes_for_project(now, None))
         }
         (Question::OutsideRead(request), Answer::Once) => Some(request.yes_once(now)),
-        (Question::PreviewChange(request), Answer::ForTask) => {
-            Some(request.yes_for_task(now, None))
-        }
         (Question::PreviewChange(request), Answer::Once) => Some(request.yes_once(now)),
         (Question::Irreversible(request), Answer::Once) => Some(request.yes_once(now)),
-        (Question::PreviewChange(_), Answer::ForProject)
-        | (Question::Irreversible(_), Answer::ForTask | Answer::ForProject) => None,
+        (
+            Question::PreviewChange(_) | Question::Irreversible(_),
+            Answer::ForTask | Answer::ForProject,
+        ) => None,
     }
 }

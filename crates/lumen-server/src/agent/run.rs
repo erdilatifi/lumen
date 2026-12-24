@@ -18,8 +18,8 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use super::limits::estimated_tokens;
 use super::{
-    Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Reply, Spent, Stop, Waiting, answers,
-    locked, reason,
+    Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Preview, Reply, Spent, Stop, Waiting,
+    answers, locked, reason,
 };
 
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -242,8 +242,8 @@ impl<'a> Run<'a> {
         }
         self.spent.steps += 1;
         let (state, text) = match self.proposed(&call).await? {
-            Ok((tool, action)) => {
-                let (state, text) = self.carry_out(tool, action).await?;
+            Ok((tool, action, preview)) => {
+                let (state, text) = self.carry_out(tool, action, preview).await?;
                 (state.as_str(), text)
             }
             Err(reason) => {
@@ -275,7 +275,7 @@ impl<'a> Run<'a> {
     async fn proposed(
         &self,
         call: &ToolCall,
-    ) -> Flow<std::result::Result<(Arc<dyn AgentTool>, Action), String>> {
+    ) -> Flow<std::result::Result<(Arc<dyn AgentTool>, Action, Option<Preview>), String>> {
         let Some(tool) = self.job.kit.get(&call.name).cloned() else {
             return Ok(Err(format!(
                 "there is no tool with this name; the tools are: {}",
@@ -288,7 +288,7 @@ impl<'a> Run<'a> {
         let proposing = spawn_blocking(move || {
             let proposal = tool.propose(input)?;
             let action = Action::new(tool.tool(), proposal.target, proposal.content);
-            Ok((tool, action))
+            Ok((tool, action, proposal.preview))
         });
         let proposed = tokio::select! {
             biased;
@@ -304,6 +304,7 @@ impl<'a> Run<'a> {
         &mut self,
         tool: Arc<dyn AgentTool>,
         action: Action,
+        preview: Option<Preview>,
     ) -> Flow<(ActionState, String)> {
         let fingerprint = action.fingerprint();
         let mut tracked = Tracked::add(self.agent, &self.job, &action, tool.brings_outside_text())?;
@@ -315,7 +316,7 @@ impl<'a> Run<'a> {
                 because: "this action was already refused in this run",
             }
         } else {
-            self.verdict(&mut tracked, action).await?
+            self.verdict(&mut tracked, action, preview).await?
         };
         let action = match verdict {
             Verdict::Yes {
@@ -334,7 +335,11 @@ impl<'a> Run<'a> {
         };
         self.may_go_on()?;
         tracked.advance(ActionState::Running, None, "")?;
-        let mut work = AbortOnDrop(tokio::spawn(started(tool, action)));
+        let mut work = AbortOnDrop(tokio::spawn(started(
+            tool,
+            tracked.record.id.clone(),
+            action,
+        )));
         let outcome = tokio::select! {
             biased;
             joined = &mut work.0 => joined.unwrap_or_else(|_| {
@@ -359,7 +364,12 @@ impl<'a> Run<'a> {
         Ok((state, text))
     }
 
-    async fn verdict(&mut self, tracked: &mut Tracked<'a>, action: Action) -> Flow<Verdict> {
+    async fn verdict(
+        &mut self,
+        tracked: &mut Tracked<'a>,
+        action: Action,
+        preview: Option<Preview>,
+    ) -> Flow<Verdict> {
         let mut answered_by = None;
         loop {
             let decision = locked(&self.agent.permissions).decide(
@@ -381,7 +391,7 @@ impl<'a> Run<'a> {
                 tracked.advance(ActionState::Waiting, None, "")?;
             }
             let asked_at = Instant::now();
-            let (_listed, answer) = self.ask(tracked, &action, question);
+            let (_listed, answer) = self.ask(tracked, &action, preview.clone(), question);
             let left = tracked.record.expires_at.unwrap_or_default() - now_ms();
             let left = Duration::from_millis(left.try_into().unwrap_or_default());
             let reply = tokio::select! {
@@ -412,12 +422,14 @@ impl<'a> Run<'a> {
         &self,
         tracked: &Tracked<'_>,
         action: &Action,
+        preview: Option<Preview>,
         question: Question,
     ) -> (Listed<'a>, oneshot::Receiver<Reply>) {
         let (reply, answer) = oneshot::channel();
         let pending = Pending {
             record: tracked.record.clone(),
             action: action.clone(),
+            preview,
             reason: reason(&question),
             answers: answers(&question),
         };
@@ -440,8 +452,8 @@ impl<'a> Run<'a> {
     }
 }
 
-async fn started(tool: Arc<dyn AgentTool>, action: Action) -> Outcome {
-    match spawn_blocking(move || tool.run(action)).await {
+async fn started(tool: Arc<dyn AgentTool>, id: String, action: Action) -> Outcome {
+    match spawn_blocking(move || tool.run(id, action)).await {
         Ok(work) => work.await,
         Err(_) => Outcome::Unknown("the tool broke off before it reported a result".into()),
     }

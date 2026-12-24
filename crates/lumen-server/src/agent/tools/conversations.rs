@@ -53,10 +53,11 @@ impl AgentTool for ListConversations {
         Ok(Proposal {
             target: item("conversations", &self.0.project),
             content: Vec::new(),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, _: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, _: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || {
             let all = self.0.conversations()?;
             let listed: Vec<Value> = all
@@ -134,10 +135,11 @@ impl AgentTool for ReadConversation {
         Ok(Proposal {
             target: item("conversation", &conversation),
             content: content(&Start { from_line }),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || self.read(&action)).boxed()
     }
 }

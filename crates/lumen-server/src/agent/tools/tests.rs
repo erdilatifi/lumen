@@ -53,12 +53,12 @@ impl Folder {
 }
 
 #[cfg(unix)]
-fn link_folder(to: &Path, link: &Path) {
+pub fn link_folder(to: &Path, link: &Path) {
     std::os::unix::fs::symlink(to, link).unwrap();
 }
 
 #[cfg(windows)]
-fn link_folder(to: &Path, link: &Path) {
+pub fn link_folder(to: &Path, link: &Path) {
     let made = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
         .args([link, to].map(|path| path.components().collect::<PathBuf>()))
@@ -73,7 +73,7 @@ fn action(tool: &Arc<dyn AgentTool>, input: Value) -> std::result::Result<Action
 }
 
 async fn read(tool: &Arc<dyn AgentTool>, input: Value) -> std::result::Result<String, String> {
-    let ran = Arc::clone(tool).run(action(tool, input)?);
+    let ran = Arc::clone(tool).run("id".into(), action(tool, input)?);
     let outcome = tokio::time::timeout(Duration::from_secs(20), ran).await;
     match outcome.expect("the tool ends") {
         Outcome::Done(text) => Ok(text),
@@ -187,7 +187,7 @@ async fn a_folder_swapped_for_a_link_after_the_decision_is_not_followed() {
 
         std::fs::remove_dir_all(folder.path("project/notes")).unwrap();
         link_folder(&folder.path(to), &folder.path("project/notes"));
-        match reader.run(decided).await {
+        match reader.run("id".into(), decided).await {
             Outcome::Failed(text) => assert!(!text.contains(SECRET), "{text}"),
             other => panic!("{other:?}"),
         }
