@@ -132,6 +132,7 @@ impl Store {
         }
         tx.execute("DELETE FROM traces WHERE id = ?1", [trace_id])
             .map_err(db)?;
+        crate::evidence::drop_unused_spans(&tx)?;
         Self::refresh_memory_gates_in(&tx, now)?;
         if !flagged.is_empty() {
             let id = crate::learning::hash(format!("forget\0{trace_id}\0{now}").as_bytes());

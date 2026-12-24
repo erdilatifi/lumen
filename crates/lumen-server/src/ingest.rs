@@ -414,7 +414,7 @@ impl Engine {
         Ok(index.keyword.has_chunk(first)? && index.vector.holds(&chunks).await?)
     }
 
-    async fn lock_index(&self, id: &str, progress: &impl Fn(f64, &str)) -> Result<File> {
+    pub(crate) async fn lock_index(&self, id: &str, progress: &impl Fn(f64, &str)) -> Result<File> {
         let dir = self.config.index_dir(id);
         std::fs::create_dir_all(&dir)?;
         let lock = OpenOptions::new()

@@ -22,7 +22,7 @@ use crate::upgrade;
 use crate::workspace::{DEFAULT_PROJECT, ProjectAccess, link};
 
 pub(crate) const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-pub(crate) const MIGRATIONS: [(i64, &str); 24] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 26] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -112,6 +112,14 @@ pub(crate) const MIGRATIONS: [(i64, &str); 24] = [
     (
         25,
         include_str!("../../../migrations/sqlite/0025_outputs.sql"),
+    ),
+    (
+        26,
+        include_str!("../../../migrations/sqlite/0026_sources.sql"),
+    ),
+    (
+        27,
+        include_str!("../../../migrations/sqlite/0027_evidence_core.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;
@@ -231,7 +239,7 @@ pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()>
 }
 
 pub(crate) const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.default_index_id, c.created_at,
-    (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id), c.read_groups FROM collections c";
+    (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id AND d.removed_at IS NULL), c.read_groups FROM collections c";
 const KEY_SQL: &str =
     "SELECT id, name, prefix, revoked, last_used_at, created_at, groups, role FROM api_keys";
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
@@ -792,6 +800,13 @@ impl Store {
                 )
                 .optional()
                 .map_err(db)?;
+            if let Some((id, _, _)) = &existing {
+                tx.execute(
+                    "UPDATE documents SET removed_at = NULL WHERE id = ?1 AND removed_at IS NOT NULL",
+                    [id],
+                )
+                .map_err(db)?;
+            }
             let (id, revision, change) = match existing {
                 Some((id, h, revision)) if h == hash => {
                     tx.execute(
@@ -858,6 +873,9 @@ impl Store {
                 )
                 .map_err(db)?;
             }
+            if change == DocumentChange::Updated {
+                crate::evidence::follow_revision(&tx, &id, revision, &doc.text, now)?;
+            }
             tx.commit().map_err(db)?;
             (id, change)
         };
@@ -902,7 +920,7 @@ impl Store {
         let conn = self.read();
         let mut stmt = conn
             .prepare_cached(
-                "SELECT uri, text FROM documents WHERE collection_id = ?1 AND instr(text, ?2) > 0",
+                "SELECT uri, text FROM documents WHERE collection_id = ?1 AND removed_at IS NULL AND instr(text, ?2) > 0",
             )
             .map_err(db)?;
         collect(
@@ -917,7 +935,7 @@ impl Store {
         let conn = self.read();
         let mut stmt = conn
             .prepare_cached(
-                "SELECT text FROM documents WHERE collection_id = ?1
+                "SELECT text FROM documents WHERE collection_id = ?1 AND removed_at IS NULL
                  AND (lower(uri) LIKE '%changelog%' OR lower(uri) LIKE '%releases%'
                       OR lower(uri) LIKE '%history%' OR lower(uri) LIKE '%news%')",
             )
@@ -931,7 +949,7 @@ impl Store {
             .prepare_cached(
                 "SELECT d.id, d.uri, d.valid_from, d.valid_until, d.supersedes,
                  COALESCE((SELECT MIN(r.created_at) FROM document_revisions r WHERE r.document_id = d.id), d.updated_at) AS seen
-                 FROM documents d WHERE d.collection_id = ?1
+                 FROM documents d WHERE d.collection_id = ?1 AND (d.removed_at IS NULL OR d.removed_at > ?2)
                  AND (d.valid_from IS NOT NULL OR d.valid_until IS NOT NULL OR d.supersedes IS NOT NULL
                       OR (?2 IS NOT NULL AND seen > ?2))",
             )
@@ -1009,7 +1027,7 @@ impl Store {
             .prepare_cached(
                 "WITH live AS (SELECT d.id AS document_id,
                      (SELECT MAX(r.revision) FROM document_revisions r WHERE r.document_id = d.id AND r.created_at <= ?3) AS revision
-                     FROM documents d WHERE d.collection_id = ?2)
+                     FROM documents d WHERE d.collection_id = ?2 AND (d.removed_at IS NULL OR d.removed_at > ?3))
                  SELECT c.pk, c.index_id, c.document_id, c.ordinal, c.start, c.\"end\", c.heading_path, c.text, c.tokens, c.revision
                  FROM chunk_revisions c JOIN live l ON l.document_id = c.document_id AND l.revision = c.revision
                  WHERE c.index_id = ?1 ORDER BY c.pk",
@@ -1025,12 +1043,17 @@ impl Store {
             .prepare_cached("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2")
             .map_err(db)?;
         for document_id in documents {
-            hidden.extend(collect(
+            let current: Vec<u64> = collect(
                 stmt.query_map(params![index_id, document_id], |r| {
                     r.get::<_, i64>(0).map(|v| v as u64)
                 })
                 .map_err(db)?,
-            )?);
+            )?;
+            if current.is_empty() {
+                let archived = chunks.iter().filter(|(_, c)| c.document_id == document_id);
+                hidden.extend(archived.map(|(pk, _)| *pk));
+            }
+            hidden.extend(current);
         }
         Ok(Replay { hidden, chunks })
     }
@@ -1039,7 +1062,7 @@ impl Store {
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
-                "{DOCUMENT_SQL} WHERE collection_id = ?1 ORDER BY uri"
+                "{DOCUMENT_SQL} WHERE collection_id = ?1 AND removed_at IS NULL ORDER BY uri"
             ))
             .map_err(db)?;
         collect(stmt.query_map([collection_id], document_row).map_err(db)?)
@@ -1171,7 +1194,11 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let removed: Vec<u64> = {
             let mut stmt = tx
-                .prepare("SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2")
+                .prepare(
+                    "SELECT pk FROM chunks WHERE index_id = ?1 AND document_id = ?2
+                     UNION ALL SELECT pk FROM chunk_revisions WHERE index_id = ?1 AND document_id = ?2
+                     AND revision = (SELECT MAX(revision) FROM chunk_revisions WHERE index_id = ?1 AND document_id = ?2)",
+                )
                 .map_err(db)?;
             collect(
                 stmt.query_map(params![index_id, document_id], |r| {
@@ -1192,13 +1219,21 @@ impl Store {
             params![index_id, document_id],
         )
         .map_err(db)?;
-        let revision: u32 = tx
+        let (revision, gone): (u32, bool) = tx
             .query_row(
-                "SELECT revision FROM documents WHERE id = ?1",
+                "SELECT revision, removed_at IS NOT NULL FROM documents WHERE id = ?1",
                 [document_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(db)?;
+        let drafts = if gone { &[] } else { drafts };
+        if !gone {
+            tx.execute(
+                "DELETE FROM chunk_revisions WHERE index_id = ?1 AND document_id = ?2 AND revision = ?3",
+                params![index_id, document_id, revision],
+            )
+            .map_err(db)?;
+        }
         let mut inserted = Vec::with_capacity(drafts.len());
         {
             let mut stmt = tx
@@ -1350,7 +1385,7 @@ impl Store {
             .prepare(
                 "SELECT s.name, s.kind, s.start, s.head_end, s.end, s.document_id, s.revision
                  FROM symbols s JOIN documents d ON d.id = s.document_id AND d.revision = s.revision
-                 WHERE d.collection_id = ?1 AND s.name = ?2 AND s.kind = 'item' AND s.head_end < s.end
+                 WHERE d.collection_id = ?1 AND d.removed_at IS NULL AND s.name = ?2 AND s.kind = 'item' AND s.head_end < s.end
                    AND d.language IS ?4
                  ORDER BY s.end - s.start LIMIT ?3",
             )
@@ -2566,7 +2601,7 @@ pub(crate) mod tests {
         drop(owner);
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
-        conn.execute_batch("DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
+        conn.execute_batch("DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
             .unwrap();
         drop(conn);
         let upgraded = Store::open(&path).unwrap();
@@ -2833,7 +2868,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
+            "DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2910,7 +2945,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
+            "DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);
