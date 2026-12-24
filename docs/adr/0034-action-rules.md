@@ -27,7 +27,10 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 7. **An action with an unknown outcome is asked again.** Such an action started and was cut off, so nobody can say whether it happened. No permission for the task or project covers the same tool on the same target again in that task, also when the content differs: a model that tries again rarely writes the same text letter for letter. Only a new yes for the exact action does. A read inside the project changes nothing and stays free.
 8. **Every action is written down.** The table `actions` (`0029_actions.sql`) holds who asked, the tool, the target, the class, the hash from rule 4, who decided, and when the action was decided, started and ended. The step to "running" is forced to disk before the tool starts. When a process ends without closing its actions, the next look at the database settles them: one that was running becomes unknown, one that had not started becomes refused. A settled action never moves again, so running it needs a new proposal and a new decision.
 9. **A question is open for one hour.** After that, or if the clock was set to before the question was asked, a yes is refused and the action does not run. A no is always taken.
-10. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
+10. **A change of a project file is asked every time.** The question shows the whole old and new text. A yes for the whole task is not offered. The rules for paths are the same as for reading, and hidden, read-only and binary files and missing folders are refused.
+11. **What is written is what was approved.** The action holds the hash of the old file and the exact new text. Before the change, the old file is copied to a folder of Lumen and the copy is checked. The new text goes to a second file in the same folder, is forced to disk and read again, and then takes the place of the old one in one step. Path and old content are checked first and again right before that step. If the file is no longer the one that was shown, nothing is written.
+12. **An undo never overwrites unseen work.** Only the person who asked for the change can undo it, also after a restart. If the file is no longer what the change left, the undo shows its present content and does nothing until the person confirms exactly that content. An undo is an action with its own record and its own saved copy, so it can be undone too.
+13. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
 
 ## Alternatives
 
@@ -52,4 +55,6 @@ Known limits:
 
 - A web address can carry data. A fooled model can put text into an address on a site that is remembered for the project, and that site receives it. Remembering a site means trusting it with that.
 - Permission to change project files covers all of them. A file that another program runs, such as a git hook or a build script, needs a stricter class from the caller.
+- Between the last check of a file and the step that replaces it lies a short moment. A program that writes the file exactly then loses that text.
+- Saved copies are kept until the folder is removed by hand. They hold the old text of the files in plain form, with the permissions of the original.
 - Permissions live in memory and end with the process. Storing and withdrawing them needs its own decision.

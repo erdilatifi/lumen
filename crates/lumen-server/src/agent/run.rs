@@ -53,8 +53,8 @@ pub enum Event {
     Text(String),
     Plan(String),
     Rejected { tool: String, reason: String },
-    Action(ActionRecord),
-    Asked(Pending),
+    Action(Box<ActionRecord>),
+    Asked(Box<Pending>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -442,7 +442,7 @@ impl<'a> Run<'a> {
                 reply,
             },
         );
-        self.tell(Event::Asked(pending));
+        self.tell(Event::Asked(Box::new(pending)));
         let agent = self.agent;
         (Listed { agent, id }, answer)
     }
@@ -514,7 +514,7 @@ impl<'a> Tracked<'a> {
             &job.asked_by,
         )?;
         let events = job.events.clone();
-        let _ = events.send(Event::Action(record.clone()));
+        let _ = events.send(Event::Action(Box::new(record.clone())));
         Ok(Self {
             agent,
             record,
@@ -537,7 +537,9 @@ impl<'a> Tracked<'a> {
             by,
             note,
         )?;
-        let _ = self.events.send(Event::Action(self.record.clone()));
+        let _ = self
+            .events
+            .send(Event::Action(Box::new(self.record.clone())));
         Ok(())
     }
 }

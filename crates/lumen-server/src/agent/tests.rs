@@ -354,7 +354,7 @@ async fn run_with(
             if let Event::Asked(pending) = event {
                 let reply = replies.next().unwrap_or(&Answer::No);
                 agent.answer(&pending.record.id, *reply, "owner").unwrap();
-                asked.push(pending);
+                asked.push(*pending);
             }
         }
     };
@@ -521,7 +521,7 @@ async fn an_irreversible_action_has_no_longer_yes() {
             if let Event::Asked(pending) = event {
                 let id = &pending.record.id;
                 assert_eq!(pending.answers, [Answer::No, Answer::Once]);
-                assert_eq!(agent.pending(&task()), std::slice::from_ref(&pending));
+                assert_eq!(agent.pending(&task()), std::slice::from_ref(&*pending));
                 assert!(agent.answer(id, Answer::ForTask, "owner").is_err());
                 assert!(agent.answer(id, Answer::ForProject, "owner").is_err());
                 assert_eq!(mail.runs(), 0);

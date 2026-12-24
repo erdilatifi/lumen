@@ -47,7 +47,7 @@ impl ProjectFolder {
                 (real, format!("{}/", inside.as_str()), name)
             }
         };
-        if !folder.is_dir() || fs::symlink_metadata(folder.join(name)).is_ok() {
+        if !folder.is_dir() {
             return Err(Error::Forbidden(format!("'{path}' cannot be written")));
         }
         plain(&format!("{inside}{name}"))

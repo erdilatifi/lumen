@@ -51,7 +51,7 @@ pub struct Pending {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Undo {
-    Ended(ActionRecord),
+    Ended(Box<ActionRecord>),
     ChangedSince {
         state: String,
         now: Option<String>,
@@ -208,7 +208,7 @@ impl Agent {
             Err(NotChanged::Failed(error)) => step(ActionState::Failed, &error.to_string()),
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };
-        ended.map(Undo::Ended)
+        ended.map(|record| Undo::Ended(Box::new(record)))
     }
 
     fn recall(&self, task: &Task) -> Result<()> {

@@ -136,7 +136,7 @@ impl OpenAgent {
 
     fn undone(&self, id: &str, seen: Option<&str>) -> ActionRecord {
         match self.undo(id, "key:7", seen).unwrap() {
-            Undo::Ended(record) => record,
+            Undo::Ended(record) => *record,
             other => panic!("{other:?}"),
         }
     }
@@ -222,6 +222,7 @@ async fn a_file_changed_after_the_question_is_left_as_the_person_wrote_it() {
         let record = early
             .change_after(change, || std::fs::write(&path, THEIRS).unwrap())
             .await;
+        assert!(!early.dir.path().join("changes").exists());
         let place = change.path;
         let late = watched(move |root, step| match step {
             Step::Replace => std::fs::write(root.join("project").join(place), THEIRS),
@@ -431,6 +432,14 @@ async fn an_undo_does_not_follow_a_link_or_write_a_damaged_copy() {
     let outside = text_of(&linked.dir.path().join("outside/plan.md"));
     assert_eq!(outside.as_deref(), Some(NEW));
 
+    let moved = desk();
+    let id = moved.change(&CHANGES[0]).await.id;
+    let (project, elsewhere) = (moved.at(""), moved.dir.path().join("elsewhere"));
+    std::fs::rename(&project, &elsewhere).unwrap();
+    crate::agent::tools::link_folder(&elsewhere, &moved.dir.path().join("project"));
+    assert!(moved.undo(&id, "key:7", None).is_err());
+    assert_eq!(moved.text(CHANGES[0].path).as_deref(), Some(NEW));
+
     let damaged = desk();
     let id = damaged.change(&CHANGES[0]).await.id;
     let copy = damaged.dir.path().join("changes").join(&id).join("before");
@@ -492,6 +501,23 @@ async fn a_path_that_may_not_be_read_may_not_be_written() {
     assert!(report.actions.is_empty());
     assert_eq!(text_of(&root.join("outside/plan.md")).as_deref(), Some(OLD));
     assert_eq!(std::fs::read_dir(root.join("outside")).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_file_that_leads_outside_is_not_written() {
+    let desk = desk();
+    let outside = desk.dir.path().join("outside");
+    for name in ["plan.md", "fresh.md"] {
+        std::os::unix::fs::symlink(outside.join(name), desk.at("notes/link.md")).unwrap();
+        let input = json!({"path": "notes/link.md", "text": NEW}).to_string();
+        let made = [("write_project_file", &*input)];
+        let report = desk.carry_out(&made, |_| panic!("asked for {name}")).await;
+        assert!(report.actions.is_empty(), "{name}");
+        std::fs::remove_file(desk.at("notes/link.md")).unwrap();
+    }
+    assert_eq!(text_of(&outside.join("plan.md")).as_deref(), Some(OLD));
+    assert_eq!(text_of(&outside.join("fresh.md")), None);
 }
 
 #[cfg(unix)]

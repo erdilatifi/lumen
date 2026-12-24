@@ -78,9 +78,6 @@ impl Changes {
     }
 
     pub fn find(&self, id: &str) -> Result<Option<Change>> {
-        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return Ok(None);
-        }
         match fs::read(self.dir.join(id).join(MANIFEST)) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map(Some)
