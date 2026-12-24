@@ -25,7 +25,7 @@ use crate::engine::Engine;
 use crate::intervene::EvidenceEdits;
 use crate::retrieve::{MAX_QUERY_CHARS, RetrieveRequest};
 use compose::refuses;
-use history::History;
+use history::{History, up_to};
 use keep::{Kept, open_exchange};
 use lumen_store::LOCAL_WORKSPACE;
 use prepare::Setup;
@@ -64,6 +64,8 @@ pub struct AnswerRequest {
     pub conversation_id: Option<String>,
     #[serde(default)]
     pub project_id: Option<String>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
     #[serde(default)]
     pub mode: Option<AnswerMode>,
 }
@@ -174,7 +176,8 @@ impl Engine {
         let exchange = match &scope.conversation {
             Some(c) => {
                 let messages = self.store.messages(LOCAL_WORKSPACE, &c.id)?;
-                history.read(&self.store, &messages, scope.text_policy)?;
+                let messages = up_to(&messages, req.parent_id.as_deref())?;
+                history.read(&self.store, messages, scope.text_policy)?;
                 let parent = messages.last();
                 Some(open_exchange(
                     &self.store,

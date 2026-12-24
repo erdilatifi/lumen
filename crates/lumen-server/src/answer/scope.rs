@@ -19,7 +19,7 @@ pub struct AnswerScope {
 
 impl AnswerScope {
     pub(super) fn policy(&self, collection: LlmPolicy) -> LlmPolicy {
-        strictest(self.text_policy, collection)
+        self.text_policy.strictest(collection)
     }
 
     pub(super) fn automatic(&self) -> bool {
@@ -29,39 +29,26 @@ impl AnswerScope {
 
 impl AnswerRequest {
     pub fn is_scoped(&self) -> bool {
-        self.conversation_id.is_some() || self.project_id.is_some() || self.mode.is_some()
+        self.conversation_id.is_some()
+            || self.project_id.is_some()
+            || self.parent_id.is_some()
+            || self.mode.is_some()
     }
-}
-
-fn strictness(policy: LlmPolicy) -> u8 {
-    match policy {
-        LlmPolicy::RemoteAllowed => 0,
-        LlmPolicy::LocalOnly => 1,
-        LlmPolicy::NoLlm => 2,
-    }
-}
-
-pub(super) fn strictest(a: LlmPolicy, b: LlmPolicy) -> LlmPolicy {
-    if strictness(a) >= strictness(b) { a } else { b }
 }
 
 pub(super) fn may_read(run: LlmPolicy, text: LlmPolicy) -> bool {
-    strictness(run) >= strictness(text)
-}
-
-fn owned(caller: &Caller, created_by: &str) -> bool {
-    caller.sees_everything() || caller.principal() == created_by
+    run.strictest(text) == run
 }
 
 impl Engine {
     pub async fn answer_scope(&self, caller: &Caller, req: &AnswerRequest) -> Result<AnswerScope> {
         let conversation = match &req.conversation_id {
-            Some(id) => Some(
-                self.store
-                    .conversation(LOCAL_WORKSPACE, id)?
-                    .filter(|c| owned(caller, &c.created_by))
-                    .ok_or_else(|| Error::NotFound(format!("conversation '{id}'")))?,
-            ),
+            Some(id) => Some(self.writable_conversation(caller, id)?),
+            None if req.parent_id.is_some() => {
+                return Err(Error::Invalid(
+                    "`parent_id` needs the `conversation_id` it belongs to".into(),
+                ));
+            }
             None => None,
         };
         let project_id = match (&req.project_id, &conversation) {
@@ -74,12 +61,11 @@ impl Engine {
             (None, c) => c.as_ref().map(|c| c.project_id.clone()),
         };
         let project = match project_id {
-            Some(id) => Some(
-                self.store
-                    .project(LOCAL_WORKSPACE, &id)?
-                    .filter(|p| owned(caller, &p.created_by))
-                    .ok_or_else(|| Error::NotFound(format!("project '{id}'")))?,
-            ),
+            Some(id) => {
+                let project = self.readable_project(caller, &id)?;
+                project.require_active()?;
+                Some(project)
+            }
             None => None,
         };
         let mode = req.mode.unwrap_or_default();
@@ -143,6 +129,22 @@ impl Engine {
                 "no LLM may read this project, so it has no chat".into(),
             )),
             None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_reads_only_text_that_is_no_stricter_than_itself() {
+        use LlmPolicy::{AskEachTime, LocalOnly, NoLlm, RemoteAllowed};
+        let loose_to_strict = [RemoteAllowed, AskEachTime, LocalOnly, NoLlm];
+        for (run_at, run) in loose_to_strict.into_iter().enumerate() {
+            for (text_at, text) in loose_to_strict.into_iter().enumerate() {
+                assert_eq!(may_read(run, text), run_at >= text_at, "{run:?} {text:?}");
+            }
         }
     }
 }

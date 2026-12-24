@@ -135,13 +135,16 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 
 ### Asking in a project or a conversation
 
-Three optional fields change how a question is answered. Without all three, `/v1/query` works as described above.
+Four optional fields change how a question is answered. Without all four, `/v1/query` works as described above.
 
 | Field | Meaning |
 | --- | --- |
 | `conversation_id` | the question and the answer are written into this conversation, and its earlier messages are sent to the model |
 | `project_id` | the question is answered with the goal, the instructions and the collections of this project; a conversation brings its own project |
-| `mode` | `auto` (the default when one of the other two is given), `sources` or `chat` |
+| `parent_id` | the message of this conversation that the question follows; the default is the newest one. An earlier message starts a new branch, and the model receives only the messages that lead to it. Needs `conversation_id` |
+| `mode` | `auto` (the default when one of the others is given), `sources` or `chat` |
+
+A question in an archived project is answered with `409`. Asking in a conversation writes to it, so the key needs the `editor` role.
 
 - `sources` searches and gives a checked answer or says that nothing was found, as a request without these fields does.
 - `chat` does not search. The answer comes from the model alone.

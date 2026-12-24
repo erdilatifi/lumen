@@ -1,8 +1,8 @@
 use std::sync::LazyLock;
 
-use lumen_core::Result;
 use lumen_core::events::{QueryEvent, SectionLabel};
 use lumen_core::types::LlmPolicy;
+use lumen_core::{Error, Result};
 use lumen_store::{
     AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part, PartContent, Store,
 };
@@ -176,6 +176,17 @@ impl History {
     }
 }
 
+pub(super) fn up_to<'a>(messages: &'a [Message], parent: Option<&str>) -> Result<&'a [Message]> {
+    let Some(parent) = parent else {
+        return Ok(messages);
+    };
+    messages
+        .iter()
+        .position(|m| m.id == parent)
+        .map(|at| &messages[..=at])
+        .ok_or_else(|| Error::NotFound(format!("message '{parent}'")))
+}
+
 fn branch(messages: &[Message]) -> Vec<&Message> {
     let mut found = Vec::new();
     let mut next = messages.len().checked_sub(1);
@@ -244,7 +255,7 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
     Ok(Some(Turn {
         speaker,
         text: SOURCE_TAG.replace_all(&text, "").into_owned(),
-        policy: super::scope::strictest(policy, project),
+        policy: policy.strictest(project),
     }))
 }
 
@@ -258,7 +269,7 @@ fn source_policy(store: &Store, message: &str) -> Result<Option<LlmPolicy>> {
         let policy = store
             .collection(&collection)?
             .map_or(LlmPolicy::NoLlm, |c| c.llm_policy);
-        found = Some(found.map_or(policy, |known| super::scope::strictest(known, policy)));
+        found = Some(found.map_or(policy, |known: LlmPolicy| known.strictest(policy)));
     }
     Ok(found)
 }
@@ -332,6 +343,7 @@ mod tests {
         history.turns[1].policy = LlmPolicy::NoLlm;
         for (run, kept) in [
             (LlmPolicy::RemoteAllowed, 0),
+            (LlmPolicy::AskEachTime, 0),
             (LlmPolicy::LocalOnly, 2),
             (LlmPolicy::NoLlm, 3),
         ] {

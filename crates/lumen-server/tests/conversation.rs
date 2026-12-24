@@ -19,7 +19,8 @@ use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     AnswerKind, Conversation, LOCAL_WORKSPACE as HERE, Message, MessageRole, MessageStatus,
-    NewMessage, NewProject, NewProjectCollection, Part, PartContent, ProjectAccess,
+    NewMessage, NewProject, NewProjectCollection, Part, PartContent, ProjectAccess, ProjectChange,
+    ProjectStatus,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -137,6 +138,7 @@ fn project(engine: &Engine) -> String {
         goal: "Answer customers of the bakery".into(),
         instructions: "Write in British English.".into(),
         llm_policy: LlmPolicy::LocalOnly,
+        ..NewProject::default()
     };
     engine.store.create_project(HERE, &new, "owner").unwrap().id
 }
@@ -779,6 +781,98 @@ async fn a_linked_collection_can_be_searched_without_a_conversation() {
     let events = all(begin(&rig.engine, req).await.unwrap()).await;
     assert_eq!(basis(&events), Some(AnswerBasis::Checked));
     assert!(rig.messages().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_can_follow_an_earlier_message() {
+    let rig = rig(Mock::default(), &[]).await;
+    rig.ask("My cat is called Biscuit.", None).await;
+    let first = rig.messages().pop().unwrap();
+    rig.ask("My dog is called Waffle.", None).await;
+    let follow = |parent: &str| AnswerRequest {
+        parent_id: Some(parent.into()),
+        ..asks("What are my pets called?", Some(&rig.conversation.id), None)
+    };
+    all(begin(&rig.engine, follow(&first.id)).await.unwrap()).await;
+    let prompt = rig.last_prompt();
+    assert!(prompt.contains("Biscuit"), "{prompt}");
+    assert!(!prompt.contains("Waffle"), "{prompt}");
+    let messages = rig.messages();
+    assert_eq!(messages.len(), 6);
+    assert_eq!(messages[4].parent_id.as_ref(), Some(&first.id));
+
+    let elsewhere = rig
+        .engine
+        .store
+        .create_conversation(HERE, &rig.conversation.project_id, "", "owner")
+        .unwrap();
+    let foreign = AnswerRequest {
+        conversation_id: Some(elsewhere.id.clone()),
+        ..follow(&first.id)
+    };
+    for req in [foreign, follow("no")] {
+        let refused = begin(&rig.engine, req).await.err();
+        assert!(
+            matches!(refused, Some(lumen_core::Error::NotFound(_))),
+            "{refused:?}"
+        );
+    }
+    let alone = AnswerRequest {
+        conversation_id: None,
+        ..follow(&first.id)
+    };
+    let refused = begin(&rig.engine, alone).await.err();
+    assert!(
+        matches!(refused, Some(lumen_core::Error::Invalid(_))),
+        "{refused:?}"
+    );
+    assert!(
+        rig.engine
+            .store
+            .messages(HERE, &elsewhere.id)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(rig.messages().len(), 6);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archived_project_takes_no_question() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let archive = ProjectChange {
+        status: Some(ProjectStatus::Archived),
+        ..ProjectChange::default()
+    };
+    rig.engine
+        .store
+        .update_project(HERE, &rig.conversation.project_id, &archive)
+        .unwrap();
+    let in_project = AnswerRequest {
+        project_id: Some(rig.conversation.project_id.clone()),
+        ..asks(QUESTION, None, None)
+    };
+    for req in [asks(QUESTION, Some(&rig.conversation.id), None), in_project] {
+        let refused = begin(&rig.engine, req).await.err();
+        assert!(
+            matches!(refused, Some(lumen_core::Error::Conflict(_))),
+            "{refused:?}"
+        );
+    }
+    assert!(rig.messages().is_empty());
+    assert!(rig.prompts.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reader_cannot_write_into_a_conversation() {
+    let rig = rig(Mock::default(), &[]).await;
+    let reader = Caller::Key {
+        id: "k".into(),
+        groups: vec!["*".into()],
+        role: lumen_store::Role::Reader,
+    };
+    let req = asks(QUESTION, Some(&rig.conversation.id), None);
+    let refused = rig.engine.answer_scope(&reader, &req).await;
+    assert!(matches!(refused, Err(lumen_core::Error::Forbidden(_))));
 }
 
 #[derive(serde::Deserialize)]
