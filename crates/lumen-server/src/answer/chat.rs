@@ -58,6 +58,7 @@ impl Engine {
             scope,
             history,
             message,
+            unsearched,
         }) = setup.conversing.take()
         else {
             return Ok(());
@@ -130,9 +131,15 @@ impl Engine {
             }
             None => {
                 let shown = Shown::from_model(&answer);
-                shown_answer = shown.display();
+                shown_answer = shown.display_with(&unsearched);
                 let Shown { basis, sections } = shown;
-                let _ = tx.send(QueryEvent::Sections { basis, sections }).await;
+                let _ = tx
+                    .send(QueryEvent::Sections {
+                        basis,
+                        sections,
+                        unsearched,
+                    })
+                    .await;
                 AnswerStatus::Provisional
             }
         };

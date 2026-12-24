@@ -94,6 +94,9 @@ pub enum PartContent {
     Summary {
         text: String,
     },
+    Unsearched {
+        collections: Vec<String>,
+    },
 }
 
 #[derive(Serialize, ToSchema)]

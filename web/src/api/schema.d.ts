@@ -854,7 +854,7 @@ export interface components {
             text: string;
         };
         /** @enum {string} */
-        AnswerBasis: "checked" | "mixed" | "model" | "not_found";
+        AnswerBasis: "checked" | "mixed" | "model" | "not_found" | "incomplete";
         /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
         /** @enum {string} */
@@ -1617,6 +1617,10 @@ export interface components {
             text: string;
             /** @enum {string} */
             type: "summary";
+        } | {
+            collections: string[];
+            /** @enum {string} */
+            type: "unsearched";
         };
         Passage: {
             after: string;
@@ -1784,6 +1788,7 @@ export interface components {
             sections: components["schemas"]["AnswerSection"][];
             /** @enum {string} */
             type: "sections";
+            unsearched?: string[];
         } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;

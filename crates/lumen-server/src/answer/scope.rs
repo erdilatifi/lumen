@@ -8,11 +8,17 @@ use crate::access::Caller;
 use crate::engine::Engine;
 
 #[derive(Debug, Clone)]
+pub(super) struct ScopeSource {
+    pub(super) collection: Collection,
+    pub(super) shown_name: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct AnswerScope {
     pub(super) mode: AnswerMode,
     pub(super) project: Option<Project>,
     pub(super) conversation: Option<Conversation>,
-    pub(super) sources: Vec<Collection>,
+    pub(super) sources: Vec<ScopeSource>,
     pub(super) text_policy: LlmPolicy,
     pub(super) asker: String,
 }
@@ -74,24 +80,46 @@ impl Engine {
                 .store
                 .project_collections(LOCAL_WORKSPACE, &p.id)?
                 .into_iter()
-                .map(|linked| linked.collection)
-                .filter(|c| caller.can_read(c))
+                .filter(|linked| caller.can_read(&linked.collection))
+                .map(|linked| ScopeSource {
+                    collection: linked.collection,
+                    shown_name: linked.display_name,
+                })
                 .collect(),
             None if named.is_empty() && mode == AnswerMode::Chat => Vec::new(),
-            None => vec![self.readable(caller, named)?],
+            None => {
+                let collection = self.readable(caller, named)?;
+                vec![ScopeSource {
+                    shown_name: collection.name.clone(),
+                    collection,
+                }]
+            }
         };
         if project.is_some() && !named.is_empty() {
-            sources.retain(|c| c.id == named || c.name == named);
+            sources.retain(|s| s.collection.id == named || s.collection.name == named);
             if sources.is_empty() {
                 return Err(Error::NotFound(format!("collection '{named}'")));
             }
         }
         let text_policy = match (&project, sources.first()) {
             (Some(p), _) => p.llm_policy,
-            (None, Some(c)) => c.llm_policy,
+            (None, Some(s)) => s.collection.llm_policy,
             (None, None) => LlmPolicy::LocalOnly,
         };
-        sources.retain(|c| c.default_index_id.is_some() || req.retrieve.index_id.is_some());
+        match &req.retrieve.index_id {
+            Some(id) if mode != AnswerMode::Chat => {
+                let index = self.store.index(id)?;
+                sources.retain(|s| {
+                    index
+                        .as_ref()
+                        .is_some_and(|i| i.collection_id == s.collection.id)
+                });
+                if sources.is_empty() {
+                    return Err(Error::NotFound(format!("index '{id}'")));
+                }
+            }
+            _ => sources.retain(|s| s.collection.default_index_id.is_some()),
+        }
         let scope = AnswerScope {
             mode,
             project,
@@ -108,10 +136,10 @@ impl Engine {
         let chat = scope.mode == AnswerMode::Chat;
         let allowed = match chat || scope.sources.is_empty() {
             true => self.llm.generation_allowed(scope.text_policy),
-            false => scope
-                .sources
-                .iter()
-                .any(|c| self.llm.generation_allowed(scope.policy(c.llm_policy))),
+            false => scope.sources.iter().any(|s| {
+                self.llm
+                    .generation_allowed(scope.policy(s.collection.llm_policy))
+            }),
         };
         if allowed {
             let provider = match &req.provider {

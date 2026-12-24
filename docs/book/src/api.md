@@ -150,7 +150,9 @@ A question in an archived project is answered with `409`. Asking in a conversati
 - `chat` does not search. The answer comes from the model alone.
 - `auto` searches when the project has indexed collections. Good evidence leads to an answer from the sources. A project without sources, or a question that has nothing to do with them, leads to `chat`. A question that is about the sources but has no answer in them is `not_found`.
 
-`collection` stays a required field. Send an empty string to search all collections of the project; a name limits the search to that one. When a project has several collections, each is searched and the answer comes from the one with the best evidence, not from a mix.
+`collection` stays a required field. Send an empty string to search all collections of the project; a name limits the search to that one. When a project has several collections, each is searched and the answer comes from the one with the best evidence, not from a mix. With `index_id`, only the collection that owns the index is searched, and an index of no collection in the project is answered with `404`.
+
+When the search of one collection fails, the others are still searched and `unsearched` names the one that failed. If they hold no answer, the basis is `incomplete` and not `not_found`, because the answer may be in the collection that was not searched. If every search fails, the question fails.
 
 Three more events are sent:
 
@@ -158,7 +160,7 @@ Three more events are sent:
 | --- | --- |
 | `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
 | `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
-| `sections` | `basis` (`checked`, `mixed`, `model` or `not_found`) and the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text` |
+| `sections` | `basis` (`checked`, `mixed`, `model`, `not_found` or `incomplete`), the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text`, and `unsearched`, the names of collections whose search failed |
 
 **Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
 

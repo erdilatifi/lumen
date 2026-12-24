@@ -272,6 +272,7 @@ pub enum AnswerBasis {
     Mixed,
     Model,
     NotFound,
+    Incomplete,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -335,6 +336,8 @@ pub enum QueryEvent {
     Sections {
         basis: AnswerBasis,
         sections: Vec<AnswerSection>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unsearched: Vec<String>,
     },
     Retrieval {
         trace_id: String,

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use lumen_core::abstain::AbstainReason;
 use lumen_core::events::{
-    AnswerStatus, Completeness, Outcome, QueryEvent, ReaderOutcome, Remembered, SupportStatus,
-    settle,
+    AnswerBasis, AnswerStatus, Completeness, Outcome, QueryEvent, ReaderOutcome, Remembered,
+    SupportStatus, settle,
 };
 use lumen_core::now_ms;
 use lumen_store::{ClaimRecord, LOCAL_WORKSPACE, TraceRecord, new_id};
@@ -217,9 +217,20 @@ impl Engine {
             } else {
                 strict_answer(status, &answer, verified_answer.as_deref())
             };
-            trace.shown_answer = shown.display().or(trace.shown_answer);
+            let unsearched = conversing.unsearched.clone();
+            trace.shown_answer = shown.display_with(&unsearched).or(trace.shown_answer);
             let Shown { basis, sections } = shown;
-            let _ = tx.send(QueryEvent::Sections { basis, sections }).await;
+            let basis = match basis {
+                AnswerBasis::NotFound if !unsearched.is_empty() => AnswerBasis::Incomplete,
+                basis => basis,
+            };
+            let _ = tx
+                .send(QueryEvent::Sections {
+                    basis,
+                    sections,
+                    unsearched,
+                })
+                .await;
         }
         let message = conversing.and_then(|c| c.message);
         let _ = tx

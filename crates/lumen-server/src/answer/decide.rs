@@ -14,7 +14,7 @@ use super::compose::{Generation, refuses};
 use super::find::Run;
 use super::relate::about_the_sources;
 use super::sections::has_unchecked;
-use super::{WEAK_EVIDENCE_MESSAGE, ms};
+use super::{WEAK_EVIDENCE_MESSAGE, ms, not_searched};
 use crate::engine::Engine;
 use crate::plan::{answer_checks, completeness, support};
 use crate::repair::{Repairing, Rewriter};
@@ -70,6 +70,18 @@ fn partial_note(answer: &str, completeness: &Completeness) -> Option<String> {
 }
 
 impl Run {
+    fn abstain_message(&self, message: String) -> String {
+        match self
+            .setup
+            .conversing
+            .as_ref()
+            .and_then(|c| not_searched(&c.unsearched))
+        {
+            Some(note) => format!("{note} The answer may be there."),
+            None => message,
+        }
+    }
+
     pub(super) fn becomes_chat(&self, llm: &lumen_llm::LlmClient) -> bool {
         self.setup
             .conversing
@@ -99,7 +111,8 @@ impl Engine {
                         format!("The documents do not mention {term}."),
                     )
                 })
-            }))
+            })
+            .map(|(reason, message)| (reason, run.abstain_message(message))))
     }
 
     pub(super) async fn decide_answer(
@@ -185,6 +198,7 @@ impl Engine {
         let confidence = post.confidence;
         let abstain_message = match abstain {
             Some((reason, message, record)) => {
+                let message = run.abstain_message(message);
                 let _ = tx
                     .send(QueryEvent::Abstain {
                         reason,

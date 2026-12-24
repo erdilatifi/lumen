@@ -3,14 +3,14 @@ use std::time::Instant;
 
 use lumen_core::abstain::{Calibration, Decision};
 use lumen_core::events::{QueryEvent, SlotCheck};
-use lumen_core::now_ms;
 use lumen_core::question::analyze;
-use lumen_core::types::Collection;
+use lumen_core::{Error, now_ms};
 use lumen_store::TraceRecord;
 use tokio::sync::mpsc;
 
 use super::ms;
 use super::prepare::Setup;
+use super::scope::ScopeSource;
 use crate::engine::Engine;
 use crate::intervene::{scrub, suspect_tags};
 use crate::plan::evidence_checks;
@@ -27,20 +27,38 @@ pub(super) struct Run {
     pub(super) unsent: Option<QueryEvent>,
 }
 
+fn ends_the_question(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Invalid(_) | Error::Conflict(_) | Error::Policy(_) | Error::Forbidden(_)
+    )
+}
+
 impl Engine {
     async fn best_retrieval(
         self: &Arc<Self>,
         req: &RetrieveRequest,
-        sources: &[Collection],
+        sources: &[ScopeSource],
         observe: Option<&Observe>,
-    ) -> lumen_core::Result<Retrieval> {
+    ) -> lumen_core::Result<(Retrieval, Vec<String>)> {
         let mut best: Option<Retrieval> = None;
+        let mut unsearched = Vec::new();
+        let mut failure = None;
         for source in sources {
             let req = RetrieveRequest {
-                collection: source.id.clone(),
+                collection: source.collection.id.clone(),
                 ..req.clone()
             };
-            let found = self.retrieve_observed(&req, observe).await?;
+            let found = match self.retrieve_observed(&req, observe).await {
+                Ok(found) => found,
+                Err(e) if ends_the_question(&e) => return Err(e),
+                Err(e) => {
+                    tracing::warn!(collection = %source.collection.id, error = %e, "a collection could not be searched");
+                    unsearched.push(source.shown_name.clone());
+                    failure.get_or_insert(e);
+                    continue;
+                }
+            };
             if best.as_ref().is_none_or(|b| {
                 (!found.sources.is_empty(), found.signals.top_score)
                     > (!b.sources.is_empty(), b.signals.top_score)
@@ -48,9 +66,10 @@ impl Engine {
                 best = Some(found);
             }
         }
-        match best {
-            Some(found) => Ok(found),
-            None => self.retrieve_observed(req, observe).await,
+        match (best, failure) {
+            (Some(found), _) => Ok((found, unsearched)),
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok((self.retrieve_observed(req, observe).await?, unsearched)),
         }
     }
 
@@ -68,7 +87,7 @@ impl Engine {
             seed: setup.trace_id.clone(),
             explore: self.config.consolidation.explore,
         });
-        let mut retrieval = self
+        let (mut retrieval, unsearched) = self
             .best_retrieval(&setup.req.retrieve, sources, observe.as_ref())
             .await?;
         if !sources.is_empty() {
@@ -77,6 +96,9 @@ impl Engine {
                 .retrieve
                 .collection
                 .clone_from(&retrieval.collection.id);
+        }
+        if let Some(conversing) = &mut setup.conversing {
+            conversing.unsearched = unsearched;
         }
         let Setup {
             ref req,

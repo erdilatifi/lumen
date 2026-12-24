@@ -2550,7 +2550,8 @@
           "checked",
           "mixed",
           "model",
-          "not_found"
+          "not_found",
+          "incomplete"
         ]
       },
       "AnswerKind": {
@@ -5592,6 +5593,27 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "collections",
+              "type"
+            ],
+            "properties": {
+              "collections": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unsearched"
+                ]
+              }
+            }
           }
         ]
       },
@@ -6093,6 +6115,12 @@
                 "enum": [
                   "sections"
                 ]
+              },
+              "unsearched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           },

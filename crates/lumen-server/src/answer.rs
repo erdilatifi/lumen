@@ -74,6 +74,7 @@ pub(crate) struct Conversing {
     scope: AnswerScope,
     history: History,
     message: Option<String>,
+    unsearched: Vec<String>,
 }
 
 fn ms(since: Instant) -> f64 {
@@ -85,6 +86,15 @@ pub const WEAK_EVIDENCE_MESSAGE: &str =
 
 pub const NO_SOURCES_MESSAGE: &str = "This project has no indexed sources to answer from.";
 
+fn not_searched(collections: &[String]) -> Option<String> {
+    (!collections.is_empty()).then(|| {
+        format!(
+            "These collections could not be searched: {}.",
+            collections.join(", ")
+        )
+    })
+}
+
 async fn no_sources(setup: Setup, tx: &mpsc::Sender<QueryEvent>) {
     let Shown { basis, sections } = Shown::not_found();
     let events = [
@@ -93,7 +103,11 @@ async fn no_sources(setup: Setup, tx: &mpsc::Sender<QueryEvent>) {
             confidence: 0.0,
             message: NO_SOURCES_MESSAGE.into(),
         },
-        QueryEvent::Sections { basis, sections },
+        QueryEvent::Sections {
+            basis,
+            sections,
+            unsearched: Vec::new(),
+        },
         QueryEvent::Done {
             trace_id: setup.trace_id,
             answer: String::new(),
@@ -202,6 +216,7 @@ impl Engine {
             scope,
             history,
             message,
+            unsearched: Vec::new(),
         };
         let (tx, rx) = mpsc::channel(256);
         let (inner, events) = mpsc::channel(256);

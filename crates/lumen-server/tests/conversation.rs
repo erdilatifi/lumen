@@ -875,6 +875,106 @@ async fn a_reader_cannot_write_into_a_conversation() {
     assert!(matches!(refused, Err(lumen_core::Error::Forbidden(_))));
 }
 
+fn default_index(engine: &Engine, collection: &str) -> String {
+    let found = engine.store.collection(collection).unwrap().unwrap();
+    found.default_index_id.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_index_is_searched_in_the_collection_that_owns_it() {
+    let hours = "# Hours\n\nThe bakery opens at 7 in the morning.";
+    let rig = rig(Mock::default(), &[("hours.md", hours)]).await;
+    let project_id = &rig.conversation.project_id;
+    let second = add_sources(&rig.engine, project_id, &[("returns.md", RETURNS)]).await;
+    let elsewhere = project(&rig.engine);
+    let foreign = add_sources(&rig.engine, &elsewhere, &[("returns.md", RETURNS)]).await;
+    let with_index = |index: String| {
+        let mut req = asks(QUESTION, Some(&rig.conversation.id), None);
+        req.retrieve.index_id = Some(index);
+        req
+    };
+    let req = with_index(default_index(&rig.engine, &second));
+    let events = all(begin(&rig.engine, req).await.unwrap()).await;
+    assert_eq!(basis(&events), Some(AnswerBasis::Checked), "{events:?}");
+    for index in [default_index(&rig.engine, &foreign), "no".into()] {
+        let refused = begin(&rig.engine, with_index(index)).await.err();
+        assert!(
+            matches!(refused, Some(lumen_core::Error::NotFound(_))),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(rig.messages().len(), 2);
+}
+
+fn unsearched(events: &[QueryEvent]) -> Vec<String> {
+    events
+        .iter()
+        .find_map(|e| match e {
+            QueryEvent::Sections { unsearched, .. } => Some(unsearched.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_collection_that_cannot_be_searched_is_named_and_the_others_answer() {
+    let mut rig = rig(Mock::default(), &[("hours.md", "# Hours\n\nOpen at 7.")]).await;
+    let broken = rig.collection.clone().unwrap();
+    let project_id = rig.conversation.project_id.clone();
+    add_sources(&rig.engine, &project_id, &[("returns.md", RETURNS)]).await;
+    let rows = rusqlite::Connection::open(rig.dir.path().join("lumen.db")).unwrap();
+    rows.execute(
+        "UPDATE collections SET display_name = 'Old files' WHERE id = ?1",
+        [&broken],
+    )
+    .unwrap();
+    let no_search = "UPDATE indexes SET backend = 'qdrant' WHERE collection_id = ?1 OR ?1 = ''";
+    rows.execute(no_search, [&broken]).unwrap();
+    let mock = Mock {
+        prompts: rig.prompts.clone(),
+        ..Mock::default()
+    };
+    rig.engine = open(rig.dir.path(), mock).await;
+    let named = Part::Known(PartContent::Unsearched {
+        collections: vec!["Old files".into()],
+    });
+
+    let events = rig.ask(QUESTION, None).await;
+    assert_eq!(basis(&events), Some(AnswerBasis::Checked), "{events:?}");
+    assert_eq!(unsearched(&events), ["Old files"]);
+    let answer = rig.messages().pop().unwrap();
+    assert!(answer.parts.contains(&named), "{:?}", answer.parts);
+
+    let events = rig
+        .ask("Who won the regatta in 1911?", Some(AnswerMode::Sources))
+        .await;
+    assert_eq!(basis(&events), Some(AnswerBasis::Incomplete), "{events:?}");
+    let answer = rig.messages().pop().unwrap();
+    assert_eq!(answer.answer_kind, None);
+    assert_eq!(
+        answer.parts,
+        [
+            Part::text(
+                "These collections could not be searched: Old files. The answer may be there."
+            ),
+            named.clone()
+        ]
+    );
+
+    let events = rig.ask("What is the capital of Mongolia?", None).await;
+    assert_eq!(basis(&events), Some(AnswerBasis::Model), "{events:?}");
+    assert_eq!(unsearched(&events), ["Old files"]);
+    assert!(rig.messages().pop().unwrap().parts.contains(&named));
+
+    rows.execute(no_search, [""]).unwrap();
+    let mock = Mock::default();
+    rig.engine = open(rig.dir.path(), mock).await;
+    let events = rig.ask(QUESTION, None).await;
+    assert!(events.iter().any(|e| matches!(e, QueryEvent::Error { .. })));
+    assert_eq!(basis(&events), None);
+    assert_eq!(rig.messages().pop().unwrap().status, MessageStatus::Failed);
+}
+
 #[derive(serde::Deserialize)]
 struct Routed {
     question: String,

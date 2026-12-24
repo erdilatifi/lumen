@@ -20,6 +20,7 @@ pub(super) struct Kept {
     text: String,
     searched: bool,
     summary: Option<String>,
+    unsearched: Vec<String>,
     abstained: Option<String>,
     shown: Option<(AnswerBasis, Vec<AnswerSection>)>,
     failed: bool,
@@ -79,6 +80,7 @@ impl Kept {
             text: String::new(),
             searched: false,
             summary: None,
+            unsearched: Vec::new(),
             abstained: None,
             shown: None,
             failed: false,
@@ -104,7 +106,7 @@ impl Kept {
             (AnswerStatus::Abstained, _) => (
                 vec![Part::text(self.abstained.clone().unwrap_or_default())],
                 MessageStatus::Done,
-                Some(AnswerKind::NotFound),
+                self.unsearched.is_empty().then_some(AnswerKind::NotFound),
             ),
             (_, Some((AnswerBasis::Checked, sections))) => (
                 sections.iter().map(|s| Part::text(&s.text)).collect(),
@@ -134,6 +136,11 @@ impl Kept {
                 .take()
                 .map(|text| Part::Known(PartContent::Summary { text })),
         );
+        if !self.unsearched.is_empty() {
+            parts.push(Part::Known(PartContent::Unsearched {
+                collections: std::mem::take(&mut self.unsearched),
+            }));
+        }
         if let Err(e) = self
             .store
             .finish_message(LOCAL_WORKSPACE, &message, &parts, status, kind)
@@ -165,7 +172,12 @@ impl Kept {
                 self.dirty = true;
             }
             QueryEvent::Abstain { message, .. } => self.abstained = Some(message.clone()),
-            QueryEvent::Sections { basis, sections } => {
+            QueryEvent::Sections {
+                basis,
+                sections,
+                unsearched,
+            } => {
+                self.unsearched.clone_from(unsearched);
                 self.shown = Some((*basis, sections.clone()));
             }
             QueryEvent::Error { .. } => self.failed = true,

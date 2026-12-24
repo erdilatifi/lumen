@@ -6,6 +6,8 @@ use lumen_core::events::{
 use lumen_core::types::Verdict;
 use regex::Regex;
 
+use super::not_searched;
+
 static TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\[S\d+(?:\s*,\s*S\d+)*\]").expect("source tag regex"));
 static LEADING_LABEL: LazyLock<Regex> = LazyLock::new(|| {
@@ -120,6 +122,14 @@ impl Shown {
             })
             .collect();
         (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+    }
+
+    pub(super) fn display_with(&self, unsearched: &[String]) -> Option<String> {
+        let shown = self.display()?;
+        Some(match not_searched(unsearched) {
+            Some(note) => format!("{shown}\n\n{note}"),
+            None => shown,
+        })
     }
 
     pub(super) fn from_model(text: &str) -> Self {
