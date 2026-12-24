@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_server::{Engine, ServerConfig};
-use lumen_store::{LOCAL_WORKSPACE, MadeBy, NewOutput, NewVersion, OutputKind, Role};
+use lumen_store::{LOCAL_WORKSPACE, MadeBy, NewOutput, NewProject, NewVersion, OutputKind, Role};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -334,4 +334,64 @@ async fn a_key_without_rights_sees_and_changes_no_result() {
         e.store.output_versions(LOCAL_WORKSPACE, &id).unwrap().len(),
         2
     );
+}
+
+#[tokio::test]
+async fn results_of_another_workspace_are_reached_by_no_route() {
+    const OTHER: &str = "other";
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let rows = rusqlite::Connection::open(dir.path().join("lumen.db")).unwrap();
+    rows.execute(
+            "INSERT INTO workspaces (id, name, created_by, created_at, updated_at) VALUES (?1, 'Other', 'owner', 1, 1)",
+            [OTHER],
+        )
+        .unwrap();
+    let new = NewProject {
+        name: "Theirs".into(),
+        ..NewProject::default()
+    };
+    let project = e.store.create_project(OTHER, &new, "owner").unwrap().id;
+    let new = NewOutput {
+        project_id: project.clone(),
+        title: "Theirs".into(),
+        ..NewOutput::default()
+    };
+    let made = e.store.create_output(OTHER, &new, "owner").unwrap();
+    let (id, first) = (made.id, made.current_version_id);
+    let second = e
+        .store
+        .add_output_version(OTHER, &id, &NewVersion::default(), "owner")
+        .unwrap()
+        .current_version_id;
+
+    rows.execute("UPDATE outputs SET project_id = 'default'", [])
+        .unwrap();
+
+    let (status, mine) = call(&e, None, "GET", "/v1/outputs", None).await;
+    assert_eq!((status, mine), (StatusCode::OK, json!([])));
+    let output = format!("/v1/outputs/{id}");
+    for (method, uri, body) in [
+        ("GET", format!("/v1/outputs?project_id={project}"), None),
+        ("GET", output.clone(), None),
+        ("GET", format!("{output}/versions"), None),
+        ("GET", format!("{output}/versions/{first}"), None),
+        (
+            "GET",
+            format!("{output}/compare?from={first}&to={second}"),
+            None,
+        ),
+        ("GET", format!("{output}/export?format=markdown"), None),
+        (
+            "POST",
+            format!("{output}/versions"),
+            Some(json!({"after": second, "content": "x"})),
+        ),
+        ("POST", format!("{output}/versions/{first}/restore"), None),
+        ("DELETE", output.clone(), None),
+    ] {
+        let (status, _) = call(&e, None, method, &uri, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+    assert_eq!(e.store.output_versions(OTHER, &id).unwrap().len(), 2);
 }
