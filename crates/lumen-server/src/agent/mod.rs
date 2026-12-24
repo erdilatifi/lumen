@@ -104,7 +104,7 @@ impl Agent {
         let mut permissions = locked(&self.permissions);
         for record in records.iter().filter(|r| r.state.has_run()) {
             if matches!(record.state, ActionState::Running | ActionState::Unknown) {
-                permissions.outcome_is_unknown(task, record.fingerprint);
+                permissions.outcome_is_unknown(task, &record.tool, &record.target);
             }
             if record.brings_outside_text {
                 permissions.outside_text_was_read(task);
