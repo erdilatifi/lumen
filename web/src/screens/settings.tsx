@@ -15,7 +15,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Switch } from "@/components/ui/switch";
 import { riskShare } from "@/lib/risk";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, policyName, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -117,6 +117,7 @@ function SystemCard({ system }: { system: SystemInfo }) {
 const POLICY_HELP: Record<string, string> = {
   local_only: "Your text never leaves this computer.",
   remote_allowed: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
+  ask_each_time: "Nothing is sent to an online AI service until you agree. Lumen cannot ask yet, so only models on this computer are used.",
   no_llm: "Answers only quote your documents. No AI model writes them.",
 };
 
@@ -262,6 +263,7 @@ function CollectionPolicy() {
         <Select value={collection.llm_policy} onChange={(e) => update.mutate(e.target.value)} disabled={backend().mode === "replay"} aria-label="AI model use">
           <option value="local_only">this computer only</option>
           <option value="remote_allowed">online services allowed</option>
+          {collection.llm_policy === "ask_each_time" && <option value="ask_each_time">{policyName("ask_each_time")}</option>}
           <option value="no_llm">no AI writing</option>
         </Select>
         {developerTools ? (

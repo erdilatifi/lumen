@@ -192,7 +192,7 @@ fn find(conn: &rusqlite::Connection, workspace: &str, id: &str) -> Result<Option
     .map_err(db)
 }
 
-fn need(conn: &rusqlite::Connection, workspace: &str, id: &str) -> Result<Connection> {
+pub(crate) fn need(conn: &rusqlite::Connection, workspace: &str, id: &str) -> Result<Connection> {
     find(conn, workspace, id)?.ok_or_else(|| missing(id))
 }
 
