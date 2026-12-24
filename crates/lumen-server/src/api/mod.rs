@@ -10,6 +10,7 @@ pub mod openai;
 pub mod projects;
 pub mod review;
 pub mod routes;
+pub mod search;
 pub mod share;
 pub mod verify;
 
@@ -103,7 +104,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::get_conversation,
         conversations::update_conversation,
         conversations::delete_conversation,
-        conversations::list_messages
+        conversations::list_messages,
+        search::search
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -269,6 +271,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/events", get(events::events))
         .route("/v1/retrieve", post(retrieve))
         .route("/v1/query", post(query))
+        .route("/v1/search", get(search::search))
         .route("/v1/traces", get(list_traces))
         .route("/v1/traces/{id}", get(get_trace))
         .route("/v1/traces/{id}/provenance", get(trace_provenance))

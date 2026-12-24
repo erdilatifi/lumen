@@ -35,6 +35,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
 | `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
+| `GET /v1/search` | Search files, conversations and results at once with `?q=`; `?project_id=` keeps to one project and `?limit=` sets how many of each kind (default 8, at most 50) ([below](#search)). |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
@@ -78,6 +79,16 @@ A collection may not be looser than the project it is used in. From strict to lo
 The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+
+## Search
+
+`GET /v1/search?q=beans` answers with three lists: `files`, `conversations` and `results`.
+
+Files are found by word and by meaning, with the default index of their collection. `by_word` is `false` when a file only has a similar meaning. A collection in `words_only` could be searched only by word, because its embedding model did not load; one in `not_searched` could not be searched at all. Conversations and results are found by word: every word of the question must be in the title or the text, the last letters of a word may be missing, and accents and case do not matter. Of a result only the current version is searched.
+
+Only what you may read is found, and only in active projects. An archived or deleted project hides its conversations and results, and also the files of a collection that is in no other active project. Archived and deleted conversations and deleted results are not found either. `?project_id=` with an archived project answers `409`.
+
+`text` is a short piece of plain text around the first word found. It can hold anything a file holds, also HTML, so show it as text. A search is not recorded.
 
 ## Live events
 

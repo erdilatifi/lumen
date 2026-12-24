@@ -1,11 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { backend } from "./backend-context";
-import type { Job } from "./types";
+import type { Job, ProjectStatus } from "./types";
 
 export const keys = {
   health: ["health"] as const,
   collections: ["collections"] as const,
+  projects: ["projects"] as const,
+  project: (id: string) => ["projects", id] as const,
+  projectCollections: (id: string) => ["projects", id, "collections"] as const,
+  projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
+  search: (query: string, project?: string) => ["search", query, project] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
   document: (id: string, index?: string) => ["document", id, index] as const,
@@ -45,6 +50,27 @@ export function useCollection() {
   const current = list.find((c) => c.name === name || c.id === name) ?? list[0];
   return { collection: current, collections: list, isLoading: collections.isLoading, error: collections.error };
 }
+
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
+
+export const useProject = (id: string) =>
+  useQuery({ queryKey: keys.project(id), queryFn: () => backend().project(id), retry: false });
+
+export const useProjectCollections = (id: string) =>
+  useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
+
+export const useSearchResults = (query: string, project?: string) =>
+  useQuery({
+    queryKey: keys.search(query, project),
+    queryFn: () => backend().search(query, project),
+    enabled: backend().mode === "live" && query !== "",
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+export const useProjectConversations = (id: string, status: ProjectStatus) =>
+  useQuery({ queryKey: keys.projectConversations(id, status), queryFn: () => backend().projectConversations(id, status) });
 
 export const useIndexes = (c?: string) =>
   useQuery({ queryKey: keys.indexes(c ?? ""), queryFn: () => backend().indexes(c!), enabled: !!c });
