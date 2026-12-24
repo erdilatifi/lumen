@@ -44,7 +44,7 @@ export default function ShareScreen() {
   return (
     <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
       <ScreenHeader
-        index="09"
+        index="10"
         title="Share"
         caption="Nothing is shared unless you consent to that claim. Consent writes to this machine only; nothing is sent."
       >
