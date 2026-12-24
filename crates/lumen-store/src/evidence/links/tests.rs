@@ -6,6 +6,7 @@ use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
 use super::*;
 use crate::evidence::Support;
 use crate::meta::tests::answer_trace;
+use crate::records::TraceRecord;
 use crate::{ClaimDraft, LOCAL_WORKSPACE, Sampling, Store};
 
 const RULE: &str = "Refunds take 30 days.";
@@ -358,6 +359,18 @@ fn a_sentence_that_was_shown_as_unsupported_is_never_linked() {
         vec![sentence(0, Shown::Supported, vec![span(&doc, TEXT, RULE)])],
     );
     trace.claims[0].verdict = Shown::Unsupported;
+    desk.store
+        .insert_trace_with_claims(&trace, &claims)
+        .unwrap();
+    assert_eq!(support(&desk.store, &claims[0]), Support::Unknown);
+
+    let (mut trace, mut claims) = answer(
+        "u",
+        Some(&desk.collection),
+        vec![sentence(0, Shown::Supported, vec![span(&doc, TEXT, RULE)])],
+    );
+    trace.claims.clear();
+    claims[0].artefacts = serde_json::json!({ "memory": { "applied": true, "supported": false } });
     desk.store
         .insert_trace_with_claims(&trace, &claims)
         .unwrap();

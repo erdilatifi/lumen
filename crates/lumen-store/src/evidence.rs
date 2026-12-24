@@ -193,7 +193,7 @@ fn add_place(
     workspace: &str,
     claim: &str,
     place: &Place,
-    text: &str,
+    anchor: &Anchor,
     checker: &str,
 ) -> Result<String> {
     let span = add_span(
@@ -202,7 +202,7 @@ fn add_place(
         &place.document_id,
         place.revision,
         (place.start, place.end),
-        &Anchor::capture(text, place.start, place.end),
+        anchor,
     )?;
     conn.execute(
         "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
@@ -250,7 +250,8 @@ fn link_places(
                 place.start, place.end, place.document_id
             )));
         }
-        add_place(conn, workspace, claim, place, &text, checker)?;
+        let anchor = Anchor::capture(&text, place.start, place.end);
+        add_place(conn, workspace, claim, place, &anchor, checker)?;
     }
     Ok(())
 }

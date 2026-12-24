@@ -587,7 +587,7 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         insert_trace_row(&tx, trace)?;
         insert_claim_rows(&tx, claims)?;
-        link_answer(&tx, trace, claims)?;
+        link_answer(&tx, &trace.claims, claims)?;
         tx.commit().map_err(db)
     }
 

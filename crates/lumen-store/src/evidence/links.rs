@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
+use lumen_core::events::ClaimCheck;
+use lumen_core::span::Anchor;
 use lumen_core::text::CharMap;
 use lumen_core::types::Verdict as Shown;
 use lumen_core::{Result, now_ms};
@@ -12,12 +14,12 @@ use super::{
 };
 use crate::learning::{ClaimEvidence, ClaimRecord, hash};
 use crate::meta::db;
-use crate::records::TraceRecord;
 
 struct Known {
     revision: u32,
     removed: bool,
     text: String,
+    map: CharMap,
 }
 
 struct Links<'a> {
@@ -38,6 +40,11 @@ fn holds(place: &str, evidence: &ClaimEvidence, quote: Option<&str>) -> bool {
         })
 }
 
+fn refuted_from_memory(claim: &ClaimRecord) -> bool {
+    let memory = &claim.artefacts["memory"];
+    memory["applied"] == true && memory["supported"] == false
+}
+
 impl Links<'_> {
     fn known(&mut self, collection: &str, document: &str, revision: u32) -> Result<Option<&Known>> {
         let known = match self.known.entry((document.to_string(), revision)) {
@@ -51,10 +58,12 @@ impl Links<'_> {
                          WHERE d.id = ?1 AND d.collection_id = ?2 AND (d.revision = ?3 OR r.text IS NOT NULL)",
                         params![document, collection, revision],
                         |r| {
+                            let text: String = r.get(2)?;
                             Ok(Known {
                                 revision: r.get(0)?,
                                 removed: r.get(1)?,
-                                text: r.get(2)?,
+                                map: CharMap::new(&text),
+                                text,
                             })
                         },
                     )
@@ -65,13 +74,13 @@ impl Links<'_> {
         Ok(known.as_ref())
     }
 
-    fn places(&mut self, trace: &TraceRecord, claim: &ClaimRecord) -> Result<Option<Vec<Place>>> {
-        let shown = trace
-            .claims
+    fn places(&mut self, shown: &[ClaimCheck], claim: &ClaimRecord) -> Result<Option<Vec<Place>>> {
+        let shown = shown
             .iter()
             .find(|c| c.sentence_index == claim.sentence_index);
-        let supported =
-            claim.verdict == SUPPORTED && shown.is_none_or(|c| c.verdict == Shown::Supported);
+        let supported = claim.verdict == SUPPORTED
+            && shown.is_none_or(|c| c.verdict == Shown::Supported)
+            && !refuted_from_memory(claim);
         let Some(collection) = claim.collection_id.as_deref().filter(|_| supported) else {
             return Ok(None);
         };
@@ -91,7 +100,7 @@ impl Links<'_> {
             let Some(known) = self.known(collection, &evidence.source_id, revision)? else {
                 return Ok(None);
             };
-            let map = CharMap::new(&known.text);
+            let map = &known.map;
             let inside = evidence.start < evidence.end && evidence.end <= map.char_len();
             if !inside
                 || !holds(
@@ -114,8 +123,8 @@ impl Links<'_> {
         Ok((!places.is_empty()).then_some(places))
     }
 
-    fn link(&mut self, trace: &TraceRecord, claim: &ClaimRecord) -> Result<bool> {
-        let Some(places) = self.places(trace, claim)? else {
+    fn link(&mut self, shown: &[ClaimCheck], claim: &ClaimRecord) -> Result<bool> {
+        let Some(places) = self.places(shown, claim)? else {
             return Ok(false);
         };
         let conn = self.conn;
@@ -146,7 +155,7 @@ impl Links<'_> {
                 &workspace,
                 &claim.id,
                 place,
-                &known.text,
+                &Anchor::capture_at(&known.text, &known.map, place.start, place.end),
                 &by.checker_id,
             )?;
             if known.removed {
@@ -166,7 +175,7 @@ impl Links<'_> {
 
 pub(crate) fn link_answer(
     conn: &Connection,
-    trace: &TraceRecord,
+    shown: &[ClaimCheck],
     claims: &[ClaimRecord],
 ) -> Result<()> {
     let mut links = Links {
@@ -174,7 +183,7 @@ pub(crate) fn link_answer(
         known: HashMap::new(),
     };
     for claim in claims {
-        links.link(trace, claim)?;
+        links.link(shown, claim)?;
     }
     Ok(())
 }
