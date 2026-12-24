@@ -91,7 +91,7 @@ impl Anchor {
         Self::capture_at(doc, &CharMap::new(doc), start, end)
     }
 
-    pub(crate) fn capture_at(doc: &str, map: &CharMap, start: usize, end: usize) -> Self {
+    pub fn capture_at(doc: &str, map: &CharMap, start: usize, end: usize) -> Self {
         let end = end.min(map.char_len());
         let start = start.min(end);
         let slice = |s: usize, e: usize| doc[map.to_byte(s)..map.to_byte(e)].to_string();
