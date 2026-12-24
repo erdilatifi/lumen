@@ -467,8 +467,11 @@ impl<'a> Tracked<'a> {
 
     fn advance(&mut self, next: ActionState, note: &str) -> Result<()> {
         if next == ActionState::Unknown {
-            locked(&self.agent.permissions)
-                .outcome_is_unknown(&self.record.task, self.record.fingerprint);
+            locked(&self.agent.permissions).outcome_is_unknown(
+                &self.record.task,
+                &self.record.tool,
+                &self.record.target,
+            );
         }
         self.record = self.agent.records.advance(&self.record.id, next, note)?;
         let _ = self.events.send(Event::Action(self.record.clone()));
