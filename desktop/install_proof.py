@@ -27,6 +27,7 @@ SHIPPED = (
 )
 BM_GETCHECK = 0x00F0
 BM_CLICK = 0x00F5
+WM_SETTEXT = 0x000C
 CHECKBOX = "Delete the application data"
 user32 = ctypes.windll.user32
 Callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -146,6 +147,22 @@ def control(title: str, label: str) -> int:
 
 def press(window: int) -> None:
     user32.PostMessageW(window, BM_CLICK, 0, 0)
+
+
+def class_of(window: int) -> str:
+    buffer = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(window, buffer, len(buffer))
+    return buffer.value
+
+
+def choose_folder(folder: Path) -> None:
+    title = "Select Folder"
+    button = control(title, title)
+    (dialog,) = [top for top in windows(None) if text_of(top) == title]
+    edits = [child for child in windows(dialog) if class_of(child) == "Edit" and user32.IsWindowVisible(child)]
+    user32.SendMessageW(edits[-1], WM_SETTEXT, 0, ctypes.c_wchar_p(str(folder)))
+    press(button)
+    wait_until("the choice of a folder to close", 30, lambda: not user32.IsWindow(dialog))
 
 
 def ask(delete: bool) -> None:
