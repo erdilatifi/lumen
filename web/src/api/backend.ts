@@ -8,12 +8,16 @@ import type {
   ClaimRef,
   Collection,
   Conversation,
+  CorrectFact,
   DocumentDetail,
   Document,
   EvalCase,
   EvalSet,
   Experiment,
   ExperimentDetail,
+  Fact,
+  FactExport,
+  ForgottenFacts,
   FrontierPoint,
   GapReport,
   IndexInfo,
@@ -77,6 +81,12 @@ export interface Backend {
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
+  facts(): Promise<Fact[]>;
+  createFact(statement: string): Promise<Fact>;
+  correctFact(id: string, patch: CorrectFact): Promise<Fact>;
+  confirmFact(id: string): Promise<Fact>;
+  forgetFact(id: string): Promise<ForgottenFacts>;
+  exportFacts(): Promise<FactExport>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -205,6 +215,12 @@ export class LiveBackend implements Backend {
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
   unlinkHiddenCollections = (project: string) =>
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
+  facts = () => this.request<Fact[]>("GET", "/v1/facts");
+  createFact = (statement: string) => this.request<Fact>("POST", "/v1/facts", { statement });
+  correctFact = (id: string, patch: CorrectFact) => this.request<Fact>("PATCH", `/v1/facts/${encodeURIComponent(id)}`, patch);
+  confirmFact = (id: string) => this.request<Fact>("POST", `/v1/facts/${encodeURIComponent(id)}/confirm`);
+  forgetFact = (id: string) => this.request<ForgottenFacts>("DELETE", `/v1/facts/${encodeURIComponent(id)}`);
+  exportFacts = () => this.request<FactExport>("GET", "/v1/facts/export");
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -438,6 +454,22 @@ export class ReplayBackend implements Backend {
   };
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
+  facts = async () => [] as Fact[];
+  createFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  correctFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  confirmFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  forgetFact = async (): Promise<ForgottenFacts> => {
+    throw new ReadOnlyError();
+  };
+  exportFacts = async (): Promise<FactExport> => {
+    throw new ReadOnlyError();
+  };
   linkCollection = async () => {
     throw new ReadOnlyError();
   };
