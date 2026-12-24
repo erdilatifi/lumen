@@ -397,8 +397,8 @@ fn move_item(conn: &Connection, source: &str, from: &str, file: &SeenFile) -> Re
     )
     .map_err(db)?;
     conn.execute(
-        "UPDATE source_items SET path = ?3, uri = ?4, size = ?5, modified_at = ?6 WHERE source_id = ?1 AND path = ?2",
-        params![source, from, file.path, file.uri, file.size, file.modified_at],
+        "UPDATE source_items SET path = ?3, size = ?4, modified_at = ?5 WHERE source_id = ?1 AND path = ?2",
+        params![source, from, file.path, file.size, file.modified_at],
     )
     .map_err(db)?;
     Ok(())
@@ -1406,6 +1406,18 @@ mod tests {
         assert_eq!(f.uris(), ["notes/a.md", "notes/b.md"]);
         assert_eq!(f.sync(&[("b.md", "two")]).removed, ["a.md"]);
         assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn a_file_that_came_back_and_was_cut_off_is_read_again() {
+        let f = folder();
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        f.sync(&[("b.md", "two")]);
+        f.cut_off(&[("a.md", "one"), ("b.md", "two")]);
+        let again = f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(again.to_read, ["a.md"]);
+        let done = f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(done, SourceChanges::default());
     }
 
     #[test]
