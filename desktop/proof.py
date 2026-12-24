@@ -1,5 +1,6 @@
 import argparse
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -46,20 +47,49 @@ def refused(address: str) -> bool:
         return error.code == 401
 
 
-def page_signed_in(address: str) -> bool:
+def collections_answered(address: str, status: int) -> bool:
     with urllib.request.urlopen(f"{address}/metrics", timeout=5) as answer:
         lines = answer.read().decode().splitlines()
-    return any(
-        line.startswith('lumen_http_requests_total{route="/v1/') and 'status="200"' in line for line in lines
-    )
+    counted = f'lumen_http_requests_total{{route="/v1/collections",status="{status}"}}'
+    return any(line.startswith(counted) for line in lines)
+
+
+UNFINISHED_SERVER = """import http.server, os, pathlib, sys, threading, time
+
+secret = sys.stdin.readline().strip()
+page = b"<img src=/never><script>lumenStartSecret.then((given) => fetch('/took', {headers: {given}}))</script>"
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/never":
+            time.sleep(60)
+        if self.path == "/took" and self.headers["given"] == secret:
+            pathlib.Path(os.environ["LUMEN_DATA_DIR"], "took").touch()
+        self.send_response(200)
+        self.send_header("content-type", "text/html")
+        self.send_header("content-length", str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
+
+    def log_message(self, *_):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+print("127.0.0.1:%d" % server.server_port, flush=True)
+sys.stdin.read()
+os._exit(0)
+"""
 
 
 class App:
-    def __init__(self, program: Path, data: Path):
+    def __init__(self, program: Path, data: Path, *arguments: str, **environment: str):
         self.program = program
         self.data = data
-        self.environment = {**os.environ, "LUMEN_DATA_DIR": str(data)}
-        self.process = subprocess.Popen([program], env=self.environment)
+        self.environment = {**os.environ, "LUMEN_DATA_DIR": str(data), **environment}
+        self.process = subprocess.Popen([program, *arguments], env=self.environment)
 
     def noted(self, start: str) -> list[str]:
         log = self.data / "desktop.log"
@@ -83,7 +113,7 @@ class App:
         wait_until("a healthy server", 30, lambda: healthy(address))
         wait_until("the web app in the window", 60, lambda: self.noted("page ").count(f"{address}/") >= start)
         assert refused(address), "another program reached the API without the secret"
-        wait_until("an answered API request from the window", 60, lambda: page_signed_in(address))
+        wait_until("an answered API request from the window", 60, lambda: collections_answered(address, 200))
         assert servers() == 1, f"{servers()} servers are running"
         return address
 
@@ -105,6 +135,12 @@ def crashes(app: App) -> None:
     time.sleep(3)
     assert len(app.noted("server started ")) == 1, "a second start opened a second server"
     print(f"one instance: the second start exited with {second_start.returncode}")
+
+    note = app.data / "opened note.md"
+    note.write_text("# Opened\n\nThis file was opened with Lumen.\n", encoding="utf-8")
+    subprocess.run([app.program, note], env=app.environment, timeout=60)
+    wait_until("an opened file to be accepted", 30, lambda: collections_answered(first, 202))
+    print("an opened file: the running server took it")
 
     for start in (2, 3, 4):
         app.kill_server()
@@ -135,6 +171,34 @@ def killed_window(app: App) -> None:
     print(f"killed window: the server was gone after {seconds:.1f} s")
 
 
+def copied_with_another_server(program: Path, folder: Path, server: str) -> Path:
+    if program.name == "AppRun":
+        shutil.copytree(program.parent, folder / "app", symlinks=True)
+        window, place = folder / "app/AppRun", folder / "app/usr/bin/lumen"
+    else:
+        built = folder / "target/debug"
+        built.mkdir(parents=True)
+        (built / ".cargo-lock").touch()
+        window, place = Path(shutil.copy(program, built)), built / "lumen"
+    place.unlink(missing_ok=True)
+    place.write_text(f"#!{sys.executable} -I\n{server}", encoding="utf-8")
+    place.chmod(0o755)
+    return window
+
+
+def unfinished_page(program: Path) -> None:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as created:
+        folder = Path(created).resolve()
+        window = copied_with_another_server(program, folder, UNFINISHED_SERVER)
+        app = App(window, folder / "data")
+        try:
+            app.wait_for("server listening ", 1)
+            seconds = wait_until("the secret on a page that never finishes", 20, (folder / "data/took").exists)
+            print(f"unfinished page: it had the start secret after {seconds:.1f} s")
+        finally:
+            app.end()
+
+
 def closed_window(app: App, idle: float) -> None:
     app.serving(1)
     time.sleep(idle)
@@ -154,6 +218,8 @@ def main() -> None:
     if WINDOWS:
         scenarios += [lambda app: closed_window(app, options.idle)] * options.closes
     assert servers() == 0, "a lumen process already runs on this computer"
+    if not WINDOWS:
+        unfinished_page(options.program.resolve())
     for scenario in scenarios:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             app = App(options.program.resolve(), Path(data))
