@@ -185,7 +185,7 @@ const CP1252_HIGH: [char; 32] = [
     '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
-fn decode_text(bytes: &[u8]) -> Option<String> {
+pub fn decode_text(bytes: &[u8]) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     if let Some(units) = utf16_units(bytes) {
         return Some(String::from_utf16_lossy(&units));
@@ -430,7 +430,7 @@ fn canonical_url(raw: &str) -> String {
     }
 }
 
-fn web_doc(url: String, content_type: &str, body: &[u8]) -> Result<SourceDoc> {
+pub fn web_doc(url: String, content_type: &str, body: &[u8]) -> Result<SourceDoc> {
     let media = content_type
         .split(';')
         .next()

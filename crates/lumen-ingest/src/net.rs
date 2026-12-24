@@ -45,7 +45,7 @@ pub fn is_public(ip: IpAddr) -> bool {
     }
 }
 
-async fn resolve_public(url: &Url) -> Result<(String, SocketAddr)> {
+async fn resolve(url: &Url, may_contact: fn(IpAddr) -> bool) -> Result<(String, SocketAddr)> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(Error::Invalid(format!("unsupported scheme in {url}")));
     }
@@ -58,7 +58,7 @@ async fn resolve_public(url: &Url) -> Result<(String, SocketAddr)> {
         .await
         .map_err(|e| Error::Upstream(format!("dns {host}: {e}")))?
         .collect();
-    if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
+    if addrs.is_empty() || addrs.iter().any(|a| !may_contact(a.ip())) {
         return Err(Error::Invalid(format!(
             "{host} resolves to a private or reserved address"
         )));
@@ -92,10 +92,37 @@ async fn read_capped(mut response: reqwest::Response, max: usize) -> Result<Vec<
     Ok(body)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Fetched {
+    Page { content_type: String, body: Vec<u8> },
+    Moved(Url),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Redirects {
+    Anywhere,
+    SameSite,
+}
+
 pub async fn fetch_public(raw: &str) -> Result<(String, Vec<u8>)> {
+    match fetch(raw, Redirects::Anywhere, is_public).await? {
+        Fetched::Page { content_type, body } => Ok((content_type, body)),
+        Fetched::Moved(to) => Err(Error::Upstream(format!("{raw} moved to {to}"))),
+    }
+}
+
+pub async fn fetch_public_on_site(raw: &str) -> Result<Fetched> {
+    fetch(raw, Redirects::SameSite, is_public).await
+}
+
+async fn fetch(
+    raw: &str,
+    redirects: Redirects,
+    may_contact: fn(IpAddr) -> bool,
+) -> Result<Fetched> {
     let mut url = Url::parse(raw).map_err(|e| Error::Invalid(format!("{raw}: {e}")))?;
     for _ in 0..=MAX_REDIRECTS {
-        let (host, addr) = resolve_public(&url).await?;
+        let (host, addr) = resolve(&url, may_contact).await?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20))
@@ -110,9 +137,13 @@ pub async fn fetch_public(raw: &str) -> Result<(String, Vec<u8>)> {
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or_else(|| Error::Upstream("redirect without location".into()))?;
-            url = url
+            let next = url
                 .join(location)
                 .map_err(|e| Error::Invalid(e.to_string()))?;
+            if redirects == Redirects::SameSite && next.origin() != url.origin() {
+                return Ok(Fetched::Moved(next));
+            }
+            url = next;
             continue;
         }
         if !response.status().is_success() {
@@ -125,7 +156,7 @@ pub async fn fetch_public(raw: &str) -> Result<(String, Vec<u8>)> {
             .unwrap_or_default()
             .to_string();
         let body = read_capped(response, MAX_BYTES).await?;
-        return Ok((content_type, body));
+        return Ok(Fetched::Page { content_type, body });
     }
     Err(Error::Upstream(format!("too many redirects for {raw}")))
 }
@@ -201,8 +232,53 @@ mod tests {
         }
     }
 
+    async fn site(answers: Vec<String>) -> (String, tokio::task::JoinHandle<usize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let served = tokio::spawn(async move {
+            let mut served = 0;
+            for answer in answers {
+                let next = tokio::time::timeout(Duration::from_secs(2), listener.accept()).await;
+                let Ok(Ok((mut peer, _))) = next else {
+                    break;
+                };
+                let _ = peer.read(&mut [0; 1024]).await;
+                peer.write_all(answer.as_bytes()).await.unwrap();
+                served += 1;
+            }
+            served
+        });
+        (url, served)
+    }
+
+    fn moved_to(place: &str) -> String {
+        format!(
+            "HTTP/1.1 302 Found\r\nlocation: {place}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        )
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_followed_on_the_same_site_and_reported_elsewhere() {
+        let page = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\nconnection: close\r\n\r\nhi";
+        let (other, other_served) = site(vec![page.into()]).await;
+        let (first, _) = site(vec![moved_to("/next"), moved_to(&other)]).await;
+        let anywhere = |_| true;
+        let found = fetch(&first, Redirects::SameSite, anywhere).await.unwrap();
+        assert_eq!(found, Fetched::Moved(Url::parse(&other).unwrap()));
+        assert_eq!(other_served.await.unwrap(), 0);
+
+        let (other, _) = site(vec![page.into()]).await;
+        let (first, _) = site(vec![moved_to(&other)]).await;
+        let found = fetch(&first, Redirects::Anywhere, anywhere).await.unwrap();
+        let body = b"hi".to_vec();
+        let content_type = "text/plain".into();
+        assert_eq!(found, Fetched::Page { content_type, body });
+    }
+
     #[tokio::test]
     async fn refuses_loopback_urls() {
+        assert!(fetch_public_on_site("http://127.0.0.1:9/x").await.is_err());
         assert!(fetch_public("http://127.0.0.1:9/x").await.is_err());
         assert!(fetch_public("http://localhost/x").await.is_err());
         assert!(fetch_public("file:///etc/passwd").await.is_err());

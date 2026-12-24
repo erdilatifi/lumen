@@ -99,6 +99,7 @@ impl Action {
             Target::Web(address) => (2, address.as_str(), ""),
             Target::OutsideFile(path) => (3, path.as_str(), ""),
             Target::Service { name, address } => (4, name.as_str(), address.as_str()),
+            Target::ProjectItem { kind, id } => (5, kind.as_str(), id.as_str()),
         };
         let mut hasher = Hasher::new_derive_key("lumen-actions 2026-12-23 action v1");
         hasher.update(&[kind]);
@@ -168,6 +169,12 @@ mod tests {
         let inside = action("a", Target::Project(path("b")), "c");
         let outside = action("a", Target::OutsideFile("b".into()), "c");
         assert_ne!(inside.fingerprint(), outside.fingerprint());
+        let item = Target::ProjectItem {
+            kind: "b".into(),
+            id: "c".into(),
+        };
+        let service = action("a", service("b", "c"), "d");
+        assert_ne!(action("a", item, "d").fingerprint(), service.fingerprint());
     }
 
     #[test]
