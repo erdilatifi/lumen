@@ -510,6 +510,7 @@ async fn a_project_lists_the_connections_it_may_use_with_their_models() {
         goal: String::new(),
         instructions: String::new(),
         llm_policy: LlmPolicy::RemoteAllowed,
+        default_connection_id: None,
     };
     let team = engine
         .store
