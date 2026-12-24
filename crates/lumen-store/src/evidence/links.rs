@@ -210,4 +210,4 @@ fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
