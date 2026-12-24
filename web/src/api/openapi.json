@@ -10,6 +10,46 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/answers/{id}/lineage": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "operationId": "lineage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "for each sentence of a stored answer whether its evidence still holds, why, and the text of its places then and now; only live means supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerLineage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such answer for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/backup": {
       "get": {
         "tags": [
@@ -2552,6 +2592,24 @@
           "not_found"
         ]
       },
+      "AnswerLineage": {
+        "type": "object",
+        "required": [
+          "answer_id",
+          "sentences"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceLineage"
+            }
+          }
+        }
+      },
       "AnswerRequest": {
         "allOf": [
           {
@@ -2736,6 +2794,37 @@
                 "type": "string",
                 "enum": [
                   "job"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answer_id",
+              "sentences",
+              "type"
+            ],
+            "properties": {
+              "answer_id": {
+                "type": "string"
+              },
+              "collection_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sentences": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedSentence"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "answer"
                 ]
               }
             }
@@ -3013,6 +3102,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangedSentence": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "state"
+        ],
+        "properties": {
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string"
+          }
+        }
       },
       "CheckedClaim": {
         "allOf": [
@@ -3779,6 +3884,33 @@
           }
         }
       },
+      "CurrentPlace": {
+        "type": "object",
+        "required": [
+          "revision",
+          "start",
+          "end",
+          "text"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "CurvePoint": {
         "type": "object",
         "required": [
@@ -4196,6 +4328,14 @@
             "minimum": 0
           }
         }
+      },
+      "EvidenceRole": {
+        "type": "string",
+        "enum": [
+          "support",
+          "contradict",
+          "context"
+        ]
       },
       "EvidenceShown": {
         "type": "string",
@@ -5079,6 +5219,61 @@
         "properties": {
           "access": {
             "$ref": "#/components/schemas/ProjectAccess"
+          }
+        }
+      },
+      "LinkedPlace": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "uri",
+          "title",
+          "role",
+          "revision",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CurrentPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "role": {
+            "$ref": "#/components/schemas/EvidenceRole"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
           }
         }
       },
@@ -7507,6 +7702,50 @@
           }
         }
       },
+      "SentenceLineage": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "sentence",
+          "state",
+          "places"
+        ],
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPlace"
+            }
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StateReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentence": {
+            "type": "string"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SentenceState"
+          }
+        }
+      },
       "SentenceReport": {
         "type": "object",
         "required": [
@@ -7599,6 +7838,15 @@
             "format": "double"
           }
         }
+      },
+      "SentenceState": {
+        "type": "string",
+        "enum": [
+          "live",
+          "dirty",
+          "withdrawn",
+          "unknown"
+        ]
       },
       "Settings": {
         "type": "object",
@@ -8099,6 +8347,17 @@
         "enum": [
           "confirm",
           "dispute"
+        ]
+      },
+      "StateReason": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "document_changed",
+          "place_changed",
+          "place_vanished",
+          "document_removed",
+          "document_not_valid"
         ]
       },
       "StoredArtefact": {

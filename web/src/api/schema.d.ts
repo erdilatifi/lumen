@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/v1/answers/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup": {
         parameters: {
             query?: never;
@@ -855,6 +871,10 @@ export interface components {
         };
         /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
+        AnswerLineage: {
+            answer_id: string;
+            sentences: components["schemas"]["SentenceLineage"][];
+        };
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
@@ -894,6 +914,12 @@ export interface components {
             status: string;
             /** @enum {string} */
             type: "job";
+        } | {
+            answer_id: string;
+            collection_id?: string | null;
+            sentences: components["schemas"]["ChangedSentence"][];
+            /** @enum {string} */
+            type: "answer";
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -976,6 +1002,10 @@ export interface components {
             sha256: string;
             /** Format: double */
             threshold: number;
+        };
+        ChangedSentence: {
+            sentence_index: number;
+            state: string;
         };
         CheckedClaim: components["schemas"]["ClaimCheck"] & {
             memory?: components["schemas"]["Remembered"] | null;
@@ -1159,6 +1189,13 @@ export interface components {
             display_name: string;
             llm_policy?: components["schemas"]["LlmPolicy"] | null;
         };
+        CurrentPlace: {
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            start: number;
+            text: string;
+        };
         CurvePoint: {
             /** Format: float */
             coverage: number;
@@ -1264,6 +1301,8 @@ export interface components {
             source_start?: number | null;
             start: number;
         };
+        /** @enum {string} */
+        EvidenceRole: "support" | "contradict" | "context";
         /** @enum {string} */
         EvidenceShown: "yes" | "partly" | "no";
         EvidenceSpan: {
@@ -1493,6 +1532,18 @@ export interface components {
         };
         LinkCollection: {
             access: components["schemas"]["ProjectAccess"];
+        };
+        LinkedPlace: {
+            current?: components["schemas"]["CurrentPlace"] | null;
+            document_id: string;
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            role: components["schemas"]["EvidenceRole"];
+            start: number;
+            text?: string | null;
+            title: string;
+            uri: string;
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "ask_each_time" | "no_llm";
@@ -2131,6 +2182,15 @@ export interface components {
             risk?: components["schemas"]["Interval"] | null;
             scope: string;
         };
+        SentenceLineage: {
+            places: components["schemas"]["LinkedPlace"][];
+            reason?: components["schemas"]["StateReason"] | null;
+            sentence: string;
+            sentence_index: number;
+            /** Format: int64 */
+            since?: number | null;
+            state: components["schemas"]["SentenceState"];
+        };
         SentenceReport: {
             backend?: string | null;
             end: number;
@@ -2153,6 +2213,8 @@ export interface components {
             /** Format: double */
             score: number;
         };
+        /** @enum {string} */
+        SentenceState: "live" | "dirty" | "withdrawn" | "unknown";
         Settings: {
             auth_required: boolean;
             calibration: components["schemas"]["Calibration"];
@@ -2290,6 +2352,8 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        /** @enum {string} */
+        StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -2465,6 +2529,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    lineage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description for each sentence of a stored answer whether its evidence still holds, why, and the text of its places then and now; only live means supported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerLineage"];
+                };
+            };
+            /** @description no such answer for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     backup_status: {
         parameters: {
             query?: never;

@@ -13,9 +13,11 @@ use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};
 use crate::new_id;
 
+mod lineage;
 mod links;
 mod older;
 
+pub use lineage::{ChangedAnswer, LinkedDocument};
 pub(crate) use links::{find_places, link_claims};
 pub use older::OLDER_ANSWERS;
 

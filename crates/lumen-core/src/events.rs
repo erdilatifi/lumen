@@ -341,6 +341,17 @@ pub enum AppEvent {
         status: String,
         progress: f64,
     },
+    Answer {
+        answer_id: String,
+        collection_id: Option<String>,
+        sentences: Vec<ChangedSentence>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChangedSentence {
+    pub sentence_index: usize,
+    pub state: String,
 }
 
 impl AppEvent {
@@ -348,6 +359,7 @@ impl AppEvent {
         match self {
             Self::Resync => "resync",
             Self::Job { .. } => "job",
+            Self::Answer { .. } => "answer",
         }
     }
 }
