@@ -9,8 +9,12 @@ use lumen_core::types::{Chunk, Symbol, SymbolKind};
 use lumen_store::Store;
 use regex::Regex;
 
+mod imports;
+use imports::Target;
+
 pub const BODY_CHARS: usize = 1200;
 const MAX_RESOLVED: usize = 2;
+const MAX_NAMED: usize = 64;
 
 fn capped_end(text: &str, start: usize, end: usize) -> usize {
     if end - start <= BODY_CHARS {
@@ -39,6 +43,7 @@ struct Reference {
     name: String,
     owner: Option<String>,
     module: Option<String>,
+    target: Option<Target>,
 }
 
 fn module(declaration: &str, name: &str) -> Option<String> {
@@ -120,32 +125,40 @@ fn owner(symbol: &Symbol, symbols: &[Symbol]) -> Option<String> {
         .map(|s| s.name.clone())
 }
 
-fn references(query: &str, source: &Source, symbols: &[Symbol]) -> Vec<Reference> {
+fn references(
+    query: &str,
+    source: &Source,
+    symbols: &[Symbol],
+    uri: &str,
+    language: Option<&str>,
+) -> Vec<Reference> {
     let query = query.to_lowercase();
     let mut found: Vec<(bool, Reference)> = symbols
         .iter()
         .filter(|s| s.kind != SymbolKind::Item && s.start >= source.start && s.end <= source.end)
         .map(|s| (mentions(&query, &s.name.to_lowercase()), s))
         .filter(|(asked, s)| *asked || s.kind == SymbolKind::Stub)
-        .map(|(asked, s)| {
+        .filter_map(|(asked, s)| {
             let owner = (s.kind == SymbolKind::Stub)
                 .then(|| owner(s, symbols))
                 .flatten();
-            let module = (s.kind == SymbolKind::Use)
-                .then(|| {
-                    let declaration =
-                        char_slice(&source.text, s.start - source.start, s.end - source.start);
-                    module(declaration, &s.name)
-                })
-                .flatten();
-            (
+            let declaration = (s.kind == SymbolKind::Use)
+                .then(|| char_slice(&source.text, s.start - source.start, s.end - source.start));
+            let imported = |d: &str| imports::target(language?, uri, d);
+            Some((
                 asked,
                 Reference {
                     name: s.name.clone(),
                     owner,
-                    module,
+                    module: declaration
+                        .filter(|_| !imports::by_path(language))
+                        .and_then(|d| module(d, &s.name)),
+                    target: match declaration.filter(|_| imports::by_path(language)) {
+                        Some(d) => Some(imported(d)?),
+                        None => None,
+                    },
                 },
-            )
+            ))
         })
         .collect();
     found.sort_by_key(|(asked, _)| !asked);
@@ -207,32 +220,61 @@ type Resolved = (String, u32, Symbol, String);
 fn resolve(
     store: &Store,
     collection_id: &str,
+    language: Option<&str>,
     reference: &Reference,
     sources: &[Source],
 ) -> Result<Option<Resolved>> {
-    if let Some(found) = resolve_named(store, collection_id, reference, sources)? {
+    if let Some(found) = resolve_named(store, collection_id, language, reference, sources)? {
         return Ok(Some(found));
     }
     let files = store.documents_containing(collection_id, &format!(" as {}", reference.name))?;
-    let Some((name, module)) = reexported(&files, &reference.name) else {
-        return Ok(None);
+    let original = match (&reference.target, language) {
+        (Some(target), Some(language)) => {
+            imports::renamed(&files, language, target, &reference.name).map(|(name, target)| {
+                Reference {
+                    name,
+                    owner: None,
+                    module: None,
+                    target: Some(target),
+                }
+            })
+        }
+        _ => reexported(&files, &reference.name).map(|(name, module)| Reference {
+            name,
+            owner: reference.owner.clone(),
+            module,
+            target: None,
+        }),
     };
-    let original = Reference {
-        name,
-        owner: reference.owner.clone(),
-        module,
-    };
-    resolve_named(store, collection_id, &original, sources)
+    match original {
+        Some(original) => resolve_named(store, collection_id, language, &original, sources),
+        None => Ok(None),
+    }
 }
 
 fn resolve_named(
     store: &Store,
     collection_id: &str,
+    language: Option<&str>,
     reference: &Reference,
     sources: &[Source],
 ) -> Result<Option<Resolved>> {
     let mut mapped: Option<Vec<String>> = None;
-    for (document_id, revision, symbol) in store.symbol_bodies(collection_id, &reference.name, 8)? {
+    let mut bodies = match &reference.target {
+        None => store.symbol_bodies(collection_id, &reference.name, language, 8)?,
+        Some(target) => {
+            let mut inside = Vec::new();
+            for body in store.symbol_bodies(collection_id, &reference.name, language, MAX_NAMED)? {
+                let uri = store.document(&body.0)?.map(|d| d.uri);
+                if let Some(rank) = uri.and_then(|uri| target.rank(&uri)) {
+                    inside.push((rank, body));
+                }
+            }
+            inside.sort_by_key(|(rank, _)| *rank);
+            inside.into_iter().map(|(_, body)| body).collect()
+        }
+    };
+    for (document_id, revision, symbol) in bodies.drain(..) {
         if covered(sources, &document_id, &symbol) {
             continue;
         }
@@ -302,15 +344,28 @@ pub fn expand(
             source.chunk_ids.push(extra.id.clone());
             chunks.insert(extra.id.clone(), extra);
         }
-        resolved.extend(references(query, source, &symbols));
+        let Some(document) = store.document(&source.document_id)? else {
+            continue;
+        };
+        let language = document.language;
+        resolved.extend(
+            references(query, source, &symbols, &document.uri, language.as_deref())
+                .into_iter()
+                .map(|r| (language.clone(), r)),
+        );
     }
     let mut added = 0;
-    for reference in resolved {
+    for (language, reference) in resolved {
         if added == MAX_RESOLVED {
             break;
         }
-        let Some((document_id, revision, symbol, text)) =
-            resolve(store, collection_id, &reference, sources)?
+        let Some((document_id, revision, symbol, text)) = resolve(
+            store,
+            collection_id,
+            language.as_deref(),
+            &reference,
+            sources,
+        )?
         else {
             continue;
         };
@@ -474,7 +529,9 @@ mod tests {
                     uri: (*uri).into(),
                     title: (*uri).into(),
                     kind: DocKind::Code,
-                    language: Some("rust".into()),
+                    language: lumen_ingest::load::classify(uri.as_ref())
+                        .and_then(|(_, language)| language)
+                        .map(str::to_string),
                     text: (*text).into(),
                 };
                 let (document, _) = store.upsert_document(&collection.id, &doc).unwrap();
@@ -482,7 +539,7 @@ mod tests {
                     .put_symbols(
                         &document.id,
                         document.revision,
-                        &lumen_ingest::symbols::rust_symbols(text),
+                        &lumen_ingest::symbols::document_symbols(&doc).unwrap(),
                     )
                     .unwrap();
                 Source {
@@ -562,6 +619,134 @@ mod tests {
             expanded(&store, &collection, "what is SseError", &files[5]).len(),
             1
         );
+    }
+
+    #[test]
+    fn a_python_import_resolves_to_the_file_it_names() {
+        let helper =
+            |value: usize| format!("def helper():\n    \"\"\"Helps.\"\"\"\n    return {value}\n");
+        let (near, far, short) = (helper(1), helper(2), "def helper(): return 3\n");
+        let (_dir, store, collection, files) = indexed(&[
+            ("src/app/model.py", &near),
+            ("src/other/model.py", &far),
+            ("src/app/rest.py", short),
+            ("src/app/model.rs", "fn helper() { 4 }\n"),
+            ("src/app/main.py", "from .model import helper\n"),
+            ("src/run.py", "from other.model import (\n    helper,\n)\n"),
+            ("src/net.py", "from requests import helper\n"),
+        ]);
+        let question = "what does helper do";
+        for (from, to) in [(4, 0), (5, 1)] {
+            let sources = expanded(&store, &collection, question, &files[from]);
+            assert_eq!(sources.len(), 2, "{from}");
+            assert_eq!(sources[1].document_id, files[to].document_id);
+        }
+        assert_eq!(expanded(&store, &collection, question, &files[6]).len(), 1);
+    }
+
+    #[test]
+    fn a_typescript_import_resolves_to_the_file_it_names() {
+        let (_dir, store, collection, files) = indexed(&[
+            (
+                "web/src/model.ts",
+                "export const load = () => {\n  return 1;\n};\n",
+            ),
+            (
+                "web/src/lib/api.tsx",
+                "export function load() {\n  return <p>two</p>;\n}\n",
+            ),
+            ("web/src/app.ts", "import { load } from \"./model\";\n"),
+            ("web/src/view.tsx", "import { load } from \"@/lib/api\";\n"),
+            ("web/src/net.ts", "import { load } from \"js-yaml\";\n"),
+        ]);
+        let question = "what does load do";
+        for (from, to) in [(2, 0), (3, 1)] {
+            let sources = expanded(&store, &collection, question, &files[from]);
+            assert_eq!(sources.len(), 2, "{from}");
+            assert_eq!(sources[1].document_id, files[to].document_id);
+        }
+        assert_eq!(expanded(&store, &collection, question, &files[4]).len(), 1);
+    }
+
+    #[test]
+    fn a_renamed_reexport_leads_to_the_original_function() {
+        let (_dir, store, collection, files) = indexed(&[
+            ("pkg/model.py", "def start():\n    return 1\n"),
+            ("pkg/__init__.py", "from .model import start as launch\n"),
+            ("main.py", "from pkg import launch\n"),
+            (
+                "lib/model.ts",
+                "export function start() {\n  return 1;\n}\n",
+            ),
+            (
+                "lib/index.ts",
+                "export { start as launch } from \"./model\";\n",
+            ),
+            ("main.ts", "import { launch } from \"./lib\";\n"),
+        ]);
+        for (from, to) in [(2, 0), (5, 3)] {
+            let sources = expanded(&store, &collection, "what does launch do", &files[from]);
+            assert_eq!(sources.len(), 2, "{from}");
+            assert_eq!(sources[1].document_id, files[to].document_id);
+        }
+    }
+
+    #[test]
+    fn a_method_without_a_body_resolves_to_a_class_of_its_type() {
+        let (_dir, store, collection, files) = indexed(&[
+            (
+                "a.py",
+                "class Check(Protocol):\n    def run(self) -> int: ...\n",
+            ),
+            ("b.py", "class Other:\n    def run(self): return 0\n"),
+            (
+                "c.py",
+                "class Local(Check):\n    def run(self):\n        return 1\n",
+            ),
+            ("a.ts", "interface Check {\n  run(): number;\n}\n"),
+            ("b.ts", "class Other { run() { return 0; } }\n"),
+            (
+                "c.ts",
+                "class Local implements Check {\n  run() {\n    return 1;\n  }\n}\n",
+            ),
+        ]);
+        for (from, to) in [(0, 2), (3, 5)] {
+            let sources = expanded(&store, &collection, "how does it work", &files[from]);
+            assert_eq!(sources.len(), 2, "{from}");
+            assert_eq!(sources[1].document_id, files[to].document_id);
+        }
+    }
+
+    #[test]
+    fn a_rust_import_never_resolves_to_another_language() {
+        let (_dir, store, collection, files) = indexed(&[
+            ("src/model.py", "def helper(): return 1\n"),
+            ("src/main.rs", "use crate::model::helper;\n"),
+        ]);
+        assert_eq!(
+            expanded(&store, &collection, "what does helper do", &files[1]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_python_source_cut_after_its_signature_grows_to_the_body() {
+        let text = "def run(a):\n    \"\"\"Runs.\"\"\"\n    return a + 1\n";
+        for cut in ["def run(a):", "def run(a):\n    \"\"\"Runs.\"\"\""] {
+            let text = if cut.ends_with(':') {
+                text.replace("    \"\"\"Runs.\"\"\"\n", "")
+            } else {
+                text.to_string()
+            };
+            let (_dir, store, collection, files) = indexed(&[("a.py", &text)]);
+            let from = Source {
+                end: cut.len(),
+                text: cut.into(),
+                ..files[0].clone()
+            };
+            let sources = expanded(&store, &collection, "anything", &from);
+            assert!(sources[0].text.ends_with("return a + 1"), "{cut}");
+        }
     }
 
     #[test]
