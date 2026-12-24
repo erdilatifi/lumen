@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::span::{Anchor, Reanchor, reanchor};
+use crate::span::{Anchor, Reanchor, reanchor_at};
+use crate::text::CharMap;
 
 const MAX_LINE_EDITS: usize = 2000;
 const MAX_CHAR_EDITS: usize = 1500;
@@ -232,7 +233,11 @@ impl DiffMap {
 }
 
 pub fn by_anchor(new: &str, anchor: &Anchor, start: usize) -> Remap {
-    match reanchor(new, anchor) {
+    by_anchor_at(new, &CharMap::new(new), anchor, start)
+}
+
+fn by_anchor_at(new: &str, map: &CharMap, anchor: &Anchor, start: usize) -> Remap {
+    match reanchor_at(new, map, anchor) {
         Reanchor::Exact { start: s, end } => placed(s, end, start),
         Reanchor::Fuzzy { start, end } => Remap::Changed {
             start,
@@ -251,11 +256,17 @@ fn placed(start: usize, end: usize, old_start: usize) -> Remap {
     }
 }
 
-fn verbatim_within(new: &str, text: &str, start: usize, end: usize) -> Option<usize> {
-    let window: String = new.chars().skip(start).take(end - start).collect();
-    window
+fn verbatim_within(
+    new: &str,
+    map: &CharMap,
+    text: &str,
+    start: usize,
+    end: usize,
+) -> Option<usize> {
+    let from = map.to_byte(start);
+    new[from..map.to_byte(end)]
         .find(text)
-        .map(|byte| start + window[..byte].chars().count())
+        .map(|byte| map.to_char(from + byte))
 }
 
 pub fn remap(
@@ -265,12 +276,23 @@ pub fn remap(
     start: usize,
     end: usize,
 ) -> Remap {
+    remap_at(diff, new, &CharMap::new(new), anchor, start, end)
+}
+
+fn remap_at(
+    diff: Option<&DiffMap>,
+    new: &str,
+    map: &CharMap,
+    anchor: &Anchor,
+    start: usize,
+    end: usize,
+) -> Remap {
     let Some(diff) = diff else {
-        return by_anchor(new, anchor, start);
+        return by_anchor_at(new, map, anchor, start);
     };
     match diff.span(start, end) {
         Remap::Stale => {
-            let found = by_anchor(new, anchor, start);
+            let found = by_anchor_at(new, map, anchor, start);
             match found.range() {
                 Some((s, e)) if diff.fresh(s, e) => found,
                 _ => Remap::Stale,
@@ -278,10 +300,106 @@ pub fn remap(
         }
         found @ Remap::Changed {
             start: s, end: e, ..
-        } => verbatim_within(new, &anchor.text, s, e)
+        } => verbatim_within(new, map, &anchor.text, s, e)
             .map_or(found, |p| placed(p, p + anchor.text.chars().count(), start)),
         found => found,
     }
+}
+
+pub struct Follower<'a> {
+    diff: Option<DiffMap>,
+    old: &'a str,
+    old_map: CharMap,
+    new: &'a str,
+    new_map: CharMap,
+}
+
+impl<'a> Follower<'a> {
+    pub fn new(old: &'a str, new: &'a str) -> Self {
+        Self {
+            diff: DiffMap::new(old, new),
+            old,
+            old_map: CharMap::new(old),
+            new,
+            new_map: CharMap::new(new),
+        }
+    }
+
+    pub fn anchor(&self, start: usize, end: usize) -> Anchor {
+        Anchor::capture_at(self.new, &self.new_map, start, end)
+    }
+
+    pub fn follow(&self, start: usize, end: usize) -> Remap {
+        let found = self.place(start, end);
+        match found {
+            Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e } => {
+                let (old, new) = (
+                    around(self.old, &self.old_map, start, end),
+                    around(self.new, &self.new_map, s, e),
+                );
+                if old == new {
+                    return found;
+                }
+                Remap::Changed {
+                    start: s,
+                    end: e,
+                    changed: other_text(old.0, new.0) + other_text(old.1, new.1),
+                }
+            }
+            found => found,
+        }
+    }
+
+    fn place(&self, start: usize, end: usize) -> Remap {
+        let diff = self.diff.as_ref();
+        if let Some(found @ (Remap::Exact { .. } | Remap::Moved { .. })) =
+            diff.map(|d| d.span(start, end))
+        {
+            return found;
+        }
+        let anchor = Anchor::capture_at(self.old, &self.old_map, start, end);
+        match remap_at(diff, self.new, &self.new_map, &anchor, start, end) {
+            Remap::Exact { start: s, end: e } | Remap::Moved { start: s, end: e }
+                if !same_neighbour(&anchor, &self.anchor(s, e)) =>
+            {
+                Remap::Stale
+            }
+            found => found,
+        }
+    }
+}
+
+fn ends_sentence(before: &str, after: &str) -> bool {
+    before.ends_with(['.', '!', '?']) && after.starts_with(char::is_whitespace)
+}
+
+fn around<'a>(text: &'a str, map: &CharMap, start: usize, end: usize) -> (&'a str, &'a str) {
+    let (start, end) = (map.to_byte(start), map.to_byte(end));
+    let breaks = |at: usize| text[..at].ends_with('\n') || ends_sentence(&text[..at], &text[at..]);
+    let head = text[..start]
+        .char_indices()
+        .rev()
+        .map(|(at, c)| at + c.len_utf8())
+        .find(|at| breaks(*at))
+        .unwrap_or(0);
+    let tail = text[end..]
+        .char_indices()
+        .map(|(at, _)| end + at)
+        .find(|at| breaks(*at) || text[*at..].starts_with('\n'))
+        .unwrap_or(text.len());
+    (text[head..start].trim_start(), text[end..tail].trim_end())
+}
+
+fn other_text(old: &str, new: &str) -> usize {
+    if old == new {
+        return 0;
+    }
+    old.chars().count().max(new.chars().count())
+}
+
+fn same_neighbour(old: &Anchor, new: &Anchor) -> bool {
+    let same = |a: &str, b: &str| !a.trim().is_empty() && a == b;
+    same(&old.prefix, &new.prefix) || same(&old.suffix, &new.suffix)
 }
 
 #[cfg(test)]
@@ -453,5 +571,86 @@ T
             remap_text(old, new, "Tea is free."),
             Remap::Moved { start: ns, end: ne }
         );
+    }
+
+    fn followed(old: &str, new: &str, part: &str) -> Remap {
+        let (start, end) = find(old, part);
+        Follower::new(old, new).follow(start, end)
+    }
+
+    fn without_a_diff(old: &str, new: &str, part: &str) -> Remap {
+        let (start, end) = find(old, part);
+        Follower {
+            diff: None,
+            ..Follower::new(old, new)
+        }
+        .follow(start, end)
+    }
+
+    #[test]
+    fn follow_keeps_a_place_that_only_shifted() {
+        let new = OLD.replace("# Limits\n", "# Räume 🏠\n\nAdded.\n");
+        let (start, end) = find(&new, "Caches expire hourly.");
+        assert_eq!(
+            followed(OLD, &new, "Caches expire hourly."),
+            Remap::Moved { start, end }
+        );
+    }
+
+    #[test]
+    fn follow_never_returns_a_place_with_other_text() {
+        let new = OLD.replace("thirty", "sixty");
+        assert!(matches!(
+            followed(OLD, &new, "The default timeout is thirty seconds."),
+            Remap::Changed { .. }
+        ));
+        let new = OLD.replace("Caches expire hourly.\n", "");
+        assert_eq!(followed(OLD, &new, "Caches expire hourly."), Remap::Stale);
+    }
+
+    #[test]
+    fn follow_wants_the_rest_of_the_sentence_to_stay() {
+        for (old, new) in [
+            ("The limit is 30", "The limit is 300"),
+            ("The limit is 30", "The limit is 30.5"),
+            ("The limit is 30.", "The limit is 30.5"),
+            ("The limit is 30\n", "The limit is 30 only until 2019\n"),
+            ("The limit is 30\n", "Not: The limit is 30\n"),
+            ("A. The limit is 30, now.", "A. The limit is 30, then."),
+        ] {
+            let kept = "The limit is 30";
+            for found in [followed(old, new, kept), without_a_diff(old, new, kept)] {
+                assert!(
+                    matches!(found, Remap::Changed { .. } | Remap::Stale),
+                    "{new}: {found:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn follow_keeps_a_place_when_only_other_sentences_change() {
+        let old = "Tea is free. The limit is 30. Ask the desk.\nNext line.";
+        let new = "Tea is not free! The limit is 30. Ask nobody.\nOther line.";
+        for part in ["The limit is 30.", "The limit is 30", "limit is"] {
+            let (start, end) = find(new, part);
+            assert_eq!(followed(old, new, part), Remap::Moved { start, end });
+        }
+    }
+
+    #[test]
+    fn a_place_found_by_its_text_alone_needs_a_neighbour_it_had_before() {
+        let rule = "Refunds take 30 days.";
+        let old = format!("In the EU the law is strict. {rule} Ask the desk.");
+        let kept = format!("Totally new opening words here. {rule} Ask the desk.");
+        let (s, e) = find(&kept, rule);
+        assert_eq!(
+            without_a_diff(&old, &kept, rule),
+            Remap::Moved { start: s, end: e }
+        );
+        let other = format!("This was true until 2019: {rule} It no longer is.");
+        assert_eq!(without_a_diff(&old, &other, rule), Remap::Stale);
+        let first = format!("{rule} That ended in 2019.");
+        assert_eq!(without_a_diff(rule, &first, rule), Remap::Stale);
     }
 }
