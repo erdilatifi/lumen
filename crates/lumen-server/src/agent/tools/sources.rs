@@ -103,10 +103,11 @@ impl AgentTool for SearchSources {
         Ok(Proposal {
             target: item("sources", &self.0.project),
             content: content(&search),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         async move { outcome(self.search(&action).await) }.boxed()
     }
 }
@@ -162,10 +163,11 @@ impl AgentTool for ReadSource {
         Ok(Proposal {
             target: item("source", &source),
             content: content(&Start { from_line }),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || self.read(&action)).boxed()
     }
 }

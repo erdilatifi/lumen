@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::{AgentTool, Outcome, Proposal, Start, blocking, content, details, input, item};
 
-const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 500;
 
 #[derive(Debug, Clone)]
@@ -28,6 +28,38 @@ impl ProjectFolder {
             return Err(Error::Invalid("a project folder must be a folder".into()));
         }
         Ok(Self { root })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn writable(&self, path: &str) -> Result<ProjectPath> {
+        match self.resolve(path) {
+            Ok((_, path)) => return Ok(path),
+            Err(Error::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
+        let (folder, inside, name) = match path.rsplit_once('/') {
+            None => (self.root.clone(), String::new(), path),
+            Some((folder, name)) => {
+                let (real, inside) = self.resolve(folder)?;
+                (real, format!("{}/", inside.as_str()), name)
+            }
+        };
+        if !folder.is_dir() {
+            return Err(Error::Forbidden(format!("'{path}' cannot be written")));
+        }
+        plain(&format!("{inside}{name}"))
+    }
+
+    pub fn place(&self, path: &ProjectPath) -> Result<PathBuf> {
+        if self.writable(path.as_str())? != *path {
+            return Err(leads_elsewhere(path));
+        }
+        let mut place = self.root.clone();
+        place.extend(path.as_str().split('/'));
+        Ok(place)
     }
 
     fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
@@ -45,18 +77,24 @@ impl ProjectFolder {
     }
 
     fn unchanged(&self, action: &Action) -> Result<PathBuf> {
-        let Target::Project(path) = action.target() else {
-            return Err(Error::Invalid("not a file of the project".into()));
-        };
+        let path = path_of(action)?;
         let (real, now) = self.resolve(path.as_str())?;
         if now != *path {
-            return Err(Error::Forbidden(format!(
-                "'{}' now leads to another file",
-                path.as_str()
-            )));
+            return Err(leads_elsewhere(path));
         }
         Ok(real)
     }
+}
+
+pub fn path_of(action: &Action) -> Result<&ProjectPath> {
+    match action.target() {
+        Target::Project(path) => Ok(path),
+        _ => Err(Error::Invalid("not a file of the project".into())),
+    }
+}
+
+fn leads_elsewhere(path: &ProjectPath) -> Error {
+    Error::Forbidden(format!("'{}' now leads to another file", path.as_str()))
 }
 
 fn plain(path: &str) -> Result<ProjectPath> {
@@ -68,7 +106,7 @@ fn plain(path: &str) -> Result<ProjectPath> {
     ProjectPath::new(path).map_err(|error| Error::Invalid(format!("'{path}': {error}")))
 }
 
-fn read_file(path: &Path) -> Result<String> {
+pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     if !fs::metadata(path)?.is_file() {
         return Err(Error::Invalid("this is not a file".into()));
     }
@@ -82,7 +120,11 @@ fn read_file(path: &Path) -> Result<String> {
             MAX_FILE_BYTES / (1024 * 1024)
         )));
     }
-    decode_text(&bytes).ok_or_else(|| Error::Invalid("this is not a text file".into()))
+    Ok(bytes)
+}
+
+fn read_file(path: &Path) -> Result<String> {
+    decode_text(&read_bytes(path)?).ok_or_else(|| Error::Invalid("this is not a text file".into()))
 }
 
 pub struct ReadProjectFile(pub ProjectFolder);
@@ -122,10 +164,11 @@ impl AgentTool for ReadProjectFile {
         Ok(Proposal {
             target: Target::Project(path),
             content: content(&Start { from_line }),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || {
             let start: Start = details(&action)?;
             Ok(start.page(&read_file(&self.0.unchanged(&action)?)?))
@@ -205,10 +248,11 @@ impl AgentTool for ListProjectFolder {
         Ok(Proposal {
             target,
             content: Vec::new(),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || self.list(&action)).boxed()
     }
 }

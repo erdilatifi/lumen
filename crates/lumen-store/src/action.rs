@@ -176,15 +176,18 @@ fn action_row(r: &Row) -> rusqlite::Result<ActionRecord> {
     })
 }
 
-fn need_action(conn: &Connection, workspace: &str, id: &str) -> Result<ActionRecord> {
+fn find_action(conn: &Connection, workspace: &str, id: &str) -> Result<Option<ActionRecord>> {
     conn.query_row(
         &format!("{ACTION_SQL} AND id = ?2"),
         [workspace, id],
         action_row,
     )
     .optional()
-    .map_err(db)?
-    .ok_or_else(|| Error::NotFound(format!("action '{id}'")))
+    .map_err(db)
+}
+
+fn need_action(conn: &Connection, workspace: &str, id: &str) -> Result<ActionRecord> {
+    find_action(conn, workspace, id)?.ok_or_else(|| Error::NotFound(format!("action '{id}'")))
 }
 
 impl Store {
@@ -295,6 +298,10 @@ impl Store {
         }
         tx.commit().map_err(db)?;
         Ok(record)
+    }
+
+    pub fn action(&self, workspace: &str, id: &str) -> Result<Option<ActionRecord>> {
+        find_action(&self.read(), workspace, id)
     }
 
     pub fn actions_of_task(&self, workspace: &str, task: &Task) -> Result<Vec<ActionRecord>> {
