@@ -1,8 +1,8 @@
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use crate::logs::Logs;
@@ -25,7 +25,12 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(folders: &Folders, port: u16, log: &Path) -> io::Result<Self> {
+    pub fn start(
+        folders: &Folders,
+        port: u16,
+        log: &Path,
+        silent: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Self> {
         let log = Logs::append(log)?;
         let secret = Secret::new()?;
         let mut child = command(folders, port)?.stderr(log).spawn()?;
@@ -35,11 +40,8 @@ impl Server {
         let (found, address) = channel();
         if let Some(output) = child.stdout.take() {
             std::thread::spawn(move || {
-                for line in BufReader::new(output).lines().map_while(Result::ok) {
-                    if let Ok(address) = line.parse() {
-                        let _ = found.send(address);
-                    }
-                }
+                read_addresses(output, &found);
+                silent();
             });
         }
         Ok(Self {
@@ -73,6 +75,14 @@ impl Server {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+fn read_addresses(output: impl Read, found: &Sender<SocketAddr>) {
+    for line in BufReader::new(output).lines().map_while(Result::ok) {
+        if let Ok(address) = line.parse() {
+            let _ = found.send(address);
+        }
     }
 }
 
@@ -165,5 +175,13 @@ mod tests {
                 "7700"
             ]
         );
+    }
+
+    #[test]
+    fn the_address_is_found_between_other_lines_and_reading_ends_with_the_output() {
+        let (found, addresses) = channel();
+        read_addresses(&b"starting\n127.0.0.1:7700\nready\n"[..], &found);
+        assert_eq!(addresses.try_recv(), Ok("127.0.0.1:7700".parse().unwrap()));
+        assert!(addresses.try_recv().is_err());
     }
 }

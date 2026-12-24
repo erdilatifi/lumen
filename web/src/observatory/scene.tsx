@@ -115,6 +115,7 @@ interface SceneProps {
   focus?: Focus;
   regions?: Uint16Array;
   autoRotate: boolean;
+  awake?: boolean;
   envelope?: boolean;
   cells?: CellShell[];
   threads?: ThreadSource | null;
@@ -612,6 +613,13 @@ function Projector({ at, layerRef, liveRef }: { at: Vec3 | null; layerRef: RefOb
   return null;
 }
 
+function KeepDrawing() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [invalidate]);
+  useFrame(() => invalidate());
+  return null;
+}
+
 const ARCS = [0, 90, 180, 270];
 
 function Reticle() {
@@ -782,6 +790,7 @@ export function Scene(props: SceneProps) {
     <>
       <Canvas
         flat={!props.dark}
+        frameloop="demand"
         tabIndex={0}
         onKeyDown={onKeyDown}
         camera={{ position: start, fov: 50, near: 0.01, far: 50 }}
@@ -789,6 +798,7 @@ export function Scene(props: SceneProps) {
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         aria-label="Three-dimensional map of every chunk in the index. Drag or use the arrow keys to orbit, plus and minus to zoom."
       >
+        {(props.awake ?? true) && <KeepDrawing />}
         {!props.dark && <Paper color="#ffffff" />}
         <Settled live={live}>
           {props.envelope && <Envelope positions={props.positions} styling={props.styling} ink={inkColor} dark={props.dark} />}
