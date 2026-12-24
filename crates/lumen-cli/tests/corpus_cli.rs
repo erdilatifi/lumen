@@ -226,8 +226,11 @@ fn a_certificate_is_issued_aged_by_an_edit_and_withdrawn_by_a_new_prompt() {
     home.ingest();
     let aged = home.status();
     assert!(aged.starts_with("certificate one: aged\n"), "{aged}");
-    assert!(aged.contains("+ 0.0048 of the corpus changed"), "{aged}");
-    home.ok(&check("one"));
+    let notice = "0.0048 of the corpus changed since: the bound is not proven";
+    assert!(!issued.contains("not proven"), "{issued}");
+    assert!(aged.contains(notice), "{aged}");
+    let verdict = home.ok(&check("one"));
+    assert!(verdict.contains(notice), "{verdict}");
 
     home.write("configs/prompts/answer.md", "Answer in one line.");
     let withdrawn = home.status();

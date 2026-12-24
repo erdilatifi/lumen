@@ -187,10 +187,8 @@ impl Lifecycle {
         let within = self.bound <= self.target;
         if !within {
             reasons.push(format!(
-                "bound {:.4} passed the target {:.4} with {:.2}% of the corpus changed",
-                self.bound,
-                self.target,
-                100.0 * self.changed_share
+                "issued bound {:.4} plus changed share {:.4} passed the target {:.4}",
+                self.issued_bound, self.changed_share, self.target
             ));
         }
         if !reasons.is_empty() {
