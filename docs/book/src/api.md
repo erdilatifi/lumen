@@ -35,6 +35,10 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
 | `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
+| `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
+| `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
+| `POST /v1/facts/{id}/confirm`, `POST /v1/facts/{id}/replace` | Confirm a suggestion, or put a new `statement` in the place of an old one, which stays in the list as `replaced`. |
+| `GET /v1/facts/export` | Every fact you may use, with the replaced ones, as a JSON file. |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
@@ -78,6 +82,16 @@ A collection may not be looser than the project it is used in. From strict to lo
 The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+
+## Facts
+
+A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. No answer uses facts yet. Without a `project_id` a fact counts everywhere.
+
+The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confirmed by you, 3 confirmed and supported by a document. A request cannot set it. A fact with the origin `user`, the default, starts at 2. Every other origin (`conversation`, `document`, `tool`, `import`) starts at 1, and sending it again does not raise it. Only `confirm`, a new `statement` in `PATCH`, and `replace` lead to 2. No route leads to 3 yet.
+
+A key uses the facts it made, and a key in group `*` uses all of them. A fact in a project the key may not use is hidden too. Every other fact answers `404`. Changes need the editor role, and every body refuses a field it does not know with `422`.
+
+Forgetting overwrites the text in the database files. It does not change the message or document the fact came from, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
 
 ## Live events
 

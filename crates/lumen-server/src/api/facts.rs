@@ -1,0 +1,296 @@
+use std::sync::Arc;
+
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderName, StatusCode, header};
+use axum::{Extension, Json};
+use lumen_core::{Error, now_ms};
+use lumen_store::{
+    Fact, FactChange, FactFilter, FactKind, FactOrigin, FactScope, FactStatus, ForgottenFacts,
+    LOCAL_WORKSPACE, NewFact, Role,
+};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::error::{ApiError, ApiResult, Problem};
+use super::projects::present;
+use crate::access::Caller;
+use crate::engine::Engine;
+
+const EXPORT_VERSION: u32 = 1;
+const EXPORT_NAME: &str = "attachment; filename=\"lumen-memory.json\"";
+
+type S = State<Arc<Engine>>;
+type C = Extension<Caller>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListQuery {
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub everywhere: bool,
+    pub kind: Option<FactKind>,
+    pub level: Option<u8>,
+    pub origin: Option<FactOrigin>,
+    pub status: Option<FactStatus>,
+    pub q: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateFact {
+    pub statement: String,
+    #[serde(default)]
+    pub kind: FactKind,
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub origin: FactOrigin,
+    pub valid_from: Option<i64>,
+    pub expires_at: Option<i64>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CorrectFact {
+    pub statement: Option<String>,
+    pub kind: Option<FactKind>,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub project_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub valid_from: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub expires_at: Option<Option<i64>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplaceFact {
+    pub statement: String,
+    pub kind: Option<FactKind>,
+    pub valid_from: Option<i64>,
+    pub expires_at: Option<i64>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct FactExport {
+    pub version: u32,
+    pub exported_at: i64,
+    pub facts: Vec<Fact>,
+}
+
+impl Engine {
+    fn readable_facts(&self, caller: &Caller, filter: &FactFilter) -> ApiResult<Vec<Fact>> {
+        let projects = self.readable_projects(caller)?;
+        let mut facts = self.store.facts(LOCAL_WORKSPACE, filter)?;
+        facts.retain(|fact| {
+            caller.owns(&fact.created_by)
+                && fact
+                    .project_id
+                    .as_ref()
+                    .is_none_or(|id| projects.iter().any(|p| &p.id == id))
+        });
+        Ok(facts)
+    }
+
+    fn writable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
+        let missing = || Error::NotFound(format!("fact '{id}'"));
+        let fact = self
+            .store
+            .fact(LOCAL_WORKSPACE, id)?
+            .filter(|fact| caller.owns(&fact.created_by))
+            .ok_or_else(missing)?;
+        if let Some(project) = &fact.project_id {
+            self.readable_project(caller, project)
+                .map_err(|_| missing())?;
+        }
+        caller.require(Role::Editor)?;
+        Ok(fact)
+    }
+}
+
+#[utoipa::path(get, path = "/v1/facts",
+    params(("project_id" = Option<String>, Query, description = "only facts of this project"),
+        ("everywhere" = Option<bool>, Query, description = "only facts that belong to no project; not together with `project_id`"),
+        ("kind" = Option<FactKind>, Query),
+        ("level" = Option<u8>, Query, description = "0 observed, 1 suggested, 2 confirmed, 3 confirmed and supported by a document"),
+        ("origin" = Option<FactOrigin>, Query),
+        ("status" = Option<FactStatus>, Query, description = "every status when left out, also replaced facts"),
+        ("q" = Option<String>, Query, description = "part of the statement, in any case")),
+    responses((status = 200, description = "the facts this caller may use, last changed first", body = Vec<Fact>),
+        (status = 400, description = "an unknown filter, or a value a filter cannot have", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn list_facts(
+    State(e): S,
+    Extension(caller): C,
+    Query(query): Query<ListQuery>,
+) -> ApiResult<Json<Vec<Fact>>> {
+    let scope = match (query.project_id, query.everywhere) {
+        (Some(_), true) => {
+            return Err(ApiError::bad_request(
+                "`project_id` and `everywhere` cannot be used together",
+            ));
+        }
+        (Some(id), false) => Some(FactScope::Project(e.readable_project(&caller, &id)?.id)),
+        (None, true) => Some(FactScope::Everywhere),
+        (None, false) => None,
+    };
+    let filter = FactFilter {
+        scope,
+        kind: query.kind,
+        level: query.level,
+        origin: query.origin,
+        status: query.status,
+        search: query.q,
+    };
+    Ok(Json(e.readable_facts(&caller, &filter)?))
+}
+
+#[utoipa::path(post, path = "/v1/facts", request_body = CreateFact,
+    responses((status = 201, description = "remembered; confirmed when the origin is `user`, a suggestion for every other origin", body = Fact),
+        (status = 200, description = "the same statement is already there and was not changed, its level included", body = Fact),
+        (status = 400, description = "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the project is archived", body = Problem),
+        (status = 422, description = "an unknown field, a missing one, or a value a field cannot have", body = Problem)))]
+pub async fn create_fact(
+    State(e): S,
+    Extension(caller): C,
+    Json(body): Json<CreateFact>,
+) -> ApiResult<(StatusCode, Json<Fact>)> {
+    if let Some(project) = &body.project_id {
+        e.readable_project(&caller, project)?;
+    }
+    caller.require(Role::Editor)?;
+    let new = NewFact {
+        project_id: body.project_id,
+        kind: body.kind,
+        statement: body.statement,
+        origin: body.origin,
+        valid_from: body.valid_from,
+        expires_at: body.expires_at,
+        ..NewFact::default()
+    };
+    let (fact, created) = e
+        .store
+        .remember_fact(LOCAL_WORKSPACE, &new, &caller.principal())?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(fact)))
+}
+
+#[utoipa::path(patch, path = "/v1/facts/{id}", params(("id" = String, Path)), request_body = CorrectFact,
+    responses((status = 200, description = "changed in place; a new statement counts as confirmed and is no longer supported by a document", body = Fact),
+        (status = 400, description = "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact or project this caller may use", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked, another one already says this, or the project is archived", body = Problem),
+        (status = 422, description = "an unknown field, or a value a field cannot have", body = Problem)))]
+pub async fn correct_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(body): Json<CorrectFact>,
+) -> ApiResult<Json<Fact>> {
+    let fact = e.writable_fact(&caller, &id)?;
+    if let Some(Some(project)) = &body.project_id {
+        e.readable_project(&caller, project)?;
+    }
+    let change = FactChange {
+        project_id: body.project_id,
+        kind: body.kind,
+        statement: body.statement,
+        valid_from: body.valid_from,
+        expires_at: body.expires_at,
+    };
+    let by = caller.principal();
+    Ok(Json(e.store.correct_fact(
+        LOCAL_WORKSPACE,
+        &fact.id,
+        &change,
+        &by,
+    )?))
+}
+
+#[utoipa::path(post, path = "/v1/facts/{id}/confirm", params(("id" = String, Path)),
+    responses((status = 200, description = "confirmed; a fact that was confirmed before is not changed", body = Fact),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact this caller may use", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked, or has expired", body = Problem)))]
+pub async fn confirm_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Fact>> {
+    let fact = e.writable_fact(&caller, &id)?;
+    let by = caller.principal();
+    Ok(Json(e.store.confirm_fact(
+        LOCAL_WORKSPACE,
+        &fact.id,
+        &by,
+    )?))
+}
+
+#[utoipa::path(post, path = "/v1/facts/{id}/replace", params(("id" = String, Path)), request_body = ReplaceFact,
+    responses((status = 201, description = "the new fact, in the same project; the old one stays in the history as `replaced`", body = Fact),
+        (status = 400, description = "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact this caller may use", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked before, one already says this, or the project is archived", body = Problem),
+        (status = 422, description = "an unknown field, a missing one, or a value a field cannot have", body = Problem)))]
+pub async fn replace_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(body): Json<ReplaceFact>,
+) -> ApiResult<(StatusCode, Json<Fact>)> {
+    let old = e.writable_fact(&caller, &id)?;
+    let new = NewFact {
+        project_id: old.project_id,
+        kind: body.kind.unwrap_or(old.kind),
+        statement: body.statement,
+        origin: FactOrigin::User,
+        valid_from: body.valid_from,
+        expires_at: body.expires_at,
+        ..NewFact::default()
+    };
+    let by = caller.principal();
+    let fact = e.store.replace_fact(LOCAL_WORKSPACE, &old.id, &new, &by)?;
+    Ok((StatusCode::CREATED, Json(fact)))
+}
+
+#[utoipa::path(delete, path = "/v1/facts/{id}", params(("id" = String, Path)),
+    responses((status = 200, description = "the fact and every earlier one it replaced are gone; `log_cleaned` is false when another program was reading the database, and the text then leaves the log file later", body = ForgottenFacts),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact this caller may use", body = Problem)))]
+pub async fn forget_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ForgottenFacts>> {
+    let fact = e.writable_fact(&caller, &id)?;
+    let forgotten =
+        tokio::task::spawn_blocking(move || e.store.forget_fact(LOCAL_WORKSPACE, &fact.id))
+            .await
+            .map_err(|_| Error::Storage("forgetting stopped before it was done".into()))??;
+    Ok(Json(forgotten))
+}
+
+#[utoipa::path(get, path = "/v1/facts/export",
+    responses((status = 200, description = "every fact this caller may use, with its history, as a file", body = FactExport)))]
+pub async fn export_facts(
+    State(e): S,
+    Extension(caller): C,
+) -> ApiResult<([(HeaderName, &'static str); 1], Json<FactExport>)> {
+    let export = FactExport {
+        version: EXPORT_VERSION,
+        exported_at: now_ms(),
+        facts: e.readable_facts(&caller, &FactFilter::default())?,
+    };
+    Ok(([(header::CONTENT_DISPOSITION, EXPORT_NAME)], Json(export)))
+}

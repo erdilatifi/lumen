@@ -1,0 +1,354 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use lumen_core::config::PipelineConfig;
+use lumen_server::{Engine, ServerConfig};
+use lumen_store::{DEFAULT_PROJECT, Role};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+fn engine(dir: &Path) -> Arc<Engine> {
+    let mut pipeline = PipelineConfig {
+        embedder: "hash-256".into(),
+        ..PipelineConfig::default()
+    };
+    pipeline.verify.model = "lexical".into();
+    pipeline.rerank.model = "lexical".into();
+    Engine::new(ServerConfig {
+        data_dir: dir.to_path_buf(),
+        configs_dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs"),
+        models_dir: dir.join("models"),
+        web_dir: None,
+        pipeline,
+        providers: Vec::new(),
+        vector_backend: "flat".into(),
+        qdrant_url: None,
+        require_auth: false,
+        rate_per_minute: 60_000,
+        latency_budget_ms: 20_000,
+        no_llm: true,
+        verify_open: false,
+        verify_limits: lumen_verify::Limits::default(),
+        glossary: Default::default(),
+        sampling: Default::default(),
+        capture_verify: true,
+        retention_days: 90,
+        review: Default::default(),
+        consolidation: Default::default(),
+    })
+    .unwrap()
+}
+
+fn key(engine: &Engine, name: &str, groups: &[&str], role: Role) -> String {
+    let key = lumen_server::api::guard::generate_key();
+    let hash = lumen_server::api::guard::hash_key(&key);
+    let groups: Vec<String> = groups.iter().map(|g| g.to_string()).collect();
+    engine
+        .store
+        .insert_api_key(name, &key[..12], &hash, &groups, Some(role))
+        .unwrap();
+    key
+}
+
+async fn call(
+    engine: &Arc<Engine>,
+    key: Option<&str>,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn ok(e: &Arc<Engine>, key: Option<&str>, method: &str, uri: &str, body: Value) -> Value {
+    let body = (!body.is_null()).then_some(body);
+    let (status, answer) = call(e, key, method, uri, body).await;
+    assert!(status.is_success(), "{method} {uri}: {status} {answer}");
+    answer
+}
+
+async fn remember(e: &Arc<Engine>, key: Option<&str>, body: Value) -> String {
+    let (status, fact) = call(e, key, "POST", "/v1/facts", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{fact}");
+    fact["id"].as_str().unwrap().to_owned()
+}
+
+async fn statements(e: &Arc<Engine>, key: Option<&str>, query: &str) -> Vec<String> {
+    let list = ok(e, key, "GET", &format!("/v1/facts{query}"), Value::Null).await;
+    let mut found: Vec<String> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["statement"].as_str().unwrap().to_owned())
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn a_fact_is_remembered_confirmed_corrected_replaced_and_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let hint = json!({"statement": "Likes tea", "origin": "import", "kind": "preference"});
+    let id = remember(&e, None, hint.clone()).await;
+    let (status, again) = call(&e, None, "POST", "/v1/facts", Some(hint)).await;
+    assert_eq!((status, again["id"].as_str()), (StatusCode::OK, Some(&*id)));
+    assert_eq!(again["level"], 1);
+
+    let uri = format!("/v1/facts/{id}");
+    let fact = ok(&e, None, "POST", &format!("{uri}/confirm"), Value::Null).await;
+    assert_eq!(
+        (&fact["level"], &fact["origin"]),
+        (&json!(2), &json!("import"))
+    );
+
+    let change = json!({"statement": "Likes green tea", "project_id": DEFAULT_PROJECT, "expires_at": 9_000_000_000_000_i64});
+    let fact = ok(&e, None, "PATCH", &uri, change).await;
+    assert_eq!(fact["statement"], "Likes green tea");
+    assert_eq!(fact["project_id"], DEFAULT_PROJECT);
+    let fact = ok(
+        &e,
+        None,
+        "PATCH",
+        &uri,
+        json!({"project_id": null, "expires_at": null}),
+    )
+    .await;
+    assert_eq!(
+        (&fact["project_id"], &fact["expires_at"]),
+        (&Value::Null, &Value::Null)
+    );
+    let fact = ok(
+        &e,
+        None,
+        "PATCH",
+        &uri,
+        json!({"project_id": DEFAULT_PROJECT}),
+    )
+    .await;
+    assert_eq!(fact["project_id"], DEFAULT_PROJECT);
+
+    let next = ok(
+        &e,
+        None,
+        "POST",
+        &format!("{uri}/replace"),
+        json!({"statement": "Likes coffee"}),
+    )
+    .await;
+    assert_eq!(
+        (&next["kind"], &next["project_id"]),
+        (&json!("preference"), &json!(DEFAULT_PROJECT))
+    );
+    assert_eq!(
+        (&next["level"], &next["origin"]),
+        (&json!(2), &json!("user"))
+    );
+    assert_eq!(
+        statements(&e, None, "?status=active").await,
+        ["Likes coffee"]
+    );
+    assert_eq!(
+        statements(&e, None, "?status=replaced").await,
+        ["Likes green tea"]
+    );
+    let (status, _) = call(&e, None, "POST", &format!("{uri}/confirm"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let next = next["id"].as_str().unwrap();
+    let gone = ok(
+        &e,
+        None,
+        "DELETE",
+        &format!("/v1/facts/{next}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(gone["ids"].as_array().unwrap().len(), 2);
+    assert_eq!(gone["log_cleaned"], true);
+    assert!(statements(&e, None, "").await.is_empty());
+    let (status, _) = call(&e, None, "DELETE", &format!("/v1/facts/{next}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn facts_are_narrowed_by_every_filter() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    remember(
+        &e,
+        None,
+        json!({"statement": "Everywhere", "kind": "instruction"}),
+    )
+    .await;
+    remember(
+        &e,
+        None,
+        json!({"statement": "Here", "project_id": DEFAULT_PROJECT, "origin": "tool"}),
+    )
+    .await;
+    for (query, expected) in [
+        ("", vec!["Everywhere", "Here"]),
+        ("?everywhere=true", vec!["Everywhere"]),
+        ("?project_id=default", vec!["Here"]),
+        ("?kind=instruction", vec!["Everywhere"]),
+        ("?level=1", vec!["Here"]),
+        ("?origin=user", vec!["Everywhere"]),
+        ("?status=revoked", vec![]),
+        ("?q=HERE&level=2", vec!["Everywhere"]),
+    ] {
+        assert_eq!(statements(&e, None, query).await, expected, "{query}");
+    }
+    for (query, expected) in [
+        ("?levels=1", 400),
+        ("?origin=nobody", 400),
+        ("?everywhere=true&project_id=default", 400),
+        ("?project_id=none", 404),
+    ] {
+        let (status, _) = call(&e, None, "GET", &format!("/v1/facts{query}"), None).await;
+        assert_eq!(status.as_u16(), expected, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn a_body_with_an_unknown_field_or_a_level_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let id = remember(&e, None, json!({"statement": "Kept"})).await;
+    for extra in ["level", "confirmed_at", "created_by", "typo"] {
+        for (method, uri) in [
+            ("POST", "/v1/facts".to_owned()),
+            ("PATCH", format!("/v1/facts/{id}")),
+            ("POST", format!("/v1/facts/{id}/replace")),
+        ] {
+            let body = json!({"statement": "Changed", extra: 3});
+            let (status, _) = call(&e, None, method, &uri, Some(body)).await;
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{method} {uri} {extra}"
+            );
+        }
+    }
+    assert_eq!(statements(&e, None, "").await, ["Kept"]);
+    let (status, _) = call(
+        &e,
+        None,
+        "POST",
+        "/v1/facts",
+        Some(json!({"statement": " "})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_key_uses_only_its_own_facts_and_a_reader_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let a = key(&e, "a", &["a"], Role::Editor);
+    let b = key(&e, "b", &["b"], Role::Editor);
+    let all = key(&e, "all", &["*"], Role::Admin);
+    let reader = key(&e, "reader", &["*"], Role::Reader);
+    let same = json!({"statement": "Same words"});
+    let of_a = remember(&e, Some(&a), same.clone()).await;
+    let of_b = remember(&e, Some(&b), same.clone()).await;
+    assert_ne!(of_a, of_b);
+    let project = ok(&e, Some(&a), "POST", "/v1/projects", json!({"name": "A"})).await;
+    let project = project["id"].as_str().unwrap();
+    let inside = json!({"statement": "Inside", "project_id": project});
+    remember(&e, Some(&a), inside.clone()).await;
+
+    assert_eq!(statements(&e, Some(&a), "").await, ["Inside", "Same words"]);
+    assert_eq!(statements(&e, Some(&b), "").await, ["Same words"]);
+    assert_eq!(statements(&e, Some(&all), "").await.len(), 3);
+    let export = ok(&e, Some(&b), "GET", "/v1/facts/export", Value::Null).await;
+    assert_eq!(export["facts"].as_array().unwrap().len(), 1);
+    assert_eq!(export["facts"][0]["id"], of_b);
+
+    let changes = |id: &str| {
+        [
+            (
+                "PATCH",
+                format!("/v1/facts/{id}"),
+                Some(json!({"statement": "x"})),
+            ),
+            ("POST", format!("/v1/facts/{id}/confirm"), None),
+            (
+                "POST",
+                format!("/v1/facts/{id}/replace"),
+                Some(json!({"statement": "x"})),
+            ),
+            ("DELETE", format!("/v1/facts/{id}"), None),
+        ]
+    };
+    for (caller, expected) in [(&b, 404), (&reader, 403)] {
+        for (method, uri, body) in changes(&of_a) {
+            let (status, _) = call(&e, Some(caller), method, &uri, body).await;
+            assert_eq!(status.as_u16(), expected, "{method} {uri}");
+        }
+    }
+    let new = "/v1/facts";
+    let (status, _) = call(&e, Some(&reader), "POST", new, Some(same)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(&e, Some(&b), "POST", new, Some(inside)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let list = format!("/v1/facts?project_id={project}");
+    let (status, _) = call(&e, Some(&b), "GET", &list, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let moved = Some(json!({"project_id": project}));
+    let (status, _) = call(&e, Some(&b), "PATCH", &format!("/v1/facts/{of_b}"), moved).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(statements(&e, Some(&a), "").await, ["Inside", "Same words"]);
+}
+
+#[tokio::test]
+async fn a_fact_of_another_workspace_does_not_exist_for_the_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    rusqlite::Connection::open(dir.path().join("lumen.db"))
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO workspaces (id, name, created_by, created_at, updated_at) VALUES ('other', 'Other', 'owner', 1, 1);
+             INSERT INTO facts (id, workspace_id, kind, statement, level, origin, created_by, created_at, updated_at)
+             VALUES ('theirs', 'other', 'fact', 'Theirs', 1, 'tool', 'owner', 1, 1);",
+        )
+        .unwrap();
+    assert!(statements(&e, None, "").await.is_empty());
+    let export = ok(&e, None, "GET", "/v1/facts/export", Value::Null).await;
+    assert!(export["facts"].as_array().unwrap().is_empty());
+    for (method, uri, body) in [
+        ("PATCH", "/v1/facts/theirs", Some(json!({"statement": "x"}))),
+        ("POST", "/v1/facts/theirs/confirm", None),
+        (
+            "POST",
+            "/v1/facts/theirs/replace",
+            Some(json!({"statement": "x"})),
+        ),
+        ("DELETE", "/v1/facts/theirs", None),
+    ] {
+        let (status, _) = call(&e, None, method, uri, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+}
