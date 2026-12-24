@@ -511,6 +511,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | https://crates.io/crates/miniz_oxide/0.8.9 |
 | mio | 1.2.6 | MIT | https://crates.io/crates/mio/1.2.6 |
 | muda | 0.22.3 | Apache-2.0 OR MIT | https://crates.io/crates/muda/0.22.3 |
+| notify-rust | 4.19.1 | MIT OR Apache-2.0 | https://crates.io/crates/notify-rust/4.19.1 |
 | option-ext | 0.2.0 | MPL-2.0 | https://crates.io/crates/option-ext/0.2.0 |
 | pango | 0.22.9 | MIT | https://crates.io/crates/pango/0.22.9 |
 | pango-sys | 0.22.11 | MIT | https://crates.io/crates/pango-sys/0.22.11 |
@@ -520,6 +521,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | png | 0.18.1 | MIT OR Apache-2.0 | https://crates.io/crates/png/0.18.1 |
 | polling | 3.12.0 | Apache-2.0 OR MIT | https://crates.io/crates/polling/3.12.0 |
 | quick-xml | 0.42.0 | MIT | https://crates.io/crates/quick-xml/0.42.0 |
+| rand | 0.10.5 | MIT OR Apache-2.0 | https://crates.io/crates/rand/0.10.5 |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://crates.io/crates/raw-window-handle/0.6.2 |
 | regex | 1.13.2 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.13.2 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.19 |
@@ -543,10 +545,12 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | tauri | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri/2.13.1 |
 | tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-dialog/2.9.0 |
 | tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-fs/2.8.0 |
+| tauri-plugin-notification | 2.8.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-notification/2.8.1 |
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-plugin-single-instance/2.5.5 |
 | tauri-runtime | 2.13.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime/2.13.1 |
 | tauri-runtime-wry | 2.14.0 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-runtime-wry/2.14.0 |
 | tauri-utils | 2.11.1 | Apache-2.0 OR MIT | https://crates.io/crates/tauri-utils/2.11.1 |
+| tauri-winrt-notification | 0.8.1 | MIT OR Apache-2.0 | https://crates.io/crates/tauri-winrt-notification/0.8.1 |
 | tokio | 1.55.0 | MIT | https://crates.io/crates/tokio/1.55.0 |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml/1.2.3+spec-1.1.0 |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0 |

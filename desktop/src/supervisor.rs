@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 
 use crate::crash;
+use crate::desk::Desk;
 use crate::logs::Logs;
+use crate::notices::Notice;
 use crate::pages;
 use crate::restarts::Restarts;
 use crate::server::{Folders, Server};
@@ -19,36 +21,51 @@ const LEAVE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 const STARTING: Duration = Duration::from_millis(20);
 const WATCHING: Duration = Duration::from_millis(500);
+const CALM: Duration = Duration::from_secs(5);
 const LOCAL_PAGE: &str = if cfg!(windows) {
     "http://tauri.localhost/index.html"
 } else {
     "tauri://localhost/index.html"
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Signal {
+    Stop,
+    ServerSilent,
+}
+
 pub struct Supervisor {
-    stop: Sender<()>,
+    signals: Sender<Signal>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Supervisor {
-    pub fn start(app: AppHandle, folders: Folders, logs: Logs, session: Session) -> Self {
-        let (stop, stopped) = channel();
+    pub fn start(
+        app: AppHandle,
+        folders: Folders,
+        logs: Logs,
+        session: Session,
+        desk: Desk,
+    ) -> Self {
+        let (signals, received) = channel();
         let keeper = Keeper {
             app,
             folders,
             logs,
             session,
-            stopped,
+            desk,
+            signals: signals.clone(),
+            received,
         };
         let thread = std::thread::spawn(move || keeper.run());
         Self {
-            stop,
+            signals,
             thread: Mutex::new(Some(thread)),
         }
     }
 
     pub fn stop(&self) {
-        let _ = self.stop.send(());
+        let _ = self.signals.send(Signal::Stop);
         if let Ok(mut thread) = self.thread.lock()
             && let Some(thread) = thread.take()
         {
@@ -62,7 +79,9 @@ struct Keeper {
     folders: Folders,
     logs: Logs,
     session: Session,
-    stopped: Receiver<()>,
+    desk: Desk,
+    signals: Sender<Signal>,
+    received: Receiver<Signal>,
 }
 
 impl Keeper {
@@ -78,18 +97,27 @@ impl Keeper {
                 break;
             }
             self.leave_web_app();
-            if !left_server_page(&self.session, &self.stopped, LEAVE_LIMIT) {
+            if !left_server_page(&self.session, &self.received, LEAVE_LIMIT) {
                 return;
             }
         }
         self.logs.note("gave up");
         self.show_failure();
+        self.desk.tell(Notice::Stopped);
     }
 
     fn keep_one_server(&self) -> Option<Duration> {
         let port_file = self.folders.data.join("desktop-port");
         let log = self.logs.server();
-        let started = Server::start(&self.folders, free_saved_port(&port_file), &log);
+        let signals = self.signals.clone();
+        let started = Server::start(
+            &self.folders,
+            free_saved_port(&port_file),
+            &log,
+            move || {
+                let _ = signals.send(Signal::ServerSilent);
+            },
+        );
         let mut server = match started {
             Ok(server) => server,
             Err(error) => {
@@ -101,11 +129,14 @@ impl Keeper {
             .note(&format!("server started pid={}", server.pid()));
         let launched = Instant::now();
         let mut ready = None::<Instant>;
+        let mut wait = STARTING;
         loop {
-            if self.stopped.recv_timeout(pause(ready)) != Err(RecvTimeoutError::Timeout) {
+            let received = self.received.recv_timeout(wait);
+            if stops(received) {
                 server.stop();
                 return None;
             }
+            wait = next_wait(wait, received.is_ok(), ready.is_some());
             if ready.is_none() {
                 if let Some(address) = server.address() {
                     ready = Some(Instant::now());
@@ -113,6 +144,7 @@ impl Keeper {
                         .note(&format!("server listening http://{address}"));
                     let _ = std::fs::write(&port_file, address.port().to_string());
                     self.session.open(address, server.secret());
+                    self.desk.wake();
                     self.show_web_app(address);
                 } else if launched.elapsed() > START_LIMIT {
                     self.logs.note("server did not listen in time");
@@ -158,14 +190,27 @@ impl Keeper {
     }
 }
 
-fn pause(ready: Option<Instant>) -> Duration {
-    ready.map_or(STARTING, |_| WATCHING)
+fn stops(received: Result<Signal, RecvTimeoutError>) -> bool {
+    !matches!(
+        received,
+        Ok(Signal::ServerSilent) | Err(RecvTimeoutError::Timeout)
+    )
 }
 
-fn left_server_page(session: &Session, stopped: &Receiver<()>, limit: Duration) -> bool {
+fn next_wait(wait: Duration, signalled: bool, ready: bool) -> Duration {
+    if !ready {
+        STARTING
+    } else if signalled {
+        POLL
+    } else {
+        (wait * 2).clamp(WATCHING, CALM)
+    }
+}
+
+fn left_server_page(session: &Session, received: &Receiver<Signal>, limit: Duration) -> bool {
     let asked = Instant::now();
     while session.shows_server_page() && asked.elapsed() < limit {
-        if stopped.recv_timeout(POLL) != Err(RecvTimeoutError::Timeout) {
+        if stops(received.recv_timeout(POLL)) {
             return false;
         }
     }
@@ -186,8 +231,8 @@ mod tests {
 
     #[test]
     fn the_window_looks_often_while_the_server_starts_and_rarely_afterwards() {
-        assert!(pause(None) <= Duration::from_millis(20));
-        assert!(pause(Some(Instant::now())) >= Duration::from_millis(500));
+        assert!(next_wait(STARTING, false, false) <= Duration::from_millis(20));
+        assert!(next_wait(STARTING, false, true) >= Duration::from_millis(500));
     }
 
     #[test]
@@ -211,7 +256,25 @@ mod tests {
         loads.join().unwrap();
 
         session.loading(&server);
-        stop.send(()).unwrap();
+        let asked = Instant::now();
+        stop.send(Signal::ServerSilent).unwrap();
+        stop.send(Signal::Stop).unwrap();
         assert!(!left_server_page(&session, &stopped, LEAVE_LIMIT));
+        assert!(asked.elapsed() < LEAVE_LIMIT);
+    }
+
+    #[test]
+    fn a_running_server_is_looked_at_rarely_until_its_output_ends() {
+        let mut wait = POLL;
+        for _ in 0..10 {
+            wait = next_wait(wait, false, true);
+        }
+        assert_eq!(wait, CALM);
+        assert_eq!(next_wait(wait, true, true), POLL);
+        assert_eq!(next_wait(wait, true, false), STARTING);
+        assert!(!stops(Ok(Signal::ServerSilent)));
+        assert!(!stops(Err(RecvTimeoutError::Timeout)));
+        assert!(stops(Ok(Signal::Stop)));
+        assert!(stops(Err(RecvTimeoutError::Disconnected)));
     }
 }
