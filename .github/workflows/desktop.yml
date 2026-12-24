@@ -92,7 +92,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev xvfb dbus-x11
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11 \
+            python3-gi gir1.2-glib-2.0 libxtst6
       - name: Web app
         working-directory: web
         shell: bash
@@ -117,3 +118,11 @@ jobs:
       - name: Kill the server, kill the window
         if: runner.os == 'Linux'
         run: xvfb-run -a dbus-run-session -- python3 desktop/proof.py target/debug/lumen-desktop
+      - name: Hide to the tray, quit from it, and do without it
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dbus-run-session -- /usr/bin/python3 desktop/tray_proof.py target/debug/lumen-desktop
+      - name: Update while hidden in the tray
+        if: runner.os == 'Linux'
+        run: |
+          LUMEN_UPDATE_KEY="$(printf '11%.0s' $(seq 32))" cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target/keyed
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 desktop/update_proof.py desktop/target/keyed/debug/lumen-desktop
