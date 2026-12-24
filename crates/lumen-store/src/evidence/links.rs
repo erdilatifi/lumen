@@ -189,4 +189,4 @@ pub(crate) fn link_answer(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
