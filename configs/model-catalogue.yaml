@@ -1,0 +1,70 @@
+models:
+  - provider: anthropic
+    model: claude-fable-5-2
+    description: The strongest choice for hard reasoning and long tasks with many steps.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 8
+      output: 40
+    longest_input_tokens: 1000000
+    data_note: Kept for 30 days, unless your organisation has a special agreement. Not used for training without your permission.
+    data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+    checked: 2026-12-23
+    source: https://platform.claude.com/docs/en/models/fable-5-2/overview
+  - provider: anthropic
+    model: claude-opus-5-6
+    description: For long coding and knowledge work. A good first choice for most tasks.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 4
+      output: 20
+    longest_input_tokens: 1000000
+    data_note: Kept for 30 days, unless your organisation has a special agreement. Not used for training without your permission.
+    data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+    checked: 2026-12-23
+    source: https://platform.claude.com/docs/en/models/opus-5-6/overview
+  - provider: anthropic
+    model: claude-opus-5-5
+    description: The earlier Opus model. Still available, replaced by Claude Opus 5.6.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 4
+      output: 20
+    longest_input_tokens: 1000000
+    data_note: Prompts and answers are not kept by default. Not used for training without your permission.
+    data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+    checked: 2026-12-23
+    source: https://platform.claude.com/docs/en/models/opus-5-5/overview
+  - provider: anthropic
+    model: claude-sonnet-5-6
+    description: A balance of speed and quality.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 2
+      output: 10
+    longest_input_tokens: 1000000
+    data_note: Prompts and answers are not kept by default. Not used for training without your permission.
+    data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+    checked: 2026-12-23
+    source: https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+  - provider: anthropic
+    model: claude-haiku-5-5
+    description: The fastest one, for large numbers of small tasks such as sorting and extracting.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 0.10
+      output: 0.50
+      long_input:
+        over_tokens: 100000
+        input: 0.50
+        output: 2.50
+    longest_input_tokens: 1000000
+    data_note: Prompts and answers are not kept by default. Not used for training without your permission.
+    data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
+    checked: 2026-12-23
+    source: https://platform.claude.com/docs/en/models/haiku-5-5/overview

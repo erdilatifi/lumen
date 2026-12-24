@@ -244,6 +244,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_connections"];
+        put?: never;
+        post: operations["add_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_connection"];
+        options?: never;
+        head?: never;
+        patch: operations["change_connection"];
+        trace?: never;
+    };
+    "/v1/connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/conversations": {
         parameters: {
             query?: never;
@@ -596,6 +644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/hidden-collections": {
         parameters: {
             query?: never;
@@ -607,6 +671,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["unlink_hidden_collections"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1117,6 +1197,40 @@ export interface components {
         };
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
+        Connection: {
+            base_url?: string | null;
+            capabilities: Record<string, never>;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            label: string;
+            /** Format: int64 */
+            last_checked_at?: number | null;
+            method: components["schemas"]["ConnectionMethod"];
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
+        ConnectionChangeBody: {
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionMethod: "sign_in" | "api_key" | "local" | "external_program";
+        ConnectionRemoved: {
+            notice?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionStatus: "unchecked" | "working" | "failed";
+        ConnectionView: components["schemas"]["Connection"] & {
+            model?: string | null;
+            notice?: string | null;
+            problem?: string | null;
+        };
         Conversation: {
             /** Format: int64 */
             created_at: number;
@@ -1537,6 +1651,12 @@ export interface components {
         MessageRole: "user" | "assistant";
         /** @enum {string} */
         MessageStatus: "done" | "streaming" | "stopped" | "failed";
+        ModelOffer: {
+            local: boolean;
+            model: string;
+            name: string;
+            provider: string;
+        };
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -1545,6 +1665,13 @@ export interface components {
             labels: number;
             notice?: string | null;
             state: string;
+        };
+        NewConnectionBody: {
+            base_url?: string | null;
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+            provider: string;
         };
         Options: {
             assurance?: string | null;
@@ -1719,6 +1846,14 @@ export interface components {
             collections: components["schemas"]["ProjectCollection"][];
             hidden: number;
         };
+        ProjectConnection: {
+            id: string;
+            label: string;
+            local: boolean;
+            model: string;
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+        };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
         ProjectionDocument: {
@@ -1754,6 +1889,11 @@ export interface components {
             trace_id: string;
             /** @enum {string} */
             type: "retrieval";
+        } | {
+            message: string;
+            next?: components["schemas"]["ModelOffer"] | null;
+            /** @enum {string} */
+            type: "model_failed";
         } | {
             text: string;
             /** @enum {string} */
@@ -2956,6 +3096,163 @@ export interface operations {
             };
         };
     };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"][];
+                };
+            };
+        };
+    };
+    add_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnectionBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionRemoved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionChangeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_conversations: {
         parameters: {
             query?: {
@@ -4008,6 +4305,37 @@ export interface operations {
             };
         };
     };
+    project_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     unlink_hidden_collections: {
         parameters: {
             query?: never;
@@ -4036,6 +4364,35 @@ export interface operations {
                 };
             };
             /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    project_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOffer"][];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

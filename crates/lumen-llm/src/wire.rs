@@ -2,6 +2,7 @@ mod write;
 
 use lumen_core::Result;
 use reqwest::RequestBuilder;
+use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -10,6 +11,7 @@ use crate::content::Tools;
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const AZURE_API_VERSION: &str = "2024-10-21";
+pub(crate) const CUT_AT_LIMIT: &str = "answer cut at the token limit";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -56,9 +58,9 @@ impl ProviderKind {
         };
         match self {
             Self::Openai | Self::Ollama => request.bearer_auth(key),
-            Self::Anthropic => request.header("x-api-key", key),
-            Self::Gemini => request.header("x-goog-api-key", key),
-            Self::Azure => request.header("api-key", key),
+            Self::Anthropic => key_header(request, "x-api-key", key),
+            Self::Gemini => key_header(request, "x-goog-api-key", key),
+            Self::Azure => key_header(request, "api-key", key),
         }
     }
 
@@ -182,11 +184,19 @@ impl ProviderKind {
                 Some(Stop::Complete)
             }
             "tool_use" | "tool_calls" | "pause_turn" => Some(Stop::Complete),
-            "length" | "max_tokens" | "MAX_TOKENS" => {
-                Some(Stop::Cut("answer cut at the token limit".into()))
-            }
+            "length" | "max_tokens" | "MAX_TOKENS" => Some(Stop::Cut(CUT_AT_LIMIT.into())),
             other => Some(Stop::Cut(format!("answer cut: {}", other.to_lowercase()))),
         }
+    }
+}
+
+fn key_header(request: RequestBuilder, name: &str, key: &str) -> RequestBuilder {
+    match HeaderValue::from_str(key) {
+        Ok(mut value) => {
+            value.set_sensitive(true);
+            request.header(name, value)
+        }
+        Err(_) => request.header(name, key),
     }
 }
 

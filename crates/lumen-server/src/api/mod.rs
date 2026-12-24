@@ -1,5 +1,6 @@
 pub mod backup;
 pub mod certify;
+pub mod connections;
 pub mod conversations;
 pub mod error;
 pub mod events;
@@ -44,6 +45,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         backup::export_everything,
         backup::prepare_restore,
         backup::cancel_restore,
+        connections::list_connections,
+        connections::add_connection,
+        connections::change_connection,
+        connections::remove_connection,
+        connections::test_connection,
+        connections::project_models,
+        connections::project_connections,
         list_collections,
         create_collection,
         get_collection,
@@ -367,6 +375,24 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/backup/restore",
             post(backup::prepare_restore).delete(backup::cancel_restore),
         )
+        .route(
+            "/v1/connections",
+            get(connections::list_connections).post(connections::add_connection),
+        )
+        .route(
+            "/v1/connections/{id}",
+            axum::routing::patch(connections::change_connection)
+                .delete(connections::remove_connection),
+        )
+        .route(
+            "/v1/connections/{id}/test",
+            post(connections::test_connection),
+        )
+        .route("/v1/projects/{id}/models", get(connections::project_models))
+        .route(
+            "/v1/projects/{id}/connections",
+            get(connections::project_connections),
+        )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
         .route("/v1/models", get(openai::models))
@@ -447,6 +473,7 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
+    crate::connections::spawn(engine.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }

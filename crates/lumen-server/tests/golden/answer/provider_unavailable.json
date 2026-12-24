@@ -83,6 +83,10 @@
       "type": "retrieval"
     },
     {
+      "message": "mock: The provider has a problem right now. Test again in a few minutes. (HTTP 503)",
+      "type": "model_failed"
+    },
+    {
       "text": "Lifetimes ",
       "type": "token"
     },
