@@ -512,8 +512,11 @@ impl<'a> Tracked<'a> {
 
     fn advance(&mut self, next: ActionState, by: Option<&str>, note: &str) -> Result<()> {
         if next == ActionState::Unknown {
-            locked(&self.agent.permissions)
-                .outcome_is_unknown(&self.record.task, self.record.fingerprint);
+            locked(&self.agent.permissions).outcome_is_unknown(
+                &self.record.task,
+                &self.record.tool,
+                &self.record.target,
+            );
         }
         self.record = self.agent.store.advance_action(
             &self.agent.workspace,

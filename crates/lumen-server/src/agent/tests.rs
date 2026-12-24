@@ -776,7 +776,7 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
                 ("open_page", r#"{"to":"https://site.example/"}"#),
                 ("write_note", r#"{"to":"approved.md","text":"x"}"#),
                 ("write_note", r#"{"to":"third.md"}"#),
-                ("write_note", NOTE),
+                ("write_note", r#"{"to":"note.md","text":"x changed"}"#),
             ],
         ),
         says("ok"),
