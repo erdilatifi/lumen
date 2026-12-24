@@ -8,7 +8,7 @@ export const LIVE_BUILD = "node_modules/.tmp/live-build";
 const REPLAY = "public/replay";
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
-export type Route = (request: { method: string; path: string; body: unknown }) => { status?: number; json?: unknown } | undefined;
+export type Route = (request: { method: string; path: string; query: URLSearchParams; body: unknown }) => { status?: number; json?: unknown } | undefined;
 
 async function readBody(request: IncomingMessage): Promise<unknown> {
   const parts: Buffer[] = [];
@@ -38,7 +38,7 @@ export async function startLocalServer(route: Route) {
     [`GET /v1/collections/${collection.id}/documents`]: manifest.documents[collection.id] ?? manifest.documents[collection.name],
   };
   const server = createServer(async (request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
+    const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
     const name = `${request.method} ${pathname}`;
     if (!pathname.startsWith("/v1/") && pathname !== "/health") return sendApp(pathname, response);
     requests.push(name);
@@ -47,7 +47,7 @@ export async function startLocalServer(route: Route) {
       const file = `${projection[1]}.pca.${projection[2] ? "json" : "bin"}`;
       return response.writeHead(200).end(await readFile(join(REPLAY, "projections", file)));
     }
-    const answer = route({ method: request.method ?? "GET", path: pathname, body: await readBody(request) }) ?? (name in recorded ? { json: recorded[name] } : { status: 404, json: { title: "not found" } });
+    const answer = route({ method: request.method ?? "GET", path: pathname, query: searchParams, body: await readBody(request) }) ?? (name in recorded ? { json: recorded[name] } : { status: 404, json: { title: "not found" } });
     response.writeHead(answer.status ?? 200, { "content-type": "application/json" });
     return response.end(answer.json === undefined ? undefined : JSON.stringify(answer.json));
   });
