@@ -447,6 +447,7 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
+    crate::capture::link_older_answers(engine.store.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }

@@ -1,6 +1,7 @@
-use std::sync::Arc;
-
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::time::Duration;
 
 use lumen_core::events::{CheckedClaim, ClaimCheck, ClaimStatus, Remembered, StageTimings};
 use lumen_core::now_ms;
@@ -18,6 +19,7 @@ use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 
 const LEXICAL: &str = "lexical";
+const BETWEEN_BATCHES: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone)]
 pub struct Lineage {
@@ -81,6 +83,24 @@ impl Capture {
             }
         })
     }
+}
+
+pub fn link_older_answers(store: Arc<Store>) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            let store = store.clone();
+            let linked = tokio::task::spawn_blocking(move || store.link_older_answers()).await;
+            match linked {
+                Ok(Ok(ControlFlow::Continue(()))) => tokio::time::sleep(BETWEEN_BATCHES).await,
+                Ok(Ok(ControlFlow::Break(()))) => return,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "older answers are linked again at the next start");
+                    return;
+                }
+                Err(_) => return,
+            }
+        }
+    })
 }
 
 pub fn model_entry(role: &str, id: &str, sha256: Option<&str>) -> String {
