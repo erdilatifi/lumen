@@ -1,4 +1,5 @@
 use crate::class::Class;
+use std::fmt;
 use thiserror::Error;
 use url::Url;
 
@@ -61,6 +62,15 @@ impl WebAddress {
         self.0.as_str()
     }
 
+    fn without_login(&self) -> String {
+        let mut url = self.0.clone();
+        if !url.username().is_empty() || url.password().is_some() {
+            let _ = url.set_password(None);
+            let _ = url.set_username("***");
+        }
+        url.into()
+    }
+
     fn site(&self) -> String {
         self.0.origin().ascii_serialization()
     }
@@ -73,6 +83,20 @@ pub enum Target {
     Web(WebAddress),
     OutsideFile(String),
     Service { name: String, address: String },
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Target::Project(path) => write!(f, "project file {}", path.as_str()),
+            Target::ProjectMove { from, to } => {
+                write!(f, "project file {} to {}", from.as_str(), to.as_str())
+            }
+            Target::Web(address) => f.write_str(&address.without_login()),
+            Target::OutsideFile(path) => write!(f, "file outside the project {path}"),
+            Target::Service { name, address } => write!(f, "{name}: {address}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,6 +226,22 @@ mod tests {
         ] {
             let target = Target::Web(WebAddress::new(address).unwrap());
             assert_eq!(target.place(), Place::Site(site.to_owned()), "{address}");
+        }
+    }
+
+    #[test]
+    fn a_login_in_an_address_is_not_written_out() {
+        for (address, shown) in [
+            (
+                "https://ann:pa55@a.example/x?y=1",
+                "https://***@a.example/x?y=1",
+            ),
+            ("https://ann@a.example/", "https://***@a.example/"),
+            ("https://:pa55@a.example/", "https://***@a.example/"),
+            ("https://a.example/x?y=1", "https://a.example/x?y=1"),
+        ] {
+            let target = Target::Web(WebAddress::new(address).unwrap());
+            assert_eq!(target.to_string(), shown);
         }
     }
 

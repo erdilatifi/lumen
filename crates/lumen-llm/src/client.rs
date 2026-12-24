@@ -256,6 +256,8 @@ fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
 
+const MAX_LINE_BYTES: usize = 32 * 1024 * 1024;
+
 type LineStream = BoxStream<'static, Result<String>>;
 
 fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStream {
@@ -263,6 +265,7 @@ fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStrea
         let _permit = permit;
         let mut bytes = response.bytes_stream();
         let mut buffer = Vec::new();
+        let mut searched = 0;
         let mut last = false;
         while !last {
             match bytes.next().await {
@@ -275,9 +278,14 @@ fn lines(response: reqwest::Response, permit: OwnedSemaphorePermit) -> LineStrea
                     last = true;
                 }
             }
-            while let Some(newline) = buffer.iter().position(|&b| b == b'\n') {
-                let line: Vec<u8> = buffer.drain(..=newline).collect();
+            while let Some(newline) = buffer[searched..].iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = buffer.drain(..=searched + newline).collect();
+                searched = 0;
                 yield String::from_utf8_lossy(&line).into_owned();
+            }
+            searched = buffer.len();
+            if searched > MAX_LINE_BYTES {
+                Err(Error::Upstream("the reply has a line that does not end".into()))?;
             }
         }
     }

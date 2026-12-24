@@ -1,6 +1,22 @@
 use crate::class::Class;
 use crate::target::Target;
 use blake3::{Hash, Hasher};
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Fingerprint(Hash);
+
+impl Fingerprint {
+    pub fn from_hex(text: &str) -> Option<Self> {
+        Hash::from_hex(text).ok().map(Self)
+    }
+}
+
+impl fmt::Display for Fingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
@@ -76,7 +92,7 @@ impl Action {
         self.tool.class().join(self.target.least_class())
     }
 
-    pub(crate) fn fingerprint(&self) -> Hash {
+    pub fn fingerprint(&self) -> Fingerprint {
         let (kind, first, second) = match &self.target {
             Target::Project(path) => (0, path.as_str(), ""),
             Target::ProjectMove { from, to } => (1, from.as_str(), to.as_str()),
@@ -95,7 +111,7 @@ impl Action {
             hasher.update(&(field.len() as u64).to_le_bytes());
             hasher.update(field);
         }
-        hasher.finalize()
+        Fingerprint(hasher.finalize())
     }
 }
 
@@ -152,5 +168,12 @@ mod tests {
         let inside = action("a", Target::Project(path("b")), "c");
         let outside = action("a", Target::OutsideFile("b".into()), "c");
         assert_ne!(inside.fingerprint(), outside.fingerprint());
+    }
+
+    #[test]
+    fn a_fingerprint_survives_being_written_down() {
+        let print = action("a", Target::Project(path("b")), "c").fingerprint();
+        assert_eq!(Fingerprint::from_hex(&print.to_string()), Some(print));
+        assert_eq!(Fingerprint::from_hex("not a fingerprint"), None);
     }
 }

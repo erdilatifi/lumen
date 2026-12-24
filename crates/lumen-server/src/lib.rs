@@ -1,5 +1,6 @@
 pub mod access;
 pub mod admission;
+pub mod agent;
 pub mod answer;
 pub mod api;
 pub mod backup;
