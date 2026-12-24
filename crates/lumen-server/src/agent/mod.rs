@@ -1,6 +1,5 @@
 mod limits;
 mod model;
-mod record;
 mod run;
 mod stop;
 mod tool;
@@ -14,12 +13,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Task};
-use lumen_core::{Error, Result};
+use lumen_core::{Error, Result, now_ms};
+use lumen_store::{ActionRecord, ActionState, Store};
 use tokio::sync::oneshot;
 
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
-pub use record::{ActionRecord, ActionState, InMemoryRecords, Records};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
 pub use tool::{AgentTool, Kit, Outcome, Proposal};
@@ -43,12 +42,18 @@ pub struct Pending {
 struct Waiting {
     pending: Pending,
     question: Question,
-    reply: oneshot::Sender<Option<Approval>>,
+    reply: oneshot::Sender<Reply>,
+}
+
+struct Reply {
+    approval: Option<Approval>,
+    by: String,
 }
 
 pub struct Agent {
     permissions: Mutex<Permissions>,
-    records: Arc<dyn Records>,
+    store: Arc<Store>,
+    workspace: String,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -58,18 +63,14 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Agent {
-    pub fn open(records: Arc<dyn Records>) -> Result<Self> {
-        for record in records.unsettled()? {
-            if let Some(end) = record.state.when_interrupted() {
-                records.advance(&record.id, end, "Lumen was closed before it ended")?;
-            }
-        }
-        Ok(Self {
+    pub fn new(store: Arc<Store>, workspace: impl Into<String>) -> Self {
+        Self {
             permissions: Mutex::default(),
-            records,
+            store,
+            workspace: workspace.into(),
             waiting: Mutex::default(),
             running: Mutex::default(),
-        })
+        }
     }
 
     pub fn pending(&self, task: &Task) -> Vec<Pending> {
@@ -82,7 +83,11 @@ impl Agent {
         pending
     }
 
-    pub fn answer(&self, id: &str, answer: Answer) -> Result<()> {
+    pub fn answer(&self, id: &str, answer: Answer, by: &str) -> Result<()> {
+        self.answer_at(id, answer, by, now_ms())
+    }
+
+    fn answer_at(&self, id: &str, answer: Answer, by: &str, now: i64) -> Result<()> {
         let mut waiting = locked(&self.waiting);
         let gone = || Error::NotFound(format!("question about action '{id}'"));
         let offered = &waiting.get(id).ok_or_else(gone)?.pending.answers;
@@ -92,19 +97,29 @@ impl Agent {
             )));
         }
         let Waiting {
-            question, reply, ..
+            pending,
+            question,
+            reply,
         } = waiting.remove(id).ok_or_else(gone)?;
+        if answer != Answer::No && pending.record.is_expired(now) {
+            return Err(Error::Invalid(format!(
+                "the question about action '{id}' has expired"
+            )));
+        }
         reply
-            .send(approval(question, answer, SystemTime::now()))
+            .send(Reply {
+                approval: approval(question, answer, SystemTime::now()),
+                by: by.to_owned(),
+            })
             .map_err(|_| gone())
     }
 
     fn recall(&self, task: &Task) -> Result<()> {
-        let records = self.records.of_task(task)?;
+        let records = self.store.actions_of_task(&self.workspace, task)?;
         let mut permissions = locked(&self.permissions);
         for record in records.iter().filter(|r| r.state.has_run()) {
             if matches!(record.state, ActionState::Running | ActionState::Unknown) {
-                permissions.outcome_is_unknown(task, record.fingerprint);
+                permissions.outcome_is_unknown(task, &record.tool, &record.target);
             }
             if record.brings_outside_text {
                 permissions.outside_text_was_read(task);

@@ -1,3 +1,4 @@
+mod action;
 mod adapter;
 mod alive;
 mod artefacts;
@@ -23,6 +24,7 @@ mod upgrade;
 mod vector;
 mod workspace;
 
+pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use alive::{Alive, in_use};
 pub use artefacts::{

@@ -1,4 +1,4 @@
-use crate::action::{Action, Fingerprint};
+use crate::action::Action;
 use crate::class::Class;
 use crate::question::{Approval, AskedBecause, Question, Request, Scope, Task};
 use std::collections::HashSet;
@@ -39,7 +39,7 @@ pub enum Decision {
 pub struct Permissions {
     approvals: Vec<Approval>,
     read_outside_text: HashSet<Task>,
-    unknown: HashSet<(Task, Fingerprint)>,
+    unknown: HashSet<(Task, String, String)>,
 }
 
 impl Permissions {
@@ -51,8 +51,9 @@ impl Permissions {
         self.read_outside_text.insert(task.clone());
     }
 
-    pub fn outcome_is_unknown(&mut self, task: &Task, action: Fingerprint) {
-        self.unknown.insert((task.clone(), action));
+    pub fn outcome_is_unknown(&mut self, task: &Task, tool: &str, target: &str) {
+        self.unknown
+            .insert((task.clone(), tool.to_owned(), target.to_owned()));
     }
 
     pub fn decide(&mut self, task: &Task, action: Action, now: SystemTime) -> Decision {
@@ -60,7 +61,11 @@ impl Permissions {
         if self.use_up(&exact, now) {
             return allowed(action, AllowedBecause::ApprovedOnce);
         }
-        let unknown = self.unknown.contains(&(task.clone(), action.fingerprint()));
+        let unknown = self.unknown.contains(&(
+            task.clone(),
+            action.tool().name().to_owned(),
+            action.target().to_string(),
+        ));
         match action.class() {
             Class::ReadInside => allowed(action, AllowedBecause::ReadsInsideProject),
             Class::ReadOutside if unknown => Decision::Ask(Question::OutsideRead(Request::new(
