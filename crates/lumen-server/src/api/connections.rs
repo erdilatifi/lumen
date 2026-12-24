@@ -213,7 +213,8 @@ pub async fn project_connections(
         let model = live.iter().find(|p| p.connection && p.id == c.id)?;
         let allowed = match project.llm_policy {
             LlmPolicy::NoLlm => false,
-            LlmPolicy::LocalOnly | LlmPolicy::AskEachTime => model.local,
+            LlmPolicy::LocalOnly => model.local,
+            LlmPolicy::AskEachTime => model.local,
             LlmPolicy::RemoteAllowed => true,
         };
         (allowed && caller.owns(&c.created_by)).then(|| ProjectConnection {
