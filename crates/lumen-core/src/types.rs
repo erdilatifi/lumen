@@ -7,6 +7,7 @@ pub enum LlmPolicy {
     #[default]
     LocalOnly,
     RemoteAllowed,
+    AskEachTime,
     NoLlm,
 }
 
@@ -15,6 +16,7 @@ impl LlmPolicy {
         match self {
             Self::LocalOnly => "local_only",
             Self::RemoteAllowed => "remote_allowed",
+            Self::AskEachTime => "ask_each_time",
             Self::NoLlm => "no_llm",
         }
     }
@@ -22,9 +24,23 @@ impl LlmPolicy {
     pub fn parse(s: &str) -> Self {
         match s {
             "remote_allowed" => Self::RemoteAllowed,
+            "ask_each_time" => Self::AskEachTime,
             "no_llm" => Self::NoLlm,
             _ => Self::LocalOnly,
         }
+    }
+
+    fn strictness(self) -> u8 {
+        match self {
+            Self::RemoteAllowed => 0,
+            Self::AskEachTime => 1,
+            Self::LocalOnly => 2,
+            Self::NoLlm => 3,
+        }
+    }
+
+    pub fn strictest(self, other: Self) -> Self {
+        std::cmp::max_by_key(self, other, |policy| policy.strictness())
     }
 }
 
@@ -252,6 +268,23 @@ impl Verdict {
             Self::Supported => 1.0,
             Self::Partial => 0.5,
             Self::Unsupported => 0.0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LlmPolicy::{self, AskEachTime, LocalOnly, NoLlm, RemoteAllowed};
+
+    #[test]
+    fn the_stricter_of_two_policies_wins_in_either_order() {
+        let from_loose_to_strict = [RemoteAllowed, AskEachTime, LocalOnly, NoLlm];
+        for (at, loose) in from_loose_to_strict.into_iter().enumerate() {
+            assert_eq!(LlmPolicy::parse(loose.as_str()), loose);
+            for strict in from_loose_to_strict.into_iter().skip(at) {
+                assert_eq!(loose.strictest(strict), strict);
+                assert_eq!(strict.strictest(loose), strict);
+            }
         }
     }
 }
