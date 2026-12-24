@@ -26,6 +26,8 @@ pub enum Ask {
 pub enum Reply {
     Json { status: u16, body: String },
     Stream { lines: Vec<String>, whole: bool },
+    Page,
+    Flood(&'static str),
     Silence,
 }
 
@@ -75,6 +77,14 @@ impl Reply {
                 }
                 Some(text)
             }
+            Self::Page => Some(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: 13\r\nconnection: close\r\n\r\n<html></html>"
+                    .into(),
+            ),
+            Self::Flood(_) => Some(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+                    .into(),
+            ),
             Self::Silence => None,
         }
     }
@@ -110,9 +120,14 @@ impl Stub {
                 let (head, body) = read_request(&mut socket).await;
                 let ask = asked(&head, &body);
                 kept.lock().unwrap().push(Seen { head });
-                match answer(&ask).bytes() {
+                let reply = answer(&ask);
+                match reply.bytes() {
                     Some(bytes) => {
                         let _ = socket.write_all(bytes.as_bytes()).await;
+                        if let Reply::Flood(text) = reply {
+                            let text = text.repeat(1024);
+                            while socket.write_all(text.as_bytes()).await.is_ok() {}
+                        }
                         let _ = socket.shutdown().await;
                     }
                     None => tokio::time::sleep(Duration::from_secs(60)).await,

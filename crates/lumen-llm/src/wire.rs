@@ -11,6 +11,15 @@ use crate::content::Tools;
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const AZURE_API_VERSION: &str = "2024-10-21";
 pub(crate) const CUT_AT_LIMIT: &str = "answer cut at the token limit";
+const DECLINED: [&str; 7] = [
+    "refusal",
+    "content_filter",
+    "safety",
+    "recitation",
+    "blocklist",
+    "prohibited_content",
+    "spii",
+];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -175,6 +184,13 @@ impl ProviderKind {
             }
             Self::Ollama => None,
         }
+    }
+
+    pub(crate) fn declined(self, line: &str) -> bool {
+        self.data(line)
+            .and_then(|data| serde_json::from_str::<Value>(data).ok())
+            .and_then(|value| Some(self.stop_reason(&value)?.to_lowercase()))
+            .is_some_and(|reason| DECLINED.contains(&reason.as_str()))
     }
 
     fn stop(self, value: &Value) -> Option<Stop> {
