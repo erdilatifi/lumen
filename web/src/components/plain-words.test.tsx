@@ -68,7 +68,13 @@ const help = {
   crashes: [{ file: "1-lumen.txt", at_ms: 0, text: "what: panic at src/a.rs:1" }],
 };
 
+const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: "", llm_policy: "local_only", status: "active", created_at: 1, updated_at: 1 };
+
 const bodies: Record<string, unknown> = {
+  "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
+  "/v1/projects": [project],
+  "/v1/projects/p": project,
+  "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
   "/v1/help": help,
   "/v1/settings": settings,
   "/v1/system": system,
@@ -93,7 +99,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -187,6 +193,16 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     fireEvent.change(question, { target: { value: trace.query } });
     fireEvent.keyDown(question, { key: "Enter" });
     await screen.findByText(/No AI model is set up yet/, {}, slow);
+    expect(words()).toEqual([]);
+  });
+
+  it("lists and edits projects", async () => {
+    open("/projects");
+    await screen.findByText("Plan the beds", {}, slow);
+    expect(words()).toEqual([]);
+    cleanup();
+    open("/projects/p");
+    await screen.findByRole("button", { name: "Open notes" }, slow);
     expect(words()).toEqual([]);
   });
 
