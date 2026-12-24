@@ -153,6 +153,34 @@ fn when_the_power_goes_while_the_copy_is_made_nothing_has_changed() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn the_copy_is_never_easier_to_read_than_the_data_folder() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let mut cuts = 0;
+    loop {
+        let computer = Computer::new("rights", Kind::Appimage);
+        let data = computer.root.join("data");
+        for (folder, rights) in [("", 0o700), ("indexes", 0o710)] {
+            fs::set_permissions(data.join(folder), fs::Permissions::from_mode(rights)).unwrap();
+        }
+        computer.power_goes_after(cuts);
+        let saved = computer.back.save(computer.state());
+        for copy in [computer.back.beside(".new"), computer.back.folder.clone()] {
+            if exists(&copy) && !files(&copy).is_empty() {
+                assert_eq!(mode(&copy), 0o700, "after {cuts} changes");
+            }
+        }
+        if saved.is_ok() {
+            assert_eq!(mode(&computer.back.folder.join("data/indexes")), 0o710);
+            break;
+        }
+        cuts += 1;
+    }
+}
+
 #[test]
 fn when_the_power_goes_while_going_back_it_is_finished_later_and_nothing_is_lost() {
     for kind in [Kind::Appimage, Kind::Nsis] {

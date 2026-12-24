@@ -139,6 +139,11 @@ impl Disk {
         fs::create_dir_all(dir)
     }
 
+    fn create_dir_like(&self, model: &Path, dir: &Path) -> io::Result<()> {
+        self.create_dir(dir)?;
+        same_rights(model, dir)
+    }
+
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.change()?;
         fs::rename(from, to)?;
@@ -262,6 +267,7 @@ impl Rollback {
         let (partial, older) = (self.beside(".new"), self.beside(".old"));
         self.disk.remove(&partial)?;
         self.disk.remove(&older)?;
+        self.disk.create_dir_like(&self.data, &partial)?;
         self.disk.create_dir(&partial.join(DATA))?;
         self.disk.create_dir(&partial.join(PROGRAM))?;
         self.probe(&partial)?;
@@ -352,7 +358,7 @@ impl Rollback {
     fn copy_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
         let kind = fs::metadata(from)?;
         if kind.is_dir() {
-            self.disk.create_dir(to)?;
+            self.disk.create_dir_like(from, to)?;
             for entry in fs::read_dir(from)? {
                 let name = entry?.file_name();
                 self.copy_tree(&from.join(&name), &to.join(&name))?;
@@ -521,6 +527,19 @@ fn same(one: &Path, other: &Path) -> io::Result<bool> {
         left -= size as u64;
     }
     Ok(true)
+}
+
+#[cfg(unix)]
+fn same_rights(model: &Path, folder: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = fs::metadata(model)?.permissions().mode();
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode | 0o700))
+}
+
+#[cfg(not(unix))]
+fn same_rights(_: &Path, _: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(unix)]
