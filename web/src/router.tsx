@@ -2,7 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter } from "@
 import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
-import { CertifyScreen, CorpusScreen, HelpScreen, LabScreen, ObservatoryScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
+import { CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, LabScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -26,6 +26,15 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/chat",
+    validateSearch: (s: Record<string, unknown>): { c?: string; project?: string } => ({
+      c: typeof s.c === "string" ? s.c : undefined,
+      project: typeof s.project === "string" ? s.project : undefined,
+    }),
+    component: ChatScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/lab",
     validateSearch: (s: Record<string, unknown>): { tab?: string; experiment?: string } => ({
       tab: typeof s.tab === "string" ? s.tab : undefined,
@@ -37,6 +46,16 @@ const routes = [
     getParentRoute: () => root,
     path: "/corpus",
     component: CorpusScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/projects",
+    component: ProjectsScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/projects/$id",
+    component: ProjectScreen,
   }),
   createRoute({
     getParentRoute: () => root,
