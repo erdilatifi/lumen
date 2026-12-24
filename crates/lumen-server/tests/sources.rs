@@ -361,6 +361,21 @@ async fn entries_of_a_deleted_file_are_cleared_after_a_stop_in_the_middle_of_an_
 }
 
 #[tokio::test]
+async fn vectors_of_a_deleted_file_are_cleared_when_its_words_are_already_gone() {
+    let desk = desk().await;
+    let index = desk.engine.index(&desk.index_id()).await.unwrap();
+    let documents = desk.engine.store.documents(&desk.collection.id).unwrap();
+    let document = documents.iter().find(|d| d.uri == "ownership.md").unwrap();
+    index.keyword.replace_document(&document.id, &[]).unwrap();
+    index.keyword.commit().unwrap();
+    index.keyword.release();
+    assert_eq!(desk.entries().await, (1, 2));
+    std::fs::remove_file(desk.folder.join("ownership.md")).unwrap();
+    desk.sync().await;
+    assert_eq!(desk.entries().await, (1, 1));
+}
+
+#[tokio::test]
 async fn clearing_waits_for_a_running_import_and_updates_the_open_index() {
     let desk = desk().await;
     let id = desk.index_id();
