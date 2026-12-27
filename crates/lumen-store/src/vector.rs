@@ -18,7 +18,10 @@ pub trait VectorIndex: Send + Sync {
     fn delete<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<()>>;
     fn search<'a>(&'a self, query: &'a [f32], k: usize) -> BoxFuture<'a, Result<Scored>>;
     fn len(&self) -> BoxFuture<'_, Result<usize>>;
-    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>>;
+    fn count_held<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<usize>>;
+    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move { Ok(self.count_held(ids).await? == ids.len()) })
+    }
     fn is_empty(&self) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { Ok(self.len().await? == 0) })
     }
@@ -195,10 +198,11 @@ impl Inner {
         self.damaged.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn holds(&self, ids: &[u64]) -> bool {
+    fn count_held(&self, ids: &[u64]) -> usize {
         let damaged = self.damaged();
         ids.iter()
-            .all(|id| self.rows.get(id).is_some_and(|row| !damaged.contains(row)))
+            .filter(|id| self.rows.get(id).is_some_and(|row| !damaged.contains(row)))
+            .count()
     }
 }
 
@@ -651,21 +655,21 @@ impl FlatIndex {
         })
     }
 
-    fn holds_sync(&self, ids: &[u64]) -> Result<bool> {
+    fn count_held_sync(&self, ids: &[u64]) -> Result<usize> {
         let _shared = self.current(false)?;
         let inner = self
             .inner
             .read()
             .map_err(|e| Error::Storage(e.to_string()))?;
-        Ok(inner.holds(ids))
+        Ok(inner.count_held(ids))
     }
 
     fn forget_lost_sync(&self, wanted: &[u64]) -> Result<()> {
-        if !self.holds_sync(wanted)? {
+        if self.count_held_sync(wanted)? < wanted.len() {
             return Ok(());
         }
         self.change(|inner, _| {
-            if inner.holds(wanted) {
+            if inner.count_held(wanted) == wanted.len() {
                 inner.lost = 0;
             }
             Ok(())
@@ -800,8 +804,8 @@ impl VectorIndex for FlatIndex {
         })
     }
 
-    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move { self.holds_sync(ids) })
+    fn count_held<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<usize>> {
+        Box::pin(async move { self.count_held_sync(ids) })
     }
 
     fn vectors(&self, limit: usize) -> BoxFuture<'_, Result<Vectors>> {
