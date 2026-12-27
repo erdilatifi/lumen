@@ -782,7 +782,8 @@ impl Engine {
             after: Some(after.to_owned()),
             ..NewVersion::default()
         };
-        self.store.add_output_version(LOCAL_WORKSPACE, id, &new)
+        self.store
+            .add_output_version(LOCAL_WORKSPACE, id, &new, &caller.principal())
     }
 }
 

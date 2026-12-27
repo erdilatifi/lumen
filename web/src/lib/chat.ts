@@ -1,9 +1,10 @@
-import type { ConversationMessage, QueryEvent } from "@/api/types";
+import type { ConversationMessage } from "@/api/types";
 
 export interface ChatPart {
   type: string;
   text?: string;
   label?: string;
+  collections?: string[];
 }
 
 export interface ChatMessage {
@@ -17,12 +18,6 @@ export interface ChatMessage {
   created_at: number;
   problem?: string;
 }
-
-export type ChatEvent =
-  | QueryEvent
-  | { type: "started"; question_id?: string; message_id?: string }
-  | { type: "context" }
-  | { type: "sections"; basis: "checked" | "mixed" | "model" | "not_found"; sections: { label: "checked" | "unchecked"; text: string }[] };
 
 export interface Step {
   message: ChatMessage;
@@ -99,10 +94,22 @@ export const withoutTags = (text: string) => text.replace(SOURCE_TAGS, "");
 export const NOT_CHECKED = "From the AI model, not checked";
 export const NOT_FOUND = "Lumen found no answer to this in your files.";
 
+export const isIncomplete = (message: ChatMessage) =>
+  message.role === "assistant" && message.status === "done" && message.answer_kind === null && message.parts.some((p) => p.type === "unsearched");
+
+export function unsearchedNote(message: ChatMessage): string | null {
+  const names = message.parts.flatMap((p) => (p.type === "unsearched" ? (p.collections ?? []) : [])).join(", ");
+  if (!names) return null;
+  return isIncomplete(message)
+    ? `Lumen found no answer, but it could not search ${names}. The answer may be there.`
+    : `Lumen could not search ${names}. There may be more about this in there.`;
+}
+
 export function answerText(message: ChatMessage): string {
   if (message.answer_kind === "not_found") return NOT_FOUND;
-  return blocks(message)
-    .map((b) => (b.unchecked && message.answer_kind ? `${NOT_CHECKED}:\n${withoutTags(b.text)}` : withoutTags(b.text)))
+  const written = isIncomplete(message) ? [] : blocks(message);
+  return [...written.map((b) => (b.unchecked && message.answer_kind ? `${NOT_CHECKED}:\n${withoutTags(b.text)}` : withoutTags(b.text))), unsearchedNote(message)]
+    .filter(Boolean)
     .join("\n\n");
 }
 

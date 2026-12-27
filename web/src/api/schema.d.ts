@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/v1/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["backup_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["export_everything"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepare_restore"];
+        delete: operations["cancel_restore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/certify/items": {
         parameters: {
             query?: never;
@@ -676,6 +724,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/hidden-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unlink_hidden_collections"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/query": {
         parameters: {
             query?: never;
@@ -954,11 +1018,19 @@ export interface components {
             text: string;
         };
         /** @enum {string} */
+        AnswerBasis: "checked" | "mixed" | "model" | "not_found" | "incomplete";
+        /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
+        /** @enum {string} */
+        AnswerMode: "auto" | "sources" | "chat";
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
+            conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            mode?: components["schemas"]["AnswerMode"] | null;
+            parent_id?: string | null;
             partial?: boolean | null;
+            project_id?: string | null;
             provider?: string | null;
             reader?: boolean | null;
             relevance?: boolean | null;
@@ -967,6 +1039,11 @@ export interface components {
             staged?: boolean | null;
             stream?: boolean | null;
             verify?: boolean | null;
+        };
+        AnswerSection: {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            title?: string | null;
         };
         /** @enum {string} */
         AnswerStatus: "verified" | "provisional" | "abstained" | "failed";
@@ -1009,6 +1086,16 @@ export interface components {
             path: string;
             /** Format: int32 */
             status: number;
+        };
+        BackupFolder: {
+            folder: string;
+        };
+        BackupStatus: {
+            daily_folder?: string | null;
+            previous: string[];
+            restore_error?: string | null;
+            restore_pending: boolean;
+            saved: string[];
         };
         Calibrated: {
             /** Format: int32 */
@@ -1248,6 +1335,7 @@ export interface components {
             title?: string;
         };
         CreateProject: {
+            default_connection_id?: string | null;
             goal?: string;
             instructions?: string;
             llm_policy?: components["schemas"]["LlmPolicy"];
@@ -1388,6 +1476,9 @@ export interface components {
         };
         /** @enum {string} */
         ExportFormat: "markdown" | "csv";
+        Exported: {
+            path: string;
+        };
         Feedback: {
             /** Format: int64 */
             created_at: number;
@@ -1596,7 +1687,7 @@ export interface components {
             access: components["schemas"]["ProjectAccess"];
         };
         /** @enum {string} */
-        LlmPolicy: "local_only" | "remote_allowed" | "no_llm";
+        LlmPolicy: "local_only" | "remote_allowed" | "ask_each_time" | "no_llm";
         LocalServer: {
             base_url: string;
             models: string[];
@@ -1625,12 +1716,16 @@ export interface components {
             id: string;
             model?: string | null;
             parent_id?: string | null;
-            parts: components["schemas"]["PartContent"][];
+            parts: components["schemas"]["MessagePart"][];
             role: components["schemas"]["MessageRole"];
             status: components["schemas"]["MessageStatus"];
             /** Format: int64 */
             updated_at: number;
             workspace_id: string;
+        };
+        MessagePart: components["schemas"]["PartContent"] & {
+            /** Format: int64 */
+            version: number;
         };
         /** @enum {string} */
         MessageRole: "user" | "assistant";
@@ -1725,6 +1820,19 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "output";
+        } | {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            /** @enum {string} */
+            type: "section";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "summary";
+        } | {
+            collections: string[];
+            /** @enum {string} */
+            type: "unsearched";
         };
         Passage: {
             after: string;
@@ -1843,6 +1951,11 @@ export interface components {
             access: components["schemas"]["ProjectAccess"];
             collection: components["schemas"]["Collection"];
             display_name: string;
+            llm_policy: components["schemas"]["LlmPolicy"];
+        };
+        ProjectCollections: {
+            collections: components["schemas"]["ProjectCollection"][];
+            hidden: number;
         };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
@@ -1868,6 +1981,27 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+            unsearched?: string[];
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -2260,6 +2394,8 @@ export interface components {
             risk?: components["schemas"]["Interval"] | null;
             scope: string;
         };
+        /** @enum {string} */
+        SectionLabel: "checked" | "unchecked";
         SentenceReport: {
             backend?: string | null;
             end: number;
@@ -2535,6 +2671,7 @@ export interface components {
             title?: string | null;
         };
         UpdateProject: {
+            default_connection_id?: string | null;
             goal?: string | null;
             instructions?: string | null;
             llm_policy?: components["schemas"]["LlmPolicy"] | null;
@@ -2618,6 +2755,86 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    backup_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatus"];
+                };
+            };
+        };
+    };
+    export_everything: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupFolder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exported"];
+                };
+            };
+        };
+    };
+    prepare_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupFolder"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     items: {
         parameters: {
             query: {
@@ -3036,6 +3253,7 @@ export interface operations {
                 project_id?: string;
                 /** @description part of the title, in any case */
                 q?: string;
+                /** @description every conversation of an archived project counts as archived */
                 status?: components["schemas"]["ConversationStatus"];
                 /** @description 100 by default, at most 1000 */
                 limit?: number;
@@ -3053,6 +3271,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Conversation"][];
+                };
+            };
+            /** @description `status` or `limit` has a value it cannot have */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description no project this caller may use */
@@ -3079,7 +3306,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description created in the project, or in the default project when none is named */
+            /** @description created in the project, or in the default project when none is named; only the owner and keys in group `*` may use the default project */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -3088,7 +3315,7 @@ export interface operations {
                     "application/json": components["schemas"]["Conversation"];
                 };
             };
-            /** @description the title is too long */
+            /** @description the body is not JSON, or the title is too long */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3108,6 +3335,24 @@ export interface operations {
             };
             /** @description no project this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description a field has a value it cannot have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3208,7 +3453,7 @@ export interface operations {
                     "application/json": components["schemas"]["Conversation"];
                 };
             };
-            /** @description the title is too long */
+            /** @description the body is not JSON, or the title is too long */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3228,6 +3473,15 @@ export interface operations {
             };
             /** @description no conversation this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, or a value a field cannot have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4094,7 +4348,7 @@ export interface operations {
                     "application/json": components["schemas"]["Project"];
                 };
             };
-            /** @description a field is empty or too long */
+            /** @description the body is not JSON, or a field is empty or too long */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4105,6 +4359,24 @@ export interface operations {
             };
             /** @description the key is not an editor */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no connection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description a field is missing or has a value it cannot have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4214,7 +4486,7 @@ export interface operations {
                     "application/json": components["schemas"]["Project"];
                 };
             };
-            /** @description a field is empty or too long, or the default project would be archived */
+            /** @description the body is not JSON, a field is empty or too long, or the default project would be archived */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4232,8 +4504,17 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description no project this caller may use */
+            /** @description no project or connection this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, or a value a field cannot have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4254,13 +4535,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the linked collections this caller may read */
+            /** @description the linked collections this caller may read, and how many links to other collections there are */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectCollection"][];
+                    "application/json": components["schemas"]["ProjectCollections"];
                 };
             };
             /** @description no project this caller may use */
@@ -4298,7 +4579,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectCollection"];
                 };
             };
-            /** @description the name is empty or too long */
+            /** @description the body is not JSON, or the name is empty or too long */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4307,7 +4588,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an editor */
+            /** @description the key is not an editor, or the LLM policy is looser than that of the project */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4318,6 +4599,24 @@ export interface operations {
             };
             /** @description no project this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description a field is missing or has a value it cannot have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4351,7 +4650,16 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the key is not an editor */
+            /** @description the body is not JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or the LLM policy of the collection is looser than that of the project */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4362,6 +4670,24 @@ export interface operations {
             };
             /** @description no project or collection this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `access` is missing or is neither `read` nor `write` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4384,7 +4710,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the link is gone; the collection stays */
+            /** @description the link is gone, also when this caller may not read the collection; the collection stays */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -4400,7 +4726,45 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description no project or linked collection this caller may use */
+            /** @description no project this caller may use, or no such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unlink_hidden_collections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the project has no more links to collections this caller may not read; the collections stay */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
             404: {
                 headers: {
                     [name: string]: unknown;

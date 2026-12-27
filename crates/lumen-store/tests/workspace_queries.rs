@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lumen_store::Store;
 use regex::Regex;
@@ -6,13 +6,14 @@ use rusqlite::Connection;
 
 const LINK_TABLES: [&str; 2] = ["project_collections", "message_traces"];
 const OLDER_TABLES: [&str; 1] = ["collections"];
-const FOR_EVERY_WORKSPACE: [&str; 6] = [
+const FOR_EVERY_WORKSPACE: [&str; 7] = [
     "SELECT owner_id FROM jobs",
     "UPDATE messages SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status = 'streaming'",
     "UPDATE messages SET heartbeat_at = ?1 WHERE status = 'streaming' AND heartbeat_at > ?1",
     "UPDATE messages SET status = 'stopped', updated_at = ?1",
     "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)",
     "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
+    "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)",
 ];
 
 fn tables_of_a_workspace() -> Vec<String> {
@@ -55,7 +56,9 @@ fn strings(code: &str) -> Vec<String> {
 }
 
 fn names_the_workspace(statement: &str) -> bool {
-    statement.contains("workspace_id = ")
+    statement
+        .split_once("WHERE")
+        .is_some_and(|(_, condition)| condition.contains("workspace_id = "))
         || (statement.trim_start().starts_with("INSERT") && statement.contains("workspace_id"))
 }
 
@@ -72,17 +75,31 @@ fn unscoped<'a>(statements: &'a [String], tables: &[String]) -> Vec<&'a str> {
         .collect()
 }
 
+fn shipped_files(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .flat_map(|path| match path.is_dir() {
+            true => shipped_files(&path),
+            false => vec![path],
+        })
+        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
+        .filter(|path| path.file_name().is_some_and(|name| name != "tests.rs"))
+        .collect()
+}
+
 #[test]
 fn every_query_on_the_rows_of_a_workspace_names_the_workspace() {
     let tables = tables_of_a_workspace();
     for expected in ["conversations", "messages", "projects"] {
         assert!(tables.iter().any(|t| t == expected), "{tables:?}");
     }
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let statements: Vec<String> = std::fs::read_dir(src)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
+    let files = shipped_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+    for expected in ["src/workspace.rs", "src/artefacts/display.rs"] {
+        assert!(files.iter().any(|f| f.ends_with(expected)), "{files:?}");
+    }
+    let statements: Vec<String> = files
+        .iter()
         .flat_map(|path| strings(shipped_code(&std::fs::read_to_string(path).unwrap())))
         .collect();
     let mut found = unscoped(&statements, &tables);
@@ -124,6 +141,8 @@ fn a_query_without_a_workspace_is_noticed() {
         conn.prepare("SELECT id FROM messages WHERE id = ?1");
         conn.prepare("SELECT id FROM messages WHERE workspace_id = ?1");
         conn.prepare("SELECT workspace_id FROM messages");
+        conn.prepare("UPDATE messages SET workspace_id = ?1");
+        conn.prepare("UPDATE messages SET workspace_id = ?1 WHERE id = ?2");
         conn.prepare("SELECT id FROM traces WHERE id = ?1");
     "#;
     let statements = strings(code);
@@ -131,7 +150,9 @@ fn a_query_without_a_workspace_is_noticed() {
         unscoped(&statements, &["messages".to_owned()]),
         [
             "SELECT id FROM messages WHERE id = ?1",
-            "SELECT workspace_id FROM messages"
+            "SELECT workspace_id FROM messages",
+            "UPDATE messages SET workspace_id = ?1",
+            "UPDATE messages SET workspace_id = ?1 WHERE id = ?2"
         ]
     );
 }

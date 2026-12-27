@@ -29,10 +29,11 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy` and `status` (`active` or `archived`). A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
-| `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
-| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `project_id` (the default project when left out) and `title`. |
-| `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
+| `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
+| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
+| `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
 | `GET /v1/outputs`, `GET, DELETE /v1/outputs/{id}` | Saved results of a project: a document, a table, a checklist or code. The list is last changed first; `?project_id=` (the default project when left out) and `?conversation_id=` narrow it. Reading one gives its newest text. |
 | `GET, POST /v1/outputs/{id}/versions`, `GET /v1/outputs/{id}/versions/{version}` | Every version of a result, oldest first. `POST` adds one from `content` (at most 1 MB) and `after`, the id of the version it was made from; `409` when a newer one was added in the meantime. |
@@ -74,7 +75,17 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 
 A key uses the projects and conversations it made, and a key in group `*` uses all of them. Every other project or conversation answers `404`, as if it did not exist, and is left out of the lists. A conversation that another key made inside your project stays hidden too. Changes need the editor role, and changing the LLM policy of a project needs an admin.
 
-A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+An archived project takes nothing new: starting a conversation in it, and making or linking a collection, answer `409` until its `status` is `active` again. Its conversations count as archived, whatever their own `status` says, so `?status=active` leaves them out and `?status=archived` lists them. They can still be read, renamed and deleted, and links can still be removed.
+
+A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only`, `ask_each_time` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there.
+
+`ask_each_time` means that a person agrees before anything is sent to a hosted provider. No request can carry that agreement yet, so until then nothing is sent and only local providers are used, as under `local_only`.
+
+`default_connection_id` is the connection the project prefers. It must be one you made, unless you are the owner or a key in group `*`; any other id answers `404`. `null` removes it. It is stored, and answers do not use it yet.
+
+The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
+
+A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
 
 A saved result follows the same rule: a key uses the results it made, in the projects it may use.
 
@@ -131,6 +142,41 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `abstain` | `reason` (`no_evidence`, `weak_retrieval`, `unmentioned_term`, `unsupported_answer`, `off_topic`, `missing_slot`), confidence and a message |
 | `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
+
+### Asking in a project or a conversation
+
+Four optional fields change how a question is answered. Without all four, `/v1/query` works as described above.
+
+| Field | Meaning |
+| --- | --- |
+| `conversation_id` | the question and the answer are written into this conversation, and its earlier messages are sent to the model |
+| `project_id` | the question is answered with the goal, the instructions and the collections of this project; a conversation brings its own project |
+| `parent_id` | the message of this conversation that the question follows; the default is the newest one. An earlier message starts a new branch, and the model receives only the messages that lead to it. The id of a question with the same text gives that question one more answer and does not store it twice. An empty string starts the conversation anew. Needs `conversation_id` |
+| `mode` | `auto` (the default when one of the others is given), `sources` or `chat` |
+
+A question in an archived project is answered with `409`. Asking in a conversation writes to it, so the key needs the `editor` role.
+
+- `sources` searches and gives a checked answer or says that nothing was found, as a request without these fields does.
+- `chat` does not search. The answer comes from the model alone.
+- `auto` searches when the project has indexed collections. Good evidence leads to an answer from the sources. A project without sources, or a question that has nothing to do with them, leads to `chat`. A question that is about the sources but has no answer in them is `not_found`.
+
+`collection` stays a required field. Send an empty string to search all collections of the project; a name limits the search to that one. When a project has several collections, each is searched and the answer comes from the one with the best evidence, not from a mix. With `index_id`, only the collection that owns the index is searched, and an index of no collection in the project is answered with `404`.
+
+When the search of one collection fails, the others are still searched and `unsearched` names the one that failed. If they hold no answer, the basis is `incomplete` and not `not_found`, because the answer may be in the collection that was not searched. If every search fails, the question fails.
+
+Three more events are sent:
+
+| Event | Payload |
+| --- | --- |
+| `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
+| `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
+| `sections` | `basis` (`checked`, `mixed`, `model`, `not_found` or `incomplete`), the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text`, and `unsearched`, the names of collections whose search failed |
+
+**Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
+
+The history sent to the model has a fixed size: up to 6,000 characters of project instructions, 1,000 of the goal, 6,000 of the last messages (12 at most) and 1,200 of a summary. The summary lists the first sentence of older messages and is made without a model. It is stored with the answer that used it. The messages themselves are never shortened or deleted. The model receives the goal, the messages and the summary as data, and they never count as evidence.
+
+An answer is stored while it is written. Closing the request stops it: the message gets the status `stopped` and keeps its text. A provider error gives `failed`, also with the text so far. When Lumen itself is killed, the message becomes `stopped` when its lease ends, after about a minute.
 
 ### No model connected
 

@@ -8,6 +8,7 @@ import { indexOfPk } from "@/lib/projection";
 import type { AskState } from "@/lib/use-ask";
 import { cn, formatScore } from "@/lib/utils";
 import { usePalette, useProjection } from "@/observatory/data";
+import { useAwake } from "@/observatory/awake";
 import { NO_FOCUS, litFocus } from "@/observatory/focus";
 import { HoverTip } from "@/observatory/hover-tip";
 import { exploreStyle, locateHits, normalisePoint, queryAnchor, reach, replayLinks, replayStyle, sourceVerdicts, verdictTint } from "@/observatory/model";
@@ -172,6 +173,9 @@ export function CorpusField({
   const offMap = !!retrieval && !located.length;
   const busy = phase === "search" || phase === "generate" || phase === "verify";
 
+  const picture = useMemo(() => ({ rendered, selected, core }), [rendered, selected, core]);
+  const awake = useAwake(busy, picture);
+
   const clusters = buffer.data?.clusters;
   const lit = clusters && !located.length ? litFocus({ point: selected, region: null }, hover?.index ?? null, (i) => clusters[i] ?? null) : NO_FOCUS;
 
@@ -207,6 +211,7 @@ export function CorpusField({
           regions={clusters}
           dark={palette?.dark ?? true}
           autoRotate={!located.length && selected === null}
+          awake={awake}
           envelope
           threads={threads}
           reticle={selected !== null}

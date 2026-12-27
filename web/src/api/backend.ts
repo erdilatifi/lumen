@@ -2,6 +2,7 @@ import { readSse } from "@/lib/sse";
 import { verifiedText } from "@/lib/verified";
 import type {
   ApiKey,
+  BackupStatus,
   Assignment,
   Calibration,
   ClaimRef,
@@ -9,6 +10,7 @@ import type {
   Comparison,
   Conversation,
   ConversationMessage,
+  ConversationStatus,
   DocumentDetail,
   Document,
   EvalCase,
@@ -30,6 +32,8 @@ import type {
   Problem,
   Project,
   ProjectCollection,
+  ProjectCollections,
+  ProjectStatus,
   ProjectionMeta,
   Prompt,
   QueryEvent,
@@ -52,6 +56,7 @@ import type {
   StarterRun,
   TraceSummary,
   UpdateConversation,
+  UpdateProject,
 } from "./types";
 
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
@@ -74,6 +79,7 @@ export interface AskRequest {
 export interface ConversationFilter {
   project_id?: string;
   q?: string;
+  status: ConversationStatus;
 }
 
 export type SourceSignalKind = "open_source" | "copy_span";
@@ -84,6 +90,15 @@ export interface Backend {
   collections(): Promise<Collection[]>;
   createCollection(name: string, llmPolicy: string): Promise<Collection>;
   updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
+  projects(): Promise<Project[]>;
+  project(id: string): Promise<Project>;
+  createProject(name: string): Promise<Project>;
+  updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  projectCollections(id: string): Promise<ProjectCollections>;
+  projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
+  linkCollection(project: string, collection: string): Promise<void>;
+  unlinkCollection(project: string, collection: string): Promise<void>;
+  unlinkHiddenCollections(project: string): Promise<void>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -114,6 +129,10 @@ export interface Backend {
   keys(): Promise<ApiKey[]>;
   createKey(name: string): Promise<ApiKey & { key: string }>;
   revokeKey(id: string): Promise<void>;
+  backupStatus(): Promise<BackupStatus>;
+  exportAll(folder: string): Promise<{ path: string }>;
+  prepareRestore(folder: string): Promise<void>;
+  cancelRestore(): Promise<void>;
   prompts(): Promise<Prompt[]>;
   pipelines(): Promise<string[]>;
   certifyItems(reviewer: string): Promise<Assignment>;
@@ -135,10 +154,7 @@ export interface Backend {
   updateConversation(id: string, change: UpdateConversation): Promise<Conversation>;
   deleteConversation(id: string): Promise<void>;
   messages(conversationId: string): Promise<ConversationMessage[]>;
-  project(id: string): Promise<Project>;
-  projectCollections(id: string): Promise<ProjectCollection[]>;
   createProjectCollection(id: string, displayName: string): Promise<ProjectCollection>;
-  projects(): Promise<Project[]>;
   localServers(): Promise<LocalServer[]>;
   starters(): Promise<Starter[]>;
   runStarter(id: string, run: StarterRun, signal: AbortSignal): Promise<StarterResult>;
@@ -216,6 +232,21 @@ export class LiveBackend implements Backend {
     this.request<Collection>("POST", "/v1/collections", { name, llm_policy });
   updateCollection = (id: string, patch: { llm_policy?: string; default_index_id?: string }) =>
     this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
+  projects = () => this.request<Project[]>("GET", "/v1/projects");
+  project = (id: string) => this.request<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
+  createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
+  updateProject = (id: string, patch: UpdateProject) =>
+    this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
+  projectCollections = (id: string) =>
+    this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
+  projectConversations = (id: string, status: ProjectStatus) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status })}`);
+  linkCollection = (project: string, collection: string) =>
+    this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
+  unlinkCollection = (project: string, collection: string) =>
+    this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
+  unlinkHiddenCollections = (project: string) =>
+    this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -278,6 +309,10 @@ export class LiveBackend implements Backend {
   keys = () => this.request<ApiKey[]>("GET", "/v1/keys");
   createKey = (name: string) => this.request<ApiKey & { key: string }>("POST", "/v1/keys", { name });
   revokeKey = (id: string) => this.request<undefined>("DELETE", `/v1/keys/${id}`);
+  backupStatus = () => this.request<BackupStatus>("GET", "/v1/backup");
+  exportAll = (folder: string) => this.request<{ path: string }>("POST", "/v1/backup/export", { folder });
+  prepareRestore = (folder: string) => this.request<undefined>("POST", "/v1/backup/restore", { folder });
+  cancelRestore = () => this.request<undefined>("DELETE", "/v1/backup/restore");
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   judgeClaim = (claimId: string, body: InlineJudgementBody) =>
@@ -308,11 +343,8 @@ export class LiveBackend implements Backend {
     await this.request<undefined>("DELETE", `/v1/conversations/${id}`);
   };
   messages = (id: string) => this.request<ConversationMessage[]>("GET", `/v1/conversations/${id}/messages`);
-  project = (id: string) => this.request<Project>("GET", `/v1/projects/${id}`);
-  projectCollections = (id: string) => this.request<ProjectCollection[]>("GET", `/v1/projects/${id}/collections`);
   createProjectCollection = (id: string, display_name: string) =>
     this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
-  projects = () => this.request<Project[]>("GET", "/v1/projects");
   localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
   starters = () => this.request<Starter[]>("GET", "/v1/starters");
   runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
@@ -479,6 +511,27 @@ export class ReplayBackend implements Backend {
   updateCollection = async (): Promise<Collection> => {
     throw new ReadOnlyError();
   };
+  projects = async () => [] as Project[];
+  project = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  createProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  updateProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
+  projectConversations = async () => [] as Conversation[];
+  linkCollection = async () => {
+    throw new ReadOnlyError();
+  };
+  unlinkCollection = async () => {
+    throw new ReadOnlyError();
+  };
+  unlinkHiddenCollections = async () => {
+    throw new ReadOnlyError();
+  };
   indexes = async (c: string) => (await this.manifest()).indexes[await this.collectionId(c)] ?? [];
   documents = async (c: string) => (await this.manifest()).documents[await this.collectionId(c)] ?? [];
   document = (id: string) => this.file<DocumentDetail>(`documents/${id}.json`);
@@ -582,6 +635,18 @@ export class ReplayBackend implements Backend {
   revokeKey = async () => {
     throw new ReadOnlyError();
   };
+  backupStatus = async (): Promise<BackupStatus> => {
+    throw new ReadOnlyError();
+  };
+  exportAll = async (): Promise<{ path: string }> => {
+    throw new ReadOnlyError();
+  };
+  prepareRestore = async () => {
+    throw new ReadOnlyError();
+  };
+  cancelRestore = async () => {
+    throw new ReadOnlyError();
+  };
   prompts = async () => (await this.manifest()).prompts ?? [];
   pipelines = async () => [] as string[];
   certifyItems = async (): Promise<Assignment> => {
@@ -635,14 +700,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   messages = async () => [] as ConversationMessage[];
-  project = async (): Promise<Project> => {
-    throw new ReadOnlyError();
-  };
-  projectCollections = async () => [] as ProjectCollection[];
   createProjectCollection = async (): Promise<ProjectCollection> => {
     throw new ReadOnlyError();
   };
-  projects = async () => [] as Project[];
   localServers = async () => [] as LocalServer[];
   starters = async () => [] as Starter[];
   runStarter = refused;

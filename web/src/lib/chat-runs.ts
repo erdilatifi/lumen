@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { announce } from "@/api/conversations";
-import type { ChatEvent, ChatMessage, ChatPart } from "./chat";
+import type { QueryEvent } from "@/api/types";
+import type { ChatMessage, ChatPart } from "./chat";
 import { settle } from "./final-answer";
 
 export type AnswerMode = "auto" | "sources" | "chat";
@@ -42,6 +43,8 @@ export const LOST = "The connection to Lumen was lost before the answer was fini
 const UNSENT = "answering";
 const BROKEN = "Something went wrong while this answer was written.";
 
+const KINDS = { checked: "checked", mixed: "model", model: "model", not_found: "not_found", incomplete: null } as const;
+
 const text = (value: string): ChatPart[] => (value ? [{ type: "text", text: value }] : []);
 
 export function begin(asked: Ask, now = Date.now()): Run {
@@ -65,7 +68,7 @@ export function begin(asked: Ask, now = Date.now()): Run {
   };
 }
 
-export function follow(run: Run, event: ChatEvent): Run {
+export function follow(run: Run, event: QueryEvent): Run {
   const answered = (change: Partial<ChatMessage>, rest: Partial<Run> = {}): Run => ({ ...run, ...rest, answer: { ...run.answer, ...change } });
   switch (event.type) {
     case "started": {
@@ -76,16 +79,11 @@ export function follow(run: Run, event: ChatEvent): Run {
       return { ...run, searched: true };
     case "token":
       return answered({ parts: text((run.answer.parts[0]?.text ?? "") + event.text) });
-    case "sections":
-      return answered(
-        {
-          answer_kind: event.basis === "mixed" ? "model" : event.basis,
-          parts: event.sections.map((s) => (event.basis === "checked" || !run.searched ? { type: "text", text: s.text } : { type: "section", ...s })),
-        },
-        { settled: true },
-      );
-    case "abstain":
-      return answered({ answer_kind: "not_found", parts: text(event.message) }, { settled: true });
+    case "sections": {
+      const parts: ChatPart[] = event.sections.map((s) => (event.basis === "checked" || !run.searched ? { type: "text", text: s.text } : { type: "section", ...s }));
+      if (event.unsearched?.length) parts.push({ type: "unsearched", collections: event.unsearched });
+      return answered({ answer_kind: KINDS[event.basis], parts }, { settled: true });
+    }
     case "done": {
       const trace_ids = [event.trace_id];
       if (event.status === "failed") return answered({ status: "failed", trace_ids, problem: run.answer.problem ?? BROKEN });
@@ -136,7 +134,7 @@ export async function startRun(client: QueryClient, conversation: string, asked:
   };
   show(run);
   try {
-    const events: AsyncIterable<ChatEvent> = backend().ask(
+    const events: AsyncIterable<QueryEvent> = backend().ask(
       { collection: "", query: asked.query, conversation_id: conversation, mode: asked.mode, parent_id: asked.parentId },
       controller.signal,
     );

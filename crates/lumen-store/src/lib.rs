@@ -4,6 +4,7 @@ mod artefacts;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod evidence;
 mod forget;
 mod influence;
 mod keyword;
@@ -19,12 +20,13 @@ mod review;
 mod sampling;
 mod shadow;
 mod share;
+mod source;
 mod upgrade;
 mod vector;
 mod workspace;
 
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
-pub use alive::Alive;
+pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
     Displayed, HoldoutRead, Interval, LearnEvent, LearnReport, LearnSettings, LearnStatus,
@@ -35,7 +37,11 @@ pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
-    MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+    MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+};
+pub use evidence::{
+    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
+    VerdictState,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
@@ -63,6 +69,10 @@ pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
+pub use source::{
+    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
+    SourceListing, SourceStatus, SyncRun, Trust,
+};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

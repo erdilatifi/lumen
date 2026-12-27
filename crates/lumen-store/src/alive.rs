@@ -41,6 +41,20 @@ pub(crate) fn held(dir: &Path, id: &str) -> bool {
         .is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }
 
+pub fn in_use(data_dir: &Path) -> bool {
+    let owners = data_dir.join(crate::meta::OWNERS_DIR);
+    fs::read_dir(&owners)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|id| held(&owners, id))
+        })
+}
+
 fn unlocked(path: &Path) -> bool {
     File::open(path).is_ok_and(|file| file.try_lock_shared().is_ok())
 }

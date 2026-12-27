@@ -1,5 +1,6 @@
 mod bench;
 mod certify;
+mod corpus;
 mod doctor;
 mod evidence;
 mod learn;
@@ -28,6 +29,7 @@ use lumen_core::temporal::{Validity, parse_time};
 use lumen_core::types::{Collection, LlmPolicy, Verdict};
 use lumen_ingest::{IngestSource, Loaded};
 use lumen_server::answer::AnswerRequest;
+use lumen_server::restore::Applied;
 use lumen_server::retrieve::RetrieveRequest;
 use lumen_server::{Engine, ServerConfig};
 
@@ -580,6 +582,69 @@ enum CertifyAction {
         #[command(subcommand)]
         action: MonitorAction,
     },
+    #[command(
+        about = "Certify that no passage of a collection contradicts a claim (developer tool)"
+    )]
+    Corpus {
+        #[command(subcommand)]
+        action: CorpusAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum CorpusAction {
+    #[command(about = "Read the corpus for a file of claims and write the claims to judge")]
+    Start {
+        #[arg(help = "Name of the certificate, [a-z0-9-]{1,32}")]
+        name: String,
+        #[arg(long, help = "Name of the collection to certify")]
+        collection: String,
+        #[arg(
+            long,
+            help = "JSONL of {text, purpose, answer?, control?}; purpose is calibration or certificate, control is synthetic or natural"
+        )]
+        claims: PathBuf,
+        #[arg(long, default_value = "certified", help = "Preset: certified or high")]
+        preset: String,
+        #[arg(long, default_value_t = 50, help = "Most passages read for a claim")]
+        budget: usize,
+    },
+    #[command(about = "Issue the certificate from the judgements of two reviewers")]
+    Issue {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+        #[arg(
+            long,
+            required = true,
+            help = "JSONL of {claim, reviewer, contradicted, passage?}; repeat for more files"
+        )]
+        judgements: Vec<PathBuf>,
+    },
+    #[command(about = "Compare the certificate with the running setup and the collection")]
+    Status {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+    },
+    #[command(about = "Check one claim under the certificate")]
+    Check {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+        #[arg(help = "Text of the claim to check")]
+        claim: String,
+    },
+    #[command(about = "Add judged evaluation claims to the drift alarm")]
+    Watch {
+        #[arg(help = "Name of the certificate")]
+        name: String,
+        #[arg(long, help = "JSONL of claims with the purpose evaluation")]
+        claims: PathBuf,
+        #[arg(
+            long,
+            required = true,
+            help = "Judgements of the claims by two reviewers; repeat for more files"
+        )]
+        judgements: Vec<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -746,6 +811,40 @@ fn load_dotenv() {
         if std::env::var_os(key).is_none() {
             unsafe { std::env::set_var(key, value) };
         }
+    }
+}
+
+async fn certify_corpus(
+    action: CorpusAction,
+    config: ServerConfig,
+    glossary: Option<PathBuf>,
+) -> Result<u8> {
+    let session = corpus::Session::open(config, glossary)?;
+    match action {
+        CorpusAction::Start {
+            name,
+            collection,
+            claims,
+            preset,
+            budget,
+        } => {
+            let args = corpus::StartArgs {
+                name,
+                collection,
+                claims,
+                preset,
+                budget,
+            };
+            session.start(args).await
+        }
+        CorpusAction::Issue { name, judgements } => session.issue(&name, &judgements).await,
+        CorpusAction::Status { name } => session.status(&name).await,
+        CorpusAction::Check { name, claim } => session.check(&name, &claim).await,
+        CorpusAction::Watch {
+            name,
+            claims,
+            judgements,
+        } => session.watch(&name, &claims, &judgements).await,
     }
 }
 
@@ -1030,6 +1129,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
             let listener = tokio::net::TcpListener::bind(addr).await?;
             let addr = listener.local_addr()?;
             eprintln!("{}", serve_banner(&config, addr));
+            match lumen_server::restore::apply(&config.data_dir, lumen_core::now_ms())? {
+                Applied::Nothing => {}
+                Applied::Restored(Some(kept)) => {
+                    eprintln!("restored; the earlier data is in {}", kept.display());
+                }
+                Applied::Restored(None) => eprintln!("restored"),
+                Applied::Failed(error) => {
+                    eprintln!("restore failed, the data is unchanged: {error}");
+                }
+            }
             let engine = Engine::new(config)?;
             if let Some(secret) = secret {
                 engine.start_secret.get_or_init(|| secret);
@@ -1368,6 +1477,16 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         | Command::Profile { .. }
         | Command::Evidence { .. }
         | Command::Update(_) => unreachable!(),
+        Command::Certify {
+            action: CertifyAction::Corpus { action },
+        } => match certify_corpus(action, config, cli.glossary).await {
+            Ok(0) => Ok(()),
+            Ok(code) => std::process::exit(i32::from(code)),
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(i32::from(verify::INPUT_ERROR));
+            }
+        },
         Command::Certify { action } => {
             let cascade = config.pipeline.verify.cascade.clone().unwrap_or_default();
             let verifying = certify::Verifying {
@@ -1418,6 +1537,7 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
                     generator,
                 } => certify::issue_run(&run, &priors, generator.as_deref()),
                 CertifyAction::Status { run } => certify::status(&run),
+                CertifyAction::Corpus { .. } => unreachable!(),
                 CertifyAction::Monitor {
                     action: MonitorAction::Init { run, label_rate },
                 } => certify::monitor_init(&run, label_rate),

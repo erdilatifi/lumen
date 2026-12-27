@@ -18,10 +18,12 @@ A collection was the largest unit in the database. Nothing could group collectio
    - `project_collections` only links two rows and takes the workspace from its project;
    - a history that is only added to may take the workspace from its parent row. The record that adds such a table names it;
    - a message (`0023_conversations.sql`) has no `deleted_at`, because it is removed only with its conversation;
-   - `output_versions` (`0025_outputs.sql`) is a history that is only added to and takes the workspace from its output. Going back to an old version adds a copy of it as a new one. An output belongs to its project and stays when its conversation is deleted;
-   - `message_traces` only links a message to a trace and takes the workspace from the message. A trace belongs to the workspace of its collection, and a trace with no collection (`collection_id` is NULL) belongs to `local`. A message links only a trace of its own workspace.
+   - `output_versions` (`0025_outputs.sql`) is a history that is only added to and takes the workspace from its output. It has no `updated_at`, because a version never changes. `made_by` and `message_id` say where the text comes from, `created_by` says who added the version. Going back to an old version adds a copy of it as a new one: the copy keeps `made_by` and `message_id`, and `created_by` is the person who went back. An output belongs to its project and stays when its conversation is deleted;
+   - `message_traces` only links a message to a trace and takes the workspace from the message. A trace belongs to the workspace of its collection, and a trace with no collection (`collection_id` is NULL) belongs to `local`. A message links only a trace of its own workspace;
+   - `source_items` (`0026_sources.sql`) is the current state of each path of a source. It is named by its source and path, has no `id`, `created_by` or dates, and takes the workspace from its source;
+   - `sync_runs` (`0026_sources.sql`) has `started_at` and `ended_at` in place of `created_at` and `updated_at`, and takes the workspace and `created_by` from its source.
 6. **The workspace is an argument.** Every store function on projects, and on user content added later, takes the workspace id. A row of another workspace is answered as "not found", the same as a missing one.
-7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it.
+7. **LLM policy.** A project has its own `llm_policy`, `local_only` by default. It covers text that comes from no collection. Each collection keeps its own policy, and a project never loosens it. A collection looser than its project is refused when it is made in the project or linked to it. When the project becomes stricter afterwards, the stricter of the two counts inside the project.
 
 ## Alternatives
 
@@ -33,4 +35,4 @@ A collection was the largest unit in the database. Nothing could group collectio
 
 - An upgrade only adds tables and columns. No existing row is changed or removed.
 - The older store functions on collections take no workspace. That is safe while `local` is the only workspace, so the store has no function that creates another one. See ADR 0036.
-- `projects.default_connection_id` is stored but not used until connections exist.
+- `projects.default_connection_id` names a connection of the same workspace. It is stored, and answers do not use it yet.

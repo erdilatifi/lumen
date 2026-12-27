@@ -18,7 +18,7 @@ export interface ProjectFiles {
 }
 
 async function projectFiles(project: string): Promise<ProjectFiles> {
-  const collections = await backend().projectCollections(project);
+  const { collections } = await backend().projectCollections(project);
   const documents = await Promise.all(collections.map((c) => backend().documents(c.collection.id)));
   return { collections, documents: documents.flat().sort((a, b) => b.updated_at - a.updated_at) };
 }
@@ -26,7 +26,7 @@ async function projectFiles(project: string): Promise<ProjectFiles> {
 export const useProjectFiles = (project: string) => useQuery({ queryKey: fileKeys(project), queryFn: () => projectFiles(project) });
 
 const writable = async (project: string) =>
-  (placeFor(await backend().projectCollections(project), undefined) ?? (await backend().createProjectCollection(project, "Files"))).collection.id;
+  (placeFor((await backend().projectCollections(project)).collections, undefined) ?? (await backend().createProjectCollection(project, "Files"))).collection.id;
 
 const busy = (job: Job) => job.status === "queued" || job.status === "running";
 

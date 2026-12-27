@@ -1,3 +1,4 @@
+use lumen_core::events::SectionLabel;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -6,6 +7,7 @@ use utoipa::ToSchema;
 
 use crate::meta::{Store, collect, db};
 use crate::new_id;
+use crate::workspace::need_open_project;
 
 pub const PART_VERSION: u64 = 1;
 const MAX_TITLE_CHARS: usize = 200;
@@ -21,7 +23,7 @@ const MESSAGE_SQL: &str = "SELECT m.id, m.workspace_id, m.conversation_id, m.par
 
 macro_rules! stored_names {
     ($name:ident { $($variant:ident = $text:literal),+ }) => {
-        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             #[default]
@@ -85,6 +87,23 @@ pub enum PartContent {
     Output {
         id: String,
     },
+    Section {
+        label: SectionLabel,
+        text: String,
+    },
+    Summary {
+        text: String,
+    },
+    Unsearched {
+        collections: Vec<String>,
+    },
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MessagePart<'a> {
+    version: u64,
+    #[serde(flatten)]
+    content: &'a PartContent,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,11 +121,11 @@ impl Part {
 impl Serialize for Part {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         match self {
-            Self::Known(content) => {
-                let mut value = serde_json::to_value(content).map_err(serde::ser::Error::custom)?;
-                value["version"] = PART_VERSION.into();
-                value.serialize(serializer)
+            Self::Known(content) => MessagePart {
+                version: PART_VERSION,
+                content,
             }
+            .serialize(serializer),
             Self::Newer(value) => value.serialize(serializer),
         }
     }
@@ -143,7 +162,7 @@ pub struct ConversationSearch {
     pub limit: Option<usize>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConversationChange {
     pub title: Option<String>,
     pub status: Option<ConversationStatus>,
@@ -156,7 +175,7 @@ pub struct Message {
     pub conversation_id: String,
     pub parent_id: Option<String>,
     pub role: MessageRole,
-    #[schema(value_type = Vec<PartContent>)]
+    #[schema(value_type = Vec<MessagePart>)]
     pub parts: Vec<Part>,
     pub answer_kind: Option<AnswerKind>,
     pub connection_id: Option<String>,
@@ -176,6 +195,13 @@ pub struct NewMessage {
     pub connection_id: Option<String>,
     pub model: Option<String>,
     pub status: MessageStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageTrace {
+    pub message_id: String,
+    pub trace_id: String,
+    pub collection_id: Option<String>,
 }
 
 fn conversation_row(r: &Row) -> rusqlite::Result<Conversation> {
@@ -272,20 +298,19 @@ impl Store {
         created_by: &str,
     ) -> Result<Conversation> {
         let title = checked_title(title)?;
-        let conn = self.write();
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_open_project(&tx, workspace, project)?;
         let id = new_id();
-        let added = conn
-            .execute(
-                "INSERT INTO conversations (id, workspace_id, project_id, title, created_by, created_at, updated_at)
-                 SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?6 FROM projects
-                 WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
-                params![id, workspace, project, title, created_by, now_ms()],
-            )
-            .map_err(db)?;
-        if added == 0 {
-            return Err(Error::NotFound(format!("project '{project}'")));
-        }
-        need_conversation(&conn, workspace, &id)
+        tx.execute(
+            "INSERT INTO conversations (id, workspace_id, project_id, title, created_by, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+            params![id, workspace, project, title, created_by, now_ms()],
+        )
+        .map_err(db)?;
+        let created = need_conversation(&tx, workspace, &id)?;
+        tx.commit().map_err(db)?;
+        Ok(created)
     }
 
     pub fn conversation(&self, workspace: &str, id: &str) -> Result<Option<Conversation>> {
@@ -301,7 +326,8 @@ impl Store {
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
-                "{CONVERSATION_SQL} AND (?2 IS NULL OR c.project_id = ?2) AND (?3 IS NULL OR c.status = ?3)
+                "{CONVERSATION_SQL} AND (?2 IS NULL OR c.project_id = ?2)
+                 AND (?3 IS NULL OR ?3 = CASE p.status WHEN 'archived' THEN p.status ELSE c.status END)
                  AND (?4 IS NULL OR (c.created_by = ?4 AND p.created_by = ?4))
                  ORDER BY c.updated_at DESC, c.id DESC"
             ))
@@ -334,7 +360,10 @@ impl Store {
     ) -> Result<Conversation> {
         let title = change.title.as_deref().map(checked_title).transpose()?;
         let conn = self.write();
-        need_conversation(&conn, workspace, id)?;
+        let present = need_conversation(&conn, workspace, id)?;
+        if *change == ConversationChange::default() {
+            return Ok(present);
+        }
         conn.execute(
             "UPDATE conversations SET title = COALESCE(?3, title), status = COALESCE(?4, status), updated_at = ?5
              WHERE workspace_id = ?1 AND id = ?2",
@@ -525,18 +554,25 @@ impl Store {
         &self,
         workspace: &str,
         conversation: &str,
-    ) -> Result<Vec<(String, String)>> {
+    ) -> Result<Vec<MessageTrace>> {
         let conn = self.read();
         need_conversation(&conn, workspace, conversation)?;
         let mut stmt = conn
             .prepare(
-                "SELECT t.message_id, t.trace_id FROM message_traces t JOIN messages m ON m.id = t.message_id
+                "SELECT t.message_id, t.trace_id, r.collection_id FROM message_traces t
+                 JOIN messages m ON m.id = t.message_id JOIN traces r ON r.id = t.trace_id
                  WHERE m.workspace_id = ?1 AND m.conversation_id = ?2 ORDER BY t.rowid",
             )
             .map_err(db)?;
         collect(
-            stmt.query_map([workspace, conversation], |r| Ok((r.get(0)?, r.get(1)?)))
-                .map_err(db)?,
+            stmt.query_map([workspace, conversation], |r| {
+                Ok(MessageTrace {
+                    message_id: r.get(0)?,
+                    trace_id: r.get(1)?,
+                    collection_id: r.get(2)?,
+                })
+            })
+            .map_err(db)?,
         )
     }
 }
@@ -546,7 +582,7 @@ mod tests {
     use super::*;
     use crate::meta::MIGRATIONS;
     use crate::meta::tests::answer_trace;
-    use crate::workspace::tests::{dump, older_database};
+    use crate::workspace::tests::{assert_rows_kept, dump, older_database};
     use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, TraceRecord};
     use lumen_core::types::LlmPolicy;
     use serde_json::json;
@@ -797,6 +833,24 @@ mod tests {
     }
 
     #[test]
+    fn sections_and_a_summary_keep_their_label() {
+        let stored = r#"[{"type":"section","version":1,"label":"unchecked","text":"a"},{"type":"summary","version":1,"text":"b"}]"#;
+        let parts: Vec<Part> = serde_json::from_str(stored).unwrap();
+        assert_eq!(
+            parts,
+            [
+                Part::Known(PartContent::Section {
+                    label: SectionLabel::Unchecked,
+                    text: "a".into()
+                }),
+                Part::Known(PartContent::Summary { text: "b".into() })
+            ]
+        );
+        let written: Value = serde_json::from_str(&stored_parts(&parts).unwrap()).unwrap();
+        assert_eq!(written, serde_json::from_str::<Value>(stored).unwrap());
+    }
+
+    #[test]
     fn a_parent_must_belong_to_the_same_conversation() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
@@ -1004,7 +1058,11 @@ mod tests {
         assert_eq!(s.message_traces(HERE, &answer.id).unwrap(), ["t1"]);
         assert_eq!(
             s.conversation_traces(HERE, &c.id).unwrap(),
-            [(answer.id.clone(), "t1".to_owned())]
+            [MessageTrace {
+                message_id: answer.id.clone(),
+                trace_id: "t1".into(),
+                collection_id: None,
+            }]
         );
         assert!(
             s.conversation_traces(HERE, &chat(&s).id)
@@ -1023,16 +1081,13 @@ mod tests {
         let path = older_database(dir.path(), 22);
         let before = dump(&path);
         Store::open(&path).unwrap().close().unwrap();
-        let after = dump(&path);
-        for table in &before {
-            assert!(after.contains(table), "{}", table.0);
-        }
+        assert_rows_kept(&path, &before);
         let copies: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 25);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 27);
     }
 }

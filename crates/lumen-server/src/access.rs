@@ -178,6 +178,14 @@ impl Engine {
         Ok(p)
     }
 
+    pub fn check_connection(&self, caller: &Caller, id: &str) -> Result<()> {
+        self.store
+            .connection(LOCAL_WORKSPACE, id)?
+            .filter(|c| caller.owns(&c.created_by))
+            .map(|_| ())
+            .ok_or_else(|| Error::NotFound(format!("connection '{id}'")))
+    }
+
     pub fn readable_conversation(&self, caller: &Caller, id: &str) -> Result<Conversation> {
         let missing = || Error::NotFound(format!("conversation '{id}'"));
         let c = self

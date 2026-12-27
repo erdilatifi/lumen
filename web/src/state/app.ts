@@ -26,6 +26,8 @@ interface Persisted {
 
 export const DEFAULT_THEME: Theme = "light";
 
+const inDesktopApp = () => window.lumenStartSecret !== undefined;
+
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement) {
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
@@ -36,7 +38,7 @@ export function migrateApp(persisted: unknown, version: number): Persisted {
   return {
     collection: state.collection ?? "rust",
     theme: version < 1 ? DEFAULT_THEME : (state.theme ?? DEFAULT_THEME),
-    developerTools: state.developerTools ?? false,
+    developerTools: (version < 2 && inDesktopApp()) || (state.developerTools ?? inDesktopApp()),
   };
 }
 
@@ -45,7 +47,7 @@ export const useApp = create<AppState>()(
     (set) => ({
       collection: "rust",
       theme: DEFAULT_THEME,
-      developerTools: false,
+      developerTools: inDesktopApp(),
       traceId: null,
       paletteOpen: false,
       needsKey: false,
@@ -58,7 +60,7 @@ export const useApp = create<AppState>()(
     }),
     {
       name: "lumen.app",
-      version: 1,
+      version: 2,
       migrate: migrateApp,
       partialize: (s): Persisted => ({ collection: s.collection, theme: s.theme, developerTools: s.developerTools }),
     },

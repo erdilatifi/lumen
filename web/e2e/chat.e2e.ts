@@ -4,12 +4,21 @@ import { chatServer, realServer, type ChatServer } from "./chat-server";
 
 const LEASE_ENDS_MS = realServer ? 100_000 : 10_000;
 
+const LOST_REQUEST = /^Failed to load resource/;
+
 const test = base.extend<{ server: ChatServer }>({
   server: async ({ browserName }, provide, info) => {
     const server = chatServer(info.outputPath(`data-${browserName}`), 7900 + info.parallelIndex);
     await server.start();
     await provide(server);
     await server.crash();
+  },
+  page: async ({ page }, provide) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(e.message));
+    page.on("console", (m) => ["error", "warning"].includes(m.type()) && !LOST_REQUEST.test(m.text()) && problems.push(m.text()));
+    await provide(page);
+    expect(problems).toEqual([]);
   },
 });
 
@@ -20,6 +29,13 @@ const chats = (page: Page) => page.getByRole("navigation", { name: "Chats" });
 async function ask(page: Page, text: string) {
   await question(page).fill(text);
   await question(page).press("Enter");
+}
+
+const STATUS_LINE = /Writing…|Looking for an answer…|This answer is being written in another window\./i;
+
+async function someWords(page: Page) {
+  const written = async () => (await answers(page).last().innerText()).replace(STATUS_LINE, "").trim().split(/\s+/).length;
+  await expect.poll(written, { timeout: 20_000 }).toBeGreaterThan(5);
 }
 
 async function answered(page: Page, count: number) {
@@ -73,7 +89,7 @@ test("a conversation is asked, continued, renamed, found, saved and deleted", as
 test("a stopped answer keeps what was written", async ({ page, server }) => {
   await page.goto(`${server.url}/chat`);
   await ask(page, "Tell me a long story");
-  await expect(answers(page)).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s, { timeout: 20_000 });
+  await someWords(page);
   await page.keyboard.press("Escape");
   await expect(answers(page)).toContainText("Stopped.");
   await page.reload();
@@ -82,7 +98,6 @@ test("a stopped answer keeps what was written", async ({ page, server }) => {
 });
 
 test("a question can be edited and an answer asked for again, and the old ones stay", async ({ page, server }) => {
-  test.skip(realServer && !process.env.LUMEN_KNOWS_PARENTS, "this Lumen does not take parent_id yet");
   await page.goto(`${server.url}/chat`);
   await ask(page, "First wording");
   await answered(page, 1);
@@ -116,10 +131,11 @@ test("a restart in the middle of an answer loses nothing that was written", asyn
   test.setTimeout(LEASE_ENDS_MS + 60_000);
   await page.goto(`${server.url}/chat`);
   await ask(page, "Tell me a long story");
-  await expect(answers(page)).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s, { timeout: 20_000 });
+  await someWords(page);
   await page.waitForTimeout(600);
   await server.crash();
   await expect(answers(page).getByRole("alert")).toContainText("The connection to Lumen was lost");
+  await expect(answers(page)).toContainText("This part was written and not checked.");
   await server.start();
   await page.reload();
   await expect(page.getByRole("article", { name: "Your question" })).toHaveText([/Tell me a long story/]);
@@ -139,7 +155,7 @@ test("two windows show the same conversation", async ({ page, context, server })
   await ask(page, "Tell me a long story");
   await expect(answers(other)).toHaveCount(2);
   await expect(answers(other).last()).toContainText("being written in another window");
-  await expect(answers(other).last()).toContainText(/\w{4,}.*\w{4,}.*\w{4,}/s);
+  await someWords(other);
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(answers(other).last()).toContainText("Stopped.", { timeout: LEASE_ENDS_MS });
 
@@ -183,28 +199,32 @@ test("everything works with the keyboard alone", async ({ page, server }) => {
   await expect(page.getByRole("heading", { name: "Renamed" })).toBeVisible();
 });
 
-test("a small window shows the chat and opens the list on request", async ({ page, server }) => {
-  await page.setViewportSize({ width: 360, height: 560 });
-  await page.goto(`${server.url}/chat`);
-  await ask(page, "What do beans need in a verylongwordwithoutanyspacesthatcouldpushthepagewiderthanthewindowitself?");
-  await answered(page, 1);
-  await expect(chats(page)).toHaveCount(0);
-  const wider = await page.evaluate(() => [...document.querySelectorAll("main, main *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("[aria-hidden]")).length);
-  expect(wider).toBe(0);
-  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeInViewport();
-  await page.getByRole("button", { name: "Chats" }).click();
-  await chats(page).getByRole("button", { name: "New chat" }).click();
-  await expect(chats(page)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "New chat" })).toBeVisible();
-});
+for (const theme of ["dark", "light"]) {
+  test(`a small ${theme} window shows the chat and opens the list on request`, async ({ page, server }) => {
+    await page.addInitScript((t) => localStorage.setItem("lumen.app", JSON.stringify({ state: { theme: t, developerTools: true }, version: 1 })), theme);
+    await page.setViewportSize({ width: 360, height: 560 });
+    await page.goto(`${server.url}/chat`);
+    await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+    await ask(page, "What do beans need in a verylongwordwithoutanyspacesthatcouldpushthepagewiderthanthewindowitself?");
+    await answered(page, 1);
+    await expect(chats(page)).toHaveCount(0);
+    const wider = await page.evaluate(() => [...document.querySelectorAll("main, main *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("[aria-hidden]")).length);
+    expect(wider).toBe(0);
+    expect((await page.getByRole("link", { name: "Lumen home" }).boundingBox())!.height).toBeGreaterThan(47);
+    await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeInViewport();
+    await page.getByRole("button", { name: "Chats" }).click();
+    await chats(page).getByRole("button", { name: "New chat" }).click();
+    await expect(chats(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "New chat" })).toBeVisible();
+  });
+}
 
 test("files are added to the project and pictures are refused in plain words", async ({ page, server }) => {
-  test.skip(realServer, "needs a model to read the files");
   await page.goto(`${server.url}/chat`);
   await page.getByLabel("Files to add").setInputFiles([
     { name: "beds.md", mimeType: "text/markdown", buffer: Buffer.from("# Beds") },
     { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") },
   ]);
-  await expect(page.getByText("Added to docs: beds.md")).toBeVisible();
+  await expect(page.getByText(/^Added to (docs|Files): beds.md/)).toBeVisible();
   await expect(page.getByText("Pictures cannot be added yet.")).toBeVisible();
 });

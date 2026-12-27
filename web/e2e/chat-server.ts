@@ -2,10 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { extname, join, normalize, resolve as absolute } from "node:path";
+import { LIVE_BUILD } from "./local-server";
 
-export const LIVE_BUILD = fileURLToPath(new URL("../node_modules/.cache/lumen-live", import.meta.url));
 const LUMEN = process.env.LUMEN_BIN;
 export const realServer = LUMEN !== undefined;
 
@@ -91,9 +90,9 @@ class StandIn implements ChatServer {
     const own = this.messages.filter((m) => m.conversation_id === asked.conversation_id);
     const parent = own.find((m) => m.id === asked.parent_id);
     const question =
-      parent?.role === "user"
+      parent?.role === "user" && parent.parts[0]?.text === asked.query
         ? parent
-        : this.add({ conversation_id: asked.conversation_id, role: "user", parent_id: asked.parent_id ?? null, parts: [{ type: "text", version: 1, text: asked.query }] });
+        : this.add({ conversation_id: asked.conversation_id, role: "user", parent_id: (asked.parent_id ?? own.at(-1)?.id) || null, parts: [{ type: "text", version: 1, text: asked.query }] });
     const answer = this.add({ conversation_id: asked.conversation_id, role: "assistant", parent_id: question.id, status: "streaming" });
     const send = (event: unknown) => response.write(`data: ${JSON.stringify(event)}\n\n`);
     response.writeHead(200, { "content-type": "text/event-stream" });
@@ -134,10 +133,10 @@ class StandIn implements ChatServer {
     const [, , kind, id, part] = url.pathname.split("/");
     if (kind === "query") return this.query(body, response);
     if (kind === "conversations") return this.conversation(method, id, part, body, url, json);
-    if (kind === "projects" && part === "collections") return json([{ collection: COLLECTION, display_name: "docs", access: "write" }]);
+    if (kind === "projects" && part === "collections") return json({ collections: [{ collection: COLLECTION, display_name: "docs", access: "write", llm_policy: "local_only" }], hidden: 0 });
     if (kind === "projects") return json({ id, name: "My work" });
     if (kind === "collections" && part === "upload") {
-      const job = { id: this.id(), kind: "ingest", status: "done", progress: 1, created_at: 1, updated_at: 1 };
+      const job = { id: this.id(), kind: "ingest", status: "succeeded", progress: 1, created_at: 1, updated_at: 1 };
       this.jobs.push(job);
       return json(job, 202);
     }
@@ -189,7 +188,7 @@ class RealLumen implements ChatServer {
     this.url = `http://127.0.0.1:${this.port}`;
     this.process = spawn(this.program, ["serve", "--port", String(this.port), "--data-dir", this.dataDir], {
       stdio: "ignore",
-      env: { ...process.env, LUMEN_WEB_DIR: LIVE_BUILD },
+      env: { ...process.env, LUMEN_WEB_DIR: absolute(LIVE_BUILD) },
     });
     for (let tries = 0; tries < 200; tries++) {
       if (await fetch(`${this.url}/health`).then((r) => r.ok, () => false)) return;
