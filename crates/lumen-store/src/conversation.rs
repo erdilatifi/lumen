@@ -1,3 +1,4 @@
+use lumen_core::events::SectionLabel;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -85,6 +86,16 @@ pub enum PartContent {
     },
     Output {
         id: String,
+    },
+    Section {
+        label: SectionLabel,
+        text: String,
+    },
+    Summary {
+        text: String,
+    },
+    Unsearched {
+        collections: Vec<String>,
     },
 }
 
@@ -571,7 +582,7 @@ mod tests {
     use super::*;
     use crate::meta::MIGRATIONS;
     use crate::meta::tests::answer_trace;
-    use crate::workspace::tests::{dump, older_database};
+    use crate::workspace::tests::{assert_rows_kept, dump, older_database};
     use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, TraceRecord};
     use lumen_core::types::LlmPolicy;
     use serde_json::json;
@@ -822,6 +833,24 @@ mod tests {
     }
 
     #[test]
+    fn sections_and_a_summary_keep_their_label() {
+        let stored = r#"[{"type":"section","version":1,"label":"unchecked","text":"a"},{"type":"summary","version":1,"text":"b"}]"#;
+        let parts: Vec<Part> = serde_json::from_str(stored).unwrap();
+        assert_eq!(
+            parts,
+            [
+                Part::Known(PartContent::Section {
+                    label: SectionLabel::Unchecked,
+                    text: "a".into()
+                }),
+                Part::Known(PartContent::Summary { text: "b".into() })
+            ]
+        );
+        let written: Value = serde_json::from_str(&stored_parts(&parts).unwrap()).unwrap();
+        assert_eq!(written, serde_json::from_str::<Value>(stored).unwrap());
+    }
+
+    #[test]
     fn a_parent_must_belong_to_the_same_conversation() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
@@ -1052,16 +1081,13 @@ mod tests {
         let path = older_database(dir.path(), 22);
         let before = dump(&path);
         Store::open(&path).unwrap().close().unwrap();
-        let after = dump(&path);
-        for table in &before {
-            assert!(after.contains(table), "{}", table.0);
-        }
+        assert_rows_kept(&path, &before);
         let copies: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 25);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 27);
     }
 }

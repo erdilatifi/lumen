@@ -10,9 +10,11 @@ use lumen_verify::repair::released_text;
 use tokio::sync::mpsc;
 
 use super::check::Checked;
-use super::compose::Generation;
+use super::compose::{Generation, refuses};
 use super::find::Run;
-use super::{REFUSAL, WEAK_EVIDENCE_MESSAGE, ms};
+use super::relate::about_the_sources;
+use super::sections::has_unchecked;
+use super::{WEAK_EVIDENCE_MESSAGE, ms, not_searched};
 use crate::engine::Engine;
 use crate::plan::{answer_checks, completeness, support};
 use crate::repair::{Repairing, Rewriter};
@@ -67,6 +69,28 @@ fn partial_note(answer: &str, completeness: &Completeness) -> Option<String> {
     (!gaps.is_empty()).then(|| format!("{} {}", answer.trim_end(), gaps.join(" ")))
 }
 
+impl Run {
+    fn abstain_message(&self, message: String) -> String {
+        match self
+            .setup
+            .conversing
+            .as_ref()
+            .and_then(|c| not_searched(&c.unsearched))
+        {
+            Some(note) => format!("{note} The answer may be there."),
+            None => message,
+        }
+    }
+
+    pub(super) fn becomes_chat(&self, llm: &lumen_llm::LlmClient) -> bool {
+        self.setup
+            .conversing
+            .as_ref()
+            .is_some_and(|c| c.scope.automatic() && llm.generation_allowed(c.scope.text_policy))
+            && !about_the_sources(&self.retrieval.query, &self.retrieval.sources)
+    }
+}
+
 impl Engine {
     pub(super) async fn decide_before_generation(
         &self,
@@ -87,7 +111,8 @@ impl Engine {
                         format!("The documents do not mention {term}."),
                     )
                 })
-            }))
+            })
+            .map(|(reason, message)| (reason, run.abstain_message(message))))
     }
 
     pub(super) async fn decide_answer(
@@ -114,9 +139,11 @@ impl Engine {
             .as_ref()
             .filter(|_| slots || complete)
             .and_then(|c| missing_slot(c, complete));
-        let refused = answer.trim().starts_with(REFUSAL.trim_end_matches('.'));
+        let refused = refuses(answer);
+        let automatic = run.setup.automatic();
         let strict = verify && pipeline.verify.strict;
-        let partial = strict && run.setup.req.partial.unwrap_or(pipeline.verify.partial);
+        let partial =
+            strict && (automatic || run.setup.req.partial.unwrap_or(pipeline.verify.partial));
         let coverage = coverage(&judged(&checked.claims, partial));
         let signals = Signals {
             coverage: coverage.or(verify.then_some(0.0)),
@@ -131,7 +158,12 @@ impl Engine {
         let off_topic = relevance_min
             .zip(relevance)
             .is_some_and(|(min, best)| best < min);
-        let abstain = if failure.is_some() {
+        let plain = automatic
+            && none_supported
+            && has_unchecked(&checked.claims)
+            && generation.served.is_some()
+            && run.becomes_chat(&self.llm);
+        let abstain = if failure.is_some() || (plain && !refused) {
             None
         } else if refused {
             Some((
@@ -166,6 +198,7 @@ impl Engine {
         let confidence = post.confidence;
         let abstain_message = match abstain {
             Some((reason, message, record)) => {
+                let message = run.abstain_message(message);
                 let _ = tx
                     .send(QueryEvent::Abstain {
                         reason,
@@ -179,14 +212,15 @@ impl Engine {
             None => None,
         };
         let abstained = abstain_message.is_some();
-        let status = match (&failure, abstained, strict) {
+        let mixed = automatic && !abstained && has_unchecked(&checked.claims);
+        let status = match (&failure, abstained, strict && !mixed) {
             (Some(_), _, _) => AnswerStatus::Failed,
             (None, true, _) => AnswerStatus::Abstained,
             (None, false, true) => AnswerStatus::Verified,
             (None, false, false) => AnswerStatus::Provisional,
         };
         let repairs = match (&pipeline.verify.repair, checked.checker.take()) {
-            (Some(config), Some(checker)) if status == AnswerStatus::Verified => {
+            (Some(config), Some(checker)) if status == AnswerStatus::Verified && !automatic => {
                 let repairing = Instant::now();
                 let rewriter = generation
                     .served
@@ -226,7 +260,11 @@ impl Engine {
             Vec::new()
         };
         let noted = completeness.as_ref().filter(|c| {
-            complete && !abstained && failure.is_none() && c.status == CompletenessStatus::Partial
+            complete
+                && !mixed
+                && !abstained
+                && failure.is_none()
+                && c.status == CompletenessStatus::Partial
         });
         let repaired = repairs.iter().any(|r| r.outcome == RepairOutcome::Repaired);
         run.trace.completeness_note = noted

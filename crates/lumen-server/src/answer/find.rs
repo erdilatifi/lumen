@@ -3,18 +3,19 @@ use std::time::Instant;
 
 use lumen_core::abstain::{Calibration, Decision};
 use lumen_core::events::{QueryEvent, SlotCheck};
-use lumen_core::now_ms;
 use lumen_core::question::analyze;
+use lumen_core::{Error, now_ms};
 use lumen_store::TraceRecord;
 use tokio::sync::mpsc;
 
 use super::ms;
 use super::prepare::Setup;
+use super::scope::ScopeSource;
 use crate::engine::Engine;
 use crate::intervene::{scrub, suspect_tags};
 use crate::plan::evidence_checks;
 use crate::rerank::Observe;
-use crate::retrieve::Retrieval;
+use crate::retrieve::{Retrieval, RetrieveRequest};
 
 pub(super) struct Run {
     pub(super) setup: Setup,
@@ -23,14 +24,82 @@ pub(super) struct Run {
     pub(super) calibration: Calibration,
     pub(super) before: Decision,
     pub(super) trace: TraceRecord,
+    pub(super) unsent: Option<QueryEvent>,
+}
+
+fn ends_the_question(error: &Error) -> bool {
+    matches!(
+        error,
+        Error::Invalid(_) | Error::Conflict(_) | Error::Policy(_) | Error::Forbidden(_)
+    )
 }
 
 impl Engine {
+    async fn best_retrieval(
+        self: &Arc<Self>,
+        req: &RetrieveRequest,
+        sources: &[ScopeSource],
+        observe: Option<&Observe>,
+    ) -> lumen_core::Result<(Retrieval, Vec<String>)> {
+        let mut best: Option<Retrieval> = None;
+        let mut unsearched = Vec::new();
+        let mut failure = None;
+        for source in sources {
+            let req = RetrieveRequest {
+                collection: source.collection.id.clone(),
+                ..req.clone()
+            };
+            let found = match self.retrieve_observed(&req, observe).await {
+                Ok(found) => found,
+                Err(e) if ends_the_question(&e) => return Err(e),
+                Err(e) => {
+                    tracing::warn!(collection = %source.collection.id, error = %e, "a collection could not be searched");
+                    unsearched.push(source.shown_name.clone());
+                    failure.get_or_insert(e);
+                    continue;
+                }
+            };
+            if best.as_ref().is_none_or(|b| {
+                (!found.sources.is_empty(), found.signals.top_score)
+                    > (!b.sources.is_empty(), b.signals.top_score)
+            }) {
+                best = Some(found);
+            }
+        }
+        match (best, failure) {
+            (Some(found), _) => Ok((found, unsearched)),
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok((self.retrieve_observed(req, observe).await?, unsearched)),
+        }
+    }
+
     pub(super) async fn find_evidence(
         self: &Arc<Self>,
-        setup: Setup,
+        mut setup: Setup,
         tx: &mpsc::Sender<QueryEvent>,
     ) -> lumen_core::Result<Run> {
+        let automatic = setup.automatic();
+        let sources = setup
+            .conversing
+            .as_ref()
+            .map_or(&[][..], |c| c.scope.sources.as_slice());
+        let observe = setup.req.evidence.is_none().then(|| Observe {
+            seed: setup.trace_id.clone(),
+            explore: self.config.consolidation.explore,
+        });
+        let (mut retrieval, unsearched) = self
+            .best_retrieval(&setup.req.retrieve, sources, observe.as_ref())
+            .await?;
+        if !sources.is_empty() {
+            setup
+                .req
+                .retrieve
+                .collection
+                .clone_from(&retrieval.collection.id);
+        }
+        if let Some(conversing) = &mut setup.conversing {
+            conversing.unsearched = unsearched;
+        }
         let Setup {
             ref req,
             ref origin,
@@ -40,13 +109,6 @@ impl Engine {
             scrubbing,
             ..
         } = setup;
-        let observe = req.evidence.is_none().then(|| Observe {
-            seed: trace_id.clone(),
-            explore: self.config.consolidation.explore,
-        });
-        let mut retrieval = self
-            .retrieve_observed(&req.retrieve, observe.as_ref())
-            .await?;
         if let Some(edits) = &req.evidence {
             self.intervene(&mut retrieval, edits)?;
         }
@@ -80,19 +142,23 @@ impl Engine {
         if complete {
             timings.plan_ms = ms(planned);
         }
-        let _ = tx
-            .send(QueryEvent::Retrieval {
-                trace_id: trace_id.clone(),
-                query: retrieval.query.clone(),
-                index_id: retrieval.index.id.clone(),
-                hits: retrieval.hits.clone(),
-                sources: retrieval.sources.clone(),
-                signals: retrieval.signals,
-                timings: timings.clone(),
-                question: Some(question),
-                suspect,
-            })
-            .await;
+        let found = QueryEvent::Retrieval {
+            trace_id: trace_id.clone(),
+            query: retrieval.query.clone(),
+            index_id: retrieval.index.id.clone(),
+            hits: retrieval.hits.clone(),
+            sources: retrieval.sources.clone(),
+            signals: retrieval.signals,
+            timings: timings.clone(),
+            question: Some(question),
+            suspect,
+        };
+        let unsent = if automatic {
+            Some(found)
+        } else {
+            let _ = tx.send(found).await;
+            None
+        };
 
         let calibration = self.calibration_for(&retrieval.collection.id);
         let before =
@@ -128,6 +194,7 @@ impl Engine {
             calibration,
             before,
             trace,
+            unsent,
         })
     }
 }
