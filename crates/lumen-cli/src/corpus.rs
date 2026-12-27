@@ -506,13 +506,17 @@ fn print(file: &CorpusCertificate) {
         }
     }
     println!(
-        "bound {:.4} = {:.4} issued + {:.4} of the corpus changed; target {:.4}; {} drift labels",
-        life.bound,
+        "bound {:.4} when issued; target {:.4}; {} drift labels",
         life.issued_bound,
-        life.changed_share,
         life.target,
         life.labels()
     );
+    if life.changed_share > 0.0 {
+        println!(
+            "{:.4} of the corpus changed since: the bound is not proven for the corpus as it is now",
+            life.changed_share
+        );
+    }
     if let Some(withdrawal) = &life.withdrawn {
         println!(
             "withdrawn on {}: {}",
