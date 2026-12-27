@@ -49,7 +49,7 @@ impl Machine for ThisMachine {
     }
 
     fn free_mb(&self) -> Option<u64> {
-        lumen_models::Hardware::detect().available_ram_mb
+        lumen_models::free_ram_mb()
     }
 }
 
