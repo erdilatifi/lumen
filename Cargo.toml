@@ -11,6 +11,7 @@ rust-version = "1.92"
 publish = false
 
 [workspace.dependencies]
+lumen-actions = { path = "crates/lumen-actions" }
 lumen-core = { path = "crates/lumen-core" }
 lumen-store = { path = "crates/lumen-store" }
 lumen-ingest = { path = "crates/lumen-ingest" }
