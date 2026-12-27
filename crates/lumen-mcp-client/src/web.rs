@@ -122,7 +122,8 @@ impl Web {
     }
 
     pub async fn close(self) {
-        if let Some(session) = self.session().take() {
+        let session = self.session().take();
+        if let Some(session) = session {
             let end = self.client.delete(self.url.clone());
             let _ = timeout(CLOSE, end.header(SESSION, session).send()).await;
         }

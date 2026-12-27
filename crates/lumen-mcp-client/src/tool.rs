@@ -510,17 +510,13 @@ mod tests {
             None,
         );
         let headers = |arguments: Value| tool.headers(arguments.as_object().unwrap());
-        assert_eq!(
-            headers(json!({"region": "Hello, 世界", "deep": {"count": 4}})).unwrap(),
-            [
-                ("Mcp-Param-Count".into(), "4".into()),
-                (
-                    "Mcp-Param-Region".into(),
-                    "=?base64?SGVsbG8sIOS4lueVjA==?=".into()
-                ),
-            ]
-        );
-        assert_eq!(headers(json!({"region": null})).unwrap(), []);
+        let sent = headers(json!({"region": "Hello, 世界", "deep": {"count": 4}})).unwrap();
+        let expected = [
+            ("Mcp-Param-Count", "4"),
+            ("Mcp-Param-Region", "=?base64?SGVsbG8sIOS4lueVjA==?="),
+        ];
+        assert_eq!(sent, expected.map(|(k, v)| (k.to_owned(), v.to_owned())));
+        assert!(headers(json!({"region": null})).unwrap().is_empty());
         assert!(headers(json!({"deep": {"count": 9_007_199_254_740_992_i64}})).is_err());
         assert!(headers(json!({"region": ["a"]})).is_err());
     }

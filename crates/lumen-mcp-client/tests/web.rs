@@ -250,8 +250,8 @@ async fn only_the_chosen_kind_of_address_is_reached() {
     let named = url.replace("http://", "http://me:secret@");
     for (url, reach) in [
         (url.as_str(), Reach::Public),
-        (&inside, Reach::Public),
-        (&named, Reach::ThisComputer),
+        (inside.as_str(), Reach::Public),
+        (named.as_str(), Reach::ThisComputer),
         ("http://192.168.0.1/mcp", Reach::ThisComputer),
         ("https://[::ffff:10.0.0.1]/mcp", Reach::Public),
         ("file:///etc/passwd", Reach::ThisComputer),
