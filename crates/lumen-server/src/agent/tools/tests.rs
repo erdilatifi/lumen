@@ -6,7 +6,8 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_ingest::net::Fetched;
 use lumen_store::{
-    DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, Part, ProjectAccess, ProjectChange, Role,
+    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, Part, ProjectAccess,
+    ProjectChange, Role, TraceRecord,
 };
 
 use super::*;
@@ -138,6 +139,18 @@ async fn no_way_of_writing_a_path_leaves_the_project() {
     }
 }
 
+fn left_out(count: usize) -> String {
+    format!("[left out, because their names or links cannot be used here: {count}]")
+}
+
+#[tokio::test]
+async fn a_file_with_a_refused_name_is_counted_in_the_list() {
+    let folder = folder();
+    std::fs::write(folder.path("project/data~1.csv"), "1").unwrap();
+    let listed = read(&folder.lister(), json!({})).await.unwrap();
+    assert_eq!(listed, format!("notes/\nreadme.md\n{}", left_out(1)));
+}
+
 #[tokio::test]
 async fn hidden_files_are_neither_read_nor_listed() {
     let folder = folder();
@@ -162,7 +175,7 @@ async fn a_linked_folder_that_leads_outside_is_not_entered_or_listed() {
     let input = json!({"folder": "way-out"});
     assert!(read(&folder.lister(), input).await.is_err());
     let listed = read(&folder.lister(), json!({})).await.unwrap();
-    assert_eq!(listed, "more/\nnotes/\nreadme.md");
+    assert_eq!(listed, format!("more/\nnotes/\nreadme.md\n{}", left_out(2)));
     let input = json!({"folder": "more"});
     assert_eq!(read(&folder.lister(), input).await.unwrap(), "plan.md");
 }
@@ -207,7 +220,7 @@ async fn a_linked_file_that_leads_outside_or_to_a_hidden_file_is_not_read() {
         assert!(read(&folder.reader(), file(link)).await.is_err(), "{link}");
     }
     let listed = read(&folder.lister(), json!({})).await.unwrap();
-    assert_eq!(listed, "notes/\nreadme.md");
+    assert_eq!(listed, format!("notes/\nreadme.md\n{}", left_out(3)));
 }
 
 #[cfg(unix)]
@@ -420,6 +433,97 @@ async fn text_for_local_models_does_not_reach_a_run_that_may_use_others() {
     nothing_leaks(&all(&library, &remote).await);
     project_policy(LlmPolicy::NoLlm);
     nothing_leaks(&all(&library, &library.scope).await);
+}
+
+#[tokio::test]
+async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() {
+    let library = library().await;
+    let store = &library.scope.engine.store;
+    let collection = store.collection("docs").unwrap().unwrap().id;
+    let answer = |text: &str, kind| {
+        let message = NewMessage {
+            role: MessageRole::Assistant,
+            parts: vec![Part::text(text)],
+            answer_kind: Some(kind),
+            ..NewMessage::default()
+        };
+        store
+            .add_message(LOCAL_WORKSPACE, &library.conversation, &message, "owner")
+            .unwrap()
+            .id
+    };
+    let change = ProjectChange {
+        llm_policy: Some(LlmPolicy::RemoteAllowed),
+        ..ProjectChange::default()
+    };
+    store
+        .update_project(LOCAL_WORKSPACE, DEFAULT_PROJECT, &change)
+        .unwrap();
+    store
+        .unlink_collection(LOCAL_WORKSPACE, DEFAULT_PROJECT, &collection)
+        .unwrap();
+    let remote = Scope {
+        run_policy: LlmPolicy::RemoteAllowed,
+        ..library.scope.clone()
+    };
+    let reads = |scope: Scope| {
+        let tool: Arc<dyn AgentTool> = Arc::new(ReadConversation(scope));
+        let input = json!({"conversation": library.conversation});
+        async move { read(&tool, input).await }
+    };
+
+    answer("Hello.", AnswerKind::Model);
+    assert!(reads(remote.clone()).await.is_ok());
+
+    let quoted = answer("Each value has an owner.", AnswerKind::Model);
+    let trace = TraceRecord {
+        collection_id: Some(collection.clone()),
+        ..trace("t1")
+    };
+    store.insert_trace(&trace).unwrap();
+    store.link_trace(LOCAL_WORKSPACE, &quoted, "t1").unwrap();
+    let refused = reads(remote.clone()).await.unwrap_err();
+    assert!(!refused.contains("Each value"), "{refused}");
+    assert!(reads(library.scope.clone()).await.is_ok());
+
+    for (policy, open) in [
+        (LlmPolicy::AskEachTime, false),
+        (LlmPolicy::RemoteAllowed, true),
+    ] {
+        store.set_policy(&collection, policy).unwrap();
+        assert_eq!(reads(remote.clone()).await.is_ok(), open, "{policy:?}");
+    }
+
+    answer("Its trace is gone.", AnswerKind::Checked);
+    assert!(reads(remote).await.is_err());
+    assert!(reads(library.scope.clone()).await.is_ok());
+}
+
+fn trace(id: &str) -> TraceRecord {
+    TraceRecord {
+        id: id.into(),
+        collection_id: None,
+        index_id: None,
+        kind: "answer".into(),
+        origin: "api".into(),
+        query: "q".into(),
+        answer: None,
+        abstained: false,
+        confidence: None,
+        coverage: None,
+        top_score: None,
+        generator: None,
+        timings: Default::default(),
+        hits: vec![],
+        sources: vec![],
+        claims: vec![],
+        repairs: vec![],
+        abstain: None,
+        status: None,
+        shown_answer: None,
+        completeness_note: None,
+        created_at: 1,
+    }
 }
 
 #[tokio::test]

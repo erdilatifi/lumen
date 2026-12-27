@@ -4,6 +4,8 @@ pub enum Error {
     NotFound(String),
     #[error("invalid input: {0}")]
     Invalid(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
     #[error("configuration: {0}")]
     Config(String),
     #[error("model: {0}")]

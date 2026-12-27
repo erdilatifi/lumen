@@ -7,6 +7,7 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  Conversation,
   DocumentDetail,
   Document,
   EvalCase,
@@ -22,6 +23,9 @@ import type {
   Labels,
   Passage,
   Problem,
+  Project,
+  ProjectCollections,
+  ProjectStatus,
   ProjectionMeta,
   Prompt,
   QueryEvent,
@@ -40,6 +44,7 @@ import type {
   TraceDetail,
   TraceRecord,
   TraceSummary,
+  UpdateProject,
 } from "./types";
 
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
@@ -63,6 +68,15 @@ export interface Backend {
   collections(): Promise<Collection[]>;
   createCollection(name: string, llmPolicy: string): Promise<Collection>;
   updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
+  projects(): Promise<Project[]>;
+  project(id: string): Promise<Project>;
+  createProject(name: string): Promise<Project>;
+  updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  projectCollections(id: string): Promise<ProjectCollections>;
+  projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
+  linkCollection(project: string, collection: string): Promise<void>;
+  unlinkCollection(project: string, collection: string): Promise<void>;
+  unlinkHiddenCollections(project: string): Promise<void>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -176,6 +190,21 @@ export class LiveBackend implements Backend {
     this.request<Collection>("POST", "/v1/collections", { name, llm_policy });
   updateCollection = (id: string, patch: { llm_policy?: string; default_index_id?: string }) =>
     this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
+  projects = () => this.request<Project[]>("GET", "/v1/projects");
+  project = (id: string) => this.request<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
+  createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
+  updateProject = (id: string, patch: UpdateProject) =>
+    this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
+  projectCollections = (id: string) =>
+    this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
+  projectConversations = (id: string, status: ProjectStatus) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status })}`);
+  linkCollection = (project: string, collection: string) =>
+    this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
+  unlinkCollection = (project: string, collection: string) =>
+    this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
+  unlinkHiddenCollections = (project: string) =>
+    this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -395,6 +424,27 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   updateCollection = async (): Promise<Collection> => {
+    throw new ReadOnlyError();
+  };
+  projects = async () => [] as Project[];
+  project = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  createProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  updateProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
+  projectConversations = async () => [] as Conversation[];
+  linkCollection = async () => {
+    throw new ReadOnlyError();
+  };
+  unlinkCollection = async () => {
+    throw new ReadOnlyError();
+  };
+  unlinkHiddenCollections = async () => {
     throw new ReadOnlyError();
   };
   indexes = async (c: string) => (await this.manifest()).indexes[await this.collectionId(c)] ?? [];

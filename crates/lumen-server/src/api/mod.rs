@@ -1,11 +1,13 @@
 pub mod backup;
 pub mod certify;
+pub mod conversations;
 pub mod error;
 pub mod events;
 pub mod guard;
 pub mod help;
 pub mod learn;
 pub mod openai;
+pub mod projects;
 pub mod review;
 pub mod routes;
 pub mod share;
@@ -85,7 +87,23 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         share::share_claims,
         share::share_preview,
         share::share_consent,
-        share::share_withdraw
+        share::share_withdraw,
+        projects::list_projects,
+        projects::create_project,
+        projects::get_project,
+        projects::update_project,
+        projects::delete_project,
+        projects::list_project_collections,
+        projects::create_project_collection,
+        projects::link_collection,
+        projects::unlink_collection,
+        projects::unlink_hidden_collections,
+        conversations::list_conversations,
+        conversations::create_conversation,
+        conversations::get_conversation,
+        conversations::update_conversation,
+        conversations::delete_conversation,
+        conversations::list_messages
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -271,6 +289,42 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/claims/{id}/consent",
             axum::routing::put(share::share_consent).delete(share::share_withdraw),
+        )
+        .route(
+            "/v1/projects",
+            get(projects::list_projects).post(projects::create_project),
+        )
+        .route(
+            "/v1/projects/{id}",
+            get(projects::get_project)
+                .patch(projects::update_project)
+                .delete(projects::delete_project),
+        )
+        .route(
+            "/v1/projects/{id}/collections",
+            get(projects::list_project_collections).post(projects::create_project_collection),
+        )
+        .route(
+            "/v1/projects/{id}/collections/{collection}",
+            axum::routing::put(projects::link_collection).delete(projects::unlink_collection),
+        )
+        .route(
+            "/v1/projects/{id}/hidden-collections",
+            axum::routing::delete(projects::unlink_hidden_collections),
+        )
+        .route(
+            "/v1/conversations",
+            get(conversations::list_conversations).post(conversations::create_conversation),
+        )
+        .route(
+            "/v1/conversations/{id}",
+            get(conversations::get_conversation)
+                .patch(conversations::update_conversation)
+                .delete(conversations::delete_conversation),
+        )
+        .route(
+            "/v1/conversations/{id}/messages",
+            get(conversations::list_messages),
         )
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))

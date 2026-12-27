@@ -45,21 +45,12 @@ impl Scope {
         ]
     }
 
-    fn owns(&self, caller: &Caller, created_by: &str) -> bool {
-        caller.sees_everything() || caller.principal() == created_by
-    }
-
     fn open(&self) -> Result<(Caller, Project)> {
         let caller = self
             .engine
             .current(&self.caller)
             .ok_or_else(|| Error::Forbidden("this key is no longer valid".into()))?;
-        let project = self
-            .engine
-            .store
-            .project(LOCAL_WORKSPACE, &self.project)?
-            .filter(|project| self.owns(&caller, &project.created_by))
-            .ok_or_else(|| Error::NotFound("project".into()))?;
+        let project = self.engine.readable_project(&caller, &self.project)?;
         self.may_read(project.llm_policy)?;
         Ok((caller, project))
     }
@@ -93,7 +84,7 @@ impl Scope {
 fn may_reach(text: LlmPolicy, run: LlmPolicy) -> bool {
     match (text, run) {
         (LlmPolicy::NoLlm, _) | (_, LlmPolicy::NoLlm) => false,
-        (LlmPolicy::LocalOnly, run) => run == LlmPolicy::LocalOnly,
+        (LlmPolicy::LocalOnly | LlmPolicy::AskEachTime, run) => run == LlmPolicy::LocalOnly,
         (LlmPolicy::RemoteAllowed, _) => true,
     }
 }
