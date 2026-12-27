@@ -191,12 +191,12 @@ fn wrong_and_answered(points: &[Labelled], threshold: f64) -> (usize, usize) {
 
 pub fn marginal_risk(points: &[Labelled], threshold: f64) -> Option<f64> {
     let (wrong, _) = wrong_and_answered(points, threshold);
-    (!points.is_empty()).then(|| wrong as f64 / points.len() as f64)
+    (!points.is_empty()).then_some(wrong as f64 / points.len() as f64)
 }
 
 pub fn selective_risk(points: &[Labelled], threshold: f64) -> Option<f64> {
     let (wrong, answered) = wrong_and_answered(points, threshold);
-    (answered > 0).then(|| wrong as f64 / answered as f64)
+    (answered > 0).then_some(wrong as f64 / answered as f64)
 }
 
 pub fn selective_threshold(
