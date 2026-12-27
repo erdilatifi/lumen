@@ -1089,7 +1089,7 @@ pub fn agreement(items: &[Item], votes: &[Vote]) -> Agreement {
     Agreement {
         doubly_labelled: doubly.len(),
         labellers: labellers.len(),
-        kappa: (weight > 0.0).then(|| weighted_kappa / weight),
+        kappa: (weight > 0.0).then_some(weighted_kappa / weight),
         alpha: krippendorff_alpha(&units),
     }
 }

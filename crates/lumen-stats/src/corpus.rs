@@ -92,18 +92,11 @@ impl Model {
                 value: 0.0,
             });
         }
-        let mut order: Vec<usize> = (0..scores.len()).collect();
-        let ahead = |&a: &usize, &b: &usize| scores[b].total_cmp(&scores[a]).then(a.cmp(&b));
-        let reads = budget.min(order.len());
-        if reads < order.len() {
-            order.select_nth_unstable_by(reads, ahead);
-        }
+        let (order, rest) = split_order(scores, budget);
         let ratio = |i: usize| self.mu * scores[i] - 0.5 * self.mu * self.mu;
-        let mut unread = order[reads..]
+        let mut unread = rest
             .iter()
             .fold(f64::NEG_INFINITY, |sum, &i| log_add(sum, ratio(i)));
-        order.truncate(reads);
-        order.sort_by(ahead);
         let odds = (self.prior / (1.0 - self.prior)).ln() - (scores.len() as f64).ln();
         let risk_of = |unread: f64| 1.0 / (1.0 + (-(odds + unread)).exp());
         let mut risk = vec![risk_of(unread)];
@@ -114,6 +107,22 @@ impl Model {
         risk.reverse();
         Ok(Reading { order, risk })
     }
+}
+
+pub fn reading_order(scores: &[f64], budget: usize) -> Vec<usize> {
+    split_order(scores, budget).0
+}
+
+fn split_order(scores: &[f64], budget: usize) -> (Vec<usize>, Vec<usize>) {
+    let ahead = |&a: &usize, &b: &usize| scores[b].total_cmp(&scores[a]).then(a.cmp(&b));
+    let mut order: Vec<usize> = (0..scores.len()).collect();
+    let reads = budget.min(order.len());
+    if reads < order.len() {
+        order.select_nth_unstable_by(reads, ahead);
+    }
+    let rest = order.split_off(reads);
+    order.sort_by(ahead);
+    (order, rest)
 }
 
 fn log_add(a: f64, b: f64) -> f64 {

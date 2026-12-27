@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::judgement::Purpose;
+
 #[derive(Debug, Error)]
 pub enum CertifyError {
     #[error("{have} candidate answers, the plan needs {need}")]
@@ -69,6 +71,19 @@ pub enum CertifyError {
         monitor: String,
         certificate: String,
     },
+    #[error(
+        "judgement of claim {claim} was already used for {first} by {holder}; it cannot be used for {purpose}"
+    )]
+    JudgementSpent {
+        claim: String,
+        purpose: Purpose,
+        first: Purpose,
+        holder: String,
+    },
+    #[error("the certificate was withdrawn on {at}: {reasons}")]
+    Withdrawn { at: String, reasons: String },
+    #[error("corpus certificate: {0}")]
+    Corpus(String),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 }
@@ -80,6 +95,7 @@ impl CertifyError {
             Self::Refused { .. }
             | Self::Certificate(_)
             | Self::NotCertifiable(_)
+            | Self::Withdrawn { .. }
             | Self::MonitorMismatch { .. } => "verify/certificate-refused",
             _ => "certify/invalid",
         }
