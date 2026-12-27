@@ -244,17 +244,6 @@ fn first_chars(text: &str, count: usize) -> &str {
         .map_or(text, |(at, _)| &text[..at])
 }
 
-fn strictest(policies: impl IntoIterator<Item = LlmPolicy>) -> LlmPolicy {
-    policies
-        .into_iter()
-        .max_by_key(|policy| match policy {
-            LlmPolicy::RemoteAllowed => 0,
-            LlmPolicy::LocalOnly => 1,
-            LlmPolicy::NoLlm => 2,
-        })
-        .unwrap_or(LlmPolicy::NoLlm)
-}
-
 fn shown_name(uri: &str) -> String {
     uri.strip_prefix("upload/").unwrap_or(uri).to_owned()
 }
@@ -411,7 +400,7 @@ impl Engine {
         if collections.is_empty() {
             return Err(Error::Invalid("this project has no files yet".into()));
         }
-        collections.retain(|c| strictest([project.llm_policy, c.llm_policy]) == c.llm_policy);
+        collections.retain(|c| project.llm_policy.strictest(c.llm_policy) == c.llm_policy);
         if collections.is_empty() {
             return Err(Error::Policy(
                 "the rule of this project for AI models is stricter than the rule of its files"
@@ -607,7 +596,7 @@ impl Engine {
                     document.uri
                 ));
             }
-            material.policy = strictest([material.policy, collection.llm_policy]);
+            material.policy = material.policy.strictest(collection.llm_policy);
             material.passages.push(Passage {
                 name: shown_name(&document.uri),
                 text: part.to_owned(),
@@ -652,7 +641,7 @@ impl Engine {
                     name,
                     text: source.text,
                 });
-                material.policy = strictest([material.policy, collection.llm_policy]);
+                material.policy = material.policy.strictest(collection.llm_policy);
             }
             if material.passages.len() >= MAX_PASSAGES {
                 break;
@@ -749,12 +738,9 @@ impl Engine {
         let linked = self
             .store
             .project_collections(LOCAL_WORKSPACE, &project.id)?;
-        let policy = strictest(
-            linked
-                .iter()
-                .map(|l| l.collection.llm_policy)
-                .chain([project.llm_policy]),
-        );
+        let policy = linked.iter().fold(project.llm_policy, |policy, l| {
+            policy.strictest(l.collection.llm_policy)
+        });
         let system = format!(
             "{}\n{}",
             self.config.prompt("revise").trim(),
