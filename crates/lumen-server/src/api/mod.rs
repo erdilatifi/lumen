@@ -3,6 +3,7 @@ pub mod certify;
 pub mod conversations;
 pub mod error;
 pub mod events;
+pub mod facts;
 pub mod guard;
 pub mod help;
 pub mod learn;
@@ -103,7 +104,14 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::get_conversation,
         conversations::update_conversation,
         conversations::delete_conversation,
-        conversations::list_messages
+        conversations::list_messages,
+        facts::list_facts,
+        facts::create_fact,
+        facts::correct_fact,
+        facts::confirm_fact,
+        facts::replace_fact,
+        facts::forget_fact,
+        facts::export_facts
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -326,6 +334,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
+        .route("/v1/facts/export", get(facts::export_facts))
+        .route(
+            "/v1/facts/{id}",
+            axum::routing::patch(facts::correct_fact).delete(facts::forget_fact),
+        )
+        .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
+        .route("/v1/facts/{id}/replace", post(facts::replace_fact))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(
