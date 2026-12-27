@@ -89,7 +89,16 @@ describe("asking in a chat", { timeout: 20_000 }, () => {
     fireEvent.change(box, { target: { value: "Peas?" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(asked).toHaveLength(2));
-    expect(asked[1]).toMatchObject({ query: "Peas?", parent_id: null });
+    expect(asked[1]).toMatchObject({ query: "Peas?", parent_id: "" });
+  });
+
+  it("says which files were not searched instead of finding nothing", async () => {
+    const parts = [{ type: "text", version: 1, text: "raw words of the server" }, { type: "unsearched", version: 1, collections: ["Old files"] }];
+    messages = [talk[0], said("a", "q", "assistant", "", { answer_kind: null, parts })];
+    open("/chat?c=c");
+    const incomplete = await answer();
+    expect(incomplete).toHaveTextContent("Lumen found no answer, but it could not search Old files. The answer may be there.");
+    expect(incomplete).not.toHaveTextContent(/raw words|not checked|in your files/);
   });
 
   it("marks what was written before a failure as not checked", async () => {

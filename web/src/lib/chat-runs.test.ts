@@ -1,16 +1,17 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/backend";
-import type { ChatEvent, ChatMessage } from "./chat";
+import type { QueryEvent } from "@/api/types";
+import { answerText, type ChatMessage } from "./chat";
 import { begin, follow, leave, LOST, problemOf, startRun, stopRun, useRuns, withRun, type Ask, type Run } from "./chat-runs";
 
 const ask = vi.fn();
 vi.mock("@/api/backend-context", () => ({ backend: () => ({ mode: "live", ask }) }));
 
 const done = (over: object = {}) =>
-  ({ type: "done", trace_id: "t", answer: "raw", verified_answer: null, abstained: false, confidence: 1, coverage: null, generator: "m", timings: {}, status: "verified", ...over }) as unknown as ChatEvent;
-const start: ChatEvent = { type: "started", question_id: "q", message_id: "a" };
-const play = (...events: ChatEvent[]) => events.reduce(follow, begin({ query: "why?", mode: "auto", parentId: "p", stored: 0 }, 1));
+  ({ type: "done", trace_id: "t", answer: "raw", verified_answer: null, abstained: false, confidence: 1, coverage: null, generator: "m", timings: {}, status: "verified", ...over }) as unknown as QueryEvent;
+const start: QueryEvent = { type: "started", mode: "auto", question_id: "q", message_id: "a" };
+const play = (...events: QueryEvent[]) => events.reduce(follow, begin({ query: "why?", mode: "auto", parentId: "p", stored: 0 }, 1));
 const stored = (run: Run): ChatMessage[] => [run.question, { ...run.answer, status: "stopped" }];
 
 describe("a run of one answer", () => {
@@ -21,8 +22,17 @@ describe("a run of one answer", () => {
 
   it("shows the labelled sections and not the raw text of the model", () => {
     const sections = [{ label: "checked" as const, text: "sure" }, { label: "unchecked" as const, text: "maybe" }];
-    const run = play(start, { type: "retrieval" } as ChatEvent, { type: "token", text: "draft" }, { type: "sections", basis: "mixed", sections }, done());
+    const run = play(start, { type: "retrieval" } as QueryEvent, { type: "token", text: "draft" }, { type: "sections", basis: "mixed", sections }, done());
     expect(run.answer).toMatchObject({ status: "done", answer_kind: "model", trace_ids: ["t"], parts: sections.map((s) => ({ type: "section", ...s })) });
+  });
+
+  it("names the files that were not searched and does not say that nothing was found", () => {
+    const refused: QueryEvent = { type: "abstain", reason: "no_evidence", confidence: 0, message: "raw" };
+    const run = play(start, refused, { type: "sections", basis: "incomplete", sections: [], unsearched: ["Old files"] }, done({ status: "abstained", abstained: true }));
+    expect(run.answer).toMatchObject({ status: "done", answer_kind: null, parts: [{ type: "unsearched", collections: ["Old files"] }] });
+    expect(answerText(run.answer)).toBe("Lumen found no answer, but it could not search Old files. The answer may be there.");
+    const partly = play(start, { type: "sections", basis: "checked", sections: [{ label: "checked", text: "Warm soil." }], unsearched: ["Old files"] }, done());
+    expect(answerText(partly.answer)).toBe("Warm soil.\n\nLumen could not search Old files. There may be more about this in there.");
   });
 
   it("never calls an answer checked that was not verified", () => {
@@ -58,7 +68,7 @@ describe("a run beside the stored messages", () => {
 describe("asking", () => {
   const client = new QueryClient();
   const asked: Ask = { query: "Beans?", mode: "auto", parentId: "before", stored: 2 };
-  const token = (text: string): ChatEvent => ({ type: "token", text });
+  const token = (text: string): QueryEvent => ({ type: "token", text });
   const answer = () => useRuns.getState().runs.c!;
   beforeEach(() => {
     useRuns.setState({ runs: {} });

@@ -90,9 +90,9 @@ class StandIn implements ChatServer {
     const own = this.messages.filter((m) => m.conversation_id === asked.conversation_id);
     const parent = own.find((m) => m.id === asked.parent_id);
     const question =
-      parent?.role === "user"
+      parent?.role === "user" && parent.parts[0]?.text === asked.query
         ? parent
-        : this.add({ conversation_id: asked.conversation_id, role: "user", parent_id: asked.parent_id ?? null, parts: [{ type: "text", version: 1, text: asked.query }] });
+        : this.add({ conversation_id: asked.conversation_id, role: "user", parent_id: (asked.parent_id ?? own.at(-1)?.id) || null, parts: [{ type: "text", version: 1, text: asked.query }] });
     const answer = this.add({ conversation_id: asked.conversation_id, role: "assistant", parent_id: question.id, status: "streaming" });
     const send = (event: unknown) => response.write(`data: ${JSON.stringify(event)}\n\n`);
     response.writeHead(200, { "content-type": "text/event-stream" });

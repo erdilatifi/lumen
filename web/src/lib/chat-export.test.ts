@@ -23,6 +23,17 @@ it("writes the chat with its cited sources and what was not checked", () => {
   expect(text).toContain("**Lumen:** Half\n\n*This answer was not finished and not checked.*");
 });
 
+it("writes which files were not searched", () => {
+  const unsearched = { type: "unsearched", collections: ["Old files"] };
+  const text = toMarkdown("Garden", [
+    message({ parts: [{ type: "text", text: "Warm soil." }, unsearched] }),
+    message({ answer_kind: null, parts: [{ type: "text", text: "raw" }, unsearched] }),
+  ], {});
+  expect(text).toContain("*Checked against your files*\n\n*Lumen could not search Old files. There may be more about this in there.*");
+  expect(text).toContain("**Lumen:** Lumen found no answer, but it could not search Old files. The answer may be there.\n");
+  expect(text).not.toContain("raw");
+});
+
 it("names the file after the chat with safe characters", () => {
   expect(fileName("Beete / März: Plan?")).toBe("Beete-März-Plan.md");
   expect(fileName("../..")).toBe("chat.md");

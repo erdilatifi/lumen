@@ -1,5 +1,5 @@
 import type { TraceRecord } from "@/api/types";
-import { answerText, blocks, NOT_CHECKED, NOT_FOUND, questionText, type ChatMessage } from "./chat";
+import { answerText, blocks, isIncomplete, NOT_CHECKED, NOT_FOUND, questionText, unsearchedNote, type ChatMessage } from "./chat";
 
 const SHOWN = { model: NOT_CHECKED, checked: "Checked against your files", not_found: NOT_FOUND };
 
@@ -19,7 +19,7 @@ export function toMarkdown(title: string, messages: ChatMessage[], traces: Recor
       out.push(`## ${new Date(m.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n**You:** ${questionText(m)}`);
       continue;
     }
-    if (m.answer_kind === "not_found") {
+    if (m.answer_kind === "not_found" || isIncomplete(m)) {
       out.push(`**Lumen:** ${answerText(m)}`);
       continue;
     }
@@ -29,6 +29,8 @@ export function toMarkdown(title: string, messages: ChatMessage[], traces: Recor
     out.push(`**Lumen:** ${text}`);
     if (m.status !== "done") out.push("*This answer was not finished and not checked.*");
     else if (m.answer_kind && !mixed) out.push(`*${SHOWN[m.answer_kind]}*`);
+    const note = unsearchedNote(m);
+    if (note) out.push(`*${note}*`);
     const sources = m.trace_ids.flatMap((id) => sourceLines(traces[id], text));
     if (sources.length) out.push(`Sources:\n${sources.join("\n")}`);
   }

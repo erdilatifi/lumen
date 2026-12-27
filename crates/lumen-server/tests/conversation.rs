@@ -837,6 +837,59 @@ async fn a_question_can_follow_an_earlier_message() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_question_asked_again_keeps_one_question_with_two_answers() {
+    let rig = rig(Mock::default(), &[]).await;
+    rig.ask("My cat is called Biscuit.", None).await;
+    rig.ask("What is my cat called?", None).await;
+    let question = rig.messages()[2].clone();
+    let under_it = |text: &str| AnswerRequest {
+        parent_id: Some(question.id.clone()),
+        ..asks(text, Some(&rig.conversation.id), None)
+    };
+
+    let events = all(begin(&rig.engine, under_it("What is my cat called?"))
+        .await
+        .unwrap())
+    .await;
+    assert!(
+        matches!(&events[0], QueryEvent::Started { question_id: Some(id), .. } if *id == question.id),
+        "{:?}",
+        events[0]
+    );
+    let messages = rig.messages();
+    assert_eq!(messages.len(), 5);
+    assert_eq!(messages[4].role, MessageRole::Assistant);
+    assert_eq!(messages[4].parent_id.as_ref(), Some(&question.id));
+    let prompt = rig.last_prompt();
+    assert!(prompt.contains("Biscuit"), "{prompt}");
+    assert_eq!(prompt.matches("What is my cat called?").count(), 1);
+
+    all(begin(&rig.engine, under_it("And my dog?")).await.unwrap()).await;
+    let messages = rig.messages();
+    assert_eq!(messages.len(), 7);
+    assert_eq!(messages[5].role, MessageRole::User);
+    assert_eq!(messages[5].parent_id.as_ref(), Some(&question.id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_can_start_the_conversation_anew() {
+    let rig = rig(Mock::default(), &[]).await;
+    rig.ask("My cat is called Biscuit.", None).await;
+    let anew = AnswerRequest {
+        parent_id: Some(String::new()),
+        ..asks("My dog is called Waffle.", Some(&rig.conversation.id), None)
+    };
+    all(begin(&rig.engine, anew).await.unwrap()).await;
+    assert!(!rig.last_prompt().contains("Biscuit"));
+    assert_eq!(rig.messages()[2].parent_id, None);
+
+    rig.ask("What are my pets called?", None).await;
+    let prompt = rig.last_prompt();
+    assert!(prompt.contains("Waffle"), "{prompt}");
+    assert!(!prompt.contains("Biscuit"), "{prompt}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_archived_project_takes_no_question() {
     let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
     let archive = ProjectChange {

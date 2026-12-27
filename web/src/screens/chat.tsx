@@ -178,7 +178,7 @@ export default function ChatScreen() {
                   setChosen((all) => ({ ...all, [id!]: { ...choice, [versionKey(message)]: version } }));
                 };
                 if (message.role === "user") {
-                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived} onChoose={choose} onEdit={(text) => send(id!, text, message.parent_id)} />;
+                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived} onChoose={choose} onEdit={(text) => send(id!, text, versionKey(message))} />;
                 }
                 const question = path[i - 1]?.message;
                 const again = () => {

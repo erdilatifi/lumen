@@ -98,7 +98,6 @@ test("a stopped answer keeps what was written", async ({ page, server }) => {
 });
 
 test("a question can be edited and an answer asked for again, and the old ones stay", async ({ page, server }) => {
-  test.skip(realServer && !process.env.LUMEN_KNOWS_PARENTS, "this Lumen does not take parent_id yet");
   await page.goto(`${server.url}/chat`);
   await ask(page, "First wording");
   await answered(page, 1);

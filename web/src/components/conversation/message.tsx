@@ -4,7 +4,7 @@ import { AnswerText } from "@/components/answer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { submitsQuestion } from "@/lib/ask-form";
-import { answerText, blocks, NOT_CHECKED, NOT_FOUND, pieces, questionText, type ChatMessage, type Step } from "@/lib/chat";
+import { answerText, blocks, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
 import { useApp } from "@/state/app";
 import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
@@ -119,7 +119,10 @@ export function AnswerMessage({
   const [showSources, setShowSources] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const streaming = message.status === "streaming";
-  const written = blocks(message);
+  const incomplete = isIncomplete(message);
+  const written = incomplete ? [] : blocks(message);
+  const note = unsearchedNote(message);
+  const copied = answerText(message);
   const trace = message.trace_ids[0];
   const cites = !!trace && written.some((b) => /\[S\d+\]/.test(b.text));
   const mixed = written.some((b) => b.unchecked) && written.some((b) => !b.unchecked);
@@ -151,9 +154,10 @@ export function AnswerMessage({
       )}
       {message.status === "done" && message.answer_kind === "checked" && <Note>Checked against your files.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}
+      {note && (incomplete ? <p className="border border-line bg-surface p-3 text-sm">{note}</p> : <Note>{note}</Note>)}
       {!streaming && (
         <div className="-ml-2.5 flex flex-wrap items-center">
-          {written.length > 0 && <CopyButton text={answerText(message)} />}
+          {copied && <CopyButton text={copied} />}
           <Button size="sm" variant="ghost" disabled={busy} onClick={onAgain}><RotateCcw /> Try again</Button>
           {cites && (
             <Button size="sm" variant="ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}><Quote /> {showSources ? "Hide sources" : "Sources"}</Button>
