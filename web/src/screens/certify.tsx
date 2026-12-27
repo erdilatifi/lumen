@@ -206,7 +206,7 @@ export default function CertifyScreen() {
   return (
     <div className="space-y-6 p-6 lg:p-8">
       <ScreenHeader
-        index="06"
+        index="07"
         title="Certify"
         caption="Flag every answer sentence the passages do not support. Items come in your own order; nothing here says what the verifier decided."
       >
