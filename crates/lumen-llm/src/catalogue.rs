@@ -84,7 +84,8 @@ impl Catalogue {
 
 impl CatalogueEntry {
     pub fn price_is_old(&self, today: Day) -> bool {
-        today.number() - self.checked.number() > PRICE_STAYS_FRESH_DAYS
+        let age = today.number() - self.checked.number();
+        !(0..=PRICE_STAYS_FRESH_DAYS).contains(&age)
     }
 
     fn check(&self) -> Result<()> {

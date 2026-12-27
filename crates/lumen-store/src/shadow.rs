@@ -306,7 +306,7 @@ impl Store {
         ))?;
         let days = (now - target.since).max(0) / DAY_MS;
         Ok(ShadowReport {
-            disagreement_rate: (scored > 0).then(|| flips as f64 / scored as f64),
+            disagreement_rate: (scored > 0).then_some(flips as f64 / scored as f64),
             ready: scored >= SHADOW_CLAIMS || days >= SHADOW_DAYS,
             target: Some(target),
             scored,

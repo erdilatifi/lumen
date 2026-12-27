@@ -41,11 +41,12 @@ fn the_shipped_catalogue_loads_with_a_source_and_a_date_for_every_entry() {
 }
 
 #[test]
-fn a_price_is_old_after_sixty_days_and_not_before() {
+fn a_price_is_fresh_for_sixty_days_from_the_day_it_was_checked() {
     let catalogue = Catalogue::parse(HANDMADE).unwrap();
     let entry = &catalogue.models[0];
     for (today, old) in [
-        ("2023-12-31", false),
+        ("2023-12-31", true),
+        ("2024-01-30", true),
         ("2024-01-31", false),
         ("2024-03-31", false),
         ("2024-04-01", true),

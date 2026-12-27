@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::catalogue::CatalogueEntry;
-use crate::client::{ChatRequest, Message, ProviderConfig, client_error, http_builder, lines};
+use crate::client::{
+    ChatRequest, Message, ProviderConfig, REPLY_TOO_LARGE, client_error, http_builder, lines,
+};
 use crate::content::{Content, Part, ToolChoice, ToolDef, Tools, Turn};
 use crate::decode::Decoder;
 use crate::wire::{CUT_AT_LIMIT, ProviderKind};
@@ -317,7 +319,7 @@ fn judge_extra(
         Ok(reply) => match reply.end {
             End::Complete(_) if reply.says_nothing() => Ok(Ability::NotKnown),
             End::Complete(_) | End::Unfinished => Ok(Ability::DoesNotWork),
-            End::CutAtLimit => Ok(Ability::NotKnown),
+            End::CutAtLimit | End::Lost(Problem::Refused) => Ok(Ability::NotKnown),
             End::Lost(problem) => Err(problem),
         },
         Err(Problem::Refused | Problem::UnknownModel) => Ok(Ability::DoesNotWork),
@@ -329,19 +331,28 @@ async fn read_reply(kind: ProviderKind, response: Response) -> Reply {
     let marks_its_end = marks_its_end(&response);
     let mut decoder = Decoder::new(kind);
     let mut text = String::new();
-    let mut lines = lines(response, ());
+    let mut lines = lines(response.bytes_stream(), LARGEST_BODY, ());
     while !decoder.closed()
         && let Some(line) = lines.next().await
     {
-        let Ok(line) = line else {
-            let end = End::Lost(Problem::NotReachable);
-            return Reply { text, end };
+        let line = match line {
+            Ok(line) => line,
+            Err(lumen_core::Error::Upstream(why)) if why == REPLY_TOO_LARGE => {
+                let end = End::Unfinished;
+                return Reply { text, end };
+            }
+            Err(_) => {
+                let end = End::Lost(Problem::NotReachable);
+                return Reply { text, end };
+            }
         };
         match decoder.line(&line) {
             Ok(piece) => text.extend(piece),
             Err(message) => {
                 let end = if message == CUT_AT_LIMIT {
                     End::CutAtLimit
+                } else if kind.declined(&line) {
+                    End::Lost(Problem::Refused)
                 } else {
                     End::Lost(named_problem(&line).unwrap_or(Problem::ServerTrouble))
                 };
@@ -475,4 +486,28 @@ fn picture_question() -> Content {
                 .into(),
         },
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_request_waits_longer_than_thirty_seconds() {
+        for (asked, waits) in [(3, 3), (900, 30)] {
+            let config: ProviderConfig = serde_json::from_value(json!({
+                "name": "p",
+                "base_url": "http://127.0.0.1:1",
+                "model": "m",
+                "timeout_secs": asked,
+            }))
+            .unwrap();
+            let probe = Probe {
+                http: &reqwest::Client::new(),
+                config: &config,
+                key: None,
+            };
+            assert_eq!(probe.patience(), Duration::from_secs(waits));
+        }
+    }
 }
