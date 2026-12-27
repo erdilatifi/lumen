@@ -82,8 +82,9 @@ impl Store {
     pub fn put_back_background(&self, id: &str, reason: &str) -> Result<()> {
         self.write()
             .execute(
-                "UPDATE jobs SET status = 'waiting', message = ?3, updated_at = ?4, owner_id = NULL,
-                 host = NULL, pid = NULL, heartbeat_at = NULL
+                "UPDATE jobs SET status = 'waiting', message = ?3, owner_id = NULL,
+                 host = NULL, pid = NULL, heartbeat_at = NULL,
+                 updated_at = MAX(?4, 1 + (SELECT MAX(updated_at) FROM jobs))
                  WHERE id = ?1 AND owner_id = ?2 AND status = 'running'",
                 params![id, self.owner, reason, now_ms()],
             )
@@ -153,6 +154,20 @@ mod tests {
         assert_eq!(s.job(&first.job.id).unwrap().unwrap().status, "running");
         s.put_back_background(&first.job.id, "paused").unwrap();
         assert_eq!(take(&other).as_deref(), Some("second"));
+    }
+
+    #[test]
+    fn work_put_back_goes_last_even_when_the_clock_stands_still() {
+        let (dir, s) = store();
+        s.queue_background(KIND, "first", None).unwrap();
+        s.queue_background(KIND, "second", None).unwrap();
+        let first = s.take_background(&[KIND]).unwrap().unwrap();
+        Connection::open(dir.path().join("lumen.db"))
+            .unwrap()
+            .execute("UPDATE jobs SET updated_at = updated_at + ?1", [HOUR_MS])
+            .unwrap();
+        s.put_back_background(&first.job.id, "paused").unwrap();
+        assert_eq!(take(&s).as_deref(), Some("second"));
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use folder::Lumen;
 use lumen_server::watch::{BEING_WRITTEN, queue_due};
@@ -218,7 +218,7 @@ async fn a_folder_that_disappears_while_it_is_read_deletes_nothing() {
     desk.write_notes(400);
     let id = desk.read_some(400).await;
     let away = desk.notes.with_file_name("away");
-    fs::rename(&desk.notes, &away).unwrap();
+    move_between_reads(&desk.notes, &away);
     desk.lumen.finished(&id).await;
     assert_eq!(desk.status(), SourceStatus::NotReachable);
     let read = desk.reading();
@@ -306,6 +306,14 @@ async fn secrets_large_files_and_links_are_skipped_with_a_reason() {
     assert_eq!(desk.reading(), 1);
     assert!(!desk.lumen.finds("hunter2x").await);
     desk.is_right().await;
+}
+
+fn move_between_reads(from: &Path, to: &Path) {
+    let started = Instant::now();
+    while let Err(error) = fs::rename(from, to) {
+        assert!(started.elapsed() < Duration::from_secs(20), "{error}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 #[cfg(unix)]

@@ -118,9 +118,11 @@ mod tests {
 
     #[test]
     fn imports_are_read_with_the_secret_of_this_start() {
-        let listed = r#"[{"id":"j1","kind":"ingest","status":"running"},
-            {"id":"j2","kind":"compare_folder","status":"succeeded"}]"#;
-        let (api, asked) = server(&[("200 OK", listed)]);
+        let (api, asked) = server(&[(
+            "200 OK",
+            r#"[{"id":"j1","kind":"ingest","status":"running"},
+            {"id":"j2","kind":"compare_folder","status":"succeeded"}]"#,
+        )]);
         assert_eq!(api.jobs().unwrap(), [("j1".into(), "running".into())]);
         let asked = asked.join().unwrap();
         assert!(asked[0].starts_with("GET /v1/jobs HTTP/1.0\r\n"));
