@@ -21,6 +21,7 @@ CREATE TABLE output_versions (
     content TEXT NOT NULL,
     made_by TEXT NOT NULL,
     message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    created_by TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     UNIQUE (output_id, number)
 );

@@ -13,7 +13,8 @@ const UNREADABLE_FOLDER: &str = "the folder could not be read";
 const FRUITLESS_RUNS: i64 = 3;
 const CAN_SYNC: &str =
     "EXISTS (SELECT 1 FROM project_collections l JOIN projects p ON p.id = l.project_id
-    WHERE l.project_id = s.project_id AND l.collection_id = s.collection_id AND l.access = 'write'
+    WHERE p.workspace_id = s.workspace_id AND l.project_id = s.project_id
+    AND l.collection_id = s.collection_id AND l.access = 'write'
     AND p.deleted_at IS NULL)";
 const SOURCE_SQL: &str = "SELECT s.id, s.workspace_id, s.project_id, s.collection_id, s.kind, s.location,
     s.include, s.exclude, s.watch, s.status, s.trust, s.last_sync_at, s.created_by, s.created_at, s.updated_at
@@ -133,6 +134,7 @@ pub struct SourceChanges {
 }
 
 struct OpenRun {
+    workspace: String,
     source: String,
     collection: String,
 }
@@ -232,8 +234,8 @@ fn no_write_access(collection: &str, project: &str) -> Error {
 fn need_write_access(conn: &Connection, source: &Source) -> Result<()> {
     let can_sync: bool = conn
         .query_row(
-            &format!("SELECT {CAN_SYNC} FROM sources s WHERE s.id = ?1"),
-            [&source.id],
+            &format!("SELECT {CAN_SYNC} FROM sources s WHERE s.workspace_id = ?1 AND s.id = ?2"),
+            [&source.workspace_id, &source.id],
             |r| r.get(0),
         )
         .map_err(db)?;
@@ -251,6 +253,7 @@ fn need_open_run(conn: &Connection, workspace: &str, run: &str) -> Result<OpenRu
             [workspace, run],
             |r| {
                 let open = OpenRun {
+                    workspace: workspace.into(),
                     source: r.get(0)?,
                     collection: r.get(1)?,
                 };
@@ -279,6 +282,8 @@ fn held_elsewhere(conn: &Connection, document: &str, source: &str, path: &str) -
         &format!(
             "SELECT EXISTS (SELECT 1 FROM source_items i JOIN sources s ON s.id = i.source_id
              WHERE i.document_id = ?1 AND i.state <> 'removed' AND NOT (i.source_id = ?2 AND i.path = ?3)
+             AND s.workspace_id = (SELECT k.workspace_id FROM documents d
+                 JOIN collections k ON k.id = d.collection_id WHERE d.id = ?1)
              AND {CAN_SYNC})"
         ),
         [document, source, path],
@@ -416,8 +421,8 @@ fn move_document(
     .map_err(db)?;
     conn.execute(
         "UPDATE source_items SET document_id = ?1 WHERE uri = ?2 AND document_id IS NULL AND state <> 'removed'
-         AND source_id IN (SELECT id FROM sources WHERE collection_id = ?3)",
-        [document, &file.uri, &run.collection],
+         AND source_id IN (SELECT id FROM sources WHERE workspace_id = ?3 AND collection_id = ?4)",
+        [document, &file.uri, &run.workspace, &run.collection],
     )
     .map_err(db)?;
     Ok(true)
@@ -430,8 +435,8 @@ fn move_item(conn: &Connection, source: &str, from: &str, file: &SeenFile) -> Re
     )
     .map_err(db)?;
     conn.execute(
-        "UPDATE source_items SET path = ?3, uri = ?4, size = ?5, modified_at = ?6 WHERE source_id = ?1 AND path = ?2",
-        params![source, from, file.path, file.uri, file.size, file.modified_at],
+        "UPDATE source_items SET path = ?3, size = ?4, modified_at = ?5 WHERE source_id = ?1 AND path = ?2",
+        params![source, from, file.path, file.size, file.modified_at],
     )
     .map_err(db)?;
     Ok(())
@@ -918,8 +923,8 @@ impl Store {
         .map_err(db)?;
         tx.execute(
             "UPDATE sources SET status = ?2, last_sync_at = CASE WHEN ?3 THEN ?4 ELSE last_sync_at END,
-             updated_at = ?4 WHERE id = ?1",
-            params![open.source, status.as_str(), synced, now],
+             updated_at = ?4 WHERE id = ?1 AND workspace_id = ?5",
+            params![open.source, status.as_str(), synced, now, workspace],
         )
         .map_err(db)?;
         tx.commit().map_err(db)
@@ -1713,6 +1718,18 @@ mod tests {
         assert_eq!(f.uris(), ["notes/a.md", "notes/b.md"]);
         assert_eq!(f.sync(&[("b.md", "two")]).removed, ["a.md"]);
         assert_eq!(f.uris(), ["notes/b.md"]);
+    }
+
+    #[test]
+    fn a_file_that_came_back_and_was_cut_off_is_read_again() {
+        let f = folder();
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        f.sync(&[("b.md", "two")]);
+        f.cut_off(&[("a.md", "one"), ("b.md", "two")]);
+        let again = f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(again.to_read, ["a.md"]);
+        let done = f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        assert_eq!(done, SourceChanges::default());
     }
 
     #[test]

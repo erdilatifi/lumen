@@ -4,12 +4,15 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::connection;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
 
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
 const MAX_NAME_CHARS: usize = 200;
+const MAX_GOAL_CHARS: usize = 2_000;
+const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
@@ -91,14 +94,16 @@ pub struct NewProject {
     pub goal: String,
     pub instructions: String,
     pub llm_policy: LlmPolicy,
+    pub default_connection_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProjectChange {
     pub name: Option<String>,
     pub goal: Option<String>,
     pub instructions: Option<String>,
     pub llm_policy: Option<LlmPolicy>,
+    pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
 }
 
@@ -114,6 +119,7 @@ pub struct ProjectCollection {
     pub collection: Collection,
     pub display_name: String,
     pub access: ProjectAccess,
+    pub llm_policy: LlmPolicy,
 }
 
 fn workspace_row(r: &Row) -> rusqlite::Result<Workspace> {
@@ -152,6 +158,15 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
+    if text.chars().count() > max {
+        return Err(Error::Invalid(format!(
+            "{field} can have at most {max} characters"
+        )));
+    }
+    Ok(())
+}
+
 fn missing_workspace(id: &str) -> Error {
     Error::NotFound(format!("workspace '{id}'"))
 }
@@ -184,6 +199,34 @@ fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project>
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
 }
 
+pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
+    let project = need_project(conn, workspace, id)?;
+    if project.status == ProjectStatus::Archived {
+        return Err(Error::Conflict(format!(
+            "project '{id}' is archived; set its status to active first"
+        )));
+    }
+    Ok(project)
+}
+
+fn check_connection(conn: &Connection, workspace: &str, id: Option<&str>) -> Result<()> {
+    match id {
+        Some(id) => connection::need(conn, workspace, id).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
+fn check_not_looser(project: &Project, collection: LlmPolicy) -> Result<()> {
+    if collection.strictest(project.llm_policy) != collection {
+        return Err(Error::Policy(format!(
+            "the collection is {} and its project is {}; a collection may not be looser than its project",
+            collection.as_str(),
+            project.llm_policy.as_str()
+        )));
+    }
+    Ok(())
+}
+
 fn linked(
     conn: &Connection,
     workspace: &str,
@@ -192,7 +235,7 @@ fn linked(
 ) -> Result<Vec<ProjectCollection>> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT q.*, COALESCE(k.display_name, k.name), l.access
+            "SELECT q.*, COALESCE(k.display_name, k.name), l.access, p.llm_policy
              FROM ({COLLECTION_SQL}) q
              JOIN collections k ON k.id = q.id
              JOIN project_collections l ON l.collection_id = k.id
@@ -204,8 +247,11 @@ fn linked(
         .map_err(db)?;
     let rows = stmt
         .query_map(params![workspace, project, collection], |r| {
+            let collection = collection_row(r)?;
+            let project_policy = LlmPolicy::parse(&r.get::<_, String>(9)?);
             Ok(ProjectCollection {
-                collection: collection_row(r)?,
+                llm_policy: collection.llm_policy.strictest(project_policy),
+                collection,
                 display_name: r.get(7)?,
                 access: ProjectAccess::parse(&r.get::<_, String>(8)?),
             })
@@ -260,12 +306,16 @@ impl Store {
         created_by: &str,
     ) -> Result<Project> {
         let name = checked_name(&new.name)?;
-        let conn = self.write();
-        find_workspace(&conn, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
+        check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
+        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
+        check_connection(&tx, workspace, new.default_connection_id.as_deref())?;
         let id = new_id();
-        conn.execute(
-            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+        tx.execute(
+            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
+             created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
             params![
                 id,
                 workspace,
@@ -273,12 +323,15 @@ impl Store {
                 new.goal,
                 new.instructions,
                 new.llm_policy.as_str(),
+                new.default_connection_id,
                 created_by,
                 now_ms()
             ],
         )
         .map_err(db)?;
-        need_project(&conn, workspace, &id)
+        let created = need_project(&tx, workspace, &id)?;
+        tx.commit().map_err(db)?;
+        Ok(created)
     }
 
     pub fn project(&self, workspace: &str, id: &str) -> Result<Option<Project>> {
@@ -300,16 +353,38 @@ impl Store {
         change: &ProjectChange,
     ) -> Result<Project> {
         let name = change.name.as_deref().map(checked_name).transpose()?;
+        check_length(
+            "goal",
+            change.goal.as_deref().unwrap_or_default(),
+            MAX_GOAL_CHARS,
+        )?;
+        check_length(
+            "instructions",
+            change.instructions.as_deref().unwrap_or_default(),
+            MAX_INSTRUCTIONS_CHARS,
+        )?;
         if id == DEFAULT_PROJECT && change.status == Some(ProjectStatus::Archived) {
             return Err(Error::Invalid(
                 "the default project cannot be archived".into(),
             ));
         }
-        let conn = self.write();
-        conn.execute(
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let present = need_project(&tx, workspace, id)?;
+        if *change == ProjectChange::default() {
+            return Ok(present);
+        }
+        let connection = change
+            .default_connection_id
+            .as_ref()
+            .unwrap_or(&present.default_connection_id);
+        if *connection != present.default_connection_id {
+            check_connection(&tx, workspace, connection.as_deref())?;
+        }
+        tx.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
-             status = COALESCE(?7, status), updated_at = ?8
+             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![
                 workspace,
@@ -319,11 +394,14 @@ impl Store {
                 change.instructions,
                 change.llm_policy.map(LlmPolicy::as_str),
                 change.status.map(ProjectStatus::as_str),
+                connection,
                 now_ms()
             ],
         )
         .map_err(db)?;
-        need_project(&conn, workspace, id)
+        let changed = need_project(&tx, workspace, id)?;
+        tx.commit().map_err(db)?;
+        Ok(changed)
     }
 
     pub fn delete_project(&self, workspace: &str, id: &str) -> Result<()> {
@@ -366,7 +444,8 @@ impl Store {
         let groups = normalize_groups(&new.read_groups)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_project(&tx, workspace, project)?;
+        let target = need_open_project(&tx, workspace, project)?;
+        check_not_looser(&target, new.llm_policy)?;
         let id = new_id();
         tx.execute(
             "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
@@ -399,15 +478,17 @@ impl Store {
     ) -> Result<()> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_project(&tx, workspace, project)?;
-        tx.query_row(
-            "SELECT 1 FROM collections WHERE workspace_id = ?1 AND id = ?2",
-            [workspace, collection_id],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(db)?
-        .ok_or_else(|| Error::NotFound(format!("collection '{collection_id}'")))?;
+        let target = need_open_project(&tx, workspace, project)?;
+        let policy: String = tx
+            .query_row(
+                "SELECT llm_policy FROM collections WHERE workspace_id = ?1 AND id = ?2",
+                [workspace, collection_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{collection_id}'")))?;
+        check_not_looser(&target, LlmPolicy::parse(&policy))?;
         link(&tx, project, collection_id, access)?;
         tx.commit().map_err(db)
     }
@@ -422,8 +503,9 @@ impl Store {
         need_project(&conn, workspace, project)?;
         let removed = conn
             .execute(
-                "DELETE FROM project_collections WHERE project_id = ?1 AND collection_id = ?2",
-                [project, collection_id],
+                "DELETE FROM project_collections WHERE collection_id = ?3
+                 AND project_id IN (SELECT id FROM projects WHERE workspace_id = ?1 AND id = ?2)",
+                [workspace, project, collection_id],
             )
             .map_err(db)?;
         Ok(removed > 0)
@@ -434,6 +516,7 @@ impl Store {
 pub(crate) mod tests {
     use super::*;
     use crate::meta::{MIGRATIONS, SCHEMA};
+    use crate::{ConnectionMethod, NewConnection};
     use rusqlite::types::Value;
     use std::path::{Path, PathBuf};
 
@@ -653,11 +736,17 @@ pub(crate) mod tests {
             goal: "finish".into(),
             instructions: "be brief".into(),
             llm_policy: LlmPolicy::RemoteAllowed,
+            default_connection_id: None,
         };
         let made = s.create_project(LOCAL_WORKSPACE, &new, "key:1").unwrap();
         assert_eq!(made.name, "Thesis");
         assert_eq!(made.created_by, "key:1");
         assert_eq!(made.llm_policy, LlmPolicy::RemoteAllowed);
+        let c = s
+            .create_collection("docs", LlmPolicy::RemoteAllowed)
+            .unwrap();
+        s.link_collection(LOCAL_WORKSPACE, &made.id, &c.id, ProjectAccess::Read)
+            .unwrap();
         let change = ProjectChange {
             goal: Some(String::new()),
             status: Some(ProjectStatus::Archived),
@@ -669,9 +758,6 @@ pub(crate) mod tests {
         assert_eq!(changed.goal, "");
         assert_eq!(changed.instructions, "be brief");
         assert_eq!(changed.status, ProjectStatus::Archived);
-        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
-        s.link_collection(LOCAL_WORKSPACE, &made.id, &c.id, ProjectAccess::Read)
-            .unwrap();
         s.delete_project(LOCAL_WORKSPACE, &made.id).unwrap();
         assert!(s.project(LOCAL_WORKSPACE, &made.id).unwrap().is_none());
         assert_eq!(s.projects(LOCAL_WORKSPACE).unwrap().len(), 1);
@@ -766,6 +852,18 @@ pub(crate) mod tests {
         s.link_collection("other", &theirs.id, "theirs", ProjectAccess::Write)
             .unwrap();
         let mine = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let connection = NewConnection {
+            provider: "ollama".into(),
+            method: ConnectionMethod::Local,
+            label: "theirs".into(),
+            base_url: None,
+            secret_ref: None,
+        };
+        let connection = s.create_connection("other", &connection, "owner").unwrap();
+        let connected = ProjectChange {
+            default_connection_id: Some(Some(connection.id)),
+            ..ProjectChange::default()
+        };
 
         assert!(s.project(LOCAL_WORKSPACE, &theirs.id).unwrap().is_none());
         assert!(s.project("other", DEFAULT_PROJECT).unwrap().is_none());
@@ -802,6 +900,8 @@ pub(crate) mod tests {
             s.unlink_collection(LOCAL_WORKSPACE, &theirs.id, "theirs")
                 .err(),
             s.create_project("missing", &new, "owner").err(),
+            s.update_project(LOCAL_WORKSPACE, DEFAULT_PROJECT, &connected)
+                .err(),
         ] {
             assert!(matches!(refused, Some(Error::NotFound(_))), "{refused:?}");
         }

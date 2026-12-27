@@ -1,9 +1,11 @@
 mod adapter;
 mod alive;
 mod artefacts;
+mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod evidence;
 mod forget;
 mod influence;
 mod keyword;
@@ -32,11 +34,16 @@ pub use artefacts::{
     LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS,
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
+pub use background::BackgroundJob;
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
-    AnswerKind, Conversation, ConversationChange, ConversationStatus, Message, MessageRole,
-    MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+    AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
+    MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
+};
+pub use evidence::{
+    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
+    VerdictState,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;

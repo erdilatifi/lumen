@@ -95,7 +95,7 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 | 400 | 20,000 | 0.15 | 0.30 |
 
 - Against other detectors. In the same run, CUSUM tuned per setting with the same false-alarm budget detected more often than the monitor in 64 of 80 changed cells, tied in 14 and won 2. The monitor is untuned.
-- A second monitor with a design horizon (run 51104234212, `benchmarks/results/drift-6b/`) detected more often than a CUSUM retuned on a wider grid in 44 of 64 changed cells with 50 labels or more, tied in 20 and lost none. It was slower to alarm in 31 cells and faster in 23. The product does not use it yet.
+- A second monitor with a design horizon (run 51104234212, `benchmarks/results/drift-6b/`) detected more often than a CUSUM retuned on a wider grid in 44 of 64 changed cells with 50 labels or more, tied in 20 and lost none. It was slower to alarm in 31 cells and faster in 23. It is the drift alarm of the corpus certificate below. The answer certificate keeps the monitor above.
 
 ## The chance that a claim is supported
 
@@ -117,7 +117,7 @@ Until the first look the claim shows "not enough labels yet". After a look that 
 
 ## Certifying what was not read
 
-`lumen_stats::corpus` is for a different statement: no passage in the whole corpus contradicts this claim, although only a few passages were read. It is a library. The engine and the command line do not use it yet, and it has not been measured on real data (`docs/prereg/2026-12-22-corpus-certificate.md`).
+`lumen_stats::corpus` is for a different statement: no passage in the whole corpus contradicts this claim, although only a few passages were read. `lumen certify corpus` runs it from the command line, as a tool for developers. Answers and screens do not use it, and it has not been measured on real data (`docs/prereg/2026-12-22-corpus-certificate.md`).
 
 **What it claims.** Among answers in which at least one claim is certified, the share with a certified claim that some passage of the corpus contradicts is at most α, with probability at least 1 − δ over the labelled sample and the review controls. It is a rate over answers, not a promise about one claim.
 
@@ -138,7 +138,19 @@ The model only ranks claims. The guarantee does not rest on it: a poor model cer
 
 The last point is the hard one. On a large corpus a reviewer cannot establish that no passage contradicts a claim. Planted contradictions give a known truth, but then the certificate is about contradictions of the planted kind.
 
-**When it stops holding.** The certificate belongs to one corpus snapshot, retriever, checker, budget and model, and to claims like the calibration claims. Adding or changing passages voids it. Nothing checks this yet.
+**When it stops holding.** The certificate belongs to one corpus snapshot, retriever, checker, budget and model, and to claims like the calibration claims. `lumen certify corpus` checks this each time the certificate is used, as described next.
+
+**Its three states.** A certificate is `valid`, `aged` or `withdrawn`. Every `status`, `check` and `watch` first compares it with the running setup and the collection.
+
+- *The setup changed.* A different checker, checker setting, calibration, search setting, prompt or answer model withdraws it. So does another version of Lumen, because the checker's rules ship with the program.
+- *The corpus changed.* The share of passages that were added, edited or removed since the certificate was issued is added to its bound, and the certificate is `aged`. The bound is the upper limit on the error rate at the certified threshold, and the target is α(1 − m_u). When the bound passes the target, the certificate is withdrawn. The share is taken of the smallest size the corpus was seen to have, and a passage counts as changed for good, even if the edit is taken back.
+- *The stream drifted.* Judged claims from later use feed a drift alarm: the monitor with a design horizon at 400 labels, against twice the target. Its chance of a false alarm is at most 5% for either preset. An alarm withdraws the certificate.
+
+A withdrawn certificate stays withdrawn. It certifies nothing, and a new one needs a new name and new judgements. No state changes the threshold, α or the target. A change that is made and taken back between two uses is not seen.
+
+The changed share is a rule for ageing, not a theorem. One new passage can contradict many claims, so a small share does not prove a small rise in the error rate.
+
+**A judgement has one purpose.** A claim is judged for calibration (the pilot), for the certificate, for evaluation (the drift stream) or for training. A second use is refused, also by another certificate in the same data directory, and so is a claim that someone judged in the review queue. Claims are compared by their words, ignoring case, spacing and the last punctuation mark. A certificate that failed has used its judgements too. The record is kept in the certificate files under `certificates/` in the data directory, so deleting one also deletes that memory.
 
 **Read it next to the base rate.** If fewer than α of all claims are contradicted, a certificate can pass although reading added nothing.
 

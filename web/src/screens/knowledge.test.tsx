@@ -17,6 +17,7 @@ const estimate = {
 
 let collections: unknown[];
 let folders: ConnectedFolder[];
+let paused: boolean | null;
 let files: Record<string, FolderFile[]>;
 let calls: { method: string; path: string; query?: string; body: unknown }[];
 
@@ -35,6 +36,10 @@ function answer(method: string, url: string): unknown {
   const [path, query] = url.split("?") as [string, string | undefined];
   if (path === "/v1/collections") return collections;
   if (path === "/v1/sources/estimate") return estimate;
+  if (path === "/v1/background") {
+    if (method === "PUT") paused = !paused;
+    return paused === null ? null : { paused };
+  }
   if (path === "/v1/sources/s/files") {
     const asked = new URLSearchParams(query);
     const from = Number(asked.get("offset"));
@@ -64,6 +69,7 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
   beforeEach(() => {
     collections = [collection];
     folders = [];
+    paused = null;
     files = {};
     calls = [];
     useApp.setState({ collection: "notes" });
@@ -168,6 +174,23 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     await screen.findByText("up to date", {}, slow);
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove papers" })).toBeNull();
+  });
+
+  it("pauses and resumes the background checks", async () => {
+    paused = false;
+    show();
+    await screen.findByText("Lumen checks your folders for changes in the background.", {}, slow);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByText(/^Background checks are paused/, {}, slow);
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await screen.findByRole("button", { name: "Pause" }, slow);
+    expect(called("PUT", "/v1/background").map((c) => c.body)).toEqual([{ paused: true }, { paused: false }]);
+  });
+
+  it("offers no pause to a key that may not see the background work", async () => {
+    show();
+    await screen.findByText("No folders yet", {}, slow);
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
   });
 
   it("asks for a collection first when there is none", async () => {

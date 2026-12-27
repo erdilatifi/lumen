@@ -2,11 +2,15 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useApp } from "@/state/app";
 import { FOLDER_FILES } from "./backend";
 import { backend } from "./backend-context";
-import type { ConnectedFolder, FileState, Job } from "./types";
+import type { ConnectedFolder, FileState, Job, ProjectStatus } from "./types";
 
 export const keys = {
   health: ["health"] as const,
   collections: ["collections"] as const,
+  projects: ["projects"] as const,
+  project: (id: string) => ["projects", id] as const,
+  projectCollections: (id: string) => ["projects", id, "collections"] as const,
+  projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
   document: (id: string, index?: string) => ["document", id, index] as const,
@@ -26,6 +30,7 @@ export const keys = {
   keys: ["keys"] as const,
   jobs: ["jobs"] as const,
   folders: (c: string) => ["folders", c] as const,
+  backgroundWork: ["background-work"] as const,
   folderFiles: (folder: ConnectedFolder, state: FileState) => ["folder-files", folder.id, state, folder.counts[state], folder.last_sync_at] as const,
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
@@ -48,6 +53,17 @@ export function useCollection() {
   const current = list.find((c) => c.name === name || c.id === name) ?? list[0];
   return { collection: current, collections: list, isLoading: collections.isLoading, error: collections.error };
 }
+
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
+
+export const useProject = (id: string) =>
+  useQuery({ queryKey: keys.project(id), queryFn: () => backend().project(id), retry: false });
+
+export const useProjectCollections = (id: string) =>
+  useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
+
+export const useProjectConversations = (id: string, status: ProjectStatus) =>
+  useQuery({ queryKey: keys.projectConversations(id, status), queryFn: () => backend().projectConversations(id, status) });
 
 export const useIndexes = (c?: string) =>
   useQuery({ queryKey: keys.indexes(c ?? ""), queryFn: () => backend().indexes(c!), enabled: !!c });
@@ -112,6 +128,9 @@ export const useFolders = (c?: string) =>
     enabled: !!c,
     refetchInterval: (query) => (query.state.data?.some((f) => f.state === "reading") ? READING_MS : false),
   });
+
+export const useBackgroundWork = () =>
+  useQuery({ queryKey: keys.backgroundWork, queryFn: () => backend().backgroundWork(), retry: false });
 
 export const useFolderFiles = (folder: ConnectedFolder, state: FileState) =>
   useInfiniteQuery({

@@ -3801,6 +3801,28 @@ async fn a_start_secret_closes_the_api_to_callers_without_it() {
 }
 
 #[tokio::test]
+async fn what_an_idle_desktop_window_asks_does_not_count_as_use() {
+    use std::sync::atomic::Ordering;
+
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_started_with_secret(dir.path()).await;
+    let bearer = format!("Bearer {START_SECRET}");
+    let with = [
+        ("host", "127.0.0.1:7700"),
+        ("authorization", bearer.as_str()),
+    ];
+    engine.last_request.store(1, Ordering::Relaxed);
+    for uri in ["/v1/jobs", "/health"] {
+        let (status, _) = send(&engine, "GET", uri, &with).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(engine.last_request.load(Ordering::Relaxed), 1, "{uri}");
+    }
+    let (status, _) = send(&engine, "GET", "/v1/collections", &with).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(engine.last_request.load(Ordering::Relaxed) > 1);
+}
+
+#[tokio::test]
 async fn a_start_secret_does_not_open_the_api_to_other_sites() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine_started_with_secret(dir.path()).await;
@@ -4295,7 +4317,23 @@ async fn the_start_secret_holder_keeps_its_stream_while_keys_exist() {
 }
 
 #[tokio::test]
-async fn backup_routes_need_an_admin_of_every_group() {
+async fn background_work_can_be_paused_and_resumed() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (status, body) = call_json(&engine, "GET", "/v1/background", None).await;
+    assert_eq!((status, body), (StatusCode::OK, json!({ "paused": false })));
+    for paused in [true, true, false, false] {
+        let asked = json!({ "paused": paused });
+        let (status, body) = call_json(&engine, "PUT", "/v1/background", Some(asked.clone())).await;
+        assert_eq!((status, body), (StatusCode::OK, asked.clone()));
+        assert_eq!(engine.background_paused(), paused);
+        let (_, body) = call_json(&engine, "GET", "/v1/background", None).await;
+        assert_eq!(body, asked);
+    }
+}
+
+#[tokio::test]
+async fn backup_and_background_routes_need_an_admin_of_every_group() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
     let admin = key_in(&engine, "admin", &["*"]);
@@ -4308,6 +4346,8 @@ async fn backup_routes_need_an_admin_of_every_group() {
     let folder = json!({ "folder": saved.to_string_lossy() });
     for key in &refused {
         for (method, uri, body) in [
+            ("GET", "/v1/background", None),
+            ("PUT", "/v1/background", Some(json!({ "paused": true }))),
             ("GET", "/v1/backup", None),
             ("POST", "/v1/backup/export", Some(folder.clone())),
             ("POST", "/v1/backup/restore", Some(folder.clone())),
@@ -4318,6 +4358,7 @@ async fn backup_routes_need_an_admin_of_every_group() {
         }
     }
     assert!(!saved.exists());
+    assert!(!engine.background_paused());
     let (status, body) = call_as(&engine, &admin, "GET", "/v1/backup", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["restore_pending"], false);

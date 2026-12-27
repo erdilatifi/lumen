@@ -19,6 +19,7 @@ import { useApp } from "@/state/app";
 const policyHint: Record<string, string> = {
   local_only: "never sent to online AI services",
   remote_allowed: "online AI services allowed",
+  ask_each_time: "not sent to online AI services without asking",
   no_llm: "never sent to an AI model that writes answers",
 };
 
@@ -235,7 +236,7 @@ export default function CorpusScreen() {
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="09" title="Documents" caption="Your collections, the files in them and the topics they miss.">
+      <ScreenHeader index="10" title="Documents" caption="Your collections, the files in them and the topics they miss.">
         {collection && (
           <>
             <Stat label="Documents" value={collection.document_count.toLocaleString()} />

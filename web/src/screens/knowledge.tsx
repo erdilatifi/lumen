@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, FolderPlus, RotateCw, Trash2 } from "lucide-react";
+import { FolderOpen, FolderPlus, Pause, Play, RotateCw, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
-import { keys, useCollection, useFolderFiles, useFolders } from "@/api/queries";
+import { keys, useBackgroundWork, useCollection, useFolderFiles, useFolders } from "@/api/queries";
 import type { ConnectedFolder, FileState, FolderEstimate } from "@/api/types";
 import { CreateCollection } from "@/components/create-collection";
 import { IngestProgress } from "@/components/ingest-progress";
@@ -256,6 +256,32 @@ function Folders({ collection }: { collection: string }) {
   );
 }
 
+function BackgroundChecks() {
+  const client = useQueryClient();
+  const work = useBackgroundWork();
+  const pause = useMutation({
+    mutationFn: (paused: boolean) => backend().pauseBackgroundWork(paused),
+    onSuccess: (now) => client.setQueryData(keys.backgroundWork, now),
+  });
+  if (!work.data) return null;
+  const { paused } = work.data;
+  return (
+    <div className="mb-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+        <p>
+          {paused
+            ? "Background checks are paused. Lumen checks a folder only when you ask."
+            : "Lumen checks your folders for changes in the background."}
+        </p>
+        <Button size="sm" variant="ghost" onClick={() => pause.mutate(!paused)} disabled={pause.isPending}>
+          {paused ? <><Play /> Resume</> : <><Pause /> Pause</>}
+        </Button>
+      </div>
+      <ErrorNote error={pause.error} />
+    </div>
+  );
+}
+
 export default function KnowledgeScreen() {
   const { collection, isLoading, error } = useCollection();
   const live = backend().mode === "live";
@@ -279,6 +305,7 @@ export default function KnowledgeScreen() {
               </section>
               <section>
                 <SectionTitle>Folders in {collection.name}</SectionTitle>
+                <BackgroundChecks />
                 <Folders collection={collection.id} />
               </section>
               <section>

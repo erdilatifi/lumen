@@ -29,6 +29,7 @@ export function timeAgo(ms: number) {
 const POLICY_NAME: Record<string, string> = {
   local_only: "this computer only",
   remote_allowed: "online services allowed",
+  ask_each_time: "ask before going online",
   no_llm: "no AI writing",
 };
 

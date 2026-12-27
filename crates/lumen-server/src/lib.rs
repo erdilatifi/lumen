@@ -2,6 +2,7 @@ pub mod access;
 pub mod admission;
 pub mod answer;
 pub mod api;
+pub mod background;
 pub mod backup;
 pub mod capture;
 pub mod certify;
@@ -35,6 +36,7 @@ pub mod shadow;
 pub mod share;
 pub mod sources;
 pub mod symbols;
+pub mod watch;
 
 pub use config::ServerConfig;
 pub use engine::{Engine, way_out};

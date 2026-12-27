@@ -9,6 +9,7 @@ use lumen_core::{Error, Result, content_hash};
 use lumen_ingest::folder::{
     FolderScan, FoundFile, LeftOut, Unread, hash_file, read_file, refusal, scan_folder,
 };
+use lumen_ingest::load::classify;
 use lumen_ingest::{Loaded, build_chunker};
 use lumen_store::{
     DEFAULT_PROJECT, FlatIndex, ItemState, KeywordIndex, LOCAL_WORKSPACE, NewSource, SeenFile,
@@ -18,6 +19,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::engine::{Engine, IndexHandle};
+use crate::watch::read_whole;
 
 const FIRST_BATCH: usize = 100;
 const NEXT_BATCHES: usize = 400;
@@ -68,9 +70,20 @@ struct Outcome {
     reason: Option<String>,
 }
 
-struct Running {
+pub(crate) struct Running {
     engine: Arc<Engine>,
     source: String,
+}
+
+impl Running {
+    pub(crate) fn stopped(&self, source: &Source, error: &Error) -> bool {
+        let connected = self.engine.is_connected(source);
+        if connected {
+            let stopped = SyncState::Stopped(error.to_string());
+            self.engine.syncs().insert(self.source.clone(), stopped);
+        }
+        connected
+    }
 }
 
 impl Drop for Running {
@@ -113,13 +126,20 @@ fn typed_folder(location: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 
-fn look(root: &Path, prefix: &str, known: Vec<SourceItem>) -> Option<Look> {
-    let scan = scan_folder(root).ok()?;
-    let known: HashMap<String, SourceItem> = known
+pub(crate) fn by_path(items: Vec<SourceItem>) -> HashMap<String, SourceItem> {
+    items
         .into_iter()
-        .filter(|i| i.state != ItemState::Removed)
-        .map(|i| (i.path.clone(), i))
-        .collect();
+        .filter(|item| item.state != ItemState::Removed)
+        .map(|item| (item.path.clone(), item))
+        .collect()
+}
+
+fn is_read(state: ItemState) -> bool {
+    matches!(state, ItemState::Ok | ItemState::Partial)
+}
+
+fn look(root: &Path, prefix: &str, known: &HashMap<String, SourceItem>) -> Option<Look> {
+    let scan = scan_folder(root).ok()?;
     if scan.is_empty() && !known.is_empty() {
         return None;
     }
@@ -137,29 +157,47 @@ fn look(root: &Path, prefix: &str, known: Vec<SourceItem>) -> Option<Look> {
         None if !some_missing => None,
         _ => hash_file(root, &file.file),
     };
-    let left_out = scan.left_out.iter().chain(&scan.unreadable_folders);
-    let files = scan
-        .files
-        .iter()
-        .map(|file| SeenFile {
-            path: file.path.clone(),
-            uri: format!("{prefix}{}", file.path),
-            size: Some(file.size as i64),
-            modified_at: file.modified_at,
-            content_hash: hash(file),
-        })
-        .chain(left_out.map(|left| SeenFile {
-            path: left.path.clone(),
-            uri: format!("{prefix}{}", left.path),
-            ..SeenFile::default()
-        }))
-        .collect();
-    let unreadable_folders = scan.unreadable_folders.iter().map(|f| f.path.clone());
-    let listing = SourceListing {
-        files,
-        unreadable_folders: unreadable_folders.collect(),
-    };
+    let hashes = scan.files.iter().map(hash).collect();
+    let listing = listing_of(&scan, prefix, known, hashes);
     Some(Look { scan, listing })
+}
+
+pub(crate) fn listing_of(
+    scan: &FolderScan,
+    prefix: &str,
+    known: &HashMap<String, SourceItem>,
+    hashes: Vec<Option<String>>,
+) -> SourceListing {
+    let present: HashSet<&str> = scan.files.iter().map(|f| f.path.as_str()).collect();
+    let missing: HashMap<&str, &SourceItem> = known
+        .values()
+        .filter(|item| !present.contains(item.path.as_str()))
+        .filter_map(|item| Some((item.content_hash.as_deref()?, item)))
+        .collect();
+    let is_usable = |file: &FoundFile, hash: &String| match known.get(&file.path) {
+        Some(item) => is_read(item.state),
+        None => missing.get(hash.as_str()).is_none_or(|old| {
+            is_read(old.state) && classify(Path::new(&old.path)) == classify(&file.file)
+        }),
+    };
+    let read = scan.files.iter().zip(hashes).map(|(file, hash)| SeenFile {
+        path: file.path.clone(),
+        uri: format!("{prefix}{}", file.path),
+        size: Some(file.size as i64),
+        modified_at: file.modified_at,
+        content_hash: hash.filter(|hash| is_usable(file, hash)),
+    });
+    let left_out = scan.left_out.iter().chain(&scan.unreadable_folders);
+    let left_out = left_out.map(|left| SeenFile {
+        path: left.path.clone(),
+        uri: format!("{prefix}{}", left.path),
+        ..SeenFile::default()
+    });
+    let unreadable_folders = scan.unreadable_folders.iter().map(|f| f.path.clone());
+    SourceListing {
+        files: read.chain(left_out).collect(),
+        unreadable_folders: unreadable_folders.collect(),
+    }
 }
 
 fn group_left_out(left_out: &[LeftOut]) -> Vec<LeftOutGroup> {
@@ -270,7 +308,7 @@ async fn writing_time(dim: usize, read: Vec<(SourceDoc, Vec<ChunkDraft>)>) -> Re
     Ok(WritingTime { file, commit })
 }
 
-fn blocking_failed(e: tokio::task::JoinError) -> Error {
+pub(crate) fn blocking_failed(e: tokio::task::JoinError) -> Error {
     Error::Io(std::io::Error::other(e))
 }
 
@@ -415,32 +453,32 @@ impl Engine {
         Ok(())
     }
 
-    pub fn start_source_sync(self: &Arc<Self>, source: &Source, only: Option<String>) {
-        {
-            let mut syncs = self.syncs();
-            if matches!(syncs.get(&source.id), Some(SyncState::Reading(_))) {
-                return;
-            }
-            syncs.insert(source.id.clone(), SyncState::Reading(Reading::default()));
+    pub(crate) fn claim(self: &Arc<Self>, source: &str) -> Option<Running> {
+        let mut syncs = self.syncs();
+        if matches!(syncs.get(source), Some(SyncState::Reading(_))) {
+            return None;
         }
-        let source = source.clone();
-        let running = Running {
+        syncs.insert(source.into(), SyncState::Reading(Reading::default()));
+        Some(Running {
             engine: self.clone(),
-            source: source.id.clone(),
+            source: source.into(),
+        })
+    }
+
+    pub fn start_source_sync(self: &Arc<Self>, source: &Source, only: Option<String>) {
+        let Some(running) = self.claim(&source.id) else {
+            return;
         };
+        let (engine, source) = (self.clone(), source.clone());
         tokio::spawn(async move {
-            let engine = running.engine.clone();
-            if let Err(e) = engine.sync_source(&source, only.as_deref()).await
-                && engine.is_connected(&source)
-            {
-                let stopped = SyncState::Stopped(e.to_string());
-                engine.syncs().insert(source.id.clone(), stopped);
+            if let Err(e) = engine.sync_source(&source, only.as_deref()).await {
+                running.stopped(&source, &e);
             }
             drop(running);
         });
     }
 
-    fn is_connected(&self, source: &Source) -> bool {
+    pub(crate) fn is_connected(&self, source: &Source) -> bool {
         let found = self.store.source(&source.workspace_id, &source.id);
         matches!(found, Ok(Some(_)))
     }
@@ -454,7 +492,7 @@ impl Engine {
         }
     }
 
-    fn uri_prefix(&self, source: &Source) -> Result<String> {
+    pub(crate) fn uri_prefix(&self, source: &Source) -> Result<String> {
         let workspace = &source.workspace_id;
         if let Some(prefix) = self.store.source_prefix(workspace, &source.id)? {
             return Ok(prefix);
@@ -486,12 +524,12 @@ impl Engine {
         }
         let (store, workspace) = (&self.store, source.workspace_id.as_str());
         let run = store.start_sync(workspace, &source.id)?;
-        let known = store.source_items(workspace, &source.id)?;
+        let known = Arc::new(by_path(store.source_items(workspace, &source.id)?));
         let prefix = self.uri_prefix(source)?;
         let root = PathBuf::from(&source.location);
         let looked = {
-            let (root, prefix) = (root.clone(), prefix.clone());
-            tokio::task::spawn_blocking(move || look(&root, &prefix, known))
+            let (root, prefix, known) = (root.clone(), prefix.clone(), known.clone());
+            tokio::task::spawn_blocking(move || look(&root, &prefix, &known))
                 .await
                 .map_err(blocking_failed)?
         };
@@ -503,17 +541,7 @@ impl Engine {
             self.forget_removed(&self.collection(&source.collection_id)?)
                 .await?;
         }
-        let left_out = scan.left_out.into_iter().map(|l| (l, ItemState::Skipped));
-        let unreadable = scan.unreadable_folders.into_iter();
-        for (left, state) in left_out.chain(unreadable.map(|l| (l, ItemState::Failed))) {
-            let item = SourceItem {
-                path: left.path,
-                state,
-                reason: Some(left.reason),
-                ..SourceItem::default()
-            };
-            store.record_item(workspace, &run, &item)?;
-        }
+        self.record_left_out(source, &run, &scan, &known)?;
         let to_read: HashSet<String> = changes.to_read.into_iter().collect();
         let mut files = scan.files;
         files.retain(|f| to_read.contains(&f.path));
@@ -527,11 +555,40 @@ impl Engine {
             let rest = files.split_off(size.min(files.len()));
             let batch = std::mem::replace(&mut files, rest);
             size = NEXT_BATCHES;
-            if !self.read_batch(source, &run, &root, &prefix, batch).await? {
+            if !self
+                .read_batch(source, &run, &root, &prefix, batch, Duration::ZERO)
+                .await?
+            {
                 return Ok(());
             }
         }
         store.finish_sync(workspace, &run)
+    }
+
+    pub(crate) fn record_left_out(
+        &self,
+        source: &Source,
+        run: &str,
+        scan: &FolderScan,
+        known: &HashMap<String, SourceItem>,
+    ) -> Result<()> {
+        let skipped = scan.left_out.iter().map(|l| (l, ItemState::Skipped));
+        let unreadable = scan.unreadable_folders.iter();
+        for (left, state) in skipped.chain(unreadable.map(|l| (l, ItemState::Failed))) {
+            let same = known.get(&left.path).is_some_and(|item| {
+                item.state == state && item.reason.as_ref() == Some(&left.reason)
+            });
+            if !same {
+                let item = SourceItem {
+                    path: left.path.clone(),
+                    state,
+                    reason: Some(left.reason.clone()),
+                    ..SourceItem::default()
+                };
+                self.store.record_item(&source.workspace_id, run, &item)?;
+            }
+        }
+        Ok(())
     }
 
     async fn file_to_read(&self, source: &Source, path: &str) -> Result<Option<FoundFile>> {
@@ -562,7 +619,7 @@ impl Engine {
         self.report_reading(source, |r| r.total = 1);
         let root = Path::new(&source.location);
         if self
-            .read_batch(source, &run, root, &prefix, vec![file])
+            .read_batch(source, &run, root, &prefix, vec![file], Duration::ZERO)
             .await?
         {
             store.finish_file(workspace, &run)?;
@@ -570,19 +627,20 @@ impl Engine {
         Ok(())
     }
 
-    fn report_reading(&self, source: &Source, change: impl FnOnce(&mut Reading)) {
+    pub(crate) fn report_reading(&self, source: &Source, change: impl FnOnce(&mut Reading)) {
         if let Some(SyncState::Reading(reading)) = self.syncs().get_mut(&source.id) {
             change(reading);
         }
     }
 
-    async fn read_batch(
+    pub(crate) async fn read_batch(
         self: &Arc<Self>,
         source: &Source,
         run: &str,
         root: &Path,
         prefix: &str,
         batch: Vec<FoundFile>,
+        settle: Duration,
     ) -> Result<bool> {
         let collection = self.collection(&source.collection_id)?;
         let total = batch.len();
@@ -598,8 +656,9 @@ impl Engine {
                 })
                 .filter_map(move |file| {
                     let uri = format!("{prefix}{}", file.path);
-                    let (doc, hash, state, reason) = match read_file(&root, &file.file, uri.clone())
-                    {
+                    let read = || read_file(&root, &file.file, uri.clone());
+                    let read = read_whole(&file.file, settle, read);
+                    let (doc, hash, state, reason) = match read {
                         Ok(read) => {
                             let state = match read.missing {
                                 Some(_) => ItemState::Partial,

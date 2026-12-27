@@ -68,9 +68,16 @@ const help = {
   crashes: [{ file: "1-lumen.txt", at_ms: 0, text: "what: panic at src/a.rs:1" }],
 };
 
+const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: "", llm_policy: "local_only", status: "active", created_at: 1, updated_at: 1 };
+
 const bodies: Record<string, unknown> = {
+  "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
+  "/v1/projects": [project],
+  "/v1/projects/p": project,
+  "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
   "/v1/help": help,
   "/v1/settings": settings,
+  "/v1/background": { paused: false },
   "/v1/system": system,
   "/v1/keys": [],
   "/v1/review/settings": { daily_budget: 10, default_daily_budget: 10, max_daily_budget: 1000 },
@@ -98,7 +105,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/knowledge" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/knowledge" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -203,6 +210,16 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Folder to add" }), { target: { value: "/home/me/more" } });
     fireEvent.click(screen.getByRole("button", { name: "Look at folder" }));
     await screen.findByText("Time on this computer", {}, slow);
+    expect(words()).toEqual([]);
+  });
+
+  it("lists and edits projects", async () => {
+    open("/projects");
+    await screen.findByText("Plan the beds", {}, slow);
+    expect(words()).toEqual([]);
+    cleanup();
+    open("/projects/p");
+    await screen.findByRole("button", { name: "Open notes" }, slow);
     expect(words()).toEqual([]);
   });
 
