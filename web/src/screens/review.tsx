@@ -36,7 +36,7 @@ export default function ReviewScreen() {
   const progress = data?.progress;
   return (
     <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
-      <ScreenHeader index="07" title="Review" caption="Check claims against their sources without seeing what the checker said.">
+      <ScreenHeader index="08" title="Review" caption="Check claims against their sources without seeing what the checker said.">
         {progress && (
           <>
             <Stat label="Today" value={`${progress.answered_today} / ${progress.budget}`} hint="claims reviewed" />
