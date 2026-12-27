@@ -168,13 +168,13 @@ impl VectorIndex for QdrantIndex {
         })
     }
 
-    fn holds<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<bool>> {
+    fn count_held<'a>(&'a self, ids: &'a [u64]) -> BoxFuture<'a, Result<usize>> {
         Box::pin(async move {
             let body = json!({ "ids": ids, "with_vector": false, "with_payload": false });
             let value = self
                 .call(self.client.post(self.url("/points")).json(&body))
                 .await?;
-            Ok(value["result"].as_array().map_or(0, Vec::len) == ids.len())
+            Ok(value["result"].as_array().map_or(0, Vec::len))
         })
     }
 
