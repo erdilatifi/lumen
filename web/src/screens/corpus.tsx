@@ -18,6 +18,7 @@ import { useApp } from "@/state/app";
 const policyHint: Record<string, string> = {
   local_only: "never sent to online AI services",
   remote_allowed: "online AI services allowed",
+  ask_each_time: "not sent to online AI services without asking",
   no_llm: "never sent to an AI model that writes answers",
 };
 

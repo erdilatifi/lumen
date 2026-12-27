@@ -1,7 +1,7 @@
 use lumen_core::types::LlmPolicy;
 use lumen_core::types::{Collection, Document, IndexInfo};
 use lumen_core::{Error, Result};
-use lumen_store::{EvalSet, Job, Role, TraceRecord};
+use lumen_store::{Conversation, EvalSet, Job, LOCAL_WORKSPACE, Project, Role, TraceRecord};
 
 use crate::engine::Engine;
 
@@ -66,6 +66,10 @@ impl Caller {
             Caller::Owner => true,
             Caller::Key { groups, .. } => groups.iter().any(|g| c.read_groups.contains(g)),
         }
+    }
+
+    pub fn owns(&self, created_by: &str) -> bool {
+        self.sees_everything() || self.principal() == created_by
     }
 
     pub fn groups_for_new_collection(&self) -> Vec<String> {
@@ -148,6 +152,54 @@ impl Engine {
             Some(id) => self.readable(caller, id).is_ok(),
             None => false,
         }
+    }
+
+    pub fn readable_projects(&self, caller: &Caller) -> Result<Vec<Project>> {
+        Ok(self
+            .store
+            .projects(LOCAL_WORKSPACE)?
+            .into_iter()
+            .filter(|p| caller.owns(&p.created_by))
+            .collect())
+    }
+
+    pub fn readable_project(&self, caller: &Caller, id: &str) -> Result<Project> {
+        self.store
+            .project(LOCAL_WORKSPACE, id)?
+            .filter(|p| caller.owns(&p.created_by))
+            .ok_or_else(|| Error::NotFound(format!("project '{id}'")))
+    }
+
+    pub fn writable_project(&self, caller: &Caller, id: &str) -> Result<Project> {
+        let p = self.readable_project(caller, id)?;
+        caller.require(Role::Editor)?;
+        Ok(p)
+    }
+
+    pub fn check_connection(&self, caller: &Caller, id: &str) -> Result<()> {
+        self.store
+            .connection(LOCAL_WORKSPACE, id)?
+            .filter(|c| caller.owns(&c.created_by))
+            .map(|_| ())
+            .ok_or_else(|| Error::NotFound(format!("connection '{id}'")))
+    }
+
+    pub fn readable_conversation(&self, caller: &Caller, id: &str) -> Result<Conversation> {
+        let missing = || Error::NotFound(format!("conversation '{id}'"));
+        let c = self
+            .store
+            .conversation(LOCAL_WORKSPACE, id)?
+            .filter(|c| caller.owns(&c.created_by))
+            .ok_or_else(missing)?;
+        self.readable_project(caller, &c.project_id)
+            .map_err(|_| missing())?;
+        Ok(c)
+    }
+
+    pub fn writable_conversation(&self, caller: &Caller, id: &str) -> Result<Conversation> {
+        let c = self.readable_conversation(caller, id)?;
+        caller.require(Role::Editor)?;
+        Ok(c)
     }
 
     pub fn readable_document(&self, caller: &Caller, id: &str) -> Result<Document> {
