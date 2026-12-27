@@ -165,7 +165,7 @@ fn the_tables_say_the_same_as_the_json_of_many_answers() {
         (seed % n as u64) as usize
     };
     let mut linked = 0;
-    for a in 0..300 {
+    for a in 0..1_000 {
         let sentences = (0..pick(6))
             .map(|i| {
                 let verdict = [Shown::Supported, Shown::Partial, Shown::Unsupported][pick(3)];
@@ -212,7 +212,7 @@ fn the_tables_say_the_same_as_the_json_of_many_answers() {
             assert_eq!(support(s, claim), expected);
         }
     }
-    assert!(linked > 100);
+    assert!(linked > 400);
 }
 
 #[test]
