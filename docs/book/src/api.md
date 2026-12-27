@@ -44,8 +44,8 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
-| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). `POST /v1/traces/{id}/promote` turns one into an eval case. |
-| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. |
+| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). Each claim row also has a `state`: [whether the sentence still holds](#is-an-old-answer-still-true). `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. `lumen:state` of a sentence says [whether it still holds](#is-an-old-answer-still-true). |
 | `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
 | `POST /v1/claims/{id}/judgements`, `GET /v1/traces/{id}/claims` | Confirm or dispute one checked claim, with a reason (`wrong_source`, `missing_evidence`, `misread`, `outdated`, `other`) and an optional "show me where" span. The claim is then queued for blind review. The second route lists a trace's claim ids with your own judgement of each. |
 | `POST /v1/feedback/signals` | Record that a source of a traced answer was opened or copied: `{"trace_id", "kind": "open_source" or "copy_span", "source": "S1"}`. Stored locally; used for retrieval only when exploration is on. |
@@ -92,6 +92,8 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 | `unknown` | The sentence was not supported, or its places are not known. |
 
 `reason` is `checked`, `document_changed`, `place_changed`, `place_vanished`, `document_removed` or `document_not_valid`, and `null` for `unknown`. A place names its document, `revision`, `start` and `end`, the `text` it had when the sentence was supported, and `current` with the text there now. `current` is `null` when the place or the document is gone. A place in a collection you may not read is left out.
+
+The same `state` is on each claim row of `GET /v1/traces/{id}`, on each sentence of its provenance record as `lumen:state`, and in the MCP tool `check_answer`. It is an added field: `verdict` keeps what the check said when the answer was written.
 
 ## Live events
 
@@ -172,13 +174,14 @@ curl http://127.0.0.1:7700/v1/chat/completions \
 
 ## MCP
 
-Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Five tools are read-only; `index_source` is the one write tool.
+Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Six tools are read-only; `index_source` is the one write tool.
 
 | Tool | Input | Returns |
 | --- | --- | --- |
 | `list_collections` | none | each collection with its document count and whether it is indexed |
 | `search_knowledge` | `query`, `collection`, `k` (1–20, default 5) | passages with document id, character span and confidence; no LLM needed |
 | `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
+| `check_answer` | `trace_id` of an earlier answer | for each sentence whether it [still holds](#is-an-old-answer-still-true), with the text of its sources then and now; no LLM needed |
 | `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
 | `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 0) | the job id at once, or the ingest report when indexing finishes within `wait_seconds`; an indexed collection is refreshed with the pipeline of the index that search reads |
 | `job_status` | `job_id`, `wait_seconds` (default 0) | progress of an indexing job |

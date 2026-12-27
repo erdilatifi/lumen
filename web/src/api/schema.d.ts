@@ -1120,6 +1120,7 @@ export interface components {
         };
         ClaimRow: components["schemas"]["ClaimRecord"] & {
             calibrated?: components["schemas"]["Calibrated"] | null;
+            state: components["schemas"]["SentenceState"];
         };
         /** @enum {string} */
         ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";

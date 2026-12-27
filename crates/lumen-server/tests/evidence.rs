@@ -476,6 +476,109 @@ async fn the_lineage_follows_the_access_rules_of_answers() {
     );
 }
 
+async fn check_answer(engine: &Arc<Engine>, key: Option<&str>, id: &str) -> Value {
+    let mut request = Request::post("/mcp").header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "check_answer", "arguments": { "trace_id": id } } });
+    let response = lumen_server::api::router(engine.clone())
+        .oneshot(request.body(Body::from(call.to_string())).unwrap())
+        .await
+        .unwrap();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    serde_json::from_slice::<Value>(&bytes).unwrap()["result"].take()
+}
+
+async fn read(engine: &Arc<Engine>, uri: &str) -> Value {
+    let response = open(engine, None, uri).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn taken(rows: &mut [Value], field: &str) -> Vec<Value> {
+    rows.iter_mut()
+        .map(|row| row.as_object_mut().unwrap().remove(field).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn every_answer_format_adds_the_state_and_keeps_what_an_old_client_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, docs) = engine(dir.path()).await;
+    stored(&engine, &docs.id, "a1", "prices.md", &[SEATS, SUPPORT]);
+    let rows = |mut trace: Value| {
+        let states = taken(trace["claim_rows"].as_array_mut().unwrap(), "state");
+        (trace, states)
+    };
+    let nodes = |record: Value| {
+        let mut nodes: Vec<Value> = record["@graph"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["@id"].as_str().unwrap().contains("/answer/claim/"))
+            .cloned()
+            .collect();
+        let states = taken(&mut nodes, "lumen:state");
+        (nodes, states)
+    };
+    let trace = "/v1/traces/a1";
+    let provenance = "/v1/traces/a1/provenance";
+    let (old_trace, states) = rows(read(&engine, trace).await);
+    assert_eq!(states, ["live", "live", "unknown"]);
+    let (old_nodes, states) = nodes(read(&engine, provenance).await);
+    assert_eq!(states, ["live", "live", "unknown"]);
+
+    let changed = DOCS[2].1.replace("two seats", "three seats");
+    write(&engine, &docs, "prices.md", &changed).await;
+    let (new_trace, states) = rows(read(&engine, trace).await);
+    assert_eq!(states, ["dirty", "live", "unknown"]);
+    assert_eq!(new_trace, old_trace);
+    let (new_nodes, states) = nodes(read(&engine, provenance).await);
+    assert_eq!(states, ["dirty", "live", "unknown"]);
+    assert_eq!(new_nodes, old_nodes);
+}
+
+#[tokio::test]
+async fn an_agent_can_ask_whether_an_old_answer_still_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, docs) = engine(dir.path()).await;
+    stored(&engine, &docs.id, "a1", "prices.md", &[SEATS, SUPPORT]);
+    let changed = DOCS[2].1.replace("two seats", "three seats");
+    write(&engine, &docs, "prices.md", &changed).await;
+    let result = check_answer(&engine, None, "a1").await;
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(
+        result["structuredContent"],
+        lineage(&engine, None, "a1").await.1
+    );
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("Sentences that still hold: 1 of 3."),
+        "{text}"
+    );
+    assert!(text.contains(&format!("[dirty] {SEATS} [S1]")), "{text}");
+    assert!(text.contains("prices.md now says: "), "{text}");
+    assert!(text.contains("three seats"), "{text}");
+    assert!(text.contains(&format!("[live] {SUPPORT} [S1]")), "{text}");
+    assert!(text.contains("[unknown] Nobody knows this."), "{text}");
+
+    engine
+        .store
+        .set_read_groups(&docs.id, &["hr".into()])
+        .unwrap();
+    let outsider = key(&engine, "outsider", &["eng"]);
+    let refused = check_answer(&engine, Some(&outsider), "a1").await;
+    assert_eq!(refused["isError"], true);
+    assert_eq!(refused, check_answer(&engine, Some(&outsider), "no").await);
+}
+
 async fn next_event(stream: &mut axum::body::BodyDataStream) -> Value {
     let next = async {
         loop {
