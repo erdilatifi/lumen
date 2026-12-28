@@ -126,15 +126,20 @@ impl ActionRecord {
                 self.expires_at = Some(now + QUESTION_LIFETIME.as_millis() as i64);
             }
             ActionState::Approved | ActionState::Refused => {
-                self.decided_by = by.map(str::to_owned);
-                self.decided_at = Some(now);
+                if by.is_some() || self.decided_at.is_none() {
+                    self.decided_by = by.map(str::to_owned);
+                    self.decided_at = Some(now);
+                }
             }
             ActionState::Running => self.started_at = Some(now),
             ActionState::Done | ActionState::Failed => self.ended_at = Some(now),
             ActionState::Proposed | ActionState::Unknown => {}
         }
         self.state = next;
-        self.note = note.to_owned();
+        if !self.note.is_empty() && !note.is_empty() {
+            self.note.push_str("; ");
+        }
+        self.note.push_str(note);
         self.updated_at = now;
         Ok(())
     }
@@ -209,7 +214,7 @@ impl Store {
                 task.project().as_str(),
                 task.id(),
                 action.tool().name(),
-                action.target().to_string(),
+                action.target().recorded(),
                 action.class().as_str(),
                 action.fingerprint().to_string(),
                 brings_outside_text,
@@ -327,8 +332,8 @@ impl Store {
             }
             settled += conn
                 .execute(
-                    "UPDATE actions SET state = 'refused', decided_by = NULL, decided_at = ?2, updated_at = ?2,
-                     note = 'Lumen was closed before this action started'
+                    "UPDATE actions SET state = 'refused', decided_at = COALESCE(decided_at, ?2), updated_at = ?2,
+                     note = note || iif(note = '', '', '; ') || 'Lumen was closed before this action started'
                      WHERE owner_id = ?1 AND state IN ('proposed', 'waiting', 'approved')",
                     params![owner, now],
                 )
@@ -336,7 +341,8 @@ impl Store {
             settled += conn
                 .execute(
                     "UPDATE actions SET state = 'unknown', updated_at = ?2,
-                     note = 'Lumen was closed while this action was running; it may or may not have happened'
+                     note = note || iif(note = '', '', '; ') ||
+                     'Lumen was closed while this action was running; it may or may not have happened'
                      WHERE owner_id = ?1 AND state = 'running'",
                     params![owner, now],
                 )
@@ -398,7 +404,8 @@ mod tests {
 
     fn brought_to(s: &Store, state: ActionState) -> ActionRecord {
         path_to(state).iter().fold(add(s), |record, next| {
-            s.advance_action(HERE, &record.id, *next, Some("owner"), "")
+            let note = if *next == Approved { "yes" } else { "" };
+            s.advance_action(HERE, &record.id, *next, Some("owner"), note)
                 .unwrap()
         })
     }
@@ -475,6 +482,20 @@ mod tests {
             );
         }
         assert_eq!(only(&s), record);
+    }
+
+    #[test]
+    fn an_approval_stays_in_the_record_whatever_follows() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let approved = brought_to(&s, Approved);
+        let cut_off = s
+            .advance_action(HERE, &approved.id, Refused, None, "cut off")
+            .unwrap();
+        assert_eq!(cut_off.decided_by.as_deref(), Some("owner"));
+        assert_eq!(cut_off.decided_at, approved.decided_at);
+        assert_eq!(cut_off.note, "yes; cut off");
+        assert_eq!(brought_to(&s, Done).note, "yes");
     }
 
     #[test]
@@ -575,8 +596,11 @@ mod tests {
             );
             assert_eq!(found.ended_at.is_some(), matches!(state, Done | Failed));
             if state.when_interrupted().is_some() {
-                assert_eq!(found.decided_by.is_some(), state == Running, "{state:?}");
-                assert!(found.note.starts_with("Lumen was closed"), "{state:?}");
+                let was_approved = matches!(state, Approved | Running);
+                assert_eq!(found.decided_by.is_some(), was_approved, "{state:?}");
+                let reason = if was_approved { "yes; " } else { "" };
+                let expected = format!("{reason}Lumen was closed");
+                assert!(found.note.starts_with(&expected), "{state:?}");
             }
             for next in ActionState::ALL {
                 assert!(s.advance_action(HERE, &found.id, next, None, "").is_err());

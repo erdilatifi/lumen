@@ -58,7 +58,11 @@ impl Fake {
     }
 
     fn page() -> Arc<Self> {
-        Self::new("open_page", Class::ReadOutside, Behaviour::Works)
+        Self::page_that(Behaviour::Works)
+    }
+
+    fn page_that(behaviour: Behaviour) -> Arc<Self> {
+        Self::new("open_page", Class::ReadOutside, behaviour)
     }
 
     fn write(behaviour: Behaviour) -> Arc<Self> {
@@ -125,8 +129,10 @@ impl AgentTool for Fake {
                 | Behaviour::PanicsInPropose
                 | Behaviour::BlocksBeforeItsFuture
                 | Behaviour::PanicsBeforeItsFuture => Outcome::Done("text from the tool".into()),
-                Behaviour::Fails => Outcome::Failed("no such mailbox".into()),
-                Behaviour::CannotTell => Outcome::Unknown("the connection broke".into()),
+                Behaviour::Fails => Outcome::Failed(format!("moved to {}", action.target())),
+                Behaviour::CannotTell => {
+                    Outcome::Unknown(format!("the connection to {} broke", action.target()))
+                }
                 Behaviour::Panics => panic!("a broken tool"),
                 Behaviour::Hangs => std::future::pending().await,
                 Behaviour::BlocksItsThread => {
@@ -786,6 +792,63 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
     assert_eq!(asked[0].reason, AskedBecause::OutsideTextWasRead);
     assert_eq!(asked[3].reason, AskedBecause::OutcomeUnknown);
     assert_eq!(write.runs(), 1);
+}
+
+#[tokio::test]
+async fn a_secret_in_an_address_is_shown_but_never_written_to_the_database() {
+    let addresses = [
+        "https://site.example/a?token=s3cret",
+        "https://site.example/b#s3cret",
+        "https://ann:s3cret@site.example/c",
+    ];
+    let wanted = addresses.map(|to| json!({"to": to}).to_string());
+    let mut agent = agent();
+    for behaviour in [Behaviour::Fails, Behaviour::CannotTell] {
+        let page = Fake::page_that(behaviour);
+        let mail = Fake::mail(behaviour);
+        let wanted: Vec<_> = ["open_page", "send_mail"]
+            .into_iter()
+            .flat_map(|tool| wanted.iter().map(move |input| (tool, input.as_str())))
+            .collect();
+        let script = Script::new(vec![calls("", &wanted), says("ok")]);
+        let replies = [Answer::Once; 6];
+        let (_, asked) = run_with(&agent, &script, &[&page, &mail], &replies).await;
+        assert!(asked[0].action.target().to_string().contains("s3cret"));
+        assert!(script.results()[0]["text"].to_string().contains("s3cret"));
+        agent = agent.restarted();
+        for file in std::fs::read_dir(agent.dir.path()).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|kind| kind == "db-shm") {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let found = bytes.windows(6).any(|part| part == b"s3cret");
+            assert!(!found, "{}", path.display());
+        }
+    }
+
+    let page = Fake::page();
+    let script = Script::new(vec![calls("", &[("open_page", &wanted[0])]), says("ok")]);
+    let (_, asked) = run_with(&agent, &script, &[&page], &[Answer::No]).await;
+    assert_eq!(asked[0].reason, AskedBecause::OutcomeUnknown);
+}
+
+#[tokio::test]
+async fn a_finished_action_keeps_the_reason_it_was_allowed_for() {
+    for (behaviour, end) in [
+        (Behaviour::Works, ""),
+        (Behaviour::Fails, "; the tool reported a failure"),
+        (
+            Behaviour::Panics,
+            "; the tool broke off before it reported a result",
+        ),
+    ] {
+        let mail = Fake::mail(behaviour);
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("ok")]);
+        let (report, _) = run_with(&agent(), &script, &[&mail], &[Answer::Once]).await;
+        let expected = format!("the user said yes to this action{end}");
+        assert_eq!(report.actions[0].note, expected);
+    }
 }
 
 #[tokio::test]

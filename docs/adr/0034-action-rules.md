@@ -47,7 +47,8 @@ The rules hold only if the caller does its part:
 - it calls `outside_text_was_read` before the model sees text from outside, which includes imported documents and the results of connected tools;
 - it shows the target and the content from the question, and for a change a preview, before it takes a yes;
 - it runs the action from the permit and nothing else;
-- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from the records.
+- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from the records;
+- it stores the recorded form of a target, which has no login, query or fragment of an address, and never the text a tool returned. The question still shows the target in full, without the login.
 
 Known limits:
 
