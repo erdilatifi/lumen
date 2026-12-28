@@ -145,6 +145,7 @@ fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Opti
                 content: r.get(0)?,
                 made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
                 message_id: r.get(2)?,
+                after: None,
             })
         },
     )
