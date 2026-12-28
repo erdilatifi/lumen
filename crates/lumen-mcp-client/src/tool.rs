@@ -40,6 +40,25 @@ impl ServerName {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Origin {
+    server: ServerName,
+    route: blake3::Hash,
+}
+
+impl Origin {
+    pub fn new(server: ServerName, route: &str) -> Self {
+        Self {
+            server,
+            route: blake3::hash(route.as_bytes()),
+        }
+    }
+
+    pub fn server(&self) -> &ServerName {
+        &self.server
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approval {
     pub digest: String,
     pub class: Option<Class>,
@@ -65,15 +84,15 @@ pub struct Listing {
 }
 
 impl Listing {
-    pub(crate) fn add(&mut self, server: &ServerName, tool: &Value) -> Result<(), Fault> {
-        match Definition::read(server, tool) {
-            Ok(tool) if self.tools.iter().any(|known| known.name == tool.name) => {
-                return Err(Fault::Refused(format!(
-                    "it offers two tools named {}",
-                    tool.name
-                )));
+    pub(crate) fn add(&mut self, origin: &Origin, tool: &Value) -> Result<(), Fault> {
+        match Definition::read(origin, tool) {
+            Ok(tool) => {
+                let name = tool.name_for_model();
+                if self.tools.iter().any(|t| t.name_for_model() == name) {
+                    return Err(Fault::Refused(format!("it offers two tools named {name}")));
+                }
+                self.tools.push(tool);
             }
-            Ok(tool) => self.tools.push(tool),
             Err(reason) => self.dropped.push(Dropped {
                 name: shown(tool["name"].as_str().unwrap_or_default()),
                 reason: reason.into(),
@@ -85,7 +104,7 @@ impl Listing {
 
 #[derive(Debug, Clone)]
 pub struct Definition {
-    server: ServerName,
+    origin: Origin,
     name: String,
     title: Option<String>,
     description: String,
@@ -96,7 +115,7 @@ pub struct Definition {
 }
 
 impl Definition {
-    fn read(server: &ServerName, tool: &Value) -> Result<Self, &'static str> {
+    fn read(origin: &Origin, tool: &Value) -> Result<Self, &'static str> {
         let text = |field: &str| tool[field].as_str().map(str::to_owned);
         let name = text("name")
             .filter(|name| (1..=TOOL_NAME).contains(&name.len()))
@@ -129,19 +148,23 @@ impl Definition {
             return Err("it uses a header twice");
         }
         Ok(Self {
-            server: server.clone(),
+            origin: origin.clone(),
             title: text("title"),
             description: text("description").unwrap_or_default(),
             claim: claim(&tool["annotations"]),
-            digest: digest(&whole),
+            digest: digest(&origin.route, &whole),
             name,
             parameters,
             mirrored,
         })
     }
 
+    pub(crate) fn origin(&self) -> &Origin {
+        &self.origin
+    }
+
     pub fn server(&self) -> &ServerName {
-        &self.server
+        &self.origin.server
     }
 
     pub fn name(&self) -> &str {
@@ -165,7 +188,7 @@ impl Definition {
     }
 
     pub fn name_for_model(&self) -> String {
-        let server = self.server.as_str();
+        let server = self.origin.server.as_str();
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
         let whole = format!("{server}__{}", self.name);
         if whole.len() <= MODEL_NAME && whole.chars().all(plain) {
@@ -343,8 +366,9 @@ fn claim(annotations: &Value) -> Class {
     }
 }
 
-fn digest(whole: &str) -> String {
-    let mut hasher = Hasher::new_derive_key("lumen-mcp-client 2026-12-27 tool v1");
+fn digest(route: &blake3::Hash, whole: &str) -> String {
+    let mut hasher = Hasher::new_derive_key("lumen-mcp-client 2026-12-28 tool v2");
+    hasher.update(route.as_bytes());
     hasher.update(whole.as_bytes());
     hasher.finalize().to_hex().to_string()
 }
@@ -379,8 +403,12 @@ mod tests {
         ServerName::new("notes").unwrap()
     }
 
+    fn origin() -> Origin {
+        Origin::new(server(), "one")
+    }
+
     fn read(tool: Value) -> Result<Definition, &'static str> {
-        Definition::read(&server(), &tool)
+        Definition::read(&origin(), &tool)
     }
 
     fn with_schema(properties: Value) -> Value {
@@ -551,6 +579,19 @@ mod tests {
                 name.chars()
                     .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
             );
+        }
+    }
+
+    #[test]
+    fn a_tool_that_takes_the_name_made_for_another_one_is_refused() {
+        let tool = |name: &str| json!({"name": name, "inputSchema": {"type": "object"}});
+        let made = read(tool("read.all")).unwrap().name_for_model();
+        let twin = made.strip_prefix("notes__").unwrap();
+        for names in [["read.all", twin], [twin, "read.all"]] {
+            let mut listing = Listing::default();
+            listing.add(&origin(), &tool(names[0])).unwrap();
+            let second = listing.add(&origin(), &tool(names[1]));
+            assert!(matches!(second, Err(Fault::Refused(_))), "{names:?}");
         }
     }
 

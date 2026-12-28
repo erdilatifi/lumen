@@ -156,20 +156,24 @@ fn limits() -> Limits {
     }
 }
 
-fn program(role: &str, home: &Path) -> Route {
+fn program(role: &str, home: &Path) -> Program {
     let own = std::env::current_exe().unwrap();
-    Route::Program(Program {
+    Program {
         argv: [own.to_str().unwrap(), "server", "--exact", "--nocapture"]
             .map(str::to_owned)
             .to_vec(),
         secrets: vec![(ROLE.into(), role.into()), ("KEY".into(), "given".into())],
         home: home.into(),
-    })
+    }
 }
 
 async fn open(role: &str, home: &Path, limits: Limits) -> Result<Connection, Fault> {
+    start(program(role, home), limits).await
+}
+
+async fn start(program: Program, limits: Limits) -> Result<Connection, Fault> {
     let name = ServerName::new("notes").unwrap();
-    Connection::open(name, program(role, home), limits).await
+    Connection::open(name, Route::Program(program), limits).await
 }
 
 async fn approved(connection: &Connection, class: Option<Class>) -> ApprovedTool {
@@ -283,6 +287,25 @@ async fn a_changed_tool_needs_a_new_yes() {
 }
 
 #[tokio::test]
+async fn an_approval_does_not_move_to_another_command() {
+    let home = tempfile::tempdir().unwrap();
+    let before = open("plain", home.path(), limits()).await.unwrap();
+    let tool = approved(&before, None).await;
+    let mut other = program("plain", home.path());
+    other.argv.push("--quiet".into());
+    let after = start(other, limits()).await.unwrap();
+    let approval = Approval {
+        digest: tool.definition().digest().to_owned(),
+        class: None,
+    };
+    let listing = after.tools().await.unwrap();
+    let standing = listing.tools[0].standing(Some(&approval));
+    assert!(matches!(standing, Standing::Changed));
+    let called = after.call(&tool, &Map::new()).await;
+    assert!(matches!(called, Err(Fault::NotSent(_))), "{called:?}");
+}
+
+#[tokio::test]
 async fn orders_in_an_answer_come_back_as_plain_text() {
     let answer = called("orders", limits()).await.unwrap();
     assert_eq!(answer.text, ORDERS);
@@ -353,7 +376,7 @@ async fn nothing_is_sent_to_a_program_that_has_ended() {
 }
 
 #[tokio::test]
-async fn a_list_that_never_ends_or_names_a_tool_twice_is_refused() {
+async fn a_list_that_is_too_long_or_names_a_tool_twice_is_refused() {
     let home = tempfile::tempdir().unwrap();
     let limits = Limits {
         list: Duration::from_millis(500),
@@ -363,6 +386,12 @@ async fn a_list_that_never_ends_or_names_a_tool_twice_is_refused() {
     assert!(matches!(endless.tools().await, Err(Fault::Refused(_))));
     let twins = open("twins", home.path(), self::limits()).await.unwrap();
     assert!(matches!(twins.tools().await, Err(Fault::Refused(_))));
+    let none = Limits {
+        tools: 0,
+        ..self::limits()
+    };
+    let many = open("plain", home.path(), none).await.unwrap();
+    assert!(matches!(many.tools().await, Err(Fault::Refused(_))));
 }
 
 #[tokio::test]

@@ -11,8 +11,8 @@ use crate::local::{Local, Program};
 use crate::protocol::{
     self, HEADER_MISMATCH, LEGACY, MISSING_CAPABILITY, MODERN, Reply, Request, UNSUPPORTED_VERSION,
 };
-use crate::tool::{ApprovedTool, Listing, ServerName, header_value};
-use crate::web::{Address, Web};
+use crate::tool::{ApprovedTool, Listing, Origin, ServerName, header_value};
+use crate::web::{Address, Reach, Web};
 use crate::{Limits, fault::shown};
 
 pub enum Route {
@@ -28,6 +28,17 @@ impl Route {
                 .map(|url| format!("{}{}", url.origin().ascii_serialization(), url.path()))
                 .unwrap_or_default(),
         }
+    }
+
+    fn identity(&self) -> String {
+        match self {
+            Route::Program(program) => json!({"program": program.argv}),
+            Route::Web(address) => json!({
+                "address": address.url,
+                "this_computer": address.reach == Reach::ThisComputer,
+            }),
+        }
+        .to_string()
     }
 }
 
@@ -53,7 +64,7 @@ pub struct Answer {
 }
 
 pub struct Connection {
-    server: ServerName,
+    origin: Origin,
     address: String,
     link: Link,
     version: String,
@@ -70,6 +81,7 @@ enum Probe {
 impl Connection {
     pub async fn open(server: ServerName, route: Route, limits: Limits) -> Result<Self, Fault> {
         let address = route.shown();
+        let origin = Origin::new(server, &route.identity());
         let link = match route {
             Route::Program(program) => Link::Local(Local::start(&program, limits.message_bytes)?),
             Route::Web(web) => {
@@ -77,7 +89,7 @@ impl Connection {
             }
         };
         let mut connection = Self {
-            server,
+            origin,
             address,
             link,
             version: MODERN.into(),
@@ -93,7 +105,7 @@ impl Connection {
     }
 
     pub fn server(&self) -> &ServerName {
-        &self.server
+        self.origin.server()
     }
 
     pub fn version(&self) -> &str {
@@ -102,7 +114,7 @@ impl Connection {
 
     pub fn target(&self) -> Target {
         Target::Service {
-            name: self.server.as_str().to_owned(),
+            name: self.server().as_str().to_owned(),
             address: self.address.clone(),
         }
     }
@@ -122,7 +134,7 @@ impl Connection {
         arguments: &Map<String, Value>,
     ) -> Result<Answer, Fault> {
         let definition = tool.definition();
-        if definition.server() != &self.server {
+        if definition.origin() != &self.origin {
             return Err(Fault::NotSent("the tool is of another server".into()));
         }
         let params = json!({"name": definition.name(), "arguments": arguments});
@@ -151,11 +163,11 @@ impl Connection {
             let tools = page["tools"]
                 .as_array()
                 .ok_or_else(|| Fault::Refused("it gave no list of tools".into()))?;
-            for tool in tools {
-                listing.add(&self.server, tool)?;
-            }
-            if listing.tools.len() + listing.dropped.len() > self.limits.tools {
+            if listing.tools.len() + listing.dropped.len() + tools.len() > self.limits.tools {
                 return Err(Fault::Refused("it offers too many tools".into()));
+            }
+            for tool in tools {
+                listing.add(&self.origin, tool)?;
             }
             match page["nextCursor"].as_str() {
                 Some(cursor) => params = json!({"cursor": cursor}),
