@@ -81,6 +81,7 @@ export function follow(run: Run, event: QueryEvent): Run {
       return answered({ parts: text((run.answer.parts[0]?.text ?? "") + event.text) });
     case "sections": {
       const parts: ChatPart[] = event.sections.map((s) => (event.basis === "checked" || !run.searched ? { type: "text", text: s.text } : { type: "section", ...s }));
+      if (event.provenance) parts.push({ type: "provenance", provenance: event.provenance });
       if (event.unsearched?.length) parts.push({ type: "unsearched", collections: event.unsearched });
       return answered({ answer_kind: KINDS[event.basis], parts }, { settled: true });
     }

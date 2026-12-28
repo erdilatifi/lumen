@@ -1182,6 +1182,8 @@ export interface components {
             /** Format: float */
             threshold: number;
         };
+        /** @enum {string} */
+        DateKind: "dated" | "changed" | "added";
         DiskPart: {
             /** Format: int64 */
             bytes: number;
@@ -1316,6 +1318,29 @@ export interface components {
             note?: string | null;
             trace_id: string;
             verdict: string;
+        };
+        FileDate: {
+            /** Format: int64 */
+            at: number;
+            kind: components["schemas"]["DateKind"];
+        };
+        FileDisagreement: {
+            first: components["schemas"]["FileStatement"];
+            second: components["schemas"]["FileStatement"];
+        };
+        FileOrigin: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            owner?: components["schemas"]["FileOwner"] | null;
+        };
+        /** @enum {string} */
+        FileOwner: "mine" | "others";
+        FileStatement: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            text: string;
         };
         FrontierPoint: {
             config_name: string;
@@ -1621,6 +1646,10 @@ export interface components {
             collections: string[];
             /** @enum {string} */
             type: "unsearched";
+        } | {
+            provenance: components["schemas"]["Provenance"];
+            /** @enum {string} */
+            type: "provenance";
         };
         Passage: {
             after: string;
@@ -1762,6 +1791,11 @@ export interface components {
             method: string;
             methods: string[];
         };
+        Provenance: {
+            disagreements?: components["schemas"]["FileDisagreement"][];
+            only_from_others?: string[];
+            origins?: components["schemas"]["FileOrigin"][];
+        };
         QualityInfo: {
             reader?: string | null;
             rerank: boolean;
@@ -1785,6 +1819,7 @@ export interface components {
             withheld: number;
         } | {
             basis: components["schemas"]["AnswerBasis"];
+            provenance?: components["schemas"]["Provenance"];
             sections: components["schemas"]["AnswerSection"][];
             /** @enum {string} */
             type: "sections";

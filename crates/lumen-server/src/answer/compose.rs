@@ -3,12 +3,14 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
+use lumen_core::provenance::FileOrigin;
 use lumen_core::types::LlmPolicy;
 use lumen_llm::{ChatRequest, Message, TokenStream};
 use tokio::sync::mpsc;
 
 use super::check::{Checking, Sentence};
 use super::find::Run;
+use super::history::as_data;
 use super::{REFUSAL, ms};
 use crate::engine::Engine;
 use crate::intervene::source_label;
@@ -43,6 +45,7 @@ fn build_prompt(
     system: &str,
     before: &str,
     retrieval: &Retrieval,
+    origins: &[FileOrigin],
     scrubbing: bool,
 ) -> Vec<Message> {
     let mut context = format!("{before}<sources>\n");
@@ -54,7 +57,16 @@ fn build_prompt(
         let label = hit
             .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
             .unwrap_or_default();
-        context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
+        let label = match origins.iter().find(|o| o.document_id == s.document_id) {
+            Some(origin) => format!("{label}; {}", origin.details()),
+            None => label,
+        };
+        context.push_str(&format!(
+            "[{}] ({})\n{}\n\n",
+            s.tag,
+            as_data(&label),
+            as_data(&s.text)
+        ));
     }
     context.push_str("</sources>\n\n");
     context.push_str(&format!("Question: {}", retrieval.query));
@@ -86,14 +98,16 @@ impl Engine {
             false => self.config.prompt(&pipeline.generation.prompt),
         };
         let mut before = String::new();
+        let mut origins = &[][..];
         if let Some(conversing) = &run.setup.conversing {
             let context = conversing.history.context(policy);
             let _ = tx.send(context.event()).await;
             system = self.with_context(system, &context);
             before = context.blocks;
+            origins = &conversing.origins;
         }
         let request = ChatRequest {
-            messages: build_prompt(&system, &before, retrieval, run.setup.scrubbing),
+            messages: build_prompt(&system, &before, retrieval, origins, run.setup.scrubbing),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,

@@ -19,6 +19,7 @@ pub mod judge;
 pub mod language;
 pub mod margin;
 pub mod otel;
+pub mod provenance;
 pub mod recheck;
 pub mod repair;
 pub mod request;

@@ -35,6 +35,21 @@ describe("a run of one answer", () => {
     expect(answerText(partly.answer)).toBe("Warm soil.\n\nLumen could not search Old files. There may be more about this in there.");
   });
 
+  it("names both files that disagree with their dates and says what only others wrote", () => {
+    const provenance = {
+      origins: [{ document_id: "d", name: "contract.md", date: { kind: "dated" as const, at: 0 }, owner: "mine" as const }],
+      disagreements: [{
+        first: { document_id: "d", name: "contract.md", date: { kind: "dated" as const, at: 0 }, text: "The deposit is 500 euros." },
+        second: { document_id: "e", name: "mail.md", date: { kind: "changed" as const, at: 86_400_000 }, text: "The deposit is 700 euros." },
+      }],
+      only_from_others: ["The deposit is 700 euros."],
+    };
+    const run = play(start, { type: "sections", basis: "checked", sections: [{ label: "checked", text: "It is 500 euros." }], provenance }, done());
+    expect(answerText(run.answer)).toBe(
+      'It is 500 euros.\n\nTwo files disagree.\n- contract.md (dated 1970-01-01): "The deposit is 500 euros."\n- mail.md (changed 1970-01-02): "The deposit is 700 euros."\n\nThis rests only on files from others:\n- The deposit is 700 euros.',
+    );
+  });
+
   it("never calls an answer checked that was not verified", () => {
     expect(play(start, { type: "token", text: "x" }, done({ status: "provisional" })).answer.answer_kind).toBe("model");
   });

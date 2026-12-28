@@ -23,7 +23,7 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
     .expect("inline label regex")
 });
 
-fn without_labels(text: &str) -> String {
+pub(super) fn without_labels(text: &str) -> String {
     let mut fenced = false;
     let lines: Vec<String> = text
         .split('\n')
@@ -45,7 +45,7 @@ pub(super) fn unchecked(text: &str) -> AnswerSection {
     AnswerSection::new(SectionLabel::Unchecked, without_labels(text))
 }
 
-fn linked(claim: &ClaimCheck) -> bool {
+pub(super) fn linked(claim: &ClaimCheck) -> bool {
     claim.verdict == Verdict::Supported && !claim.evidence.is_empty()
 }
 
@@ -124,12 +124,11 @@ impl Shown {
         (!blocks.is_empty()).then(|| blocks.join("\n\n"))
     }
 
-    pub(super) fn display_with(&self, unsearched: &[String]) -> Option<String> {
-        let shown = self.display()?;
-        Some(match not_searched(unsearched) {
-            Some(note) => format!("{shown}\n\n{note}"),
-            None => shown,
-        })
+    pub(super) fn display_with(&self, unsearched: &[String], notes: &[String]) -> Option<String> {
+        let mut blocks = vec![self.display()?];
+        blocks.extend_from_slice(notes);
+        blocks.extend(not_searched(unsearched));
+        Some(blocks.join("\n\n"))
     }
 
     pub(super) fn from_model(text: &str) -> Self {

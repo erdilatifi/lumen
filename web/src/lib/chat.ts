@@ -1,10 +1,11 @@
-import type { ConversationMessage } from "@/api/types";
+import type { ConversationMessage, FileDate, FileOrigin, FileStatement, Provenance } from "@/api/types";
 
 export interface ChatPart {
   type: string;
   text?: string;
   label?: string;
   collections?: string[];
+  provenance?: Provenance;
 }
 
 export interface ChatMessage {
@@ -105,10 +106,25 @@ export function unsearchedNote(message: ChatMessage): string | null {
     : `Lumen could not search ${names}. There may be more about this in there.`;
 }
 
+const dateWords = ({ kind, at }: FileDate) => `${kind} ${new Date(at).toISOString().slice(0, 10)}`;
+
+export const originWords = ({ date, owner }: FileOrigin) =>
+  [dateWords(date), owner === "mine" ? "from you" : owner === "others" ? "from others" : null].filter(Boolean).join(", ");
+
+export const provenance = (message: ChatMessage) => message.parts.find((p) => p.type === "provenance")?.provenance;
+
+export function provenanceNotes(message: ChatMessage): string[] {
+  const said = (s: FileStatement) => `- ${s.name} (${dateWords(s.date)}): "${s.text}"`;
+  const { disagreements = [], only_from_others = [] } = provenance(message) ?? {};
+  const notes = disagreements.map((d) => `Two files disagree.\n${said(d.first)}\n${said(d.second)}`);
+  if (only_from_others.length) notes.push(`This rests only on files from others:\n${only_from_others.map((s) => `- ${s}`).join("\n")}`);
+  return notes;
+}
+
 export function answerText(message: ChatMessage): string {
   if (message.answer_kind === "not_found") return NOT_FOUND;
   const written = isIncomplete(message) ? [] : blocks(message);
-  return [...written.map((b) => (b.unchecked && message.answer_kind ? `${NOT_CHECKED}:\n${withoutTags(b.text)}` : withoutTags(b.text))), unsearchedNote(message)]
+  return [...written.map((b) => (b.unchecked && message.answer_kind ? `${NOT_CHECKED}:\n${withoutTags(b.text)}` : withoutTags(b.text))), ...provenanceNotes(message), unsearchedNote(message)]
     .filter(Boolean)
     .join("\n\n");
 }

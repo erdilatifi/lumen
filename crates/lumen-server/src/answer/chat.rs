@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use lumen_core::events::{AnswerStatus, QueryEvent, StageTimings};
+use lumen_core::provenance::Provenance;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message};
 use lumen_store::TraceRecord;
@@ -59,6 +60,7 @@ impl Engine {
             history,
             message,
             unsearched,
+            ..
         }) = setup.conversing.take()
         else {
             return Ok(());
@@ -131,13 +133,14 @@ impl Engine {
             }
             None => {
                 let shown = Shown::from_model(&answer);
-                shown_answer = shown.display_with(&unsearched);
+                shown_answer = shown.display_with(&unsearched, &[]);
                 let Shown { basis, sections } = shown;
                 let _ = tx
                     .send(QueryEvent::Sections {
                         basis,
                         sections,
                         unsearched,
+                        provenance: Provenance::default(),
                     })
                     .await;
                 AnswerStatus::Provisional

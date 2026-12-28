@@ -3,6 +3,7 @@ use utoipa::ToSchema;
 
 use crate::abstain::{AbstainReason, Signals};
 use crate::pack::Source;
+use crate::provenance::Provenance;
 use crate::question::{Question, Slot};
 use crate::types::{Hit, Verdict};
 
@@ -338,6 +339,8 @@ pub enum QueryEvent {
         sections: Vec<AnswerSection>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unsearched: Vec<String>,
+        #[serde(default, skip_serializing_if = "Provenance::is_empty")]
+        provenance: Provenance,
     },
     Retrieval {
         trace_id: String,

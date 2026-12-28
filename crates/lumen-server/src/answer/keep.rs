@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use lumen_core::Result;
 use lumen_core::events::{AnswerBasis, AnswerSection, AnswerStatus, QueryEvent};
+use lumen_core::provenance::Provenance;
 use lumen_store::{
     AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, NewMessage, Part,
     PartContent, Store,
@@ -22,6 +23,7 @@ pub(super) struct Kept {
     searched: bool,
     summary: Option<String>,
     unsearched: Vec<String>,
+    provenance: Provenance,
     abstained: Option<String>,
     shown: Option<(AnswerBasis, Vec<AnswerSection>)>,
     failed: bool,
@@ -85,6 +87,7 @@ impl Kept {
             searched: false,
             summary: None,
             unsearched: Vec::new(),
+            provenance: Provenance::default(),
             abstained: None,
             shown: None,
             failed: false,
@@ -140,6 +143,11 @@ impl Kept {
                 .take()
                 .map(|text| Part::Known(PartContent::Summary { text })),
         );
+        if !self.provenance.is_empty() {
+            parts.push(Part::Known(PartContent::Provenance {
+                provenance: std::mem::take(&mut self.provenance),
+            }));
+        }
         if !self.unsearched.is_empty() {
             parts.push(Part::Known(PartContent::Unsearched {
                 collections: std::mem::take(&mut self.unsearched),
@@ -180,7 +188,9 @@ impl Kept {
                 basis,
                 sections,
                 unsearched,
+                provenance,
             } => {
+                self.provenance.clone_from(provenance);
                 self.unsearched.clone_from(unsearched);
                 self.shown = Some((*basis, sections.clone()));
             }

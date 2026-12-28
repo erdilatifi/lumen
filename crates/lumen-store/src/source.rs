@@ -85,6 +85,14 @@ pub struct SourceItem {
     pub reason: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSource {
+    pub document_id: String,
+    pub trust: Trust,
+    pub source_date: Option<i64>,
+    pub modified_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncRun {
     pub id: String,
@@ -473,6 +481,37 @@ impl Store {
         collect(
             stmt.query_map([workspace, project], source_row)
                 .map_err(db)?,
+        )
+    }
+
+    pub fn document_sources(
+        &self,
+        workspace: &str,
+        documents: &[String],
+    ) -> Result<Vec<DocumentSource>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT i.document_id, MAX(s.trust = 'others'), MAX(i.source_date), MAX(i.modified_at)
+                 FROM source_items i JOIN sources s ON s.id = i.source_id JOIN projects p ON p.id = s.project_id
+                 WHERE s.workspace_id = ?1 AND p.deleted_at IS NULL AND i.state <> 'removed'
+                 AND i.document_id IN (SELECT value FROM json_each(?2))
+                 GROUP BY i.document_id ORDER BY i.document_id",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, to_json(&documents)], |r| {
+                Ok(DocumentSource {
+                    document_id: r.get(0)?,
+                    trust: match r.get(1)? {
+                        true => Trust::Others,
+                        false => Trust::Mine,
+                    },
+                    source_date: r.get(2)?,
+                    modified_at: r.get(3)?,
+                })
+            })
+            .map_err(db)?,
         )
     }
 
@@ -1704,6 +1743,45 @@ mod tests {
             ..SourceItem::default()
         };
         not_found(s.record_item(HERE, &run, &item));
+    }
+
+    #[test]
+    fn a_document_says_whose_it_is_and_which_dates_are_known() {
+        let f = folder();
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let file = seen("a.md", "one");
+        f.store
+            .apply_listing(HERE, &run, &listing(&[("a.md", "one")]))
+            .unwrap();
+        let document = f.import(&file);
+        let item = SourceItem {
+            path: file.path.clone(),
+            document_id: Some(document.clone()),
+            content_hash: file.content_hash.clone(),
+            modified_at: Some(5),
+            source_date: Some(3),
+            ..SourceItem::default()
+        };
+        f.store.record_item(HERE, &run, &item).unwrap();
+        f.store.finish_sync(HERE, &run).unwrap();
+        let ids = [document.clone(), "unknown".to_string()];
+        let known = |trust| DocumentSource {
+            document_id: document.clone(),
+            trust,
+            source_date: Some(3),
+            modified_at: Some(5),
+        };
+        let found = || f.store.document_sources(HERE, &ids).unwrap();
+        assert_eq!(found(), [known(Trust::Mine)]);
+        let change = SourceChange {
+            trust: Some(Trust::Others),
+            ..SourceChange::default()
+        };
+        f.store.update_source(HERE, &f.source.id, &change).unwrap();
+        assert_eq!(found(), [known(Trust::Others)]);
+        assert_eq!(f.store.document_sources("far", &ids).unwrap(), []);
+        f.sync(&[]);
+        assert_eq!(found(), []);
     }
 
     #[test]
