@@ -15,7 +15,7 @@ enum Kind {
     Tokens,
 }
 
-const KEYS: [(&str, &str, Kind); 18] = [
+const KEYS: [(&str, &str, Kind); 19] = [
     ("profile", "LUMEN_PROFILE", Kind::Profile),
     ("accel", "LUMEN_ACCEL", Kind::Accel),
     ("data_dir", "LUMEN_DATA_DIR", Kind::Text),
