@@ -185,8 +185,8 @@ impl SignInServer {
             .as_ref()
             .ok_or_else(|| refused("it needs a client id that you get from its maker"))?;
         let open_client = self.proofs.contains(&Proof::Nothing);
-        let proof = Some(Proof::Nothing)
-            .filter(|_| open_client)
+        let proof = open_client
+            .then_some(Proof::Nothing)
             .or_else(|| self.with_secret())
             .ok_or_else(|| refused("it knows no way for Lumen to name itself"))?;
         let body = json!({

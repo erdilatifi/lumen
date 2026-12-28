@@ -73,6 +73,9 @@ async fn handle(
                 "page inside" => {
                     rules["authorization_endpoint"] = json!("https://192.168.0.1/page");
                 }
+                "page outside" => {
+                    rules["authorization_endpoint"] = json!("https://1.1.1.1/page");
+                }
                 "no register" => rules["registration_endpoint"] = Value::Null,
                 "basic" => rules["token_endpoint_auth_methods_supported"] = Value::Null,
                 _ => {}
@@ -235,6 +238,12 @@ async fn a_sign_in_that_describes_itself_wrongly_is_refused() {
     assert!(matches!(inside, Some(Fault::NotSent(_))), "{inside:?}");
 }
 
+#[tokio::test]
+async fn a_server_on_this_computer_may_send_people_to_a_public_page() {
+    let fault = case_fault("page outside").await;
+    assert_eq!(fault, None);
+}
+
 async fn case_fault(role: &'static str) -> Option<Fault> {
     Case::new(role).await.find().await.err()
 }
@@ -291,7 +300,8 @@ async fn a_wrong_answer_never_reaches_the_sign_in_server() {
         let fault = sign_in.finish(&answer).await.err();
         assert!(matches!(fault, Some(Fault::Refused(_))), "{extra:?}");
     }
-    for answer in ["code=c", "state=&code=c", ""] {
+    let foreign = format!("state=other&code=c&iss={issuer}");
+    for answer in [foreign.as_str(), "code=c", "state=&code=c", ""] {
         assert!(case.begin().await.finish(answer).await.is_err());
     }
     assert!(case.sent("/token").is_empty());
