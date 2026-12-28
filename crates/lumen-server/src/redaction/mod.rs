@@ -124,6 +124,19 @@ fn pattern(source: &str) -> Regex {
         .expect("redaction pattern")
 }
 
+pub fn holds_a_secret(text: &str) -> bool {
+    Redactor.spans(&[text], &[]).iter().any(|found| {
+        found.as_ref().is_none_or(|found| {
+            found.iter().any(|f| {
+                matches!(
+                    f.kind,
+                    Kind::Secret | Kind::Iban | Kind::Card | Kind::NationalId
+                )
+            })
+        })
+    })
+}
+
 fn detect(view: &View) -> Result<Vec<Found>, Unchecked> {
     let text = view.text();
     let mut found = rules::shipped(text);

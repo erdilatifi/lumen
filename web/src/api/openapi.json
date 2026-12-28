@@ -1315,6 +1315,86 @@
         }
       }
     },
+    "/v1/facts/import": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "import_facts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "each line of the text is a suggestion from an import; nothing is confirmed. Lines that look like a password, key, card or ID number are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, or the text has no line or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, or a missing one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/facts/{id}": {
       "delete": {
         "tags": [
@@ -5005,6 +5085,32 @@
           }
         }
       },
+      "FactImport": {
+        "type": "object",
+        "required": [
+          "added",
+          "already_known",
+          "left_out"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          },
+          "already_known": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutLine"
+            }
+          }
+        }
+      },
       "FactKind": {
         "type": "string",
         "enum": [
@@ -5455,6 +5561,24 @@
           }
         }
       },
+      "ImportFacts": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "IndexInfo": {
         "type": "object",
         "required": [
@@ -5821,6 +5945,29 @@
             }
           }
         }
+      },
+      "LeftOutLine": {
+        "type": "object",
+        "required": [
+          "line",
+          "reason"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        }
+      },
+      "LeftOutReason": {
+        "type": "string",
+        "enum": [
+          "secret",
+          "too_long"
+        ]
       },
       "LinkCollection": {
         "type": "object",

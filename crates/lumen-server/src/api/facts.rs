@@ -6,7 +6,7 @@ use axum::{Extension, Json};
 use lumen_core::{Error, now_ms};
 use lumen_store::{
     Fact, FactChange, FactFilter, FactKind, FactOrigin, FactScope, FactStatus, ForgottenFacts,
-    LOCAL_WORKSPACE, NewFact, Role,
+    LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -15,8 +15,10 @@ use super::error::{ApiError, ApiResult, Problem};
 use super::projects::present;
 use crate::access::Caller;
 use crate::engine::Engine;
+use crate::redaction::holds_a_secret;
 
 const EXPORT_VERSION: u32 = 1;
+const MAX_IMPORTED_LINES: usize = 500;
 const EXPORT_NAME: &str = "attachment; filename=\"lumen-memory.json\"";
 
 type S = State<Arc<Engine>>;
@@ -71,6 +73,98 @@ pub struct ReplaceFact {
     pub kind: Option<FactKind>,
     pub valid_from: Option<i64>,
     pub expires_at: Option<i64>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportFacts {
+    pub text: String,
+    pub project_id: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LeftOutReason {
+    Secret,
+    TooLong,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct LeftOutLine {
+    pub line: usize,
+    pub reason: LeftOutReason,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct FactImport {
+    pub added: Vec<Fact>,
+    pub already_known: usize,
+    pub left_out: Vec<LeftOutLine>,
+}
+
+fn without_marker(line: &str) -> &str {
+    let line = line.trim();
+    if let Some(rest) = ["- ", "* ", "+ ", "\u{2022} "]
+        .iter()
+        .find_map(|marker| line.strip_prefix(marker))
+    {
+        return rest.trim_start();
+    }
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    match line[digits..]
+        .strip_prefix(". ")
+        .or_else(|| line[digits..].strip_prefix(") "))
+    {
+        Some(rest) if digits > 0 => rest.trim_start(),
+        _ => line,
+    }
+}
+
+fn exported_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.lines()
+        .enumerate()
+        .map(|(index, line)| (index + 1, line.trim()))
+        .filter(|(_, line)| !line.starts_with('#') && !line.starts_with("```"))
+        .map(|(number, line)| (number, without_marker(line)))
+        .filter(|(_, line)| line.chars().any(char::is_alphanumeric))
+}
+
+impl Engine {
+    fn import_facts(&self, new: &ImportFacts, by: &str) -> ApiResult<FactImport> {
+        let lines: Vec<(usize, &str)> = exported_lines(&new.text).collect();
+        if lines.is_empty() || lines.len() > MAX_IMPORTED_LINES {
+            return Err(ApiError::bad_request(format!(
+                "an import needs 1 to {MAX_IMPORTED_LINES} lines of text"
+            )));
+        }
+        let mut import = FactImport {
+            added: Vec::new(),
+            already_known: 0,
+            left_out: Vec::new(),
+        };
+        for (line, statement) in lines {
+            let reason = if statement.chars().count() > MAX_STATEMENT_CHARS {
+                Some(LeftOutReason::TooLong)
+            } else {
+                holds_a_secret(statement).then_some(LeftOutReason::Secret)
+            };
+            if let Some(reason) = reason {
+                import.left_out.push(LeftOutLine { line, reason });
+                continue;
+            }
+            let fact = NewFact {
+                project_id: new.project_id.clone(),
+                statement: statement.into(),
+                origin: FactOrigin::Import,
+                ..NewFact::default()
+            };
+            match self.store.remember_fact(LOCAL_WORKSPACE, &fact, by)? {
+                (fact, true) => import.added.push(fact),
+                (_, false) => import.already_known += 1,
+            }
+        }
+        Ok(import)
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -293,4 +387,27 @@ pub async fn export_facts(
         facts: e.readable_facts(&caller, &FactFilter::default())?,
     };
     Ok(([(header::CONTENT_DISPOSITION, EXPORT_NAME)], Json(export)))
+}
+
+#[utoipa::path(post, path = "/v1/facts/import", request_body = ImportFacts,
+    responses((status = 200, description = "each line of the text is a suggestion from an import; nothing is confirmed. Lines that look like a password, key, card or ID number are left out", body = FactImport),
+        (status = 400, description = "the body is not JSON, or the text has no line or too many", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the project is archived", body = Problem),
+        (status = 422, description = "an unknown field, or a missing one", body = Problem)))]
+pub async fn import_facts(
+    State(e): S,
+    Extension(caller): C,
+    Json(body): Json<ImportFacts>,
+) -> ApiResult<Json<FactImport>> {
+    if let Some(project) = &body.project_id {
+        e.readable_project(&caller, project)?;
+    }
+    caller.require(Role::Editor)?;
+    let by = caller.principal();
+    let import = tokio::task::spawn_blocking(move || e.import_facts(&body, &by))
+        .await
+        .map_err(|_| Error::Storage("the import stopped before it was done".into()))??;
+    Ok(Json(import))
 }
