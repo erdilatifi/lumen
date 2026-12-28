@@ -1,6 +1,8 @@
 use lumen_core::injection::strip_invisible;
 use thiserror::Error;
 
+use crate::challenge::Challenge;
+
 const SHOWN_CHARS: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -8,7 +10,7 @@ pub enum Fault {
     #[error("nothing was sent: {0}")]
     NotSent(String),
     #[error("the server asks for a sign-in")]
-    SignInNeeded,
+    SignInNeeded(Challenge),
     #[error("the server refused: {0}")]
     Refused(String),
     #[error("it is not known what the server did: {0}")]

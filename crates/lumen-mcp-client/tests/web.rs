@@ -8,7 +8,8 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use lumen_mcp_client::{
-    Address, Answer, Approval, Connection, Fault, Limits, Reach, Route, ServerName, Standing,
+    Address, Answer, Approval, Challenge, Connection, Fault, Limits, Reach, Route, ServerName,
+    Standing,
 };
 use serde_json::{Map, Value, json};
 
@@ -53,6 +54,14 @@ fn call(role: &str, id: &Value) -> Response {
         "crashes" => StatusCode::BAD_GATEWAY.into_response(),
         "forbids" => StatusCode::FORBIDDEN.into_response(),
         "signs out" => StatusCode::UNAUTHORIZED.into_response(),
+        "wants more" => (
+            StatusCode::FORBIDDEN,
+            [(
+                header::WWW_AUTHENTICATE,
+                r#"Bearer error="insufficient_scope", scope="files:write", resource_metadata="https://a.example/m""#,
+            )],
+        )
+            .into_response(),
         "moves" => (
             StatusCode::TEMPORARY_REDIRECT,
             [(header::LOCATION, "/elsewhere")],
@@ -224,7 +233,13 @@ async fn an_outcome_is_only_known_when_the_server_tells_it() {
         );
     }
     assert!(matches!(called("forbids").await, Err(Fault::Refused(_))));
-    assert_eq!(called("signs out").await, Err(Fault::SignInNeeded));
+    let nothing_said = Fault::SignInNeeded(Challenge::default());
+    assert_eq!(called("signs out").await, Err(nothing_said));
+    let more = Challenge {
+        metadata: Some("https://a.example/m".into()),
+        scope: Some("files:write".into()),
+    };
+    assert_eq!(called("wants more").await, Err(Fault::SignInNeeded(more)));
 }
 
 #[tokio::test]
