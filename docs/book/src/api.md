@@ -92,7 +92,7 @@ Only what you may read is found, and only in active projects. An archived or del
 
 Known limits:
 
-- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- Conversations and results are found through a stored index that follows every change. The first start after an upgrade from a version without it fills it in the background. A search made before that is ready waits for the rest, which can take several seconds with thousands of long conversations.
 - In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
 - The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
 - `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.

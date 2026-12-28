@@ -593,7 +593,8 @@ pub(crate) mod tests {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
         .into_iter()
         .map(|table| {

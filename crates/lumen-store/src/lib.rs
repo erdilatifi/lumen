@@ -19,6 +19,7 @@ mod rerank;
 mod review;
 mod sampling;
 mod search;
+mod search_index;
 mod shadow;
 mod share;
 mod source;
