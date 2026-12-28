@@ -18,7 +18,10 @@ const LUMEN: &str = "lumen";
 const FACT_SQL: &str =
     "SELECT f.id, f.workspace_id, f.project_id, f.kind, f.statement, f.level, f.origin,
     CASE WHEN f.status = 'active' AND f.expires_at <= ?2 THEN 'expired' ELSE f.status END,
-    f.replaced_by, f.valid_from, f.expires_at, f.confirmed_at, f.verified_at, f.created_by, f.created_at, f.updated_at
+    f.replaced_by, f.valid_from, f.expires_at, f.confirmed_at, f.verified_at, f.created_by, f.created_at, f.updated_at,
+    f.origin <> 'user' OR COALESCE(p.llm_policy, 'remote_allowed') <> 'remote_allowed' OR EXISTS (
+        SELECT 1 FROM fact_sources l JOIN spans s ON s.id = l.span_id JOIN documents d ON d.id = s.document_id
+        JOIN collections k ON k.id = d.collection_id WHERE l.fact_id = f.id AND k.llm_policy <> 'remote_allowed')
     FROM facts f LEFT JOIN projects p ON p.id = f.project_id WHERE f.workspace_id = ?1 AND p.deleted_at IS NULL";
 
 stored_names!(FactKind {
@@ -80,6 +83,7 @@ pub struct Fact {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    pub local_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -112,6 +116,7 @@ pub struct NewFact {
     pub origin: FactOrigin,
     pub level: Option<u8>,
     pub source: Option<FactSource>,
+    pub readable_collections: Vec<String>,
     pub valid_from: Option<i64>,
     pub expires_at: Option<i64>,
 }
@@ -165,6 +170,7 @@ struct Draft {
     origin: FactOrigin,
     level: u8,
     source: Option<FactSource>,
+    readable_collections: Vec<String>,
     valid_from: Option<i64>,
     expires_at: Option<i64>,
 }
@@ -201,6 +207,7 @@ fn fact_row(r: &Row) -> rusqlite::Result<Fact> {
         created_by: r.get(13)?,
         created_at: r.get(14)?,
         updated_at: r.get(15)?,
+        local_only: r.get(16)?,
     })
 }
 
@@ -259,6 +266,7 @@ fn draft(new: &NewFact) -> Result<Draft> {
         origin: new.origin,
         level,
         source: new.source.clone(),
+        readable_collections: new.readable_collections.clone(),
         valid_from: new.valid_from,
         expires_at: new.expires_at,
     })
@@ -335,6 +343,13 @@ fn already_there(fact: &Fact) -> Error {
     Error::Conflict(format!("fact '{}' already says this", fact.id))
 }
 
+fn stays_here(fact: &Fact, instead: &str) -> Error {
+    Error::Conflict(format!(
+        "fact '{}' must not be sent to a remote model; {instead}",
+        fact.id
+    ))
+}
+
 fn add_event(
     conn: &Connection,
     fact: &str,
@@ -352,7 +367,13 @@ fn add_event(
     Ok(())
 }
 
-fn link(conn: &Connection, workspace: &str, fact: &str, source: &FactSource) -> Result<()> {
+fn link(
+    conn: &Connection,
+    workspace: &str,
+    fact: &str,
+    source: &FactSource,
+    readable: &[String],
+) -> Result<()> {
     match source {
         FactSource::Message(id) => {
             let linked = conn
@@ -368,7 +389,7 @@ fn link(conn: &Connection, workspace: &str, fact: &str, source: &FactSource) -> 
             }
         }
         FactSource::Place(place) => {
-            let span = span_of(conn, workspace, place)?;
+            let span = span_of(conn, workspace, place, readable)?;
             conn.execute(
                 "INSERT INTO fact_sources (fact_id, span_id) VALUES (?1, ?2)",
                 [fact, &span],
@@ -379,7 +400,23 @@ fn link(conn: &Connection, workspace: &str, fact: &str, source: &FactSource) -> 
     Ok(())
 }
 
-fn span_of(conn: &Connection, workspace: &str, place: &FactPlace) -> Result<String> {
+fn span_of(
+    conn: &Connection,
+    workspace: &str,
+    place: &FactPlace,
+    readable: &[String],
+) -> Result<String> {
+    let collection: Option<String> = conn
+        .query_row(
+            "SELECT collection_id FROM documents WHERE id = ?1",
+            [&place.document_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db)?;
+    if !collection.is_some_and(|id| readable.contains(&id)) {
+        return Err(Error::NotFound(format!("document '{}'", place.document_id)));
+    }
     current_span(
         conn,
         workspace,
@@ -418,7 +455,7 @@ fn insert(
     )
     .map_err(db)?;
     if let Some(source) = &new.source {
-        link(conn, workspace, &id, source)?;
+        link(conn, workspace, &id, source, &new.readable_collections)?;
     }
     add_event(conn, &id, (None, new.level), FactReason::Created, by, now)?;
     Ok(id)
@@ -505,6 +542,23 @@ fn with_all_it_replaced(conn: &Connection, workspace: &str, id: &str) -> Result<
     collect(stmt.query_map([id, workspace], |r| r.get(0)).map_err(db)?)
 }
 
+struct ForeignKeysOff<'a>(&'a mut Connection);
+
+impl<'a> ForeignKeysOff<'a> {
+    fn on(conn: &'a mut Connection) -> Result<Self> {
+        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db)?;
+        Ok(Self(conn))
+    }
+}
+
+impl Drop for ForeignKeysOff<'_> {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.execute_batch("PRAGMA foreign_keys=ON;") {
+            tracing::error!(%error, "foreign keys stay off until the next start");
+        }
+    }
+}
+
 fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
@@ -580,6 +634,7 @@ impl Store {
         workspace: &str,
         id: &str,
         place: &FactPlace,
+        readable_collections: &[String],
         by: &str,
     ) -> Result<Fact> {
         let mut conn = self.write();
@@ -590,7 +645,7 @@ impl Store {
                 "fact '{id}' must be confirmed before a source can support it"
             )));
         }
-        let span = span_of(&tx, workspace, place)?;
+        let span = span_of(&tx, workspace, place, readable_collections)?;
         let now = now_ms();
         stop_support(&tx, id)?;
         tx.execute(
@@ -669,6 +724,12 @@ impl Store {
         let levels = (Some(old.level), level);
         add_event(&tx, id, levels, FactReason::Corrected, by, now)?;
         let fact = need_fact(&tx, workspace, id)?;
+        if old.local_only && !fact.local_only {
+            return Err(stays_here(
+                &old,
+                "it cannot move to a place where that is allowed",
+            ));
+        }
         tx.commit().map_err(db)?;
         Ok(fact)
     }
@@ -682,6 +743,12 @@ impl Store {
             return Err(Error::Invalid(format!(
                 "fact '{id}' is confirmed, only the user can replace it"
             )));
+        }
+        if old.local_only && comparable(&old.statement) == comparable(&new.statement) {
+            return Err(stays_here(
+                &old,
+                "correct it, or replace it with other words",
+            ));
         }
         let project = new.project_id.as_deref();
         check_scope(&tx, workspace, project)?;
@@ -723,10 +790,7 @@ impl Store {
 
     pub fn forget_fact(&self, workspace: &str, id: &str) -> Result<ForgottenFacts> {
         let mut conn = self.write();
-        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db)?;
-        let erased = erase(&mut conn, workspace, id);
-        conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(db)?;
-        let ids = erased?;
+        let ids = erase(ForeignKeysOff::on(&mut conn)?.0, workspace, id)?;
         let log_cleaned = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
                 r.get::<_, i64>(0)

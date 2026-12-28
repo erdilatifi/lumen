@@ -29,6 +29,10 @@ pub fn on_battery() -> bool {
     false
 }
 
+pub fn free_ram_mb() -> Option<u64> {
+    memory_mb().1
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hardware {
     pub total_ram_mb: Option<u64>,
@@ -305,6 +309,7 @@ mod tests {
         assert!(hw.physical_cores >= 1 && hw.physical_cores <= hw.logical_cores);
         if cfg!(any(windows, target_os = "linux")) {
             assert!(hw.total_ram_mb.unwrap_or(0) > 0);
+            assert!(free_ram_mb().unwrap_or(0) > 0);
         }
     }
 }

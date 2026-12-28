@@ -22,6 +22,8 @@ describe("TraceDrawer provenance", () => {
           ? new Response(JSON.stringify({ detail: "no such trace" }), { status: 404 })
           : path.endsWith("/claims")
             ? new Response("[]")
+            : path.endsWith("/lineage")
+              ? new Response(JSON.stringify({ answer_id: recorded.id, in_chat: false, sentences: [] }))
             : new Response(JSON.stringify(recorded)),
       ),
     );
