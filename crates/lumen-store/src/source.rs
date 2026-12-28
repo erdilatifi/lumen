@@ -211,6 +211,10 @@ fn checked_location(kind: SourceKind, location: &str) -> Result<&str> {
     Ok(location)
 }
 
+fn drive_key(source: &str) -> String {
+    format!("source_drive:{source}")
+}
+
 fn find_source(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Source>> {
     conn.query_row(
         &format!("{SOURCE_SQL} AND s.id = ?2"),
@@ -908,6 +912,23 @@ impl Store {
         self.close_run(workspace, run, SourceStatus::NotReachable, false)
     }
 
+    pub fn drive_of_source(&self, source: &str) -> Result<Option<u64>> {
+        let drive = self.setting(&drive_key(source))?;
+        Ok(drive.and_then(|drive| drive.parse().ok()))
+    }
+
+    pub fn set_drive_of_source(&self, source: &str, drive: u64) -> Result<()> {
+        self.set_setting(&drive_key(source), &drive.to_string())?;
+        self.write()
+            .execute(
+                "DELETE FROM app_settings WHERE key LIKE ?1 || '%'
+                 AND substr(key, length(?1) + 1) NOT IN (SELECT id FROM sources)",
+                [drive_key("")],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
     fn close_run(
         &self,
         workspace: &str,
@@ -1302,7 +1323,7 @@ mod tests {
         let used = || {
             let c = &f.collection.id;
             (
-                f.store.symbol_bodies(c, "go", 8).unwrap().len(),
+                f.store.symbol_bodies(c, "go", None, 8).unwrap().len(),
                 f.store.release_notes(c).unwrap().len(),
                 f.store.dated(c, None).unwrap().len(),
             )
@@ -1594,6 +1615,25 @@ mod tests {
             f.store.source_prefix(HERE, id).unwrap().as_deref(),
             Some("notes/")
         );
+    }
+
+    #[test]
+    fn the_drive_of_a_source_is_remembered_until_the_source_is_gone() {
+        let f = folder();
+        let place = new_source(&f.collection.id);
+        let other = f.store.create_source(HERE, &place, "owner").unwrap().id;
+        let id = &f.source.id;
+        assert_eq!(f.store.drive_of_source(id).unwrap(), None);
+        f.store.set_drive_of_source(id, 7).unwrap();
+        f.store.set_drive_of_source(&other, u64::MAX).unwrap();
+        assert_eq!(f.store.drive_of_source(id).unwrap(), Some(7));
+        f.store
+            .write()
+            .execute("DELETE FROM sources WHERE id = ?1", [id])
+            .unwrap();
+        f.store.set_drive_of_source(&other, 9).unwrap();
+        assert_eq!(f.store.drive_of_source(id).unwrap(), None);
+        assert_eq!(f.store.drive_of_source(&other).unwrap(), Some(9));
     }
 
     #[test]

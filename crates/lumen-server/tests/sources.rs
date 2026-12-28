@@ -635,13 +635,16 @@ async fn a_folder_that_cannot_be_reached_keeps_its_files() {
     let gone = shelf.sync(&id).await;
     std::fs::create_dir(&folder).unwrap();
     let not_mounted = shelf.sync(&id).await;
-    for view in [&gone, &not_mounted] {
+    shelf.write("disk/notes/stray.md", "Left below the drive.");
+    shelf.engine.store.set_drive_of_source(&id, 1).unwrap();
+    let another_drive = shelf.sync(&id).await;
+    for view in [&gone, &not_mounted, &another_drive] {
         assert_eq!(view["state"], "not_reachable");
         assert_eq!(view["counts"]["ok"], 1);
         assert_eq!(view["reading"], Value::Null);
     }
     assert_eq!(shelf.found(CRANE).await, ["notes/crane.md"]);
-    std::fs::remove_dir(&folder).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
     std::fs::rename(&away, &folder).unwrap();
     assert_eq!(shelf.sync(&id).await["state"], "ready");
 }

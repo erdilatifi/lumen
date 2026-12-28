@@ -9,7 +9,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::{Collection, LlmPolicy};
 use lumen_server::background::{self, Machine, Running};
 use lumen_server::retrieve::RetrieveRequest;
-use lumen_server::watch::{Folders, KIND};
+use lumen_server::watch::{DriveOf, Folders, KIND};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     DEFAULT_PROJECT, ItemState, Job, LOCAL_WORKSPACE, NewSource, Source, SourceItem,
@@ -70,15 +70,16 @@ pub struct Content {
 pub struct Lumen {
     dir: PathBuf,
     settle: Duration,
+    drive_of: DriveOf,
     pub engine: Arc<Engine>,
     pub collection: Collection,
     running: Option<Running>,
 }
 
-fn queue(engine: &Arc<Engine>, settle: Duration) -> Option<Running> {
+fn queue(engine: &Arc<Engine>, settle: Duration, drive_of: DriveOf) -> Option<Running> {
     Some(background::spawn(
         engine.clone(),
-        vec![Arc::new(Folders { settle })],
+        vec![Arc::new(Folders { settle, drive_of })],
         Arc::new(PluggedIn),
     ))
 }
@@ -113,6 +114,10 @@ impl Lumen {
     }
 
     pub fn with_settle(dir: &Path, settle: Duration) -> Self {
+        Self::with(dir, settle, Folders::default().drive_of)
+    }
+
+    pub fn with(dir: &Path, settle: Duration, drive_of: DriveOf) -> Self {
         let engine = open(dir);
         let collection = match engine.store.collection("docs").unwrap() {
             Some(collection) => collection,
@@ -124,7 +129,8 @@ impl Lumen {
         Self {
             dir: dir.to_path_buf(),
             settle,
-            running: queue(&engine, settle),
+            running: queue(&engine, settle, drive_of.clone()),
+            drive_of,
             engine,
             collection,
         }
@@ -138,9 +144,9 @@ impl Lumen {
 
     pub async fn restart(mut self) -> Self {
         self.stop().await;
-        let (dir, settle) = (self.dir.clone(), self.settle);
+        let (dir, settle, drive_of) = (self.dir.clone(), self.settle, self.drive_of.clone());
         drop(self);
-        Self::with_settle(&dir, settle)
+        Self::with(&dir, settle, drive_of)
     }
 
     pub fn connect(&self, folder: &Path) -> Source {

@@ -7,19 +7,19 @@ use lumen_core::traits::EmbedKind;
 use lumen_core::types::{ChunkDraft, Collection, LlmPolicy, SourceDoc};
 use lumen_core::{Error, Result, content_hash};
 use lumen_ingest::folder::{
-    FolderScan, FoundFile, LeftOut, Unread, hash_file, read_file, refusal, scan_folder,
+    FolderScan, FoundFile, LeftOut, Unread, drive_of, hash_file, read_file, refusal, scan_folder,
 };
 use lumen_ingest::load::classify;
 use lumen_ingest::{Loaded, build_chunker};
 use lumen_store::{
     DEFAULT_PROJECT, FlatIndex, ItemState, KeywordIndex, LOCAL_WORKSPACE, NewSource, SeenFile,
-    Source, SourceItem, SourceListing, SourceStatus, Store, VectorIndex,
+    Source, SourceChanges, SourceItem, SourceListing, SourceStatus, Store, VectorIndex,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::engine::{Engine, IndexHandle};
-use crate::watch::read_whole;
+use crate::watch::{DriveOf, read_whole};
 
 const FIRST_BATCH: usize = 100;
 const NEXT_BATCHES: usize = 400;
@@ -160,6 +160,44 @@ fn look(root: &Path, prefix: &str, known: &HashMap<String, SourceItem>) -> Optio
     let hashes = scan.files.iter().map(hash).collect();
     let listing = listing_of(&scan, prefix, known, hashes);
     Some(Look { scan, listing })
+}
+
+pub(crate) struct Place {
+    root: PathBuf,
+    drive: Option<u64>,
+    drive_of: DriveOf,
+}
+
+impl Place {
+    pub(crate) fn new(root: PathBuf, drive_of: DriveOf) -> Self {
+        Self {
+            drive: drive_of(&root),
+            root,
+            drive_of,
+        }
+    }
+
+    pub(crate) fn is_reachable(&self) -> bool {
+        (self.drive_of)(&self.root) == self.drive
+            && std::fs::read_dir(&self.root).is_ok_and(|mut entries| entries.next().is_some())
+    }
+}
+
+fn most_are_gone(known: &HashMap<String, SourceItem>, listing: &SourceListing) -> bool {
+    let files = listing.files.iter();
+    let paths: HashSet<&str> = files.clone().map(|f| f.path.as_str()).collect();
+    let hashes: HashSet<&str> = files.filter_map(|f| f.content_hash.as_deref()).collect();
+    let is_unreadable = |path: &str| {
+        let mut folders = listing.unreadable_folders.iter();
+        folders.any(|folder| Path::new(path).starts_with(folder))
+    };
+    let is_gone = |item: &&SourceItem| {
+        let hash = item.content_hash.as_deref();
+        !paths.contains(item.path.as_str())
+            && !hash.is_some_and(|hash| hashes.contains(hash))
+            && !is_unreadable(&item.path)
+    };
+    known.values().filter(is_gone).count() * 2 > known.len()
 }
 
 pub(crate) fn listing_of(
@@ -527,6 +565,7 @@ impl Engine {
         let known = Arc::new(by_path(store.source_items(workspace, &source.id)?));
         let prefix = self.uri_prefix(source)?;
         let root = PathBuf::from(&source.location);
+        let place = Place::new(root.clone(), Arc::new(drive_of));
         let looked = {
             let (root, prefix, known) = (root.clone(), prefix.clone(), known.clone());
             tokio::task::spawn_blocking(move || look(&root, &prefix, &known))
@@ -536,7 +575,12 @@ impl Engine {
         let Some(Look { scan, listing }) = looked else {
             return store.source_not_reachable(workspace, &run);
         };
-        let changes = store.apply_listing(workspace, &run, &listing)?;
+        if !scan.files.is_empty() && !place.is_reachable() {
+            return store.source_not_reachable(workspace, &run);
+        }
+        let Some(changes) = self.apply_listing(source, &run, &listing, &known, &place)? else {
+            return Ok(());
+        };
         if !changes.removed.is_empty() {
             self.forget_removed(&self.collection(&source.collection_id)?)
                 .await?;
@@ -563,6 +607,27 @@ impl Engine {
             }
         }
         store.finish_sync(workspace, &run)
+    }
+
+    pub(crate) fn apply_listing(
+        &self,
+        source: &Source,
+        run: &str,
+        listing: &SourceListing,
+        known: &HashMap<String, SourceItem>,
+        place: &Place,
+    ) -> Result<Option<SourceChanges>> {
+        let (store, workspace) = (&self.store, &source.workspace_id);
+        let last_drive = store.drive_of_source(&source.id)?;
+        if last_drive.is_some() && last_drive != place.drive && most_are_gone(known, listing) {
+            store.source_not_reachable(workspace, run)?;
+            return Ok(None);
+        }
+        let changes = store.apply_listing(workspace, run, listing)?;
+        if let Some(drive) = place.drive {
+            store.set_drive_of_source(&source.id, drive)?;
+        }
+        Ok(Some(changes))
     }
 
     pub(crate) fn record_left_out(

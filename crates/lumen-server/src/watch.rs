@@ -5,12 +5,12 @@ use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
 use lumen_core::{Error, Result, now_ms};
-use lumen_ingest::folder::{FoundFile, ReadFile, Unread, hash_file, scan_folder};
+use lumen_ingest::folder::{FoundFile, ReadFile, Unread, drive_of, hash_file, scan_folder};
 use lumen_store::{LOCAL_WORKSPACE, Source, SourceKind};
 
 use crate::background::{Outcome, Turn, Work};
 use crate::engine::Engine;
-use crate::sources::{blocking_failed, by_path, listing_of};
+use crate::sources::{Place, blocking_failed, by_path, listing_of};
 
 pub const KIND: &str = "compare_folder";
 pub const BEING_WRITTEN: &str = "The file is still being written. Lumen reads it the next time.";
@@ -23,13 +23,19 @@ const READ_BYTES: u64 = 16 << 20;
 const NEEDS_MB: u64 = 256;
 const ASK_AGAIN: Duration = Duration::from_millis(100);
 
+pub type DriveOf = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
+
 pub struct Folders {
     pub settle: Duration,
+    pub drive_of: DriveOf,
 }
 
 impl Default for Folders {
     fn default() -> Self {
-        Self { settle: SETTLE }
+        Self {
+            settle: SETTLE,
+            drive_of: Arc::new(drive_of),
+        }
     }
 }
 
@@ -57,7 +63,7 @@ impl Work for Folders {
             let Some(source) = engine.store.source(LOCAL_WORKSPACE, subject)? else {
                 return Ok(Outcome::Done);
             };
-            match compare(&source, self.settle, turn).await {
+            match compare(&source, self, turn).await {
                 Err(error) if !running.stopped(&source, &error) => Ok(Outcome::Done),
                 ended => ended,
             }
@@ -97,10 +103,6 @@ fn connected_folders(engine: &Engine) -> Result<Vec<Source>> {
     found.retain(|source| source.kind == SourceKind::Folder);
     found.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
     Ok(found)
-}
-
-fn is_reachable(root: &Path) -> bool {
-    std::fs::read_dir(root).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 fn mark(file: &Path) -> Option<(u64, Option<SystemTime>)> {
@@ -148,7 +150,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
         .map_err(blocking_failed)
 }
 
-async fn compare(source: &Source, settle: Duration, turn: &Turn) -> Result<Outcome> {
+async fn compare(source: &Source, folders: &Folders, turn: &Turn) -> Result<Outcome> {
     let engine = turn.engine();
     let store = &engine.store;
     let run = match store.start_sync(LOCAL_WORKSPACE, &source.id) {
@@ -163,6 +165,7 @@ async fn compare(source: &Source, settle: Duration, turn: &Turn) -> Result<Outco
     let known = by_path(store.source_items(LOCAL_WORKSPACE, &source.id)?);
     turn.report(0.0, "looking for changes");
     let root = PathBuf::from(&source.location);
+    let place = Place::new(root.clone(), folders.drive_of.clone());
     let folder = root.clone();
     let scan = match blocking(move || scan_folder(&folder)).await? {
         Ok(scan) if known.is_empty() || !scan.is_empty() => scan,
@@ -171,11 +174,13 @@ async fn compare(source: &Source, settle: Duration, turn: &Turn) -> Result<Outco
     let Some(hashes) = hashes(&root, &scan.files, turn).await? else {
         return Ok(Outcome::Stopped);
     };
-    if !scan.files.is_empty() && !is_reachable(&root) {
+    if !scan.files.is_empty() && !place.is_reachable() {
         return not_reachable();
     }
     let listing = listing_of(&scan, &prefix, &known, hashes);
-    let changes = store.apply_listing(LOCAL_WORKSPACE, &run, &listing)?;
+    let Some(changes) = engine.apply_listing(source, &run, &listing, &known, &place)? else {
+        return Ok(Outcome::Done);
+    };
     let collection = engine.collection(&source.collection_id)?;
     engine.forget_removed(&collection).await?;
     engine.record_left_out(source, &run, &scan, &known)?;
@@ -188,7 +193,7 @@ async fn compare(source: &Source, settle: Duration, turn: &Turn) -> Result<Outco
         if !turn.may_go_on().await {
             return Ok(Outcome::Stopped);
         }
-        if !is_reachable(&root) {
+        if !place.is_reachable() {
             return not_reachable();
         }
         let done = total - files.len();
@@ -198,7 +203,7 @@ async fn compare(source: &Source, settle: Duration, turn: &Turn) -> Result<Outco
         );
         let batch = next_batch(&mut files);
         if !engine
-            .read_batch(source, &run, &root, &prefix, batch, settle)
+            .read_batch(source, &run, &root, &prefix, batch, folders.settle)
             .await?
         {
             return Ok(Outcome::Done);
