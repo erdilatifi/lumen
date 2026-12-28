@@ -3207,7 +3207,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field has a value it cannot have */
+            /** @description a field is unknown or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3792,7 +3792,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field is missing or has a value it cannot have */
+            /** @description a field is missing, unknown, or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4032,7 +4032,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field is missing or has a value it cannot have */
+            /** @description a field is missing, unknown, or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4103,7 +4103,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `access` is missing or is neither `read` nor `write` */
+            /** @description `access` is missing or is neither `read` nor `write`, or a field is unknown */
             422: {
                 headers: {
                     [name: string]: unknown;

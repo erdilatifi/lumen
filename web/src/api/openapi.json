@@ -852,7 +852,7 @@
             }
           },
           "422": {
-            "description": "a field has a value it cannot have",
+            "description": "a field is unknown or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1539,7 +1539,7 @@
             }
           },
           "422": {
-            "description": "a field is missing or has a value it cannot have",
+            "description": "a field is missing, unknown, or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1834,7 +1834,7 @@
             }
           },
           "422": {
-            "description": "a field is missing or has a value it cannot have",
+            "description": "a field is missing, unknown, or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1926,7 +1926,7 @@
             }
           },
           "422": {
-            "description": "`access` is missing or is neither `read` nor `write`",
+            "description": "`access` is missing or is neither `read` nor `write`, or a field is unknown",
             "content": {
               "application/json": {
                 "schema": {
@@ -3921,7 +3921,8 @@
           "title": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateProject": {
         "type": "object",
@@ -3947,7 +3948,8 @@
           "name": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateProjectCollection": {
         "type": "object",
@@ -3968,7 +3970,8 @@
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CurrentPlace": {
         "type": "object",
@@ -5306,7 +5309,8 @@
           "access": {
             "$ref": "#/components/schemas/ProjectAccess"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "LinkedPlace": {
         "type": "object",
