@@ -1350,8 +1350,8 @@ mod tests {
     #[test]
     fn the_drive_of_a_source_is_remembered_until_the_source_is_gone() {
         let f = folder();
-        let other = f.store.create_source(HERE, &new_source(&f.collection.id));
-        let other = other.unwrap().id;
+        let place = new_source(&f.collection.id);
+        let other = f.store.create_source(HERE, &place, "owner").unwrap().id;
         let id = &f.source.id;
         assert_eq!(f.store.drive_of_source(id).unwrap(), None);
         f.store.set_drive_of_source(id, 7).unwrap();
