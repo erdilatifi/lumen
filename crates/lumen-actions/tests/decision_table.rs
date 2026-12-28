@@ -53,6 +53,13 @@ fn service(name: &str, address: &str) -> Target {
     }
 }
 
+fn item(id: &str) -> Target {
+    Target::ProjectItem {
+        kind: "conversation".into(),
+        id: id.into(),
+    }
+}
+
 fn target(kind: &str) -> Target {
     match kind {
         "project" => Target::Project(path("notes/plan.md")),
@@ -63,6 +70,7 @@ fn target(kind: &str) -> Target {
         "web" => web("https://site.example/page"),
         "file" => Target::OutsideFile("/home/user/letter.txt".into()),
         "service" => service("mail", "ann@site.example"),
+        "item" => item("c1"),
         other => panic!("unknown target {other}"),
     }
 }
@@ -72,6 +80,7 @@ fn one_letter_off(kind: &str) -> Target {
         "project" => Target::Project(path("notes/plan.mb")),
         "web" => web("https://site.example/pagf"),
         "service" => service("mail", "anm@site.example"),
+        "item" => item("c2"),
         other => panic!("no near target for {other}"),
     }
 }

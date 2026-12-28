@@ -404,6 +404,15 @@ impl Grant {
     async fn ask(&self, fields: &[(&str, &str)]) -> Result<(StatusCode, Value), Fault> {
         let (http, url) = open(&self.token_url, self.reach).await?;
         let mut ask = http.post(url).header(CONTENT_TYPE, FORM);
+        let (authorization, body) = self.form(fields)?;
+        if let Some(value) = authorization {
+            ask = ask.header(AUTHORIZATION, value);
+        }
+        exchange(ask.body(body)).await
+    }
+
+    fn form(&self, fields: &[(&str, &str)]) -> Result<(Option<HeaderValue>, String), Fault> {
+        let mut authorization = None;
         let mut form = Serializer::new(String::new());
         form.extend_pairs(fields)
             .append_pair("resource", &self.resource);
@@ -414,14 +423,14 @@ impl Grant {
             let mut value = HeaderValue::from_str(&format!("Basic {}", STANDARD.encode(pair)))
                 .map_err(|e| Fault::NotSent(e.to_string()))?;
             value.set_sensitive(true);
-            ask = ask.header(AUTHORIZATION, value);
+            authorization = Some(value);
         } else {
             form.append_pair("client_id", &self.client.id);
         }
         if self.client.proof == Proof::Post {
             form.append_pair("client_secret", secret);
         }
-        exchange(ask.body(form.finish())).await
+        Ok((authorization, form.finish()))
     }
 
     fn with(mut self, status: StatusCode, reply: &Value) -> Result<Self, Fault> {

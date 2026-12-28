@@ -3,11 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, CircleSlash, FileX, Orbit, Quote, ScanSearch, ScrollText, ShieldCheck, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { backend } from "@/api/backend-context";
-import { useCollection, useIndexes, useTraces } from "@/api/queries";
+import { useAnswerChanges, useCollection, useIndexes, useLineage, useTraces } from "@/api/queries";
 import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
-import type { ClaimCheck, EventOf, Hit, RepairRecord, Source } from "@/api/types";
+import type { AnswerLineage, ClaimCheck, EventOf, Hit, RepairRecord, Source, TraceSummary } from "@/api/types";
 import { AnswerText } from "@/components/answer";
+import { AnswerChange, SourcesUnknown } from "@/components/evidence/answer-change";
 import { ClaimJudge } from "@/components/claim-judge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { ErrorNote, Gauge, Kbd, ScreenHeader, SectionTitle, Stat } from "@/compo
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { tilt } from "@/lib/tilt";
+import { isShaken, STATE_LABEL, standingOf, stateIn } from "@/lib/standing";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
@@ -217,12 +219,18 @@ export function AnswerPanel({
   setActiveTag,
   setFocus,
   onRetry,
+  lineage,
+  lineageFailed = false,
+  stored,
 }: {
   state: AskState;
   activeTag: string | null;
   setActiveTag: (t: string | null) => void;
   setFocus: (c: ClaimCheck | null) => void;
   onRetry: (provider?: string) => void;
+  lineage?: AnswerLineage;
+  lineageFailed?: boolean;
+  stored?: TraceSummary;
 }) {
   const openTrace = useApp((s) => s.openTrace);
   const developerTools = useApp((s) => s.developerTools);
@@ -232,6 +240,11 @@ export function AnswerPanel({
   const counts = { supported: 0, partial: 0, unsupported: 0 };
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
+  const standing = lineageFailed ? standingOf(undefined) : lineage && standingOf(lineage);
+  const standings = claims.filter((c) => c.verdict === "supported").map((c) => stateIn(standing, c.sentence_index));
+  const changed = standings.filter(isShaken).length;
+  const unsure = standings.filter((s) => s === "unknown").length;
+  const holding = counts.supported - changed - unsure;
   const final = state.final?.ok ? state.final : null;
   const repairs = final?.status === "verified" ? state.done?.repairs : undefined;
   const corrected = repairedOnly(repairs);
@@ -248,6 +261,7 @@ export function AnswerPanel({
       activeTag={activeTag}
       onFocusClaim={setFocus}
       suspect={state.retrieval?.suspect ?? []}
+      standing={standing}
     />
   );
   const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PLAIN_PROBLEM[state.problem ?? ""]) || state.error : null;
@@ -323,12 +337,16 @@ export function AnswerPanel({
           {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
         </div>
       )}
+      {lineageFailed && <SourcesUnknown />}
+      {stored && <AnswerChange answer={stored} lineage={lineage} />}
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
           <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
           <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
           <div className="flex gap-1.5">
-            <Badge tone="supported">{counts.supported} supported</Badge>
+            {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{holding} supported</Badge>}
+            {unsure > 0 && <Badge>{`${unsure} ${STATE_LABEL.unknown.toLowerCase()}`}</Badge>}
+            {changed > 0 && <Badge tone="partial">{changed} with a changed source</Badge>}
             {counts.partial > 0 && <Badge tone="partial">{counts.partial} partial</Badge>}
             {counts.unsupported > 0 && <Badge tone="unsupported">{counts.unsupported} unsupported</Badge>}
           </div>
@@ -389,6 +407,8 @@ export function AnswerPanel({
 function Recent({ onPick }: { onPick: (q: string) => void }) {
   const { collection } = useCollection();
   const traces = useTraces(collection?.id);
+  const changes = useAnswerChanges();
+  const changed = new Set(changes.data?.filter((c) => c.sentences.some(isShaken)).map((c) => c.answer_id));
   const openTrace = useApp((s) => s.openTrace);
   const developerTools = useApp((s) => s.developerTools);
   const answers = (traces.data ?? []).filter((t) => t.kind === "answer").slice(0, 8);
@@ -403,7 +423,13 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
             <button type="button" className="min-w-0 flex-1 truncate text-left transition-transform group-hover:translate-x-0.5" onClick={() => onPick(t.query)}>
               {t.query}
             </button>
-            {t.abstained ? <Badge tone="partial">not answered</Badge> : <Badge tone="supported">{percent(t.coverage)} evidence</Badge>}
+            {t.abstained ? (
+              <Badge tone="partial">not answered</Badge>
+            ) : changed.has(t.id) ? (
+              <Badge tone="partial">source changed</Badge>
+            ) : (
+              <Badge>{percent(t.coverage)} evidence when written</Badge>
+            )}
             <span className="hidden font-mono text-[11px] text-faint sm:inline">{timeAgo(t.created_at)}</span>
             <Button size="sm" variant="ghost" aria-label={developerTools ? "Open trace" : "Open details"} onClick={() => openTrace(t.id)}>
               <ScrollText />
@@ -411,6 +437,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
           </li>
         ))}
       </ul>
+      {changes.isError && <SourcesUnknown className="mt-3" />}
     </section>
   );
 }
@@ -437,6 +464,26 @@ export function AskScreen() {
     ask({ collection: collection.id, query: q.trim(), rerank, index_id: indexId || undefined, provider });
   };
 
+  const question = useApp((s) => s.question);
+  const takeQuestion = useApp((s) => s.takeQuestion);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [repeated, setRepeated] = useState<typeof question>(null);
+  if (question && question !== repeated) {
+    setRepeated(question);
+    setQuery(question.query);
+    setActiveTag(null);
+  }
+  useEffect(() => {
+    const again = takeQuestion();
+    if (!again) return;
+    void ask(again);
+    field.current?.focus();
+  }, [question, takeQuestion, ask]);
+
+  const answerId = state.done && Object.keys(state.claims).length ? state.done.trace_id : null;
+  const lineage = useLineage(answerId);
+  const stored = useTraces(answerId ? collection?.id : undefined).data?.find((t) => t.id === answerId);
+
   const hitsByChunk = useMemo(() => {
     const map = new Map<string, Hit>();
     state.retrieval?.hits.forEach((h) => map.set(h.chunk.id, h));
@@ -461,6 +508,7 @@ export function AskScreen() {
         <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">Question</label>
           <Textarea
+            ref={field}
             id="question"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -519,7 +567,16 @@ export function AskScreen() {
               ))}
             </ul>
           ) : (
-            <AnswerPanel state={state} activeTag={activeTag} setActiveTag={setActiveTag} setFocus={setFocus} onRetry={(provider) => submit(undefined, state.query, provider)} />
+            <AnswerPanel
+              state={state}
+              activeTag={activeTag}
+              setActiveTag={setActiveTag}
+              setFocus={setFocus}
+              onRetry={(provider) => submit(undefined, state.query, provider)}
+              lineage={lineage.data}
+              lineageFailed={lineage.isError}
+              stored={stored}
+            />
           )}
         </div>
         <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />

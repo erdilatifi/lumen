@@ -26,7 +26,7 @@ An import reads files once. It adds and changes documents, and it never notices 
 
 ## Consequences
 
-- A drive that is not mounted is noticed only when nothing at all is listed. After `apply_emptied` nothing is lost for good, but the files have to be indexed again when they come back.
+- A drive that is not mounted is noticed when nothing at all is listed, or, on macOS and Linux, when the folder is on another drive than at the last check and most of the known files are missing. The number of the drive is kept in `app_settings`, because the system may give a drive a new number after a restart, and then the files are still there. On Windows a folder with a missing volume cannot be opened at all. A folder that moved to another drive and lost most of its files stays "not reachable" until it is connected again. After `apply_emptied` nothing is lost for good, but the files have to be indexed again when they come back.
 - One source must not be imported twice at the same time. An import that still runs after a newer sync has removed its file can bring the document back.
 - The name of a document must be unique in its collection. Two sources in one collection need different prefixes, or they write to the same document. A document stays in search while another source that can sync still lists it.
 - With the pipeline setting `chunker.context`, the old file name stays in the indexed text of a renamed file until its content changes.
