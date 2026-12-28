@@ -8,15 +8,12 @@ OLD = "The limit is 30 requests a minute. Keys expire after a week."
 NEW = "The limit is 90 requests a minute. Keys expire after a week."
 
 
-def item(number: int, state: str, sentence: str = "Keys expire after a week.") -> dict[str, str]:
-    return {
-        "id": f"a:{number}",
-        "sentence": sentence,
-        "passage": sentence,
-        "old_document": OLD,
-        "new_document": NEW,
-        "state": state,
-    }
+def source(old: str = OLD, new: str = NEW, passage: str = "Keys expire after a week.") -> dict[str, object]:
+    return {"uri": "limits.md", "passages": [passage], "old_document": old, "new_document": new, "gone": False}
+
+
+def item(number: int, state: str, sentence: str = "Keys expire after a week.") -> dict[str, object]:
+    return {"id": f"a:{number}", "sentence": sentence, "sources": [source(passage=sentence)], "state": state}
 
 
 def test_the_three_methods_flag_by_their_own_rule() -> None:
@@ -26,25 +23,51 @@ def test_the_three_methods_flag_by_their_own_rule() -> None:
     assert [changeproof.flagged(kept, m) for m in changeproof.METHODS] == [False, True, False]
 
 
+def place(document: str) -> dict[str, object]:
+    return {"role": "support", "document_id": document, "revision": 1, "uri": document, "text": "Keys expire."}
+
+
+def server(new: dict[str, str], places: list[str], gone: tuple[str, ...] = ()):
+    sentences = [
+        {"sentence_index": 0, "sentence": "Keys expire.", "state": "live", "places": [place(d) for d in places]},
+        {"sentence_index": 1, "sentence": "No source.", "state": "unknown", "places": []},
+    ]
+
+    def get(path: str, revision: int | None = None):
+        if path.endswith("/lineage"):
+            return {"sentences": sentences}
+        if path == "/v1/collections/c/documents":
+            return [{"id": d} for d in new if d not in gone]
+        document = path.rsplit("/", 1)[1]
+        return {"document": {"collection_id": "c"}, "text": OLD if revision == 1 else new[document]}
+
+    return get
+
+
 def test_only_sentences_of_changed_documents_are_collected() -> None:
-    place = {"role": "support", "document_id": "d", "revision": 1, "text": "Keys expire after a week."}
-    lineage = {
-        "sentences": [
-            {"sentence_index": 0, "sentence": "Keys expire.", "state": "live", "places": [place]},
-            {"sentence_index": 1, "sentence": "No source.", "state": "unknown", "places": []},
-        ]
-    }
+    assert [i["id"] for i in changeproof.collect(server({"d": NEW}, ["d"]), ["a"])] == ["a:0"]
+    assert changeproof.collect(server({"d": OLD}, ["d"]), ["a"]) == []
+    assert changeproof.collect(server({"d": OLD.replace(" ", "\n")}, ["d"]), ["a"]) == []
 
-    def server(new: str):
-        def get(path: str, revision: int | None = None):
-            if path.endswith("/lineage"):
-                return lineage
-            return {"text": OLD if revision == 1 else new}
 
-        return get
+def test_every_supporting_document_of_a_sentence_is_read() -> None:
+    [found] = changeproof.collect(server({"d": OLD, "e": NEW}, ["d", "d", "e"]), ["a"])
+    assert [s["uri"] for s in found["sources"]] == ["d", "e"]
+    assert [len(s["passages"]) for s in found["sources"]] == [2, 1]
+    assert changeproof.flagged(found, "page")
+    assert not changeproof.flagged(found, "words")
+    text, _, _ = changeproof.sheet([found])
+    assert "new/1-1.txt" in text and "new/1-2.txt" in text
 
-    assert [i["id"] for i in changeproof.collect(server(NEW), ["a"])] == ["a:0"]
-    assert changeproof.collect(server(OLD), ["a"]) == []
+
+def test_a_document_that_is_deleted_or_moved_is_an_item_with_no_new_version(tmp_path: Path) -> None:
+    items = changeproof.collect(server({"d": OLD}, ["d"], gone=("d",)), ["a"])
+    assert [(i["sources"][0]["gone"], i["sources"][0]["new_document"]) for i in items] == [(True, "")]
+    assert [changeproof.flagged(items[0], m) for m in ("page", "words")] == [True, True]
+    sample, population = changeproof.draw(items)
+    changeproof.save(tmp_path / "run", sample, population)
+    assert "gone from its old path" in (tmp_path / "run" / "sheet.md").read_text(encoding="utf-8")
+    assert list((tmp_path / "run" / "new").iterdir()) == []
 
 
 def test_the_sheet_hides_the_methods_and_every_item_needs_an_answer() -> None:
@@ -83,7 +106,7 @@ def test_a_labelled_sheet_is_read_back_and_never_overwritten(tmp_path: Path) -> 
     folder = tmp_path / "run"
     sample, population = changeproof.draw([item(1, "live"), item(2, "dirty")])
     changeproof.save(folder, sample, population)
-    assert (folder / "new" / "1.txt").read_text(encoding="utf-8") == NEW
+    assert (folder / "new" / "1-1.txt").read_text(encoding="utf-8") == NEW
     labels = (folder / "labels.csv").read_text(encoding="utf-8").replace(",\n", ",yes\n")
     (folder / "labels.csv").write_text(labels, encoding="utf-8")
     with pytest.raises(FileExistsError):

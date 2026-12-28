@@ -28,6 +28,10 @@ def words(text: str) -> list[str]:
     return re.findall(r"\w+", text.casefold())
 
 
+def differs(source: Mapping[str, Any]) -> bool:
+    return str(source["old_document"]).split() != str(source["new_document"]).split()
+
+
 def overlap(sentence: str, document: str, window: int) -> float:
     wanted = set(words(sentence))
     found = words(document)
@@ -40,36 +44,56 @@ def overlap(sentence: str, document: str, window: int) -> float:
 def flagged(item: Mapping[str, Any], method: str) -> bool:
     if method == "lumen":
         return str(item["state"]) != "live"
-    old, new = str(item["old_document"]), str(item["new_document"])
+    sources = item["sources"]
     if method == "page":
-        return old.split() != new.split()
-    window = max(len(words(item["passage"])), len(words(item["sentence"])))
-    return overlap(item["sentence"], new, window) < overlap(item["sentence"], old, window)
+        return any(differs(s) for s in sources)
+    window = max(len(words(text)) for s in sources for text in [item["sentence"], *s["passages"]])
+    best = {v: max(overlap(item["sentence"], s[v], window) for s in sources) for v in ("old_document", "new_document")}
+    return best["new_document"] < best["old_document"]
 
 
 def stratum(item: Mapping[str, Any]) -> str:
     return "flagged" if flagged(item, "lumen") else "shown"
 
 
+def read_source(get: Callable[..., Any], place: Mapping[str, Any]) -> dict[str, Any]:
+    path = f"/v1/documents/{place['document_id']}"
+    now = get(path)
+    kept = get(f"/v1/collections/{now['document']['collection_id']}/documents")
+    gone = place["document_id"] not in {d["id"] for d in kept}
+    return {
+        "uri": place["uri"],
+        "passages": [],
+        "old_document": get(path, revision=place["revision"])["text"],
+        "new_document": "" if gone else now["text"],
+        "gone": gone,
+    }
+
+
+def sources_of(get: Callable[..., Any], places: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    found: dict[tuple[str, int], dict[str, Any]] = {}
+    for place in places:
+        if place["role"] != "support" or not place["text"]:
+            continue
+        key = (place["document_id"], place["revision"])
+        if key not in found:
+            found[key] = read_source(get, place)
+        found[key]["passages"].append(place["text"])
+    return list(found.values())
+
+
 def collect(get: Callable[..., Any], answers: Iterable[str]) -> list[Item]:
     items = []
     for answer in answers:
         for sentence in get(f"/v1/answers/{answer}/lineage")["sentences"]:
-            place = next((p for p in sentence["places"] if p["role"] == "support" and p["text"]), None)
-            if place is None:
-                continue
-            path = f"/v1/documents/{place['document_id']}"
-            old = get(path, revision=place["revision"])["text"]
-            new = get(path)["text"]
-            if old == new:
+            sources = sources_of(get, sentence["places"])
+            if not any(differs(s) for s in sources):
                 continue
             items.append(
                 {
                     "id": f"{answer}:{sentence['sentence_index']}",
                     "sentence": sentence["sentence"],
-                    "passage": place["text"],
-                    "old_document": old,
-                    "new_document": new,
+                    "sources": sources,
                     "state": sentence["state"],
                 }
             )
@@ -88,19 +112,28 @@ def draw(items: Sequence[Item], seed: int = SEED) -> tuple[list[Item], dict[str,
     return sample, population
 
 
+def new_file(number: int, source: int) -> str:
+    return f"new/{number}-{source}.txt"
+
+
+def shown_source(number: int, position: int, source: Mapping[str, Any]) -> str:
+    passages = "\n\n".join(source["passages"])
+    link = f"[{new_file(number, position)}]({new_file(number, position)})"
+    now = "gone from its old path" if source["gone"] else link
+    return f"Source {position}: {source['uri']}\n\nPassage it came from:\n\n{passages}\n\nNew version: {now}"
+
+
 def sheet(sample: Sequence[Item]) -> tuple[str, dict[str, str], str]:
     parts = [
-        "# Does the new version still say this?\n\n"
-        "For each item write `yes` or `no` in labels.csv. `yes`: the new version, read as a whole, "
-        "still supports every part of the sentence."
+        "# Do the new versions still say this?\n\n"
+        "For each item write `yes` or `no` in labels.csv. `yes`: the new versions of its sources, "
+        "read as a whole and taken together, still support every part of the sentence."
     ]
     key = {}
     for number, item in enumerate(sample, 1):
         key[str(number)] = item["id"]
-        parts.append(
-            f"## {number}\n\nSentence:\n\n{item['sentence']}\n\nPassage it came from:\n\n"
-            f"{item['passage']}\n\nNew version: [new/{number}.txt](new/{number}.txt)"
-        )
+        shown = [shown_source(number, position, s) for position, s in enumerate(item["sources"], 1)]
+        parts.append("\n\n".join([f"## {number}\n\nSentence:\n\n{item['sentence']}", *shown]))
     template = "item,holds\n" + "".join(f"{number},\n" for number in key)
     return "\n\n".join(parts) + "\n", key, template
 
@@ -151,14 +184,17 @@ def analyse(sample: Sequence[Item], labels: Mapping[str, bool], population: Mapp
     methods = {m: measure(sample, labels, population, m) for m in METHODS}
     ours, page = methods["lumen"], methods["page"]
     passed = upper <= BOUND and ours["precision"] > page["precision"] and ours["false_alarms"] < page["false_alarms"]
-    return {"shown": len(shown), "wrong": wrong, "upper": upper, "methods": methods, "passed": passed}
+    gone = sum(any(s["gone"] for s in i["sources"]) for i in sample)
+    return {"shown": len(shown), "wrong": wrong, "upper": upper, "gone": gone, "methods": methods, "passed": passed}
 
 
 def save(folder: Path, sample: Sequence[Item], population: Mapping[str, int]) -> None:
     text, key, template = sheet(sample)
     (folder / "new").mkdir(parents=True)
     for number, item in enumerate(sample, 1):
-        (folder / "new" / f"{number}.txt").write_text(item["new_document"], encoding="utf-8")
+        for position, source in enumerate(item["sources"], 1):
+            if not source["gone"]:
+                (folder / new_file(number, position)).write_text(source["new_document"], encoding="utf-8")
     (folder / "sheet.md").write_text(text, encoding="utf-8")
     (folder / "labels.csv").write_text(template, encoding="utf-8")
     run = {"items": list(sample), "population": dict(population), "key": key}

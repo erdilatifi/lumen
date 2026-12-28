@@ -11,27 +11,35 @@ A stored answer sentence cites a passage. The document gets a new version. Does 
 
 ## Corpus and answers
 
-- Documents: rust-lang/book and rust-lang/reference (MIT or Apache-2.0), version N at the 2025 snapshot and version N+1 at the 2026 snapshot of `2026-11-20-real-edit-reanchoring.md`.
+- Documents, not used by Lumen for any earlier test, tuning or run, with their exact commits:
+
+| Source | Files | Licence | N | N+1 |
+| --- | --- | --- | --- | --- |
+| `nodejs/node` | `doc/api/*.md` | MIT | `c5349f43cd66d2aa02d86414c9ed426f71d3ae48` (v24.0.0, 2025-05-05) | `1eaf8a9bd9b665c104bc49f1890e962dddc87d8c` (v26.0.0, 2026-05-04) |
+| `vitejs/vite` | `docs/**/*.md` | MIT | `0c3125833033fec4356ab4e90e806e02e8644c40` (v5.0.0, 2023-11-16) | `b85f32275b443bf6b647572a9209f1e078b5b4dd` (v7.0.0, 2025-06-24) |
+
 - Questions: for each file that differs between the two snapshots, in path order, one question per second-level heading of version N: "What does the documentation say about <heading>?". Stop at 1,000 questions.
-- Answers: written by Lumen over version N. The answer model, checker, pipeline configuration and commit are recorded with the run before version N+1 is indexed. Version N+1 is then synced and the run waits until no sentence is being checked again.
+- Answers: written by Lumen over version N. The answer model, checker, pipeline configuration and commit are recorded with the run before version N+1 is indexed. Version N+1 is then synced into the same collection, so that a file that is no longer at its path is marked removed and its old text stays readable, and the run waits until no sentence is being checked again.
 
 ## Items
 
-One item is one answer sentence that has a supporting place in a document whose text differs between N and N+1. Sentences of unchanged documents are left out: no method is tested by them.
+The sources of a sentence are all documents that hold a supporting place of it. A document differs when its words differ between N and N+1; white space alone is no difference. One item is one answer sentence with at least one source that differs, and it is judged with all its sources, the unchanged ones too. Sentences whose sources are all unchanged are left out: no method is tested by them.
+
+A source that is deleted or moved has no new version at its path. It differs, its new version is empty for every method, the sheet says that it is gone, and the number of such items is reported.
 
 From all items, 160 that Lumen still shows as supported ("shown") and 140 that it does not ("flagged") are drawn at random, seed 20261228, fewer when a stratum has fewer. Rates over all items weigh each stratum by its share.
 
 ## Truth
 
-The owner labels each item blind: `yes` when the new version, read as a whole, still supports every part of the sentence, else `no`. The sheet shows the sentence, the old passage and the whole new version, in shuffled order, with no method's answer.
+The owner labels each item blind: `yes` when the new versions of its sources, read as a whole and taken together, still support every part of the sentence, else `no`. The sheet shows the sentence and, for each source, the old passages and the whole new version, in shuffled order, with no method's answer.
 
 ## Methods
 
 | Method | A sentence is flagged when |
 | --- | --- |
 | `lumen` | its state after the sync and the new check is not `live` |
-| `page` | the words of the document differ between N and N+1 |
-| `words` | the largest share of the sentence's distinct words found in one stretch of the document, as long as the longer of sentence and old passage, is lower in N+1 than in N |
+| `page` | at least one source differs |
+| `words` | the largest share of the sentence's distinct words found in one stretch of any source, as long as the longest of the sentence and its old passages, is lower over the N+1 versions than over the N versions |
 
 Words are runs of letters and digits, case folded. No method is changed after the run.
 
@@ -52,7 +60,8 @@ If the gate fails, the product says that a source changed and shows both texts, 
 ## Limits
 
 - Sentences of one answer are not independent, so the bound is narrower than it should be.
-- One labeller, the owner. English technical prose only. Snapshots a year apart.
+- One labeller, the owner. English technical prose only. Versions one year or more apart.
+- A moved file counts as gone although its text may still exist at another path. This raises the true flags of all three methods alike.
 
 ## Blocked
 
