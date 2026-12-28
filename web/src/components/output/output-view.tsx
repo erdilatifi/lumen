@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
 import { save } from "@/lib/chat-export";
-import { kindName } from "@/lib/markdown";
+import { checkNote, kindName } from "@/lib/markdown";
 import { said } from "@/lib/said";
 import { timeAgo } from "@/lib/utils";
 import { Compare } from "./compare";
@@ -18,6 +18,8 @@ import { OutputBody } from "./output-text";
 const focus = (heading: HTMLElement | null) => heading?.focus();
 
 const writer = (version: OutputVersion) => (version.made_by === "model" ? "AI model" : "you");
+
+const checkName: Record<OutputVersion["checked"], string> = { checked: "checked", partly_checked: "partly checked", not_checked: "not checked" };
 
 function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
   const [text, setText] = useState(shown.content);
@@ -143,6 +145,7 @@ export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
         <p className="text-xs text-muted">
           {kindName[shown.output.kind]} · version {shown.version.number}, written by {shown.version.made_by === "model" ? "the AI model" : "you"} {timeAgo(shown.version.created_at)}
         </p>
+        <p className="text-xs font-medium">{checkNote(shown.version)}</p>
         {latest && notes.length > 0 && (
           <ul role="status" className="space-y-1 border-l border-line-strong pl-3 text-xs text-muted">
             {notes.map((note) => <li key={note}>{note}</li>)}
@@ -153,14 +156,14 @@ export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
         <div className="flex flex-wrap items-center gap-1 border-y border-line py-1.5">
           {versions.length > 1 && (
             <Select aria-label="Version" className="mr-1 h-7 w-auto text-xs" value={shown.version.id} onChange={(e) => show({ version: e.target.value === current ? undefined : e.target.value })}>
-              {[...versions].reverse().map((v) => <option key={v.id} value={v.id}>Version {v.number}, {writer(v)}</option>)}
+              {[...versions].reverse().map((v) => <option key={v.id} value={v.id}>Version {v.number}, {writer(v)}, {checkName[v.checked]}</option>)}
             </Select>
           )}
           {before && (
             <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}><FileDiff /> {comparing ? "Show the text" : "What changed"}</Button>
           )}
           {latest && <Button size="sm" variant="ghost" onClick={() => (setEditing(true), setComparing(false))}><Pencil /> Edit</Button>}
-          <CopyButton text={shown.content} />
+          <CopyButton text={shown.output.kind === "code" ? shown.content : `${shown.content}\n\n${checkNote(shown.version)}`} />
           <Exports shown={shown} />
           <span className="ml-auto"><Remove id={id} onGone={onBack} /></span>
         </div>

@@ -8,7 +8,8 @@ use lumen_core::types::{Collection, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::{ChatRequest, Message};
 use lumen_store::{
-    DEFAULT_PROJECT, LOCAL_WORKSPACE, MadeBy, NewOutput, NewVersion, Output, OutputKind, Project,
+    DEFAULT_PROJECT, LOCAL_WORKSPACE, MadeBy, NewOutput, NewVersion, Output, OutputCheck,
+    OutputKind, Project,
 };
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,6 @@ const MAX_PASSAGES: usize = 12;
 const READ_CHARS: usize = 24_000;
 const TITLE_CHARS: usize = 100;
 const REVISE_TOKENS: u32 = 8000;
-const NOT_CHECKED: &str = "Written by the AI model and not checked.";
 
 static TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\[(S\d+)\]").expect("valid pattern"));
@@ -120,6 +120,8 @@ struct Material {
 struct Draft {
     kind: OutputKind,
     content: String,
+    checked: OutputCheck,
+    policy: LlmPolicy,
     notes: Vec<String>,
 }
 
@@ -369,6 +371,8 @@ impl Engine {
             first: NewVersion {
                 content: draft.content,
                 made_by: MadeBy::Model,
+                checked: draft.checked,
+                llm_policy: Some(draft.policy),
                 ..NewVersion::default()
             },
         };
@@ -443,9 +447,11 @@ impl Engine {
                         ..
                     } => {
                         answer = match status {
-                            AnswerStatus::Verified => verified_answer.map(|text| (text, true)),
+                            AnswerStatus::Verified => {
+                                verified_answer.map(|text| (text, OutputCheck::Checked))
+                            }
                             AnswerStatus::Provisional => {
-                                Some((verified_answer.unwrap_or(draft), false))
+                                Some((verified_answer.unwrap_or(draft), OutputCheck::NotChecked))
                             }
                             AnswerStatus::Abstained | AnswerStatus::Failed => None,
                         };
@@ -465,14 +471,12 @@ impl Engine {
                 true => text,
                 false => format!("{}\n\n## Sources\n\n{}", text.trim(), list.join("\n")),
             };
-            let note = match checked {
-                true => "Checked against your files.",
-                false => NOT_CHECKED,
-            };
             return Ok(Draft {
                 kind: OutputKind::Document,
                 content,
-                notes: vec![note.into()],
+                checked,
+                policy: collection.llm_policy,
+                notes: Vec::new(),
             });
         }
         Err(Error::NotFound(
@@ -546,8 +550,7 @@ impl Engine {
                 starter.kind,
             )
             .await?;
-        let mut notes = vec![NOT_CHECKED.to_owned()];
-        notes.extend(material.notes);
+        let mut notes = material.notes;
         let mut kind = starter.kind;
         if let Some(why) = problem {
             if misfit(OutputKind::Document, &text).is_some() {
@@ -712,6 +715,15 @@ impl Engine {
         }
     }
 
+    fn rule_of(&self, output: &str, version: &str) -> Result<LlmPolicy> {
+        Ok(self
+            .store
+            .output_versions(LOCAL_WORKSPACE, output)?
+            .into_iter()
+            .find(|v| v.id == version)
+            .map_or(LlmPolicy::NoLlm, |v| v.llm_policy))
+    }
+
     pub async fn revise_output(
         &self,
         caller: &Caller,
@@ -744,9 +756,10 @@ impl Engine {
         let linked = self
             .store
             .project_collections(LOCAL_WORKSPACE, &project.id)?;
-        let policy = linked.iter().fold(project.llm_policy, |policy, l| {
+        let around = linked.iter().fold(project.llm_policy, |policy, l| {
             policy.strictest(l.collection.llm_policy)
         });
+        let policy = around.strictest(self.rule_of(id, after)?);
         let system = format!(
             "{}\n{}",
             self.config.prompt("revise").trim(),
@@ -759,7 +772,13 @@ impl Engine {
         );
         let (content, problem) = self
             .generated(policy, &system, &user, REVISE_TOKENS, output.kind)
-            .await?;
+            .await
+            .map_err(|refused| match refused {
+                Error::Policy(_) if policy != around => Error::Policy(
+                    "the files this text was made from do not let this AI model read it. Edit the text yourself, or use an AI model on this computer if the files allow that".into(),
+                ),
+                other => other,
+            })?;
         if let Some(why) = problem {
             return Err(Error::Upstream(format!(
                 "the reply of the AI model could not be used, because {why}. Your text was not changed"
@@ -773,6 +792,8 @@ impl Engine {
         let new = NewVersion {
             content,
             made_by: MadeBy::Model,
+            checked: OutputCheck::NotChecked,
+            llm_policy: Some(policy),
             after: Some(after.to_owned()),
             ..NewVersion::default()
         };

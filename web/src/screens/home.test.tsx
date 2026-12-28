@@ -11,7 +11,7 @@ const starter = (id: string, files: string, title: string) => ({ id, files, titl
 const starters = [starter("compare-files", "several", "Compare files"), starter("research-topic", "links", "Research a topic"), starter("write-report", "optional", "Write a report")];
 const file = (id: string) => ({ id, uri: `${id}.md`, title: id, updated_at: 1 });
 const output = { id: "o", project_id: "default", kind: "document", title: "Report: Tea", current_version_id: "v2", created_at: 1, updated_at: 2 };
-const version = (number: number, made_by: string) => ({ id: `v${number}`, output_id: "o", number, made_by, created_at: number });
+const version = (number: number, made_by: string, checked = "not_checked") => ({ id: `v${number}`, output_id: "o", number, made_by, checked, llm_policy: "local_only", created_at: number });
 const text = (number: number, made_by: string, content: string) => ({ output: { ...output, current_version_id: `v${number}` }, version: version(number, made_by), content });
 
 type Reply = { status?: number; body: unknown };
@@ -69,7 +69,7 @@ describe("Home", { timeout: 20_000 }, () => {
   });
 
   it("compares only once two files are chosen and opens the saved result", async () => {
-    replies["POST /v1/starters/compare-files/run"] = () => ({ status: 201, body: { ...text(1, "model", "Made text"), notes: ["Written by the AI model and not checked."] } });
+    replies["POST /v1/starters/compare-files/run"] = () => ({ status: 201, body: { ...text(1, "model", "Made text"), notes: ["One file is long. Only its start was read."] } });
     open("/?starter=compare-files");
     fireEvent.change(await screen.findByLabelText(/What is it about/, {}, slow), { target: { value: "Price" } });
     const start = screen.getByRole("button", { name: "Start" });
@@ -80,6 +80,7 @@ describe("Home", { timeout: 20_000 }, () => {
     fireEvent.click(start);
     expect(await screen.findByText("Made text")).toBeInTheDocument();
     expect(screen.getByText("Written by the AI model and not checked.")).toBeInTheDocument();
+    expect(screen.getByText("One file is long. Only its start was read.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(sent).toEqual([{ path: "POST /v1/starters/compare-files/run", body: { project_id: "default", fields: { topic: "Price" }, document_ids: ["lease", "offer"] } }]);
   });
@@ -136,6 +137,23 @@ describe("Home", { timeout: 20_000 }, () => {
 });
 
 describe("a saved result", { timeout: 20_000 }, () => {
+  it("still says after a restart what was checked, also in the copied text", async () => {
+    const copied = vi.fn(async () => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText: copied } }));
+    const checked = version(1, "model", "checked");
+    replies["GET /v1/outputs/o"] = () => ({ body: { output: { ...output, current_version_id: "v2" }, version: version(2, "user"), content: "My own words" } });
+    replies["GET /v1/outputs/o/versions"] = () => ({ body: [checked, version(2, "user")] });
+    replies["GET /v1/outputs/o/versions/v1"] = () => ({ body: { output: { ...output, current_version_id: "v2" }, version: checked, content: "Found words" } });
+    open("/?result=o");
+    expect(await screen.findByText("Last changed by hand and not checked.", {}, slow)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(copied).toHaveBeenCalledWith("My own words\n\nLast changed by hand and not checked.");
+    const versions = await screen.findByRole("combobox", { name: "Version" });
+    expect(within(versions).getAllByRole("option").map((o) => o.textContent)).toEqual(["Version 2, you, not checked", "Version 1, AI model, checked"]);
+    fireEvent.change(versions, { target: { value: "v1" } });
+    expect(await screen.findByText("Checked against your files when it was written.")).toBeInTheDocument();
+  });
+
   it("shows what the AI model changed and goes back to the user's text", async () => {
     replies["POST /v1/outputs/o/revise"] = () => ({ status: 201, body: text(3, "model", "# Tea\n\nOther words") });
     replies["GET /v1/outputs/o/compare"] = () => ({

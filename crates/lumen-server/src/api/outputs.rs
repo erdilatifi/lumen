@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult, Problem};
 use crate::access::Caller;
 use crate::engine::Engine;
-use crate::output_text::{ComparedLine, compare, file_name, to_csv, to_markdown};
+use crate::output_text::{ComparedLine, compare, csv_file, file_name, markdown_file};
 
 pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 
@@ -252,13 +252,17 @@ pub async fn export_output(
         .version
         .as_deref()
         .unwrap_or(&output.current_version_id);
-    let (_, content) = text_of(&e, &output, version)?;
+    let (version, content) = text_of(&e, &output, version)?;
     let (ending, kind, file) = match query.format {
-        ExportFormat::Markdown => ("md", "text/markdown", to_markdown(&output, &content)),
+        ExportFormat::Markdown => (
+            "md",
+            "text/markdown",
+            markdown_file(&output, &version, &content),
+        ),
         ExportFormat::Csv => (
             "csv",
             "text/csv",
-            to_csv(output.kind, &content).ok_or_else(|| {
+            csv_file(&output, &version, &content).ok_or_else(|| {
                 ApiError::bad_request("only a table or a checklist has a CSV form")
             })?,
         ),

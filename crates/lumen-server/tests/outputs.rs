@@ -189,10 +189,16 @@ async fn a_result_is_exported_as_a_file() {
     let (status, file, text) = send(&e, None, "GET", &export(&id, "csv"), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(file, "attachment; filename=\"Trip-plan.csv\"");
-    assert_eq!(text, "a,b\r\n1,2\r\n");
+    assert_eq!(
+        text,
+        "a,b\r\n1,2\r\nWritten by the AI model and not checked.\r\n"
+    );
     let (_, file, text) = send(&e, None, "GET", &export(&id, "markdown"), None).await;
     assert_eq!(file, "attachment; filename=\"Trip-plan.md\"");
-    assert_eq!(text, format!("# Trip plan\n\n{table}\n"));
+    assert_eq!(
+        text,
+        format!("# Trip plan\n\n{table}\n\n*Written by the AI model and not checked.*\n")
+    );
     let (id, _) = saved(&e, "default", OutputKind::Document, "text", "owner");
     for format in ["csv", "pdf"] {
         let (status, _, _) = send(&e, None, "GET", &export(&id, format), None).await;

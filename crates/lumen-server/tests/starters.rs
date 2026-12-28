@@ -297,6 +297,13 @@ async fn every_starter_ends_in_a_saved_result_with_a_good_model_and_with_one_wit
             let uri = format!("/v1/outputs/{}", made["output"]["id"].as_str().unwrap());
             let (_, stored) = call(&e, None, "GET", &uri, None).await;
             assert_eq!(stored["content"], made["content"]);
+            let state = if id == "ask-documents" {
+                "checked"
+            } else {
+                "not_checked"
+            };
+            assert_eq!(stored["version"]["checked"], state, "{id}");
+            assert_eq!(stored["version"]["llm_policy"], "local_only", "{id}");
         }
         assert_eq!(saved(&e, &files).await, 6);
     }
@@ -318,7 +325,7 @@ async fn a_model_with_broken_output_never_leaves_a_false_table_or_a_false_source
         assert_eq!(made["output"]["kind"], "document", "{id}");
         assert!(!made["content"].as_str().unwrap().contains("S99"), "{made}");
         let notes = made["notes"].to_string();
-        assert!(notes.contains("not checked"), "{notes}");
+        assert_eq!(made["version"]["checked"], "not_checked", "{made}");
         assert!(notes.contains("a source that does not exist"), "{notes}");
         assert_eq!(
             notes.contains("kept as plain text"),
@@ -553,6 +560,77 @@ async fn a_change_by_the_model_is_a_new_version_beside_the_text_of_the_user() {
     let change = json!({"after": new, "request": "shorter"});
     let (status, _) = call(&e, None, "POST", &revise, Some(change)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_changed_answer_is_no_longer_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (provider, _) = fake(Model::Good).await;
+    let e = engine(dir.path(), vec![provider]);
+    let files = with_files(&e, "local_only").await;
+    let wish = asked(&files, "ask-documents", "question");
+    let (_, made) = run(&e, "ask-documents", wish).await;
+    assert_eq!(made["version"]["checked"], "checked", "{made}");
+    let uri = format!("/v1/outputs/{}", made["output"]["id"].as_str().unwrap());
+    let first = made["version"]["id"].as_str().unwrap();
+
+    let change = json!({"after": first, "request": "shorter"});
+    let (status, changed) = call(&e, None, "POST", &format!("{uri}/revise"), Some(change)).await;
+    assert_eq!(status, StatusCode::CREATED, "{changed}");
+    let mine = json!({"after": changed["version"]["id"], "content": "My own words"});
+    let (status, _) = call(&e, None, "POST", &format!("{uri}/versions"), Some(mine)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let restore = format!("{uri}/versions/{first}/restore");
+    call(&e, None, "POST", &restore, None).await;
+
+    let (_, versions) = call(&e, None, "GET", &format!("{uri}/versions"), None).await;
+    let versions = versions.as_array().unwrap();
+    let states: Vec<&str> = versions
+        .iter()
+        .map(|v| v["checked"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["checked", "not_checked", "not_checked", "checked"]);
+    assert!(versions.iter().all(|v| v["llm_policy"] == "local_only"));
+}
+
+#[tokio::test]
+async fn a_text_keeps_the_rule_of_the_files_it_was_made_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let (local, _) = fake(Model::Good).await;
+    let (files, made) = {
+        let e = engine(dir.path(), vec![local]);
+        let files = with_files(&e, "local_only").await;
+        let wish = asked(&files, "write-report", "topic");
+        let (status, made) = run(&e, "write-report", wish).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        (files, made)
+    };
+    let (online, heard) = fake(Model::Good).await;
+    let online = ProviderConfig {
+        local: Some(false),
+        ..online
+    };
+    let e = engine(dir.path(), vec![online]);
+    let project = format!("/v1/projects/{}", files.project);
+    let link = format!("{project}/collections/{}", files.collection);
+    let (status, _) = call(&e, None, "DELETE", &link, None).await;
+    assert!(status.is_success(), "{status}");
+    let open = json!({"llm_policy": "remote_allowed"});
+    let (status, _) = call(&e, None, "PATCH", &project, Some(open)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let uri = format!("/v1/outputs/{}", made["output"]["id"].as_str().unwrap());
+    let mine = json!({"after": made["version"]["id"], "content": "The rent is 900 euros."});
+    let (_, mine) = call(&e, None, "POST", &format!("{uri}/versions"), Some(mine)).await;
+    let change = json!({"after": mine["version"]["id"], "request": "shorter"});
+    let (status, problem) = call(&e, None, "POST", &format!("{uri}/revise"), Some(change)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{problem}");
+    let detail = problem["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("the files this text was made from"),
+        "{detail}"
+    );
+    assert!(heard.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

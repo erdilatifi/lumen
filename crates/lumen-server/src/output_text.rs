@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use lumen_store::{Output, OutputKind};
+use lumen_store::{MadeBy, Output, OutputCheck, OutputKind, OutputVersion};
 use regex::{Captures, Regex};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -150,7 +150,25 @@ fn csv_cell(cell: &str) -> String {
     }
 }
 
-pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
+fn check_note(version: &OutputVersion) -> &'static str {
+    match (version.checked, version.made_by) {
+        (OutputCheck::Checked, _) => "Checked against your files when it was written.",
+        (OutputCheck::PartlyChecked, _) => "Only some sentences were checked against your files.",
+        (OutputCheck::NotChecked, MadeBy::Model) => "Written by the AI model and not checked.",
+        (OutputCheck::NotChecked, MadeBy::User) => "Last changed by hand and not checked.",
+    }
+}
+
+pub fn csv_file(output: &Output, version: &OutputVersion, text: &str) -> Option<String> {
+    let rows = to_csv(output.kind, text)?;
+    Some(format!("{rows}{}\r\n", check_note(version)))
+}
+
+pub fn markdown_file(output: &Output, version: &OutputVersion, text: &str) -> String {
+    format!("{}\n*{}*\n", to_markdown(output, text), check_note(version))
+}
+
+fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
     let rows = match kind {
         OutputKind::Table => table_rows(text),
         OutputKind::Checklist => std::iter::once(vec!["Done".to_owned(), "Item".to_owned()])
@@ -218,7 +236,7 @@ fn loads_nothing(text: &str) -> String {
     lines.join("\n")
 }
 
-pub fn to_markdown(output: &Output, text: &str) -> String {
+fn to_markdown(output: &Output, text: &str) -> String {
     let body = match output.kind {
         OutputKind::Code => {
             let mut fence = "```".to_owned();
