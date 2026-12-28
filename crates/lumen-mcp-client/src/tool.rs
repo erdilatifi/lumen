@@ -68,7 +68,7 @@ pub struct Approval {
 pub enum Standing {
     New,
     Changed,
-    Approved(ApprovedTool),
+    Approved(Box<ApprovedTool>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,10 +207,10 @@ impl Definition {
         match approval {
             None => Standing::New,
             Some(approval) if approval.digest != self.digest => Standing::Changed,
-            Some(approval) => Standing::Approved(ApprovedTool {
+            Some(approval) => Standing::Approved(Box::new(ApprovedTool {
                 definition: self.clone(),
                 class: approval.class,
-            }),
+            })),
         }
     }
 }
@@ -419,7 +419,7 @@ mod tests {
         let definition = read(tool).unwrap();
         let digest = definition.digest().to_owned();
         match definition.standing(Some(&Approval { digest, class })) {
-            Standing::Approved(tool) => tool,
+            Standing::Approved(tool) => *tool,
             other => panic!("{other:?}"),
         }
     }
