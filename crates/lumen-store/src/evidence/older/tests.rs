@@ -272,3 +272,47 @@ fn other_writes_wait_this_long_while_older_answers_are_linked() {
         waits[waits.len() - 1]
     );
 }
+
+#[test]
+fn a_row_that_cannot_be_read_is_left_out_and_the_rest_is_linked() {
+    let (desk, _) = older(4);
+    let s = &desk.store;
+    let damaged = write(s, &desk.collection, "b.md", TEXT);
+    let sentences = vec![sentence(
+        0,
+        Shown::Supported,
+        vec![span(&damaged, TEXT, RULE)],
+    )];
+    let (trace, claims) = answer("t000004", Some(&desk.collection), sentences);
+    s.insert_trace(&trace).unwrap();
+    s.insert_claims(&claims).unwrap();
+    s.write()
+        .execute_batch(&format!(
+            "UPDATE claims SET claim_text = X'FF' WHERE trace_id = 't000000' AND sentence_index = 0;
+             UPDATE claims SET evidence = CAST(X'FF' AS TEXT) WHERE trace_id = 't000001' AND sentence_index = 0;
+             UPDATE traces SET claims = X'FF' WHERE id = 't000002';
+             UPDATE documents SET text = CAST(X'FF' AS TEXT) WHERE id = '{}';",
+            damaged.id
+        ))
+        .unwrap();
+    assert_eq!(finish(s), 1);
+    let linked: Vec<(String, usize)> = s
+        .read()
+        .prepare(
+            "SELECT c.trace_id, c.sentence_index FROM verdict_state v JOIN claims c ON c.id = v.claim_id
+             ORDER BY 1, 2",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let expected = [
+        ("t000000", 2),
+        ("t000001", 2),
+        ("t000003", 0),
+        ("t000003", 2),
+    ];
+    assert_eq!(linked, expected.map(|(id, i)| (id.to_string(), i)));
+    assert_eq!(s.setting(LINKED_UP_TO).unwrap().unwrap(), "t000004");
+}
