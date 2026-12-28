@@ -1,10 +1,11 @@
 import { ChevronLeft, ChevronRight, Pencil, Quote, RotateCcw, ScrollText } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { AnswerText } from "@/components/answer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { submitsQuestion } from "@/lib/ask-form";
-import { answerText, blocks, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
+import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
 import { useApp } from "@/state/app";
 import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
@@ -38,8 +39,10 @@ function EditQuestion({ text, onAsk, onClose }: { text: string; onAsk: (text: st
         rows={3}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          else if (submitsQuestion(e)) submit(e);
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          } else if (submitsQuestion(e)) submit(e);
         }}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -53,16 +56,21 @@ function EditQuestion({ text, onAsk, onClose }: { text: string; onAsk: (text: st
 
 export function QuestionMessage({ step, busy, onChoose, onEdit }: { step: Step; busy: boolean; onChoose: (id: string) => void; onEdit: (text: string) => void }) {
   const [editing, setEditing] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    flushSync(() => setEditing(false));
+    edit.current?.focus();
+  };
   const text = questionText(step.message);
   return (
     <article aria-label="Your question" className="border-l border-fg pl-4">
       {editing ? (
-        <EditQuestion text={text} onClose={() => setEditing(false)} onAsk={(t) => (setEditing(false), onEdit(t))} />
+        <EditQuestion text={text} onClose={close} onAsk={(t) => (setEditing(false), onEdit(t))} />
       ) : (
         <>
           <p className="whitespace-pre-wrap break-words text-[17px] leading-7">{text}</p>
           <div className="-ml-2.5 mt-1 flex flex-wrap items-center">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>
+            <Button ref={edit} size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>
             <CopyButton text={text} />
             <Versions step={step} onChoose={onChoose} />
           </div>
@@ -96,8 +104,8 @@ function Written({ text, streaming, active, onCite }: { text: string; streaming:
 const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted">{children}</p>;
 
 function progress(message: ChatMessage, here: boolean) {
-  if (!here) return "This answer is being written in another window.";
-  return blocks(message).length ? "Writing…" : "Looking for an answer…";
+  if (!here) return "This answer is being written in another window and is not checked yet.";
+  return blocks(message).length ? "Writing, not checked yet…" : "Looking for an answer…";
 }
 
 export function AnswerMessage({
@@ -147,12 +155,12 @@ export function AnswerMessage({
           ),
         )
       )}
-      {message.status === "stopped" && <Note>{written.length ? "Stopped. This part was written and not checked." : "Stopped before anything was written."}</Note>}
+      {message.status === "stopped" && <Note>{written.length ? "Not finished. This part was written and not checked." : "Not finished. Nothing was written."}</Note>}
       {message.status === "failed" && written.length > 0 && <Note>This part was written and not checked.</Note>}
       {message.status === "failed" && (
         <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? "Something went wrong while this answer was written."}</p>
       )}
-      {message.status === "done" && message.answer_kind === "checked" && <Note>Checked against your files.</Note>}
+      {message.status === "done" && message.answer_kind === "checked" && <Note>{CHECKED}.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}
       {provenanceNotes(message).map((n) => <p key={n} className="whitespace-pre-line border-l-2 border-line-strong pl-3 text-sm">{n}</p>)}
       {note && (incomplete ? <p className="border border-line bg-surface p-3 text-sm">{note}</p> : <Note>{note}</Note>)}

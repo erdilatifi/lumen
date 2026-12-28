@@ -34,6 +34,7 @@ export default function ChatScreen() {
   const end = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const followsEnd = useRef(true);
+  const stopped = useRef(false);
   useConversationSync();
 
   const run = useRuns((s) => (id ? s.runs[id] : undefined));
@@ -66,13 +67,21 @@ export default function ChatScreen() {
 
   const send = (conversationId: string, query: string, parentId: string | null, again?: ChatMessage) => {
     followsEnd.current = true;
+    input.current?.focus();
     setChosen((all) => ({ ...all, [conversationId]: {} }));
     void startRun(client, conversationId, { query, mode, parentId, again, stored: messages.data?.length ?? 0 });
   };
 
   const start = useMutation({
     mutationFn: (query: string) => backend().createConversation(titleFrom(query), project),
-    onSuccess: (created, query) => {
+    onMutate: () => {
+      stopped.current = false;
+    },
+    onSuccess: async (created, query) => {
+      if (stopped.current) {
+        await backend().deleteConversation(created.id);
+        return;
+      }
       setDrafts((all) => ({ ...all, "": "" }));
       announce(client, created.id);
       send(created.id, query, null);
@@ -88,7 +97,10 @@ export default function ChatScreen() {
     send(id, query, last?.message.id ?? null);
   };
 
-  const stop = useCallback(() => id && stopRun(id), [id]);
+  const stop = useCallback(() => {
+    if (id) stopRun(id);
+    else stopped.current = true;
+  }, [id]);
 
   const exported = useMutation({
     mutationFn: async () => {

@@ -56,11 +56,11 @@ export function useAttachments(project: string | undefined, selected: string | u
   const ids = sending.data?.jobs ?? [];
   const jobs = useQuery({
     queryKey: ["attached", ...ids],
-    queryFn: async () => (await backend().jobs()).filter((j) => ids.includes(j.id)),
+    queryFn: () => Promise.all(ids.map((id) => backend().job(id))),
     enabled: ids.length > 0,
     refetchInterval: (query) => (!query.state.data || reading(query.state.data) ? POLL_MS : false),
   });
-  const waiting = sending.isPending || (ids.length > 0 && (!jobs.data || reading(jobs.data)));
+  const waiting = sending.isPending || (ids.length > 0 && !jobs.isError && (!jobs.data || reading(jobs.data)));
   const failed = !!jobs.data && unread(jobs.data);
-  return { attached: sending.data, add: sending.mutate, clear: sending.reset, waiting, failed, error: sending.error };
+  return { attached: sending.data, add: sending.mutate, clear: sending.reset, waiting, failed, error: sending.error ?? jobs.error };
 }

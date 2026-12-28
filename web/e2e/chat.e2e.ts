@@ -31,7 +31,7 @@ async function ask(page: Page, text: string) {
   await question(page).press("Enter");
 }
 
-const STATUS_LINE = /Writing…|Looking for an answer…|This answer is being written in another window\./i;
+const STATUS_LINE = /Writing, not checked yet…|Looking for an answer…|This answer is being written in another window and is not checked yet\./i;
 
 async function someWords(page: Page) {
   const written = async () => (await answers(page).last().innerText()).replace(STATUS_LINE, "").trim().split(/\s+/).length;
@@ -91,9 +91,9 @@ test("a stopped answer keeps what was written", async ({ page, server }) => {
   await ask(page, "Tell me a long story");
   await someWords(page);
   await page.keyboard.press("Escape");
-  await expect(answers(page)).toContainText("Stopped.");
+  await expect(answers(page)).toContainText("Not finished.");
   await page.reload();
-  await expect(answers(page)).toContainText("Stopped. This part was written and not checked.", { timeout: LEASE_ENDS_MS });
+  await expect(answers(page)).toContainText("Not finished. This part was written and not checked.", { timeout: LEASE_ENDS_MS });
   await expect(answers(page).getByRole("button", { name: "Try again" })).toBeEnabled();
 });
 
@@ -139,7 +139,7 @@ test("a restart in the middle of an answer loses nothing that was written", asyn
   await server.start();
   await page.reload();
   await expect(page.getByRole("article", { name: "Your question" })).toHaveText([/Tell me a long story/]);
-  await expect(answers(page)).toContainText("Stopped. This part was written and not checked.", { timeout: LEASE_ENDS_MS });
+  await expect(answers(page)).toContainText("Not finished. This part was written and not checked.", { timeout: LEASE_ENDS_MS });
   await ask(page, "Are you back?");
   await answered(page, 2);
 });
@@ -157,7 +157,7 @@ test("two windows show the same conversation", async ({ page, context, server })
   await expect(answers(other).last()).toContainText("being written in another window");
   await someWords(other);
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(answers(other).last()).toContainText("Stopped.", { timeout: LEASE_ENDS_MS });
+  await expect(answers(other).last()).toContainText("Not finished.", { timeout: LEASE_ENDS_MS });
 
   await ask(other, "And tomatoes?");
   await answered(other, 3);

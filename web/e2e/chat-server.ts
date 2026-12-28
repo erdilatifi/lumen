@@ -140,6 +140,10 @@ class StandIn implements ChatServer {
       this.jobs.push(job);
       return json(job, 202);
     }
+    if (kind === "jobs" && id) {
+      const job = this.jobs.find((known) => known.id === id);
+      return job ? json(job) : json({ title: "Not Found", status: 404 }, 404);
+    }
     const fixed: Record<string, unknown> = { collections: id ? [] : [COLLECTION], jobs: this.jobs, traces: id ? TRACE : [] };
     return kind && kind in fixed ? json(fixed[kind]) : json({ title: "Not Found", status: 404 }, 404);
   }

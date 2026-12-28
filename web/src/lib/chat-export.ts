@@ -1,7 +1,9 @@
 import type { FileOrigin, TraceRecord } from "@/api/types";
-import { answerText, blocks, isIncomplete, NOT_CHECKED, NOT_FOUND, originWords, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage } from "./chat";
+import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, originWords, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage } from "./chat";
 
-const SHOWN = { model: NOT_CHECKED, checked: "Checked against your files", not_found: NOT_FOUND };
+const SHOWN = { model: NOT_CHECKED, checked: CHECKED, not_found: NOT_FOUND };
+
+const UNREAD_SOURCES = "The sources of this answer could not be read, so they are missing here.";
 
 type Cited = Pick<TraceRecord, "hits" | "sources">;
 
@@ -15,28 +17,48 @@ export function sourceLines(trace: Cited | undefined, answer: string, origins: F
     });
 }
 
+const inert = (text: string) =>
+  text
+    .replace(/!\[/g, "!\\[")
+    .replace(/\](?=[(:])/g, "]\\")
+    .replace(/(\\*)<(?=[a-z/!?])/gi, (_, slashes: string) => `${slashes}${slashes.length % 2 ? "" : "\\"}<`);
+
+function fenced(code: string, language: string): string {
+  const longest = Math.max(2, ...Array.from(code.matchAll(/`+/g), (run) => run[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}${language}\n${code}\n${fence}`;
+}
+
+const plain = (text: string) =>
+  pieces(text)
+    .map((p) => ("code" in p ? fenced(p.code, p.language) : inert(p.prose)))
+    .join("\n\n");
+
+const spoken = (name: string, text: string) => `**${name}:**${text.startsWith("```") ? "\n\n" : " "}${text}`;
+
 export function toMarkdown(title: string, messages: ChatMessage[], traces: Record<string, Cited | undefined>): string {
-  const out = [`# ${title || "Untitled chat"}`];
+  const out = [`# ${inert(title) || "Untitled chat"}`];
   for (const m of messages) {
     if (m.role === "user") {
-      out.push(`## ${new Date(m.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n**You:** ${questionText(m)}`);
+      out.push(`## ${new Date(m.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${spoken("You", plain(questionText(m)))}`);
       continue;
     }
     if (m.answer_kind === "not_found" || isIncomplete(m)) {
-      out.push(`**Lumen:** ${answerText(m)}`);
+      out.push(spoken("Lumen", plain(answerText(m))));
       continue;
     }
     const parts = blocks(m);
     const mixed = parts.some((b) => !b.unchecked) && parts.some((b) => b.unchecked);
-    const text = parts.map((b) => (mixed && b.unchecked ? `*${NOT_CHECKED}:*\n\n${b.text}` : b.text)).join("\n\n");
-    out.push(`**Lumen:** ${text}`);
+    const text = parts.map((b) => (mixed && b.unchecked ? `*${NOT_CHECKED}:*\n\n${plain(b.text)}` : plain(b.text))).join("\n\n");
+    out.push(spoken("Lumen", text));
     if (m.status !== "done") out.push("*This answer was not finished and not checked.*");
     else if (m.answer_kind && !mixed) out.push(`*${SHOWN[m.answer_kind]}*`);
-    out.push(...provenanceNotes(m));
+    out.push(...provenanceNotes(m).map(inert));
     const note = unsearchedNote(m);
-    if (note) out.push(`*${note}*`);
+    if (note) out.push(`*${inert(note)}*`);
     const sources = m.trace_ids.flatMap((id) => sourceLines(traces[id], text, provenance(m)?.origins));
-    if (sources.length) out.push(`Sources:\n${sources.join("\n")}`);
+    if (sources.length) out.push(`Sources:\n${sources.map(inert).join("\n")}`);
+    if (m.trace_ids.some((id) => !traces[id]) && /\[S\d+\]/.test(text)) out.push(`*${UNREAD_SOURCES}*`);
   }
   return `${out.join("\n\n")}\n`;
 }

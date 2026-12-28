@@ -93,6 +93,7 @@ const SOURCE_TAGS = /[ \t]*\[S\d+\]/g;
 export const withoutTags = (text: string) => text.replace(SOURCE_TAGS, "");
 
 export const NOT_CHECKED = "From the AI model, not checked";
+export const CHECKED = "Checked against your files when it was written";
 export const NOT_FOUND = "Lumen found no answer to this in your files.";
 
 export const isIncomplete = (message: ChatMessage) =>

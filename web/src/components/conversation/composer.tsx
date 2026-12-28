@@ -1,5 +1,5 @@
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
 import { ErrorNote, Kbd } from "@/components/ui/misc";
@@ -35,9 +35,10 @@ export function Composer({
   writing: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
-  inputRef: Ref<HTMLTextAreaElement>;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   const [over, setOver] = useState(false);
   const files = useAttachments(project, collection);
   const { attached, add } = files;
@@ -55,6 +56,9 @@ export function Composer({
     window.addEventListener("keydown", stop);
     return () => window.removeEventListener("keydown", stop);
   }, [writing, onStop]);
+  useLayoutEffect(() => {
+    if (action.current === document.activeElement) inputRef.current?.focus();
+  }, [writing, inputRef]);
 
   return (
     <form
@@ -126,9 +130,9 @@ export function Composer({
         </span>
         <div className="ml-auto">
           {writing ? (
-            <Button type="button" size="sm" variant="subtle" onClick={onStop}><Square /> Stop</Button>
+            <Button ref={action} type="button" size="sm" variant="subtle" onClick={onStop}><Square /> Stop</Button>
           ) : (
-            <Button type="submit" size="sm" disabled={!ready}><ArrowUp /> Ask</Button>
+            <Button ref={action} type="submit" size="sm" disabled={!ready}><ArrowUp /> Ask</Button>
           )}
         </div>
       </div>
