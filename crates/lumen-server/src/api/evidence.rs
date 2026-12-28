@@ -10,8 +10,7 @@ use lumen_core::remap::Follower;
 use lumen_core::text::CharMap;
 use lumen_core::{Error, Result};
 use lumen_store::{
-    EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Store, Support, VerdictReason,
-    VerdictState,
+    EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Support, VerdictReason, VerdictState,
 };
 use serde::Serialize;
 use tokio::task::JoinHandle;
@@ -95,43 +94,7 @@ pub async fn lineage(
     Ok(Json(read?))
 }
 
-struct Standing {
-    state: SentenceState,
-    reason: StateReason,
-    since: i64,
-}
-
-fn standing(store: &Store, claim: &str) -> Result<Option<Standing>> {
-    let Some(verdict) = store.verdict(LOCAL_WORKSPACE, claim)? else {
-        return Ok(None);
-    };
-    let support = store.support(LOCAL_WORKSPACE, claim)?;
-    Ok(Some(Standing {
-        state: match support {
-            Support::Supported => SentenceState::Live,
-            Support::NeedsCheck => SentenceState::Dirty,
-            Support::Withdrawn => SentenceState::Withdrawn,
-            Support::Unknown => SentenceState::Unknown,
-        },
-        reason: match verdict.reason {
-            _ if verdict.state == VerdictState::Live && support == Support::NeedsCheck => {
-                StateReason::DocumentNotValid
-            }
-            VerdictReason::Checked => StateReason::Checked,
-            VerdictReason::DocumentChanged => StateReason::DocumentChanged,
-            VerdictReason::PlaceChanged => StateReason::PlaceChanged,
-            VerdictReason::PlaceVanished => StateReason::PlaceVanished,
-            VerdictReason::DocumentRemoved => StateReason::DocumentRemoved,
-        },
-        since: verdict.decided_at,
-    }))
-}
-
-pub(crate) fn sentence_state(store: &Store, claim: &str) -> Result<SentenceState> {
-    Ok(standing(store, claim)?.map_or(SentenceState::Unknown, |s| s.state))
-}
-
-pub(crate) fn read_lineage(engine: &Engine, caller: &Caller, id: &str) -> Result<AnswerLineage> {
+fn read_lineage(engine: &Engine, caller: &Caller, id: &str) -> Result<AnswerLineage> {
     let store = &engine.store;
     let trace = engine.readable_trace(caller, id)?;
     if !store.answer_is_in(LOCAL_WORKSPACE, id)? {
@@ -153,11 +116,26 @@ pub(crate) fn read_lineage(engine: &Engine, caller: &Caller, id: &str) -> Result
             .or_insert_with(|| unknown(claim.sentence_index, claim.claim_text));
         let places = store.claim_places(LOCAL_WORKSPACE, &claim.id)?;
         sentence.places = documents.follow(&places)?;
-        if let Some(standing) = standing(store, &claim.id)? {
-            sentence.state = standing.state;
-            sentence.reason = Some(standing.reason);
-            sentence.since = Some(standing.since);
-        }
+        let verdict = store.verdict(LOCAL_WORKSPACE, &claim.id)?;
+        let support = store.support(LOCAL_WORKSPACE, &claim.id)?;
+        let Some(verdict) = verdict else { continue };
+        sentence.state = match support {
+            Support::Supported => SentenceState::Live,
+            Support::NeedsCheck => SentenceState::Dirty,
+            Support::Withdrawn => SentenceState::Withdrawn,
+            Support::Unknown => SentenceState::Unknown,
+        };
+        sentence.reason = Some(match verdict.reason {
+            _ if verdict.state == VerdictState::Live && support == Support::NeedsCheck => {
+                StateReason::DocumentNotValid
+            }
+            VerdictReason::Checked => StateReason::Checked,
+            VerdictReason::DocumentChanged => StateReason::DocumentChanged,
+            VerdictReason::PlaceChanged => StateReason::PlaceChanged,
+            VerdictReason::PlaceVanished => StateReason::PlaceVanished,
+            VerdictReason::DocumentRemoved => StateReason::DocumentRemoved,
+        });
+        sentence.since = Some(verdict.decided_at);
     }
     Ok(AnswerLineage {
         answer_id: trace.id,

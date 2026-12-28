@@ -11,7 +11,6 @@ use tokio::time::Instant;
 
 use crate::access::Caller;
 use crate::answer::AnswerRequest;
-use crate::api::evidence::{SentenceLineage, SentenceState, read_lineage};
 use crate::engine::Engine;
 use crate::ingest::IngestReport;
 use crate::retrieve::RetrieveRequest;
@@ -23,7 +22,7 @@ const POLL: Duration = Duration::from_millis(250);
 const INSTRUCTIONS: &str = "Lumen searches internal documents and code that were indexed into collections. \
 Call list_collections first to see what is indexed. search_knowledge is fast, needs no LLM and returns passages with exact source spans; \
 prefer it when you will reason over the text yourself. ask_knowledge composes a cited answer whose sentences are checked against the evidence, \
-and says 'not found' instead of guessing. check_answer takes the trace_id of an earlier answer and says which of its sentences still hold after the documents changed. index_source adds a local folder, a git repository or web pages; use absolute paths.";
+and says 'not found' instead of guessing. index_source adds a local folder, a git repository or web pages; use absolute paths.";
 
 type Outcome = Result<(Value, String)>;
 
@@ -53,14 +52,6 @@ fn tools() -> Value {
                 "question": { "type": "string" },
                 "collection": { "type": "string", "description": "Collection name; defaults to 'docs' or the only collection" }
             }, "required": ["question"] },
-            "annotations": read_only
-        },
-        {
-            "name": "check_answer",
-            "description": "Say whether an earlier answer of ask_knowledge still holds. Each sentence is live (still supported), dirty (its source changed and nobody checked it again), withdrawn (a new check did not support it) or unknown, with the text of its sources then and now. Only live means supported. Needs no LLM. Read-only.",
-            "inputSchema": { "type": "object", "properties": {
-                "trace_id": { "type": "string", "description": "The trace_id that ask_knowledge returned" }
-            }, "required": ["trace_id"] },
             "annotations": read_only
         },
         {
@@ -188,7 +179,6 @@ async fn call(engine: &Arc<Engine>, caller: &Caller, name: &str, args: &Value) -
         "list_collections" => list_collections(engine, caller),
         "search_knowledge" => search(engine, caller, args).await,
         "ask_knowledge" => ask(engine, caller, args).await,
-        "check_answer" => check_answer(engine, caller, args).await,
         "get_source" => source(engine, caller, args),
         "index_source" => index_source(engine, caller, args).await,
         _ => job_status(engine, caller, args).await,
@@ -450,46 +440,6 @@ async fn ask(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
     summary["claims"] = json!(evidence);
     summary["sources"] = json!(sources);
     Ok((summary, text))
-}
-
-async fn check_answer(engine: &Arc<Engine>, caller: &Caller, args: &Value) -> Outcome {
-    let id = text_arg(args, "trace_id")?;
-    let (engine, caller) = (engine.clone(), caller.clone());
-    let lineage = tokio::task::spawn_blocking(move || read_lineage(&engine, &caller, &id))
-        .await
-        .map_err(|e| Error::Io(std::io::Error::other(e)))??;
-    let live = lineage
-        .sentences
-        .iter()
-        .filter(|s| s.state == SentenceState::Live)
-        .count();
-    let lines: Vec<String> = lineage.sentences.iter().map(sentence_line).collect();
-    let text = format!(
-        "Sentences that still hold: {live} of {}.\n\n{}",
-        lines.len(),
-        lines.join("\n")
-    );
-    Ok((serde_json::to_value(&lineage).unwrap_or_default(), text))
-}
-
-fn sentence_line(sentence: &SentenceLineage) -> String {
-    let state = match sentence.state {
-        SentenceState::Live => "live",
-        SentenceState::Dirty => "dirty",
-        SentenceState::Withdrawn => "withdrawn",
-        SentenceState::Unknown => "unknown",
-    };
-    let mut line = format!("[{state}] {}", sentence.sentence);
-    for place in &sentence.places {
-        match &place.current {
-            None => line.push_str(&format!("\n  {}: the text is gone", place.uri)),
-            Some(now) if place.text.as_ref() != Some(&now.text) => {
-                line.push_str(&format!("\n  {} now says: {}", place.uri, now.text));
-            }
-            Some(_) => {}
-        }
-    }
-    line
 }
 
 fn offset_arg(args: &Value, key: &str) -> Result<usize> {

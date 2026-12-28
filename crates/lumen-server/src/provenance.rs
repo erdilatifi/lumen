@@ -1,12 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use lumen_core::events::EvidenceSpan;
 use lumen_core::temporal::iso_time;
 use lumen_core::types::{Document, DocumentRevision, IndexInfo};
 use lumen_store::TraceRecord;
 use serde_json::{Value, json};
-
-use crate::api::evidence::SentenceState;
 
 fn revision_id(document_id: &str, revision: u32) -> String {
     format!("lumen:document/{document_id}/revision/{revision}")
@@ -26,7 +24,6 @@ pub fn record(
     documents: &[Document],
     revisions: &[DocumentRevision],
     index: Option<&IndexInfo>,
-    states: &BTreeMap<usize, SentenceState>,
 ) -> Value {
     let base = format!("lumen:trace/{}", trace.id);
     let answer = format!("{base}/answer");
@@ -61,7 +58,6 @@ pub fn record(
             "prov:value": claim.sentence,
             "lumen:verdict": claim.verdict,
             "lumen:status": claim.status,
-            "lumen:state": states.get(&claim.sentence_index).unwrap_or(&SentenceState::Unknown),
             "lumen:score": claim.score,
             "lumen:cited": claim.cited,
             "prov:wasDerivedFrom": derived.iter().map(|d| json!({"@id": d})).collect::<Vec<_>>(),
@@ -278,13 +274,7 @@ mod tests {
             char_len: 40,
             created_at: 0,
         };
-        let g = record(
-            &trace(),
-            &[doc],
-            &[rev],
-            None,
-            &BTreeMap::from([(0, SentenceState::Dirty)]),
-        );
+        let g = record(&trace(), &[doc], &[rev], None);
         let span = "lumen:document/d1/revision/2#char=10,30";
         let claim = node(&g, "lumen:trace/t1/answer/claim/0");
         assert_eq!(
@@ -292,7 +282,6 @@ mod tests {
             json!([{"@id": span}, {"@id": span}])
         );
         assert_eq!(claim["lumen:verdict"], "supported");
-        assert_eq!(claim["lumen:state"], "dirty");
         let spans = g["@graph"]
             .as_array()
             .unwrap()
@@ -329,7 +318,7 @@ mod tests {
     fn the_answer_value_is_the_shown_text_and_the_draft_is_kept_apart() {
         let mut t = trace();
         t.answer = Some("Timeouts default to 30 s [S1]. Made up.".into());
-        let g = record(&t, &[], &[], None, &BTreeMap::new());
+        let g = record(&t, &[], &[], None);
         let answer = node(&g, "lumen:trace/t1/answer");
         assert_eq!(answer["prov:value"], "Timeouts default to 30 s [S1].");
         assert_eq!(answer["lumen:status"], "verified");
