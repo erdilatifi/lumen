@@ -27,7 +27,7 @@ const KEY_GONE: &str = "Lumen has no key for this tool server any more. Enter it
 const RECEIVED: &str = "Lumen has the answer. Close this page and go back to Lumen.";
 const NOT_OURS: &str = "Lumen did not ask for this.";
 
-struct Held {
+pub(crate) struct Held {
     name: SecretRef,
     grant: Grant,
 }
