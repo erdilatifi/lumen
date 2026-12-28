@@ -383,7 +383,8 @@ async fn a_list_that_is_too_long_or_names_a_tool_twice_is_refused() {
         ..limits()
     };
     let endless = open("endless", home.path(), limits).await.unwrap();
-    assert!(matches!(endless.tools().await, Err(Fault::Refused(_))));
+    let ended = tokio::time::timeout(Duration::from_secs(5), endless.tools()).await;
+    assert!(matches!(ended, Ok(Err(Fault::Refused(_)))));
     let twins = open("twins", home.path(), self::limits()).await.unwrap();
     assert!(matches!(twins.tools().await, Err(Fault::Refused(_))));
     let none = Limits {
