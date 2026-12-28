@@ -111,7 +111,7 @@ lumen certify corpus watch wiki-1 --claims later.jsonl --judgements later-ana.js
 | --- | --- |
 | `start <name>` | Score every passage of the collection named with `--collection` for each claim, read the best ones with the checker (`--budget`, default 50), and write `items.jsonl` for the reviewers. It holds the claims without their purpose or whether they are controls. `--preset certified\|high` |
 | `issue <name>` | Issue `certificate.json` from the judgements of exactly two reviewers. A name is issued once |
-| `status <name>` | Compare the certificate with the running setup and the collection, save its state and print `valid`, `aged` or `withdrawn` with the bound, the target and the reasons |
+| `status <name>` | Compare the certificate with the running setup and the collection, save its state and print `valid`, `aged` or `withdrawn` with the bound it was issued with, the target and the reasons. For `aged` it adds that the bound is not proven for the changed corpus |
 | `check <name> <claim>` | Do the same, then check one claim: certified, contradicted by a named passage, or undetermined. A withdrawn certificate is exit 5 |
 | `watch <name>` | Do the same, then add judged claims to the drift alarm |
 

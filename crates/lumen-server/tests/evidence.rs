@@ -199,3 +199,33 @@ async fn every_supported_sentence_of_a_real_answer_is_linked_and_follows_its_doc
         );
     }
 }
+
+#[tokio::test]
+async fn a_started_server_links_the_answers_of_an_older_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, _) = engine(dir.path()).await;
+    let store = &engine.store;
+    let id = ask(&engine, QUESTIONS[0]).await;
+    let trace = store.trace(&id).unwrap().unwrap();
+    let claims = store.claims_for_trace(&id).unwrap();
+    store.forget_trace(&id, 1).unwrap();
+    store.insert_trace(&trace).unwrap();
+    store.insert_claims(&claims).unwrap();
+    let support = || store.support(LOCAL_WORKSPACE, &claims[0].id).unwrap();
+    assert_eq!(support(), Support::Unknown);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server = tokio::spawn(lumen_server::api::serve(
+        engine.clone(),
+        listener,
+        std::future::pending(),
+    ));
+    for _ in 0..400 {
+        if support() == Support::Supported {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    server.abort();
+    assert_eq!(support(), Support::Supported);
+}

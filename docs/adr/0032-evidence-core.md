@@ -18,6 +18,7 @@ A sentence of an answer is checked once, against the text of that moment. When t
 8. **Workspace.** `spans` has a workspace. The other three tables take it from the sentence, and a sentence has the workspace of its collection, or `local` when it has none. None of the four has `created_by`, because no person makes these rows.
 9. **An answer and its links are one transaction.** `insert_trace_with_claims` writes the answer, its sentences, their places and their first state together. The evidence JSON of a sentence stays as it was. Only a sentence that was supported and shown as supported gets links, and only when every place of its evidence is found: a document of the same collection, a stored revision, and a place that holds the quoted text. If one place is unclear, the sentence has no rows and reads as `unknown`.
 10. **A document that changed before the answer was stored makes the sentence `dirty`.** Its places are linked in the revision the check has read. The events show first `live` and then `dirty`, with the reason and the newer revision.
+11. **Older answers are linked in the background.** After a start the server goes through the answers stored before their links were written, 1,000 at a time, with the same rules as for a new answer. The places are found outside the write lock. At most 20 answers and the id to continue from are written in one transaction, so a stop at any moment loses nothing and a second run changes nothing. An answer with a document that has changed since becomes `dirty`, and an unclear link stays `unknown`.
 
 ## Alternatives
 
@@ -49,3 +50,5 @@ One document with 1,000 linked sentences and about 94,000 characters is written 
 | Document without linked sentences | 2 ms | | |
 
 Marking a removal takes under 9 ms for 95 % of the runs. To repeat it: `cargo test --release -p lumen-store --lib marking_a_document -- --ignored --nocapture`.
+
+Linking older answers was measured on 2026-12-24 on a virtual machine with 4 cores, in a release build: 2,000 answers with 5 sentences and 15 places each, over 20 documents of about 170,000 characters. It took 41 s. Meanwhile another write waited 0.06 ms in the median, under 0.12 ms in 95 % of the cases and 69 ms at most. To repeat it: `cargo test --release -p lumen-store --lib other_writes_wait -- --ignored --nocapture`.
