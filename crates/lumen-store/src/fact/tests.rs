@@ -711,6 +711,19 @@ fn forgetting_takes_the_earlier_wordings_along_and_leaves_the_rest() {
 }
 
 #[test]
+fn a_crash_while_forgetting_leaves_the_foreign_keys_on() {
+    let d = desk();
+    let mut conn = d.store.write();
+    let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _off = ForeignKeysOff::on(&mut conn).unwrap();
+        panic!("a crash while forgetting");
+    }));
+    assert!(crash.is_err());
+    let on = conn.query_row("PRAGMA foreign_keys", [], |r| r.get::<_, i64>(0));
+    assert_eq!(on.unwrap(), 1);
+}
+
+#[test]
 fn a_reader_that_holds_the_log_is_reported() {
     let d = desk();
     let fact = d.remember("a-secret-in-the-log", FactOrigin::User);

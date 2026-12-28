@@ -505,6 +505,23 @@ fn with_all_it_replaced(conn: &Connection, workspace: &str, id: &str) -> Result<
     collect(stmt.query_map([id, workspace], |r| r.get(0)).map_err(db)?)
 }
 
+struct ForeignKeysOff<'a>(&'a mut Connection);
+
+impl<'a> ForeignKeysOff<'a> {
+    fn on(conn: &'a mut Connection) -> Result<Self> {
+        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db)?;
+        Ok(Self(conn))
+    }
+}
+
+impl Drop for ForeignKeysOff<'_> {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.execute_batch("PRAGMA foreign_keys=ON;") {
+            tracing::error!(%error, "foreign keys stay off until the next start");
+        }
+    }
+}
+
 fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
@@ -723,10 +740,7 @@ impl Store {
 
     pub fn forget_fact(&self, workspace: &str, id: &str) -> Result<ForgottenFacts> {
         let mut conn = self.write();
-        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db)?;
-        let erased = erase(&mut conn, workspace, id);
-        conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(db)?;
-        let ids = erased?;
+        let ids = erase(ForeignKeysOff::on(&mut conn)?.0, workspace, id)?;
         let log_cleaned = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
                 r.get::<_, i64>(0)
