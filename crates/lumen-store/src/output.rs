@@ -1,4 +1,5 @@
-use lumen_core::{Error, LlmPolicy, Result, now_ms};
+use lumen_core::types::LlmPolicy;
+use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
