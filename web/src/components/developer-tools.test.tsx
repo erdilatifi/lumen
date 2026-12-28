@@ -9,7 +9,7 @@ import { useApp } from "@/state/app";
 const everyday = ["Ask", "Documents", "Settings", "Projects", "Memory"];
 const developer = ["Observatory", "Lab", "Certify", "Review", "Share"];
 
-const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^\d\d$/).map((number) => number.textContent);
+const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^(0\d|M)$/).map((number) => number.textContent);
 
 let app: typeof router;
 
@@ -77,14 +77,16 @@ describe("Developer tools", { timeout: 20_000 }, () => {
   it("numbers the menu without gaps and never renumbers a screen", async () => {
     const nav = await open("/settings");
     await screen.findByRole("switch", { name: "Developer tools" }, { timeout: 8000 });
-    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05"]);
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "M"]);
     expect(screen.getAllByRole("banner")[0]).toHaveTextContent("03 · Settings");
     await jump("2");
     expect(app.state.location.pathname).toBe("/corpus");
     act(() => useApp.getState().setDeveloperTools(true));
-    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
-    await jump("6");
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "M", "05", "06", "07", "08", "09"]);
+    await jump("5");
     expect(app.state.location.pathname).toBe("/observatory");
+    await jump("m");
+    expect(app.state.location.pathname).toBe("/memory");
   });
 
   describe("frame counter", () => {
@@ -153,10 +155,10 @@ describe("Developer tools", { timeout: 20_000 }, () => {
 
   it("gives the jump keys of the engineering screens only while switched on", async () => {
     await open("/");
-    await jump("0");
+    await jump("9");
     expect(app.state.location.pathname).toBe("/");
     act(() => useApp.getState().setDeveloperTools(true));
-    await jump("0");
+    await jump("9");
     expect(app.state.location.pathname).toBe("/share");
   });
 

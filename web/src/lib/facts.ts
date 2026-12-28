@@ -1,3 +1,4 @@
+import { ApiError } from "@/api/backend";
 import type { Fact } from "@/api/types";
 
 export const STATEMENT_LIMIT = 2_000;
@@ -40,6 +41,24 @@ export interface FactChoice {
 export const NO_CHOICE: FactChoice = { words: "", project: "", level: "", origin: "", old: false };
 
 const plain = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+
+export const isFiltered = ({ words, project, level, origin }: FactChoice) => Boolean(plain(words) || project || level || origin);
+
+export function countLine(facts: Fact[], found: Fact[], choice: FactChoice) {
+  const active = facts.filter((fact) => fact.status === "active").length;
+  if (isFiltered(choice)) return `${found.length} of ${choice.old ? facts.length : active} shown`;
+  const old = facts.length - active;
+  return `${active} in memory${old > 0 ? `, ${old} no longer used` : ""}`;
+}
+
+export function factProblem(error: unknown) {
+  if (!(error instanceof ApiError)) return error;
+  if (error.status === 404) return "This is no longer in memory. Load the page again.";
+  if (error.status !== 409) return error;
+  if (error.message.includes("already says this")) return "Lumen already has another entry that says this.";
+  if (error.message.includes("remote model")) return "This must stay on this computer. The change would allow it to leave, so it was not saved.";
+  return "This cannot be changed like that now. Load the page again to see how it is kept.";
+}
 
 export function chosenFacts(facts: Fact[], choice: FactChoice) {
   const words = plain(choice.words);

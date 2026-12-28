@@ -1,18 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Brain, Download, Plus } from "lucide-react";
 import { AlertDialog } from "radix-ui";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useFacts, useProjects } from "@/api/queries";
 import type { CorrectFact, Fact, Project } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
-import { chosenFacts, EVERYWHERE, KINDS, LEVELS, NO_CHOICE, ORIGINS, shortName, STATEMENT_LIMIT, STATUSES, type FactChoice } from "@/lib/facts";
+import { chosenFacts, countLine, EVERYWHERE, factProblem, isFiltered, KINDS, LEVELS, NO_CHOICE, ORIGINS, shortName, STATEMENT_LIMIT, STATUSES, type FactChoice } from "@/lib/facts";
 import { timeAgo } from "@/lib/utils";
 
 const PAGE = 50;
 const label = "grid min-w-0 gap-1.5 text-xs text-muted";
+
+type RowAction = "change" | "forget";
+const buttonId = (action: RowAction, fact: string) => `${action}-${fact}`;
 
 function useRefreshFacts() {
   const client = useQueryClient();
@@ -28,13 +31,30 @@ async function saveCopy() {
   URL.revokeObjectURL(url);
 }
 
+function KindOptions() {
+  return Object.entries(KINDS).map(([value, name]) => <option key={value} value={value}>{name}</option>);
+}
+
 function NewFact() {
   const refresh = useRefreshFacts();
   const [statement, setStatement] = useState("");
+  const [kind, setKind] = useState<Fact["kind"]>("fact");
+  const [known, setKnown] = useState<Fact | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   const create = useMutation({
-    mutationFn: () => backend().createFact(statement.trim()),
-    onSuccess: () => {
+    mutationFn: () => backend().createFact(statement.trim(), kind),
+    onMutate: () => setKnown(null),
+    onSuccess: ({ fact, known }) => {
       setStatement("");
+      setKnown(known ? fact : null);
+      return refresh();
+    },
+  });
+  const confirm = useMutation({
+    mutationFn: (id: string) => backend().confirmFact(id),
+    onSuccess: (fact) => {
+      setKnown(fact);
+      field.current?.focus();
       return refresh();
     },
   });
@@ -45,16 +65,34 @@ function NewFact() {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className={`${label} flex-1`}>
+        <label className={`${label} flex-1 basis-64`}>
           Remember this
-          <Input value={statement} onChange={(e) => setStatement(e.target.value)} maxLength={STATEMENT_LIMIT} placeholder="I prefer short answers" autoComplete="off" />
+          <Input ref={field} value={statement} onChange={(e) => setStatement(e.target.value)} maxLength={STATEMENT_LIMIT} placeholder="Our week starts on Monday" autoComplete="off" />
+        </label>
+        <label className={label}>
+          Kind
+          <Select value={kind} onChange={(e) => setKind(e.target.value as Fact["kind"])}>
+            <KindOptions />
+          </Select>
         </label>
         <Button type="submit" disabled={!statement.trim() || create.isPending}>
           <Plus /> Remember
         </Button>
       </div>
       <p className="text-xs text-muted">Kept on this computer. Answers do not use it yet.</p>
-      <ErrorNote error={create.error} />
+      <div aria-live="polite">
+        {known && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <p className="min-w-0 wrap-anywhere">
+              Lumen already knows this: {shortName(known.statement)} ({LEVELS[known.level]}, {KINDS[known.kind]})
+            </p>
+            {known.level < 2 && (
+              <Button type="button" size="sm" variant="outline" disabled={confirm.isPending} onClick={() => confirm.mutate(known.id)}>Confirm it</Button>
+            )}
+          </div>
+        )}
+      </div>
+      <ErrorNote error={factProblem(create.error ?? confirm.error)} />
     </form>
   );
 }
@@ -129,7 +167,7 @@ function ChangeFact({ fact, projects, onClose }: { fact: Fact; projects: Project
         <label className={label}>
           Kind
           <Select value={kind} onChange={(e) => setKind(e.target.value as Fact["kind"])}>
-            {Object.entries(KINDS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            <KindOptions />
           </Select>
         </label>
         <label className={label}>
@@ -141,7 +179,7 @@ function ChangeFact({ fact, projects, onClose }: { fact: Fact; projects: Project
         </label>
       </div>
       <p className="text-xs text-muted">New text counts as confirmed by you. The old text is not kept.</p>
-      <ErrorNote error={save.error} />
+      <ErrorNote error={factProblem(save.error)} />
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!ready || save.isPending}>Save</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
@@ -150,14 +188,13 @@ function ChangeFact({ fact, projects, onClose }: { fact: Fact; projects: Project
   );
 }
 
-function FactRow({ fact, projects, onForget }: { fact: Fact; projects: Project[]; onForget: () => void }) {
+function FactRow({ fact, projects, onForget, onDone }: { fact: Fact; projects: Project[]; onForget: () => void; onDone: () => void }) {
   const refresh = useRefreshFacts();
   const [changing, setChanging] = useState(false);
-  const changeButton = useRef<HTMLButtonElement>(null);
-  const confirm = useMutation({
-    mutationFn: () => backend().confirmFact(fact.id),
+  const keep = useMutation({
+    mutationFn: () => (fact.status === "expired" ? backend().correctFact(fact.id, { expires_at: null }) : backend().confirmFact(fact.id)),
     onSuccess: () => {
-      changeButton.current?.focus();
+      onDone();
       return refresh();
     },
   });
@@ -165,7 +202,7 @@ function FactRow({ fact, projects, onForget }: { fact: Fact; projects: Project[]
   const place = fact.project_id ? (projects.find((p) => p.id === fact.project_id)?.name ?? "A project") : "Everywhere";
   const close = () => {
     setChanging(false);
-    changeButton.current?.focus();
+    onDone();
   };
   return (
     <li className="border-b border-line px-3 py-3">
@@ -173,26 +210,29 @@ function FactRow({ fact, projects, onForget }: { fact: Fact; projects: Project[]
         <div className="min-w-0 flex-1 basis-64">
           <p className="text-[15px] whitespace-pre-wrap wrap-anywhere">{fact.statement}</p>
           <p className="mt-1 text-xs text-muted">
-            {[...(fact.status === "active" ? [] : [STATUSES[fact.status]]), LEVELS[fact.level], KINDS[fact.kind], place, `From: ${ORIGINS[fact.origin].toLowerCase()}`, timeAgo(fact.updated_at)].join(" · ")}
+            {[...(fact.status === "active" ? [] : [STATUSES[fact.status]]), LEVELS[fact.level], KINDS[fact.kind], place, `From: ${ORIGINS[fact.origin].toLowerCase()}`, ...(fact.local_only ? ["Stays on this computer"] : []), timeAgo(fact.updated_at)].join(" · ")}
           </p>
         </div>
         <div className="flex">
           {fact.status === "active" && fact.level < 2 && (
-            <Button size="sm" variant="outline" aria-label={`Confirm: ${name}`} disabled={confirm.isPending} onClick={() => confirm.mutate()}>Confirm</Button>
+            <Button size="sm" variant="outline" aria-label={`Confirm: ${name}`} disabled={keep.isPending} onClick={() => keep.mutate()}>Confirm</Button>
+          )}
+          {fact.status === "expired" && (
+            <Button size="sm" variant="outline" aria-label={`Use again: ${name}`} disabled={keep.isPending} onClick={() => keep.mutate()}>Use again</Button>
           )}
           {(fact.status === "active" || fact.status === "expired") && (
-            <Button ref={changeButton} size="sm" variant="ghost" aria-label={`Change: ${name}`} aria-expanded={changing} onClick={() => (changing ? close() : setChanging(true))}>Change</Button>
+            <Button id={buttonId("change", fact.id)} size="sm" variant="ghost" aria-label={`Change: ${name}`} aria-expanded={changing} onClick={() => (changing ? close() : setChanging(true))}>Change</Button>
           )}
-          <Button size="sm" variant="ghost" aria-label={`Forget: ${name}`} onClick={onForget}>Forget</Button>
+          <Button id={buttonId("forget", fact.id)} size="sm" variant="ghost" aria-label={`Forget: ${name}`} onClick={onForget}>Forget</Button>
         </div>
       </div>
-      <ErrorNote error={confirm.error} />
+      <ErrorNote error={factProblem(keep.error)} />
       {changing && <ChangeFact fact={fact} projects={projects} onClose={close} />}
     </li>
   );
 }
 
-function ForgetDialog({ fact, onClose, onForgotten }: { fact: Fact; onClose: () => void; onForgotten: (cleaned: boolean) => void }) {
+function ForgetDialog({ fact, onClose, onForgotten, onClosed }: { fact: Fact; onClose: () => void; onForgotten: (cleaned: boolean) => void; onClosed: () => void }) {
   const refresh = useRefreshFacts();
   const forget = useMutation({
     mutationFn: () => backend().forgetFact(fact.id),
@@ -205,13 +245,19 @@ function ForgetDialog({ fact, onClose, onForgotten }: { fact: Fact; onClose: () 
     <AlertDialog.Root open onOpenChange={(open) => !open && !forget.isPending && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
-        <AlertDialog.Content className="fixed left-1/2 top-[20vh] z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 border border-line-strong bg-bg p-5">
+        <AlertDialog.Content
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            onClosed();
+          }}
+          className="fixed left-1/2 top-[20vh] z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 border border-line-strong bg-bg p-5"
+        >
           <AlertDialog.Title className="text-base">Forget this?</AlertDialog.Title>
           <p className="mt-2 max-h-40 overflow-y-auto border-l border-line-strong pl-3 text-sm wrap-anywhere">{fact.statement}</p>
           <AlertDialog.Description className="mt-3 text-sm text-muted">
             It is removed for good, together with what it replaced. The conversation or document it came from and your backups stay as they are.
           </AlertDialog.Description>
-          <ErrorNote error={forget.error} />
+          <ErrorNote error={factProblem(forget.error)} />
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button variant="outline">Keep it</Button>
@@ -230,13 +276,25 @@ function FactList({ facts, projects }: { facts: Fact[]; projects: Project[] }) {
   const [forgetting, setForgetting] = useState<Fact | null>(null);
   const [done, setDone] = useState("");
   const summary = useRef<HTMLParagraphElement>(null);
+  const leaving = useRef<string | null>(null);
   const copy = useMutation({ mutationFn: saveCopy });
   const found = chosenFacts(facts, choice);
   const forgotten = (cleaned: boolean) => {
+    leaving.current = forgetting?.id ?? null;
     setForgetting(null);
     setDone(cleaned ? "Forgotten." : "Forgotten. Another program is using the data, so the last copy goes when Lumen is closed.");
-    setTimeout(() => summary.current?.focus());
   };
+  const focusRow = (action: RowAction, fact: string) => (document.getElementById(buttonId(action, fact)) ?? summary.current)?.focus();
+  const changed = (fact: string) => {
+    leaving.current = fact;
+    focusRow("change", fact);
+  };
+  useEffect(() => {
+    if (leaving.current && document.activeElement === document.body) {
+      focusRow("change", leaving.current);
+    }
+    leaving.current = null;
+  }, [facts]);
   return (
     <section aria-labelledby="remembered" className="space-y-4">
       <SectionTitle
@@ -260,23 +318,23 @@ function FactList({ facts, projects }: { facts: Fact[]; projects: Project[] }) {
       />
       <p ref={summary} role="status" tabIndex={-1} className="text-xs text-muted">
         {done && `${done} `}
-        {found.length === facts.length ? `${facts.length} in memory` : `${found.length} of ${facts.length} shown`}
+        {countLine(facts, found, choice)}
       </p>
       {found.length > 0 ? (
         <ul aria-label="Memory" className="border-t border-line">
           {found.slice(0, shown).map((fact) => (
-            <FactRow key={fact.id} fact={fact} projects={projects} onForget={() => setForgetting(fact)} />
+            <FactRow key={fact.id} fact={fact} projects={projects} onForget={() => setForgetting(fact)} onDone={() => changed(fact.id)} />
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">{facts.length > 0 ? "Nothing matches." : "Nothing yet. Tell Lumen something above."}</p>
+        <p className="text-sm text-muted">{isFiltered(choice) ? "Nothing matches." : facts.length > 0 ? "Nothing is in use now." : "Nothing yet. Tell Lumen something above."}</p>
       )}
       {found.length > shown && (
         <Button variant="outline" onClick={() => setShown((n) => n + PAGE)}>
           Show {Math.min(PAGE, found.length - shown)} more
         </Button>
       )}
-      {forgetting && <ForgetDialog fact={forgetting} onClose={() => setForgetting(null)} onForgotten={forgotten} />}
+      {forgetting && <ForgetDialog fact={forgetting} onClose={() => setForgetting(null)} onForgotten={forgotten} onClosed={() => focusRow("forget", forgetting.id)} />}
     </section>
   );
 }
@@ -287,7 +345,7 @@ export default function MemoryScreen() {
   const live = backend().mode === "live";
   return (
     <div className="mx-auto max-w-[960px] space-y-8 px-4 py-6 sm:px-6">
-      <ScreenHeader index="05" title="Memory" caption="What Lumen keeps about you and how you work. You decide what stays." />
+      <ScreenHeader index="M" title="Memory" caption="What Lumen keeps about you and how you work. You decide what stays." />
       {!live ? (
         <Empty icon={<Brain />} title="No memory in the recording">Memory is kept by the running app. Recorded examples have none.</Empty>
       ) : (

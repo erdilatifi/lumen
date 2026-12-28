@@ -45,9 +45,11 @@ async function answer(url: string, init?: RequestInit) {
   if (!path.startsWith("/v1/facts")) return json([]);
   if (method === "GET") return json(stored);
   sent.push({ method, path, ...(body && { body }) });
-  if (refuse) return json({ title: refuse }, 409);
+  if (refuse) return json({ title: "Conflict", detail: refuse }, 409);
   const id = decodeURIComponent(path.split("/")[3] ?? "");
   if (!id) {
+    const known = stored.find((f) => f.statement === body?.statement);
+    if (known) return json(known);
     stored = [fact("new", body), ...stored];
     return json(stored[0], 201);
   }
@@ -55,7 +57,7 @@ async function answer(url: string, init?: RequestInit) {
     stored = stored.filter((f) => f.id !== id);
     return json({ ids: [id], log_cleaned: cleaned });
   }
-  stored = stored.map((f) => (f.id === id ? { ...f, ...(path.endsWith("/confirm") ? { level: 2 } : body) } : f));
+  stored = stored.map((f) => (f.id === id ? { ...f, ...(path.endsWith("/confirm") ? { level: 2 } : { ...body, ...(body?.expires_at === null && { status: "active" }) }) } : f));
   return json(stored.find((f) => f.id === id));
 }
 
@@ -112,9 +114,10 @@ describe("Memory", { timeout: 20_000 }, () => {
     expect(screen.getByText("Nothing yet. Tell Lumen something above.")).toBeInTheDocument();
     expect(button("Remember")).toBeDisabled();
     type("Remember this", "  I like tea ");
+    type("Kind", "preference");
     fireEvent.click(button("Remember"));
     expect(await screen.findByRole("button", { name: "Forget: I like tea" })).toBeInTheDocument();
-    expect(sent).toEqual([{ method: "POST", path: "/v1/facts", body: { statement: "I like tea" } }]);
+    expect(sent).toEqual([{ method: "POST", path: "/v1/facts", body: { statement: "I like tea", kind: "preference" } }]);
     expect(screen.getByLabelText("Remember this")).toHaveValue("");
   });
 
@@ -126,7 +129,7 @@ describe("Memory", { timeout: 20_000 }, () => {
     ];
     await open();
     expect(texts()).toEqual(["Größe in Metern", "Water at noon"]);
-    expect(screen.getByText("2 of 3 shown")).toBeInTheDocument();
+    expect(screen.getByText("2 in memory, 1 no longer used")).toBeInTheDocument();
     expect(rows()[1]).toHaveTextContent("Suggested · Fact · Garden · From: a document");
     type("Search", "GRÖßE  in");
     expect(texts()).toEqual(["Größe in Metern"]);
@@ -187,14 +190,74 @@ describe("Memory", { timeout: 20_000 }, () => {
     await waitFor(() => expect(rows()[0]).toHaveTextContent("Preference · Everywhere"));
   });
 
-  it("keeps the typed text when a change is refused", async () => {
+  it("says that a statement is already known and offers to confirm a suggestion", async () => {
+    stored = [fact("Likes tea", { level: 1, origin: "document" })];
+    await open();
+    type("Remember this", "Likes tea");
+    fireEvent.click(button("Remember"));
+    expect(await screen.findByText("Lumen already knows this: Likes tea (Suggested, Fact)")).toBeInTheDocument();
+    fireEvent.click(button("Confirm it"));
+    expect(await screen.findByText("Lumen already knows this: Likes tea (Confirmed, Fact)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm it" })).toBeNull();
+    expect(screen.getByLabelText("Remember this")).toHaveFocus();
+    expect(sent[1]).toEqual({ method: "POST", path: "/v1/facts/Likes%20tea/confirm" });
+    type("Remember this", "Likes cake");
+    fireEvent.click(button("Remember"));
+    await waitFor(() => expect(texts()).toContain("Likes cake"));
+    expect(screen.queryByText(/already knows this/)).toBeNull();
+  });
+
+  it("moves the keyboard to the count when a confirmed or changed row leaves the list", async () => {
+    stored = [fact("Tea at four", { level: 1 }), fact("Cake at five", { level: 1 }), fact("Likes milk")];
+    await open();
+    type("How sure", "1");
+    const confirm = button("Confirm: Tea at four");
+    confirm.focus();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(texts()).toEqual(["Cake at five"]));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+
+    type("How sure", "");
+    type("Search", "milk");
+    fireEvent.click(button("Change: Likes milk"));
+    type("Text", "Likes water");
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(screen.getByText("Nothing matches.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+  });
+
+  it("shows what stays on this computer", async () => {
+    stored = [fact("Private", { local_only: true }), fact("Open")];
+    await open();
+    expect(rows()[0]).toHaveTextContent("Stays on this computer");
+    expect(rows()[1]).not.toHaveTextContent("Stays on this computer");
+  });
+
+  it("brings an expired entry back", async () => {
+    stored = [fact("Summer hours", { status: "expired", expires_at: 5 }), fact("Winter hours", { status: "replaced" })];
+    await open();
+    expect(screen.getByRole("status")).toHaveTextContent("0 in memory, 2 no longer used");
+    expect(screen.getByText("Nothing is in use now.")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Also show what is no longer used"));
+    expect(screen.queryByRole("button", { name: "Use again: Winter hours" })).toBeNull();
+    fireEvent.click(button("Use again: Summer hours"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 in memory, 1 no longer used"));
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/facts/Summer%20hours", body: { expires_at: null } }]);
+    expect(button("Change: Summer hours")).toHaveFocus();
+  });
+
+  it.each([
+    ["fact 'x1' already says this", "Lumen already has another entry that says this."],
+    ["fact 'x1' must not be sent to a remote model; it cannot move to a place where that is allowed", "This must stay on this computer. The change would allow it to leave, so it was not saved."],
+    ["fact 'x1' is replaced", "This cannot be changed like that now. Load the page again to see how it is kept."],
+  ])("explains a refusal in plain words: %s", async (detail, shown) => {
     stored = [fact("Likes tea")];
-    refuse = "Another one already says this.";
+    refuse = detail;
     await open();
     fireEvent.click(button("Change: Likes tea"));
     type("Text", "Likes coffee");
     fireEvent.click(button("Save"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(refuse);
+    expect(await screen.findByRole("alert")).toHaveTextContent(shown);
     expect(screen.getByLabelText("Text")).toHaveValue("Likes coffee");
   });
 
@@ -206,6 +269,7 @@ describe("Memory", { timeout: 20_000 }, () => {
     expect(dialog.getByText("Likes tea")).toBeInTheDocument();
     fireEvent.click(dialog.getByRole("button", { name: "Keep it" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(button("Forget: Likes tea")).toHaveFocus());
     expect(sent).toEqual([]);
 
     fireEvent.click(button("Forget: Likes tea"));

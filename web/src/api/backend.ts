@@ -82,7 +82,7 @@ export interface Backend {
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
   facts(): Promise<Fact[]>;
-  createFact(statement: string): Promise<Fact>;
+  createFact(statement: string, kind: Fact["kind"]): Promise<{ fact: Fact; known: boolean }>;
   correctFact(id: string, patch: CorrectFact): Promise<Fact>;
   confirmFact(id: string): Promise<Fact>;
   forgetFact(id: string): Promise<ForgottenFacts>;
@@ -172,7 +172,7 @@ export class LiveBackend implements Backend {
     return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async send(method: string, path: string, body?: unknown) {
     const response = await fetch(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
@@ -182,6 +182,11 @@ export class LiveBackend implements Backend {
       const problem = await response.json().catch(() => ({ title: response.statusText }));
       throw new ApiError(response.status, problem as Partial<Problem>);
     }
+    return response;
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.send(method, path, body);
     return response.status === 204 || response.headers.get("content-length") === "0"
       ? (undefined as T)
       : ((await response.json()) as T);
@@ -216,7 +221,10 @@ export class LiveBackend implements Backend {
   unlinkHiddenCollections = (project: string) =>
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
   facts = () => this.request<Fact[]>("GET", "/v1/facts");
-  createFact = (statement: string) => this.request<Fact>("POST", "/v1/facts", { statement });
+  createFact = async (statement: string, kind: Fact["kind"]) => {
+    const response = await this.send("POST", "/v1/facts", { statement, kind });
+    return { fact: (await response.json()) as Fact, known: response.status === 200 };
+  };
   correctFact = (id: string, patch: CorrectFact) => this.request<Fact>("PATCH", `/v1/facts/${encodeURIComponent(id)}`, patch);
   confirmFact = (id: string) => this.request<Fact>("POST", `/v1/facts/${encodeURIComponent(id)}/confirm`);
   forgetFact = (id: string) => this.request<ForgottenFacts>("DELETE", `/v1/facts/${encodeURIComponent(id)}`);
@@ -455,7 +463,7 @@ export class ReplayBackend implements Backend {
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
   facts = async () => [] as Fact[];
-  createFact = async (): Promise<Fact> => {
+  createFact = async (): Promise<{ fact: Fact; known: boolean }> => {
     throw new ReadOnlyError();
   };
   correctFact = async (): Promise<Fact> => {
