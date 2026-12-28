@@ -142,6 +142,74 @@ fn version_control_is_not_part_of_a_skill() {
     let after = lab.read().unwrap();
     assert_eq!(after.digest(), before);
     assert_eq!(after.files().count(), 1);
+    assert!(after.leaves_out_git());
+}
+
+#[test]
+fn version_control_deeper_in_a_skill_is_refused() {
+    let lab = Lab::new();
+    assert!(!lab.read().unwrap().leaves_out_git());
+    lab.write("letter/scripts/.git/x.py", "print()");
+    let refusal = lab.refusal();
+    assert!(refusal.contains("version control inside"), "{refusal}");
+}
+
+#[test]
+fn a_file_can_be_read_before_the_skill_is_approved() {
+    let lab = Lab::new();
+    lab.write("letter/scripts/print.py", "print()");
+    lab.write("letter/hidden.md", "ab\u{202E}cd");
+    let skill = lab.read().unwrap();
+    assert_eq!(skill.preview_file("scripts/print.py").unwrap(), "print()");
+    let refusal = skill.preview_file("hidden.md").unwrap_err().to_string();
+    assert!(refusal.contains("hidden characters"), "{refusal}");
+    lab.write("letter/scripts/print.py", "erase()");
+    let refusal = skill
+        .preview_file("scripts/print.py")
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("has changed"), "{refusal}");
+}
+
+#[test]
+fn characters_that_show_nothing_are_refused() {
+    let lab = Lab::new();
+    let write = |body: &str| {
+        lab.write(
+            "letter/SKILL.md",
+            format!("---\nname: letter\ndescription: d\n---\n{body}\n"),
+        );
+    };
+    for unseen in [
+        "\u{2028}",
+        "\u{2029}",
+        "\u{115F}",
+        "\u{1160}",
+        "\u{3164}",
+        "\u{FFA0}",
+        "\u{2800}",
+        "\u{180B}",
+        "\u{180F}",
+        "\u{FE00}",
+        "\u{FE01}",
+        "\u{FE0E}",
+        "\u{E0100}",
+        "\u{E0101}",
+        "\u{E01EF}",
+        "\u{FE0F}\u{FE0F}",
+    ] {
+        write(&format!("Write{unseen}."));
+        let refusal = lab.refusal();
+        assert!(
+            refusal.contains("hidden characters"),
+            "{unseen:?}: {refusal}"
+        );
+    }
+    write("Write ✉️ and ❤️ to them.");
+    assert!(lab.read().is_ok());
+    write("Write.");
+    lab.write("letter/scripts/a\u{3164}.sh", "");
+    assert!(lab.refusal().contains("not a plain file name"));
 }
 
 #[test]
@@ -185,6 +253,13 @@ fn a_link_is_refused_wherever_it_is() {
     lab.write("elsewhere/letter/SKILL.md", LETTER);
     fs::create_dir(lab.path("skills")).unwrap();
     link(&lab.path("elsewhere/letter"), &lab.path("skills/letter"));
+    for place in [
+        lab.path("skills/letter"),
+        lab.path("skills/letter").join(""),
+    ] {
+        let refusal = Skill::read(&place).unwrap_err().to_string();
+        assert_eq!(refusal, "the folder is a link", "{place:?}");
+    }
     let found = find(&lab.path("skills")).unwrap();
     assert!(found.skills.is_empty());
     assert_eq!(found.refused[0].1.to_string(), "the folder is a link");
@@ -286,7 +361,13 @@ fn a_folder_that_is_too_much_is_refused() {
     for file in 0..500 {
         lab.write(&format!("letter/many/{file}"), "");
     }
-    assert!(lab.refusal().contains("more than 500 files"));
+    assert!(lab.refusal().contains("more than 500 files and folders"));
+
+    let lab = Lab::new();
+    for folder in 0..500 {
+        fs::create_dir_all(lab.path(&format!("letter/many/{folder}"))).unwrap();
+    }
+    assert!(lab.refusal().contains("more than 500 files and folders"));
 
     let lab = Lab::new();
     lab.write("letter/a/b/c/d/e/f.md", "");

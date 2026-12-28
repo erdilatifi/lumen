@@ -86,7 +86,7 @@ impl Head {
             if value.chars().count() > limit {
                 return Err(Refusal::new(format!("its {field} is too long")));
             }
-            if value.chars().any(hides) {
+            if hides(value) {
                 return Err(Refusal::new(format!("its {field} has hidden characters")));
             }
         }

@@ -8,26 +8,46 @@ use lumen_core::injection::invisible;
 
 use crate::Refusal;
 
-const FILES: usize = 500;
+const ENTRIES: usize = 500;
 const DEPTH: usize = 6;
 const FOLDER_BYTES: u64 = 20 * 1024 * 1024;
 const TEXT_BYTES: u64 = 256 * 1024;
 const VERSION_CONTROL: &str = ".git";
+const EMOJI_FORM: char = '\u{FE0F}';
 
 pub type Files = BTreeMap<String, Hash>;
 
-pub fn list(root: &Path) -> Result<Files, Refusal> {
+pub struct Listing {
+    pub files: Files,
+    pub leaves_out_git: bool,
+}
+
+pub fn list(root: &Path) -> Result<Listing, Refusal> {
     let mut files = Files::new();
+    let mut leaves_out_git = false;
+    let mut entries = 0;
     let mut left = FOLDER_BYTES;
     let mut folders = vec![(root.to_owned(), String::new(), 1)];
     while let Some((folder, prefix, depth)) = folders.pop() {
         for entry in fs::read_dir(&folder).map_err(|e| unreadable(&prefix, &e))? {
             let entry = entry.map_err(|e| unreadable(&prefix, &e))?;
             let name = entry.file_name();
-            if name == VERSION_CONTROL {
+            if name == VERSION_CONTROL && prefix.is_empty() {
+                leaves_out_git = true;
                 continue;
             }
             let path = format!("{prefix}{}", plain(&name)?);
+            if name == VERSION_CONTROL {
+                return Err(Refusal::new(format!(
+                    "{path:?} is version control inside the skill"
+                )));
+            }
+            if entries == ENTRIES {
+                return Err(Refusal::new(format!(
+                    "it has more than {ENTRIES} files and folders"
+                )));
+            }
+            entries += 1;
             let kind = entry.file_type().map_err(|e| unreadable(&path, &e))?;
             if kind.is_symlink() {
                 return Err(Refusal::new(format!("{path:?} is a link")));
@@ -42,9 +62,6 @@ pub fn list(root: &Path) -> Result<Files, Refusal> {
             if !kind.is_file() {
                 return Err(Refusal::new(format!("{path:?} is not a plain file")));
             }
-            if files.len() == FILES {
-                return Err(Refusal::new(format!("it has more than {FILES} files")));
-            }
             let (hash, size) = hash(&entry.path(), left).map_err(|e| unreadable(&path, &e))?;
             left = left
                 .checked_sub(size)
@@ -52,7 +69,10 @@ pub fn list(root: &Path) -> Result<Files, Refusal> {
             files.insert(path, hash);
         }
     }
-    Ok(files)
+    Ok(Listing {
+        files,
+        leaves_out_git,
+    })
 }
 
 pub fn digest(files: &Files) -> String {
@@ -86,23 +106,42 @@ pub fn text(root: &Path, files: &Files, path: &str) -> Result<String, Refusal> {
         .strip_prefix('\u{FEFF}')
         .map(str::to_owned)
         .unwrap_or(text);
-    if text.chars().any(hides) {
+    if hides(&text) {
         return Err(Refusal::new(format!("{path:?} has hidden characters")));
     }
     Ok(text)
 }
 
-pub fn hides(c: char) -> bool {
-    invisible(c) || (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+pub fn hides(text: &str) -> bool {
+    let mut before = None;
+    text.chars().any(|c| {
+        let repeated = c == EMOJI_FORM && before.replace(c) == Some(c);
+        before = Some(c);
+        repeated || (unreadable_by_eye(c) && !matches!(c, '\n' | '\r' | '\t'))
+    })
+}
+
+fn unreadable_by_eye(c: char) -> bool {
+    invisible(c)
+        || c.is_control()
+        || matches!(
+            c,
+            '\u{115F}'
+                | '\u{1160}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0E}'
+                | '\u{FFA0}'
+                | '\u{E0100}'..='\u{E01EF}'
+        )
 }
 
 fn plain(name: &std::ffi::OsStr) -> Result<&str, Refusal> {
     name.to_str()
-        .filter(|name| {
-            !name
-                .chars()
-                .any(|c| invisible(c) || c.is_control() || c == '\\')
-        })
+        .filter(|name| !hides(name) && !name.chars().any(|c| c.is_control() || c == '\\'))
         .ok_or_else(|| Refusal::new(format!("{name:?} is not a plain file name")))
 }
 

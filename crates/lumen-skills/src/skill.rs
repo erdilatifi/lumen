@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::Refusal;
-use crate::folder::{self, Files};
+use crate::folder::{self, Files, Listing};
 use crate::head::{self, Wishes};
 
 const SKILL_FILE: &str = "SKILL.md";
@@ -20,6 +20,7 @@ pub struct Skill {
     instructions: String,
     files: Files,
     digest: String,
+    leaves_out_git: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -73,14 +74,20 @@ pub fn find(folder: &Path) -> Result<Found, Refusal> {
 impl Skill {
     pub fn read(folder: &Path) -> Result<Self, Refusal> {
         let unreadable = |e| Refusal::new(format!("the folder cannot be read: {e}"));
-        let root = std::path::absolute(folder).map_err(unreadable)?;
+        let root: PathBuf = std::path::absolute(folder)
+            .map_err(unreadable)?
+            .components()
+            .collect();
         if fs::symlink_metadata(&root)
             .map_err(unreadable)?
             .is_symlink()
         {
             return Err(Refusal::new("the folder is a link"));
         }
-        let files = folder::list(&root)?;
+        let Listing {
+            files,
+            leaves_out_git,
+        } = folder::list(&root)?;
         if !files.contains_key(SKILL_FILE) {
             return Err(Refusal::new("it has no file named exactly SKILL.md"));
         }
@@ -96,6 +103,7 @@ impl Skill {
             asks_for: head.allowed_tools.map(Wishes::line),
             instructions,
             files,
+            leaves_out_git,
             root,
         })
     }
@@ -136,6 +144,14 @@ impl Skill {
         self.files.keys().map(String::as_str)
     }
 
+    pub fn leaves_out_git(&self) -> bool {
+        self.leaves_out_git
+    }
+
+    pub fn preview_file(&self, path: &str) -> Result<String, Refusal> {
+        folder::text(&self.root, &self.files, path)
+    }
+
     pub fn digest(&self) -> &str {
         &self.digest
     }
@@ -151,6 +167,6 @@ impl ApprovedSkill {
     }
 
     pub fn file(&self, path: &str) -> Result<String, Refusal> {
-        folder::text(&self.0.root, &self.0.files, path)
+        self.0.preview_file(path)
     }
 }

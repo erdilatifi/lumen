@@ -11,12 +11,12 @@ Skills are folders in the open Agent Skills format: a file `SKILL.md` with a nam
 The crate `lumen-skills` reads such folders. It runs nothing and writes nothing.
 
 1. **A skill gives no rights.** `allowed-tools` is kept as text to show to the user. No type of the crate leads from it to a permission. The rules of ADR 0034 decide about every action, also when a skill asked for it. A script of a skill is a command and is asked for every time.
-2. **An approval covers the whole folder.** The digest covers the path and the content of every file. When a file changes, is added, removed or renamed, the skill is `Changed` and the user is asked again. Only an `ApprovedSkill` gives out files for the model. `.git` is left out: it is neither part of the digest nor of the files.
+2. **An approval covers the whole folder.** The digest covers the path and the content of every file. When a file changes, is added, removed or renamed, the skill is `Changed` and the user is asked again. Only an `ApprovedSkill` gives out files for the model. Before the approval the same files can be read for showing them to the user. A `.git` directly in the skill folder is left out: it is neither part of the digest nor of the files, and the screen says so. A `.git` deeper down is refused. A script is only run when it is one of the files of the skill.
 3. **A file is checked again when it is read.** Its content must still be what was approved. Only files found while reading the folder can be asked for, so a path such as `../secret.txt` leads nowhere.
 4. **Links are refused**, the folder itself included. They could lead out of the folder and change without the folder changing.
-5. **What the user cannot see is refused:** characters that hide or reorder text and control characters, in names, in the description part, in the instructions and in every text given to the model.
+5. **What the user cannot see is refused:** characters that hide or reorder text, characters that show nothing (blank letters, line and paragraph separators, variation selectors; one U+FE0F stays for emoji) and control characters, in names, in the description part, in the instructions and in every text given to the model.
 6. **The format is read strictly.** The name has only `a-z`, `0-9` and single hyphens and is the name of the folder. Fields that the format does not know are ignored. A refused skill is shown with the reason and does not hide the others.
-7. **Everything has a limit:** 200 skills in a folder; 500 files, 6 levels and 20 MB for one skill; 256 KB for one text.
+7. **Everything has a limit:** 200 skills in a folder; 500 files and folders, 6 levels and 20 MB for one skill; 256 KB for one text.
 
 ## Alternatives
 
