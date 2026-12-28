@@ -825,7 +825,7 @@ async fn a_secret_in_an_address_is_shown_but_never_written_to_the_database() {
         agent = agent.restarted();
         for file in std::fs::read_dir(agent.dir.path()).unwrap() {
             let path = file.unwrap().path();
-            if path.extension().is_some_and(|kind| kind == "db-shm") {
+            if path.is_dir() || path.extension().is_some_and(|kind| kind == "db-shm") {
                 continue;
             }
             let bytes = std::fs::read(&path).unwrap();
