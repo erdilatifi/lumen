@@ -21,6 +21,7 @@ const fact = (id: string, more: Partial<Fact> = {}): Fact => ({
   created_by: "owner",
   created_at: 1,
   updated_at: 1,
+  local_only: false,
   ...more,
 });
 const projects = [

@@ -18,6 +18,7 @@ test.beforeEach(async () => {
     created_by: "owner",
     created_at: 1,
     updated_at: 1,
+    local_only: n % 2 === 1,
   }));
   local = await startLocalServer(({ method, path, body }) => {
     if (path === "/v1/projects" || path === "/v1/conversations") return { json: [] };
