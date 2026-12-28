@@ -567,6 +567,8 @@ impl Engine {
         Ok(Draft {
             kind,
             content: with_sources(&text, &material.passages, &mut notes),
+            checked: OutputCheck::NotChecked,
+            policy: material.policy,
             notes,
         })
     }
