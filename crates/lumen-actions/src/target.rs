@@ -100,29 +100,6 @@ fn without_secrets(mut url: Url) -> String {
     url.into()
 }
 
-fn before_details(address: &str) -> &str {
-    let start = usize::from(address.starts_with('#'));
-    match address[start..].find(['?', '#']) {
-        Some(end) => &address[..start + end],
-        None => address,
-    }
-}
-
-fn without_login(address: &str) -> String {
-    let host = address
-        .find("//")
-        .filter(|at| *at == 0 || address[..*at].ends_with(':'))
-        .map_or(0, |at| at + 2);
-    let (scheme, rest) = address.split_at(host);
-    let end = rest.find('/').unwrap_or(rest.len());
-    match rest[..end].rfind('@') {
-        Some(at) if host > 0 || (rest[..at].contains(':') && !rest.starts_with("mailto:")) => {
-            format!("{scheme}{}", &rest[at + 1..])
-        }
-        _ => address.to_string(),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Project(ProjectPath),
@@ -162,7 +139,7 @@ impl Target {
             Target::Web(address) => address.recorded(),
             Target::Service { name, address } => match Url::parse(address) {
                 Ok(url) if url.has_host() => format!("{name}: {}", without_secrets(url)),
-                _ => format!("{name}: {}", without_login(before_details(address))),
+                _ => format!("{name}: address not readable"),
             },
             Target::Project(_)
             | Target::ProjectMove { .. }
@@ -337,26 +314,22 @@ mod tests {
             let recorded = service(address).recorded();
             assert_eq!(recorded, "files: https://a.example/x", "{address}");
         }
-        for (address, recorded) in [
-            ("mailto:ann@a.example?body=s3cret", "mailto:ann@a.example"),
-            ("ann@a.example", "ann@a.example"),
-            ("#general", "#general"),
-            ("#general?key=s3cret", "#general"),
-            ("files.example/x?token=s3cret", "files.example/x"),
-            ("files.example/x#s3cret", "files.example/x"),
-            ("?token=s3cret", ""),
-            ("//ann:s3cret@files.example/x", "//files.example/x"),
-            ("//s3cret@files.example/x@y", "//files.example/x@y"),
-            (
-                "https://ann:s3cret@files example/x",
-                "https://files example/x",
-            ),
-            ("ann:s3cret@files.example/x", "files.example/x"),
-            ("ann:s3cret@files.example/x//y", "files.example/x//y"),
-            ("files.example/ann@a.example", "files.example/ann@a.example"),
+        for address in [
+            "",
+            "#general?key=s3cret",
+            "?token=s3cret",
+            "mailto:ann@a.example?body=s3cret",
+            "files.example/x?token=s3cret",
+            "//ann:s3cret@files.example/x",
+            "ann:s3cret@files.example/x",
+            "https://ann:s3cret@files example/x",
+            "https://ann:p/w@files.example/x",
+            "//ann:p/w@files.example/x",
+            "ann:p/w@files.example/x",
+            "s3cret@files.example/x",
         ] {
-            let expected = format!("files: {recorded}");
-            assert_eq!(service(address).recorded(), expected);
+            let recorded = service(address).recorded();
+            assert_eq!(recorded, "files: address not readable", "{address}");
         }
     }
 

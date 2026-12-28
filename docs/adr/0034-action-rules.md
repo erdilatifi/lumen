@@ -48,7 +48,7 @@ The rules hold only if the caller does its part:
 - it shows the target and the content from the question, and for a change a preview, before it takes a yes;
 - it runs the action from the permit and nothing else;
 - it calls `outcome_is_unknown` when an action was cut off, and again after a restart from the records;
-- it stores the recorded form of a target, which has no login, query or fragment of an address, and never the text a tool returned. The question still shows the target in full, without the login.
+- it stores the recorded form of a target, which has no login, query or fragment of an address (of an address that cannot be read as a web address with a host, nothing is stored but the name of the service and a note), and never the text a tool returned. The question still shows the target in full, without the login.
 
 Known limits:
 
