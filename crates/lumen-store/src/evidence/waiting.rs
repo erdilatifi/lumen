@@ -5,7 +5,7 @@ use crate::meta::{Store, collect, db};
 
 const HAS_A_PRESENT_DOCUMENT: &str = "EXISTS (SELECT 1 FROM claim_evidence e
     JOIN spans s ON s.id = e.span_id JOIN documents p ON p.id = s.document_id
-    WHERE e.claim_id = v.claim_id AND p.removed_at IS NULL)";
+    WHERE e.claim_id = v.claim_id AND s.workspace_id = ?1 AND p.removed_at IS NULL)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingDocument {

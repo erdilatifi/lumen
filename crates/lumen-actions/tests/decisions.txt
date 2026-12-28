@@ -251,3 +251,21 @@ undoable - project text preview:new
 undoable - web text irreversible:always
 irreversible - service text irreversible:always
 unset - service text irreversible:no-class
+
+unset - service unknown irreversible:unknown
+read-inside - project unknown allowed:inside
+read-outside - project unknown outside:unknown
+read-outside - web unknown outside:unknown
+read-outside - file unknown outside:unknown
+read-outside - service unknown outside:unknown
+undoable - project unknown preview:unknown
+undoable - move unknown preview:unknown
+undoable - web unknown irreversible:unknown
+irreversible - service unknown irreversible:unknown
+read-outside - web task-place-then-unknown outside:unknown
+read-outside - web project-place-then-unknown outside:unknown
+read-outside - service task-place-then-unknown outside:unknown
+undoable - project task-changes-then-unknown preview:unknown
+undoable - move task-changes-then-unknown preview:unknown
+irreversible - service once-then-unknown allowed:once
+undoable - project once-then-unknown allowed:once
