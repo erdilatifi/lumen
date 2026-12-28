@@ -26,6 +26,7 @@ use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 use crate::secrets::Secrets;
+use crate::sign_in::SignIns;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -61,6 +62,7 @@ pub struct Engine {
     pub start_secret: std::sync::OnceLock<StartSecret>,
     pub secrets: std::sync::OnceLock<Secrets>,
     pub(crate) connecting: Mutex<()>,
+    pub(crate) sign_ins: SignIns,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
 }
@@ -105,6 +107,7 @@ impl Engine {
             start_secret: std::sync::OnceLock::new(),
             secrets: std::sync::OnceLock::new(),
             connecting: Default::default(),
+            sign_ins: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
         }))

@@ -6,8 +6,8 @@ use lumen_actions::Class;
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_mcp_client::{
-    Address, Approval, Connection, Definition, Dropped, Fault, Limits, Listing, Program, Reach,
-    Route, ServerName, Standing,
+    Address, Approval, Connection, Definition, Dropped, Fault, Grant, Limits, Listing, Program,
+    Reach, Route, ServerName, Standing,
 };
 use lumen_store::{LOCAL_WORKSPACE, ToolRoute, ToolServer};
 use reqwest::Url;
@@ -18,11 +18,11 @@ use crate::connections::{refuse_key_in, refuse_key_like};
 use crate::engine::Engine;
 use crate::proxy::upstream::is_loopback;
 use crate::secrets::Secret;
+use crate::sign_in::WebKey;
 
 const SHORTEST_KEY: usize = 8;
 const KEY_IN_TEXT: &str =
     "a key may be entered only in its own field, not in the name, the address or the command";
-const KEY_GONE: &str = "Lumen has no key for this tool server any more. Enter it again.";
 const KEY_KEPT: &str = "The tool server is removed, but its key could not be deleted from the keychain of this computer.";
 
 pub enum ToolSecret {
@@ -55,7 +55,7 @@ pub enum Look {
     SignInNeeded,
 }
 
-fn at_this_computer(caller: &Caller) -> Result<()> {
+pub(crate) fn at_this_computer(caller: &Caller) -> Result<()> {
     if *caller != Caller::Owner {
         return Err(Error::Forbidden(
             "only the owner at this computer may change or start tool servers".into(),
@@ -130,6 +130,9 @@ fn as_entry(route: &ToolRoute, secret: ToolSecret) -> Result<Option<Secret>> {
             Secret::new(Zeroizing::new(text).as_str()).map(Some)
         }
         (ToolRoute::PublicWeb { .. } | ToolRoute::LocalWeb { .. }, ToolSecret::Key(key)) => {
+            if Grant::from_kept(key.expose()).is_some() {
+                return Err(Error::Invalid("this is not a key of a tool server".into()));
+            }
             Ok(Some(key))
         }
         (ToolRoute::Program { .. }, ToolSecret::Key(_)) => Err(Error::Invalid(
@@ -160,7 +163,12 @@ pub fn allowed_by(policy: LlmPolicy, route: &ToolRoute) -> bool {
     }
 }
 
-async fn listed(name: ServerName, route: Route) -> std::result::Result<Listing, Fault> {
+pub(crate) fn server_name(server: &ToolServer) -> Result<ServerName> {
+    ServerName::new(&server.name)
+        .ok_or_else(|| Error::Storage("the name of a tool server is damaged".into()))
+}
+
+pub(crate) async fn listed(name: ServerName, route: Route) -> std::result::Result<Listing, Fault> {
     let connection = Connection::open(name, route, Limits::default()).await?;
     let listing = connection.tools().await;
     connection.close().await;
@@ -168,7 +176,7 @@ async fn listed(name: ServerName, route: Route) -> std::result::Result<Listing, 
 }
 
 impl Engine {
-    fn saved_server(&self, id: &str) -> Result<ToolServer> {
+    pub(crate) fn saved_server(&self, id: &str) -> Result<ToolServer> {
         self.store
             .tool_server(LOCAL_WORKSPACE, id)?
             .ok_or_else(|| Error::NotFound(format!("tool server '{id}'")))
@@ -237,6 +245,8 @@ impl Engine {
         secret: Option<ToolSecret>,
     ) -> Result<SavedServer> {
         at_this_computer(caller)?;
+        let held = self.sign_ins.held(id);
+        let _held = held.lock().await;
         let saved = self.saved_server(id)?;
         refuse_key_in_text(&saved.name, &saved.route, secret.as_ref())?;
         let entry = match secret {
@@ -270,51 +280,77 @@ impl Engine {
         at_this_computer(caller)?;
         let saved = self.saved_server(id)?;
         let secret_ref = self.store.delete_tool_server(LOCAL_WORKSPACE, id)?;
+        self.sign_ins.forget(id);
         self.drop_tool_home(&saved);
         Ok(self.drop_key(secret_ref).await.map(|_| KEY_KEPT))
     }
 
-    async fn tool_route(self: &Arc<Self>, server: &ToolServer) -> Result<Route> {
-        let entry = match server.secret_ref.clone() {
-            None => None,
-            Some(name) => Some(
-                self.with_secrets(move |s| s.read(&name))
-                    .await?
-                    .ok_or_else(|| Error::Invalid(KEY_GONE.into()))?,
-            ),
+    async fn tool_route(
+        self: &Arc<Self>,
+        server: &ToolServer,
+        refused: Option<String>,
+    ) -> Result<Option<Route>> {
+        let address = |url: &str, reach| Address {
+            url: url.to_owned(),
+            token: None,
+            reach,
         };
-        let address = |url: &str, reach| {
-            Route::Web(Address {
-                url: url.to_owned(),
-                token: entry.as_ref().map(|key| key.expose().to_owned()),
-                reach,
-            })
-        };
-        Ok(match &server.route {
-            ToolRoute::Program { command } => Route::Program(Program {
-                argv: command.clone(),
-                secrets: variables(entry.as_ref())?,
-                home: self.tool_home(server),
-            }),
+        let address = match &server.route {
+            ToolRoute::Program { command } => {
+                let entry = self.kept_secret(server).await?;
+                return Ok(Some(Route::Program(Program {
+                    argv: command.clone(),
+                    secrets: variables(entry.as_ref())?,
+                    home: self.tool_home(server),
+                })));
+            }
             ToolRoute::PublicWeb { url } => address(url, Reach::Public),
             ToolRoute::LocalWeb { url } => address(url, Reach::ThisComputer),
+        };
+        let (engine, id) = (self.clone(), server.id.clone());
+        let key = tokio::spawn(async move { engine.web_key(&id, refused).await })
+            .await
+            .map_err(|_| Error::Storage("the key of a tool server could not be used".into()))??;
+        Ok(match key {
+            WebKey::SignInNeeded => None,
+            WebKey::Nothing => Some(Route::Web(address)),
+            WebKey::Key(token) => Some(Route::Web(Address {
+                token: Some(token),
+                ..address
+            })),
         })
+    }
+
+    async fn list_of(self: &Arc<Self>, server: &ToolServer) -> Result<Option<Listing>> {
+        let mut refused = None;
+        loop {
+            let Some(route) = self.tool_route(server, refused.clone()).await? else {
+                return Ok(None);
+            };
+            let used = match &route {
+                Route::Web(address) => address.token.clone(),
+                Route::Program(_) => None,
+            };
+            match listed(server_name(server)?, route).await {
+                Ok(listing) => return Ok(Some(listing)),
+                Err(Fault::SignInNeeded(_)) if refused.is_none() && used.is_some() => {
+                    refused = used;
+                }
+                Err(Fault::SignInNeeded(_)) => return Ok(None),
+                Err(fault) => return Err(Error::Upstream(fault.to_string())),
+            }
+        }
     }
 
     pub async fn look_at_tools(self: &Arc<Self>, caller: &Caller, id: &str) -> Result<Look> {
         at_this_computer(caller)?;
         let server = self.saved_server(id)?;
-        let name = ServerName::new(&server.name)
-            .ok_or_else(|| Error::Storage("the name of a tool server is damaged".into()))?;
-        let route = self.tool_route(&server).await?;
-        let listing = listed(name, route).await;
+        let listing = self.list_of(&server).await;
         if self.store.tool_server(LOCAL_WORKSPACE, id)?.is_none() {
             self.drop_tool_home(&server);
         }
-        let listing = match listing {
-            Ok(listing) => listing,
-            Err(Fault::SignInNeeded(_)) => return Ok(Look::SignInNeeded),
-            Err(fault) => return Err(Error::Upstream(fault.to_string())),
+        let Some(listing) = listing? else {
+            return Ok(Look::SignInNeeded);
         };
         let mut approvals: BTreeMap<String, Approval> = self
             .store

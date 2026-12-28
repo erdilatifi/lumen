@@ -60,6 +60,8 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/system` | Hardware, the active profile, runtime threads and the quality settings it picked. |
 | `GET, POST /v1/connections`, `PATCH, DELETE /v1/connections/{id}`, `POST /v1/connections/{id}/test` | Connections to model providers ([below](#connections)). Owner or an admin key in group `*`. |
 | `GET /v1/projects/{id}/connections` | The connections that can be the default of a project: `id`, `label`, `provider`, `model`, `local` and `status`, without the address. A `local_only` or `ask_each_time` project gets no online one and a `no_llm` project gets none. A caller sees only connections and projects it created, or all of them with group `*`; any other project is a 404. |
+| `GET, POST /v1/tool-servers`, `PATCH, DELETE /v1/tool-servers/{id}`, `PUT …/key`, `POST …/look`, `GET, POST …/sign-in`, `PUT, DELETE …/tools/{tool}` | Servers with tools of others, over the Model Context Protocol ([below](#tool-servers)). Only the owner at this computer; an admin key in group `*` can list them and nothing more. |
+| `GET /v1/projects/{id}/tool-servers`, `PUT, DELETE /v1/projects/{id}/tool-servers/{server}` | The tool servers of a project. `allowed` is false when the rules of the project do not permit the server. Only the owner at this computer changes them. |
 | `GET /v1/projects/{id}/models` | The models a project may use, in the order they are tried: `provider` (the value for `provider` in a query), `name`, `model` and `local`. A `local_only` or `ask_each_time` project gets no online model. Owner or an admin key in group `*`. |
 | `GET /v1/local-servers` | Model servers running on this computer, found on request: Ollama (port 11434), LM Studio (1234), llama.cpp or LocalAI (8080), vLLM (8000), Jan (1337) and GPT4All (4891). Each entry has `name`, `base_url` and `models`. The name is the usual owner of the port. Lumen asks `/v1/models` on `127.0.0.1` only, follows no redirect and changes no setting. Owner or an admin key in group `*`. |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible endpoints. |
@@ -152,6 +154,22 @@ The model is tested before the answer comes back. `status` is `working` or `fail
 `PATCH` changes `label`, `model` or `key`. A new model or key is tested first and saved only when it can answer. Otherwise the request is refused with `400`, the reason is in `detail`, and the connection keeps its old key and model. The answer is `409` when another request changed the connection during the test. To change the address, add a new connection. An answer that is running when its connection is changed or removed is finished with the old one.
 
 A connection is refused with `400` when its address is inside a private network or an online address does not start with `https://`, and with `403` when somebody other than the owner connects a server on this computer. Text that looks like a key is refused with `400` in every field but `key`.
+
+### Tool servers
+
+A tool server is a program on this computer (`"route": "program"` with `command`), or a server at an address on the internet (`public_web`) or on this computer (`local_web`), both with `url`. A program is not kept in a sandbox: it can do what your account can do. The agent does not use these servers yet.
+
+```
+curl http://127.0.0.1:7700/v1/tool-servers \
+  -H 'content-type: application/json' \
+  -d '{"name": "notes", "route": "local_web", "url": "http://127.0.0.1:9000/mcp"}'
+```
+
+A web server can have a `key`, a program can have `variables`, which are its only secrets. `PUT …/key` replaces them, and an empty body removes them. No route returns them. A new server is off and in no project; `PATCH` with `{"enabled": true}` turns it on.
+
+`POST …/look` starts or asks the server once and lists its tools. `standing` is `new`, `changed` or `approved`, and `dropped` names the tools that were left out and why. `PUT …/tools/{tool}` with the `digest` from that list approves this exact definition. `class` can be `read_outside`, `undoable` or `irreversible`; without it the tool counts as irreversible. Any change by the maker asks again.
+
+When `sign_in_needed` is true, `POST …/sign-in` with `{}` answers with the `host` that will ask for the sign-in, the `rights` it will be asked for, and the `page` to open in the browser. Without a `page` that host does not register programs by itself: send `client_id`, and `client_secret` if you got one there. `GET …/sign-in` tells whether it is `waiting`, `done` or `failed`. A sign-in waits for 10 minutes, and a new one takes the place of an open one.
 
 ### No model connected
 

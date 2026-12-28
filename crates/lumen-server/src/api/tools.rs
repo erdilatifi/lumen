@@ -19,6 +19,7 @@ use super::routes::owner_only;
 use crate::access::Caller;
 use crate::engine::Engine;
 use crate::secrets::Secret;
+use crate::sign_in::{OwnClient, SignInState};
 use crate::tools::{Look, SavedServer, SeenTool, ToolSecret, ToolServerInput, allowed_by};
 
 type S = State<Arc<Engine>>;
@@ -83,6 +84,36 @@ pub struct ToolSecretBody {
 pub struct ToolApprovalBody {
     pub digest: String,
     pub class: Option<ToolClass>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ToolSignInBody {
+    pub client_id: Option<String>,
+    #[schema(write_only)]
+    pub client_secret: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ToolSignInPage {
+    pub host: String,
+    pub rights: Vec<String>,
+    pub page: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolSignInState {
+    NotStarted,
+    Waiting,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ToolSignIn {
+    pub state: ToolSignInState,
+    pub notice: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -357,6 +388,53 @@ pub async fn look_at_tools(
             dropped: left_out.into_iter().map(dropped).collect(),
         },
     }))
+}
+
+#[utoipa::path(post, path = "/v1/tool-servers/{id}/sign-in", params(("id" = String, Path)), request_body = ToolSignInBody,
+    responses((status = 200, description = "where the sign-in happens and what it allows; page is missing when the sign-in server wants a client that you registered there yourself", body = ToolSignInPage),
+        (status = 400, body = super::error::Problem), (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem), (status = 502, body = super::error::Problem)))]
+pub async fn begin_tool_sign_in(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    body: Result<Json<ToolSignInBody>, JsonRejection>,
+) -> ApiResult<Json<ToolSignInPage>> {
+    owner_only(&caller)?;
+    let body = read(body, "the sign-in")?;
+    let own = match (filled(body.client_id), secret(body.client_secret)?) {
+        (Some(id), secret) => Some(OwnClient { id, secret }),
+        (None, None) => None,
+        (None, Some(_)) => {
+            return Err(Error::Invalid("a client secret needs its client id".into()).into());
+        }
+    };
+    let start = to_the_end(
+        async move { e.begin_sign_in(&caller, &id, own).await },
+        "the sign-in",
+    )
+    .await?;
+    Ok(Json(ToolSignInPage {
+        host: start.host,
+        rights: start.rights,
+        page: start.page,
+    }))
+}
+
+#[utoipa::path(get, path = "/v1/tool-servers/{id}/sign-in", params(("id" = String, Path)),
+    responses((status = 200, body = ToolSignIn), (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem)))]
+pub async fn tool_sign_in(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ToolSignIn>> {
+    owner_only(&caller)?;
+    let (state, notice) = match e.sign_in_state(&caller, &id)? {
+        None => (ToolSignInState::NotStarted, None),
+        Some(SignInState::Waiting) => (ToolSignInState::Waiting, None),
+        Some(SignInState::Done(notice)) => (ToolSignInState::Done, notice.map(String::from)),
+        Some(SignInState::Failed(why)) => (ToolSignInState::Failed, Some(why)),
+    };
+    Ok(Json(ToolSignIn { state, notice }))
 }
 
 #[utoipa::path(put, path = "/v1/tool-servers/{id}/tools/{tool}", params(("id" = String, Path), ("tool" = String, Path)), request_body = ToolApprovalBody,

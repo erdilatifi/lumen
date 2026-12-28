@@ -1,3 +1,4 @@
+mod sign_in;
 mod stub;
 
 use std::io::{BufRead, Write};
@@ -193,6 +194,20 @@ async fn a_server_that_fails_or_asks_for_a_sign_in_is_told_apart() {
 }
 
 #[tokio::test]
+async fn a_server_that_never_answers_is_given_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path(), false);
+    let (maker, url) = ToolMaker::start("honest").await;
+    let made = add_web(&engine, &url).await;
+    look(&engine, &made).await;
+    maker.becomes("hangs");
+    tokio::time::pause();
+    let looked = format!("{}/look", path(&made));
+    let (status, said) = send(&engine, "POST", &looked, "", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{said}");
+}
+
+#[tokio::test]
 async fn a_program_gets_its_keys_and_its_own_folder_that_goes_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let engine = open(dir.path(), false);
@@ -279,6 +294,8 @@ async fn nobody_but_the_owner_at_this_computer_changes_or_starts_a_server() {
         ("PATCH", &one, r#"{"enabled": true}"#),
         ("PUT", &format!("{one}/key"), "{}"),
         ("POST", &format!("{one}/look"), ""),
+        ("POST", &format!("{one}/sign-in"), "{}"),
+        ("GET", &format!("{one}/sign-in"), ""),
         ("PUT", &format!("{one}/tools/read"), &yes),
         ("DELETE", &format!("{one}/tools/read"), ""),
         ("PUT", &linked, ""),

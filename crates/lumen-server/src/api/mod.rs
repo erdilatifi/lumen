@@ -59,6 +59,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         tools::remove_tool_server,
         tools::replace_tool_key,
         tools::look_at_tools,
+        tools::begin_tool_sign_in,
+        tools::tool_sign_in,
         tools::approve_tool,
         tools::withdraw_tool,
         tools::project_tool_servers,
@@ -419,6 +421,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/tool-servers/{id}/look", post(tools::look_at_tools))
         .route(
+            "/v1/tool-servers/{id}/sign-in",
+            get(tools::tool_sign_in).post(tools::begin_tool_sign_in),
+        )
+        .route(
             "/v1/tool-servers/{id}/tools/{tool}",
             axum::routing::put(tools::approve_tool).delete(tools::withdraw_tool),
         )
@@ -512,6 +518,7 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     crate::connections::spawn(engine.clone());
+    tokio::task::spawn_blocking(lumen_process::stop_leftovers);
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
