@@ -38,3 +38,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0032 | [A checked sentence is linked to places in the documents, and a changed place makes it unchecked](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0032-evidence-core.md) |
 | 0034 | [The model proposes an action, fixed rules decide](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0034-action-rules.md) |
 | 0036 | [What is prepared for teams, and what is not built](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0036-team-boundary.md) |
+| 0038 | [A skill is text the user approved, and it gives no rights](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0038-skills.md) |
