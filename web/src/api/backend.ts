@@ -50,6 +50,9 @@ import type {
   TraceRecord,
   TraceSummary,
   UpdateProject,
+  AnswerChanges,
+  AnswerLineage,
+  AppEvent,
 } from "./types";
 
 export const FOLDER_FILES = 50;
@@ -131,6 +134,9 @@ export interface Backend {
   certifyItems(reviewer: string): Promise<Assignment>;
   saveLabels(labels: Labels): Promise<void>;
   claimRefs(traceId: string): Promise<ClaimRef[]>;
+  lineage(answerId: string): Promise<AnswerLineage>;
+  answerChanges(): Promise<AnswerChanges[]>;
+  events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
@@ -300,6 +306,15 @@ export class LiveBackend implements Backend {
   cancelRestore = () => this.request<undefined>("DELETE", "/v1/backup/restore");
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
+  lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
+  answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
+
+  async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
+    const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
+    if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
+    yield* readSse<AppEvent>(response.body, signal);
+  }
+
   judgeClaim = (claimId: string, body: InlineJudgementBody) =>
     this.request<InlineJudgementResult>("POST", `/v1/claims/${claimId}/judgements`, body);
   reviewNext = () => this.request<ReviewNext>("GET", "/v1/review/next");
@@ -618,6 +633,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   claimRefs = async () => [] as ClaimRef[];
+  lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
+  answerChanges = async () => [] as AnswerChanges[];
+  async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {
     throw new ReadOnlyError();
   };

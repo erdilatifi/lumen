@@ -429,7 +429,7 @@ async fn mcp_tools_answer_with_spans() {
         Some(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })),
     )
     .await;
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 7);
     let (_, found) = call_json(
         &engine,
         "POST",

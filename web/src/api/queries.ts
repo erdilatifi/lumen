@@ -35,6 +35,8 @@ export const keys = {
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
+  lineage: (answer: string) => ["lineage", answer] as const,
+  answerChanges: ["answer-changes"] as const,
   reviewNext: ["review-next"] as const,
   shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
@@ -152,6 +154,17 @@ export const useClaimRefs = (traceId?: string | null) =>
     enabled: !!traceId && backend().mode === "live",
     refetchInterval: (query) => (query.state.data?.length ? false : 1500),
   });
+
+export const useLineage = (answerId?: string | null) =>
+  useQuery({
+    queryKey: keys.lineage(answerId ?? ""),
+    queryFn: () => backend().lineage(answerId!),
+    enabled: !!answerId && backend().mode === "live",
+    staleTime: 0,
+  });
+
+export const useAnswerChanges = () =>
+  useQuery({ queryKey: keys.answerChanges, queryFn: () => backend().answerChanges(), enabled: backend().mode === "live" });
 
 export const useReviewNext = () =>
   useQuery({ queryKey: keys.reviewNext, queryFn: () => backend().reviewNext(), staleTime: Infinity, retry: false });

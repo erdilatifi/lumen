@@ -6,6 +6,7 @@ import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useLiveChanges } from "@/lib/use-live-changes";
 import { cn, docsLabel, policyName } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
@@ -219,6 +220,7 @@ export function Shell() {
   const theme = useApp((s) => s.theme);
   const active = useActiveScreen();
   useEffect(() => applyTheme(theme), [theme]);
+  useLiveChanges();
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
