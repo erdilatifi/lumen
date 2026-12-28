@@ -23,6 +23,10 @@ fn beat() -> ! {
     }
 }
 
+fn beating(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|file| file.len() > 0)
+}
+
 fn start_child(mut command: std::process::Command) {
     let child = command
         .args(["program", "--exact", "--nocapture"])
@@ -31,7 +35,7 @@ fn start_child(mut command: std::process::Command) {
         .spawn()
         .unwrap();
     let path = std::env::var_os(BEAT).unwrap();
-    while !Path::new(&path).exists() {
+    while !beating(Path::new(&path)) {
         std::thread::sleep(Duration::from_millis(5));
     }
     std::mem::forget(child);
@@ -149,7 +153,7 @@ async fn a_stopped_run_ends_with_its_child_programs() {
     let runs = Runs::new(dir.path().join("runs"));
     let beat = dir.path().join("beat");
     let stop = async {
-        while !beat.exists() {
+        while !beating(&beat) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
@@ -172,7 +176,7 @@ async fn an_abandoned_run_ends_with_its_child_programs() {
     let command = command("parent that waits", dir.path());
     let run = runs.run(&command, limits(LONG), std::future::pending());
     let started = async {
-        while !dir.path().join("beat").exists() {
+        while !beating(&dir.path().join("beat")) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };

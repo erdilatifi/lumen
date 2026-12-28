@@ -41,8 +41,8 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
-    VerdictState,
+    CheckResult, CheckedBy, EvidenceRole, OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent,
+    VerdictReason, VerdictState,
 };
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,

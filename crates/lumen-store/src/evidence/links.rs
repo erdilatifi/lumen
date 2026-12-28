@@ -13,7 +13,7 @@ use super::{
     mark_dirty,
 };
 use crate::learning::{ClaimEvidence, ClaimRecord, hash};
-use crate::meta::db;
+use crate::meta::{db, readable};
 
 struct Text {
     text: String,
@@ -59,16 +59,13 @@ impl Texts<'_> {
         let text = match self.read.entry((document.to_string(), revision)) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(new) => new.insert(
-                self.conn
-                    .query_row(
+                readable(self.conn.query_row(
                         "SELECT CASE WHEN d.revision = ?3 THEN d.text ELSE r.text END FROM documents d
                          LEFT JOIN document_revisions r ON r.document_id = d.id AND r.revision = ?3
                          WHERE d.id = ?1 AND d.collection_id = ?2 AND (d.revision = ?3 OR r.text IS NOT NULL)",
                         params![document, collection, revision],
                         |r| r.get::<_, String>(0),
-                    )
-                    .optional()
-                    .map_err(db)?
+                    ))?
                     .map(|text| Text {
                         map: CharMap::new(&text),
                         text,
@@ -221,4 +218,4 @@ fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
