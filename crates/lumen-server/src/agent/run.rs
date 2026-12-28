@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use futures::StreamExt;
-use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, Task};
+use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, RecordKey, Task};
 use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{
     CUT_AT_LIMIT, ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools,
@@ -308,7 +308,14 @@ impl<'a> Run<'a> {
         action: Action,
     ) -> Flow<(ActionState, String)> {
         let fingerprint = action.fingerprint();
-        let mut tracked = Tracked::add(self.agent, &self.job, &action, tool.brings_outside_text())?;
+        let key = tokio::select! {
+            biased;
+            () = self.job.stop.pressed() => return Err(Halt::End(Ending::Stopped)),
+            () = sleep_until(self.deadline) => return Err(Halt::End(Ending::TimeLimit)),
+            key = self.agent.record_key() => key,
+        };
+        let outside = tool.brings_outside_text();
+        let mut tracked = Tracked::add(self.agent, &self.job, &action, outside, key)?;
         self.actions.push(tracked.record.id.clone());
 
         let verdict = if self.refused.contains(&fingerprint) {
@@ -494,6 +501,7 @@ impl<'a> Tracked<'a> {
         job: &Job,
         action: &Action,
         brings_outside_text: bool,
+        key: Option<&RecordKey>,
     ) -> Result<Self> {
         let record = agent.store.add_action(
             &agent.workspace,
@@ -501,7 +509,7 @@ impl<'a> Tracked<'a> {
             action,
             brings_outside_text,
             &job.asked_by,
-            agent.record_key(),
+            key,
         )?;
         let events = job.events.clone();
         let _ = events.send(Event::Action(record.clone()));

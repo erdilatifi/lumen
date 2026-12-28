@@ -17,6 +17,7 @@ use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Recor
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ActionRecord, ActionState, Store};
 use tokio::sync::oneshot;
+use tokio::task::spawn_blocking;
 
 use crate::secrets::Secrets;
 
@@ -58,7 +59,7 @@ pub struct Agent {
     store: Arc<Store>,
     workspace: String,
     secrets: Arc<Secrets>,
-    record_key: OnceLock<Option<RecordKey>>,
+    record_key: Arc<OnceLock<Option<RecordKey>>>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -74,7 +75,7 @@ impl Agent {
             store,
             workspace: workspace.into(),
             secrets,
-            record_key: OnceLock::new(),
+            record_key: Arc::default(),
             waiting: Mutex::default(),
             running: Mutex::default(),
         }
@@ -121,19 +122,19 @@ impl Agent {
             .map_err(|_| gone())
     }
 
-    fn record_key(&self) -> Option<&RecordKey> {
-        let find = || match record_key::record_key(&self.store, &self.secrets) {
-            Ok(Some(key)) => Some(key),
-            Ok(None) => {
-                tracing::warn!("actions are recorded without a hash: there is no keychain");
-                None
+    async fn record_key(&self) -> Option<&RecordKey> {
+        if self.record_key.get().is_none() {
+            let store = Arc::clone(&self.store);
+            let secrets = Arc::clone(&self.secrets);
+            let found = Arc::clone(&self.record_key);
+            let finding = spawn_blocking(move || {
+                found.get_or_init(|| find_record_key(&store, &secrets));
+            });
+            if let Err(e) = finding.await {
+                tracing::warn!("this action is recorded without a hash: {e}");
             }
-            Err(e) => {
-                tracing::warn!("actions are recorded without a hash: {e}");
-                None
-            }
-        };
-        self.record_key.get_or_init(find).as_ref()
+        }
+        self.record_key.get()?.as_ref()
     }
 
     fn recall(&self, task: &Task) -> Result<()> {
@@ -148,6 +149,20 @@ impl Agent {
             }
         }
         Ok(())
+    }
+}
+
+fn find_record_key(store: &Store, secrets: &Secrets) -> Option<RecordKey> {
+    match record_key::record_key(store, secrets) {
+        Ok(Some(key)) => Some(key),
+        Ok(None) => {
+            tracing::warn!("actions are recorded without a hash: there is no keychain");
+            None
+        }
+        Err(e) => {
+            tracing::warn!("actions are recorded without a hash: {e}");
+            None
+        }
     }
 }
 

@@ -306,6 +306,24 @@ impl SecretStore for SharedKeychain {
     }
 }
 
+struct LockedKeychain(Arc<Notify>);
+
+impl SecretStore for LockedKeychain {
+    fn save(&self, _: &SecretRef, _: &Secret) -> Result<()> {
+        self.0.notify_one();
+        std::thread::sleep(BLOCKED);
+        Err(Error::Invalid("the keychain stayed locked".into()))
+    }
+
+    fn read(&self, _: &SecretRef) -> Result<Option<Secret>> {
+        Ok(None)
+    }
+
+    fn remove(&self, _: &SecretRef) -> Result<bool> {
+        Ok(false)
+    }
+}
+
 struct OpenAgent {
     agent: Agent,
     dir: tempfile::TempDir,
@@ -464,6 +482,26 @@ async fn an_approved_action_is_recorded_with_a_keyed_hash_or_without_one() {
     assert!(hashes[0].is_some() && hashes[1].is_some());
     assert_ne!(hashes[0], hashes[1]);
     assert_eq!(hashes[2], None);
+}
+
+#[tokio::test]
+async fn stop_works_at_once_while_the_keychain_is_locked() {
+    let asked = Arc::new(Notify::new());
+    let secrets = Secrets::with_keychain(Box::new(LockedKeychain(Arc::clone(&asked))));
+    let agent = OpenAgent::with_secrets(tempfile::tempdir().unwrap(), secrets);
+    let mail = Fake::mail(Behaviour::Works);
+    let script = Script::new(vec![calls("", &[("send_mail", ANN)])]);
+    let (job, _events) = job(kit(&[&mail]));
+    let stop = job.stop.clone();
+    let started = std::time::Instant::now();
+    let (report, ()) = tokio::join!(agent.run(&script, job), async {
+        asked.notified().await;
+        stop.press();
+    });
+    assert!(started.elapsed() < BLOCKED);
+    assert_eq!(report.unwrap().ending, Ending::Stopped);
+    assert!(agent.records().is_empty());
+    assert_eq!(mail.runs(), 0);
 }
 
 #[tokio::test]
