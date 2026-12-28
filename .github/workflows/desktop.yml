@@ -125,4 +125,4 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           LUMEN_UPDATE_KEY="$(printf '11%.0s' $(seq 32))" cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target/keyed
-          xvfb-run -a dbus-run-session -- /usr/bin/python3 desktop/update_proof.py desktop/target/keyed/debug/lumen-desktop
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 desktop/update_proof.py --lumen target/debug/lumen desktop/target/keyed/debug/lumen-desktop

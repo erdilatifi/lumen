@@ -27,6 +27,10 @@ impl Api {
             .collect())
     }
 
+    pub fn answers(&self) -> io::Result<()> {
+        self.call("GET", "/v1/collections", None).map(drop)
+    }
+
     pub fn add(&self, source: &str) -> io::Result<()> {
         let collections = self.call("GET", "/v1/collections", None)?;
         let found = collections
