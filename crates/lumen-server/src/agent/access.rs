@@ -87,8 +87,9 @@ mod system {
         TOKEN_USER, TokenUser,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        FILE_FLAG_BACKUP_SEMANTICS, READ_CONTROL, WRITE_DAC,
+        FILE_FLAG_BACKUP_SEMANTICS, GetVolumeInformationByHandleW, READ_CONTROL, WRITE_DAC,
     };
+    use windows_sys::Win32::System::SystemServices::FILE_PERSISTENT_ACLS;
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     pub type Rules = String;
@@ -150,11 +151,14 @@ mod system {
         if status != ERROR_SUCCESS {
             return Err(io::Error::from_raw_os_error(status as i32));
         }
-        let found = FromSystem(found);
+        written(&FromSystem(found))
+    }
+
+    fn written(descriptor: &FromSystem) -> io::Result<Rules> {
         let mut text = null_mut();
         done(unsafe {
             ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                found.0,
+                descriptor.0,
                 SDDL_REVISION_1,
                 DACL_SECURITY_INFORMATION,
                 &mut text,
@@ -164,9 +168,8 @@ mod system {
         Ok(text_of(text))
     }
 
-    fn set_rules(file: &File, wanted: &str) -> io::Result<()> {
-        let keeps_origin = wanted.replacen("AI", "ARAI", 1);
-        let text: Vec<u16> = keeps_origin.encode_utf16().chain([0]).collect();
+    fn descriptor(rules: &str) -> io::Result<FromSystem> {
+        let text: Vec<u16> = rules.encode_utf16().chain([0]).collect();
         let mut made = null_mut();
         done(unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -176,10 +179,35 @@ mod system {
                 null_mut(),
             )
         })?;
-        let made = FromSystem(made);
+        Ok(FromSystem(made))
+    }
+
+    fn keeps_rules(file: &File) -> io::Result<bool> {
+        let mut flags = 0;
+        done(unsafe {
+            GetVolumeInformationByHandleW(
+                file.as_raw_handle(),
+                null_mut(),
+                0,
+                null_mut(),
+                null_mut(),
+                &mut flags,
+                null_mut(),
+                0,
+            )
+        })?;
+        Ok(flags & FILE_PERSISTENT_ACLS != 0)
+    }
+
+    fn set_rules(file: &File, wanted: &str) -> io::Result<()> {
+        if !keeps_rules(file)? {
+            return Ok(());
+        }
+        let made = descriptor(&wanted.replacen("AI", "ARAI", 1))?;
         done(unsafe {
             SetKernelObjectSecurity(file.as_raw_handle(), DACL_SECURITY_INFORMATION, made.0)
         })?;
+        let wanted = written(&descriptor(wanted)?)?;
         match rules(file)? {
             now if now == wanted => Ok(()),
             now => Err(io::Error::other(format!(
