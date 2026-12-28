@@ -4,7 +4,7 @@ mod permissions;
 mod question;
 mod target;
 
-pub use action::{Action, Tool};
+pub use action::{Action, Fingerprint, Tool};
 pub use class::Class;
 pub use permissions::{Allowed, AllowedBecause, Decision, Permissions};
 pub use question::{
