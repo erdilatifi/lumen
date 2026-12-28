@@ -47,6 +47,13 @@
     ],
     "note": "The repository has no tag or commit for 2.3.8 and added its licence file after that release. This is that file."
   },
+  "tree-sitter-typescript 0.23.2": {
+    "source": "https://github.com/tree-sitter/tree-sitter-typescript/tree/f975a621f4e7f532fe322e13c4f79495e0a7b2e7",
+    "files": [
+      "tree-sitter-typescript-LICENSE.txt"
+    ],
+    "note": "The crate carries no licence text. This is the file of the npm package of the same name and version."
+  },
   "ONNX Runtime 1.31.0": {
     "source": "https://github.com/microsoft/onnxruntime/tree/v1.31.0",
     "files": [
