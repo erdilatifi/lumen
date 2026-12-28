@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde_json::json;
@@ -6,6 +7,7 @@ use super::*;
 use crate::client::tests::{capturing_server, provider, raw_reply_server, recording_listener};
 use crate::client::{Message, Served, cache_key};
 use crate::content::{ToolChoice, ToolDef, Turn, Usage};
+use crate::meter::{Call, Meter};
 
 const OPENAI: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -253,4 +255,111 @@ async fn a_turn_neither_reads_nor_writes_the_cache() {
         client.cache.get(&cache_key("p", "m", &request())),
         Some("stored".into())
     );
+}
+
+#[derive(Default)]
+struct Counting {
+    refuse: bool,
+    used: std::sync::Mutex<Vec<(Call, Usage)>>,
+}
+
+impl Meter for Counting {
+    fn allow(&self, _: &Call) -> Result<()> {
+        if self.refuse {
+            return Err(Error::Policy("limit reached".into()));
+        }
+        Ok(())
+    }
+
+    fn used(&self, call: &Call, usage: Usage) {
+        self.used.lock().unwrap().push((call.clone(), usage));
+    }
+}
+
+fn counted(url: &str, meter: &Arc<Counting>) -> LlmClient {
+    client(ProviderKind::Openai, url).with_meter(meter.clone())
+}
+
+fn said(chunks: &[serde_json::Value]) -> String {
+    chunks
+        .iter()
+        .map(|chunk| format!("data: {chunk}\n\n"))
+        .chain(["data: [DONE]\n\n".to_owned()])
+        .collect()
+}
+
+#[tokio::test]
+async fn a_text_reply_reports_the_counts_that_follow_its_end() {
+    let body = said(&[
+        json!({"choices": [{"delta": {"content": "Hi"}, "finish_reason": "stop"}]}),
+        json!({"choices": [], "usage": {"prompt_tokens": 12, "completion_tokens": 3}}),
+    ]);
+    let (url, server) = capturing_server(&body).await;
+    let meter = Arc::new(Counting::default());
+    let reply = counted(&url, &meter)
+        .complete("p", LlmPolicy::LocalOnly, request())
+        .await;
+    assert_eq!(reply.unwrap(), "Hi");
+    assert!(server.await.unwrap().1.contains("include_usage"));
+    let used = meter.used.lock().unwrap();
+    let counts = Usage {
+        input: Some(12),
+        output: Some(3),
+    };
+    assert_eq!(used.len(), 1);
+    assert_eq!(used[0].1, counts);
+    assert_eq!(used[0].0.name, "p");
+}
+
+#[tokio::test]
+async fn a_reply_without_counts_is_unknown_and_not_zero() {
+    let body = said(&[json!({"choices": [{"delta": {"content": "Hi"}}]})]);
+    let (url, _server) = capturing_server(&body).await;
+    let meter = Arc::new(Counting::default());
+    let client = counted(&url, &meter);
+    client
+        .complete("p", LlmPolicy::LocalOnly, request())
+        .await
+        .unwrap();
+    client
+        .complete("p", LlmPolicy::LocalOnly, request())
+        .await
+        .unwrap();
+    let used = meter.used.lock().unwrap();
+    assert_eq!(used.len(), 1, "a kept reply costs nothing");
+    assert_eq!(used[0].1, Usage::default());
+}
+
+#[tokio::test]
+async fn a_tool_turn_reports_its_counts() {
+    let (url, _server) = capturing_server(OPENAI).await;
+    let meter = Arc::new(Counting::default());
+    read(&counted(&url, &meter)).await;
+    let used = meter.used.lock().unwrap();
+    assert_eq!(used.len(), 1);
+    assert_eq!(used[0].1.input, Some(31));
+    assert_eq!(used[0].1.output, Some(17));
+}
+
+#[tokio::test]
+async fn a_refused_call_sends_nothing() {
+    let (url, listener) = recording_listener().await;
+    let meter = Arc::new(Counting {
+        refuse: true,
+        ..Counting::default()
+    });
+    let client = counted(&url, &meter);
+    let text = client.stream("p", LlmPolicy::LocalOnly, request()).await;
+    assert!(matches!(text, Err(Error::Policy(_))));
+    let turn = client
+        .turn(
+            "p",
+            LlmPolicy::LocalOnly,
+            request(),
+            &tools(ToolChoice::Auto),
+        )
+        .await;
+    assert!(matches!(turn, Err(Error::Policy(_))));
+    assert!(meter.used.lock().unwrap().is_empty());
+    assert_eq!(listener.load(Ordering::SeqCst), 0);
 }

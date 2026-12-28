@@ -12,6 +12,7 @@ pub mod projects;
 pub mod review;
 pub mod routes;
 pub mod share;
+pub mod usage;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -52,6 +53,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::test_connection,
         connections::project_models,
         connections::project_connections,
+        usage::usage,
+        usage::usage_summary,
+        usage::set_limit,
+        usage::remove_limit,
         list_collections,
         create_collection,
         get_collection,
@@ -392,6 +397,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/connections",
             get(connections::project_connections),
+        )
+        .route("/v1/usage", get(usage::usage))
+        .route("/v1/usage/summary", get(usage::usage_summary))
+        .route(
+            "/v1/connections/{id}/limits/{period}",
+            axum::routing::put(usage::set_limit).delete(usage::remove_limit),
         )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))

@@ -1,3 +1,5 @@
+use crate::decode::count_line;
+use crate::meter::{Call, Meter, Tally};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -346,6 +348,7 @@ pub struct LlmClient {
     cache: GenerationCache,
     retries: u32,
     no_llm: bool,
+    meter: Option<Arc<dyn Meter>>,
 }
 
 pub fn is_local_url(url: &str) -> bool {
@@ -367,6 +370,7 @@ fn up(e: impl std::fmt::Display) -> Error {
 }
 
 const MAX_LINE_BYTES: usize = 32 * 1024 * 1024;
+const COUNTS_WAIT: Duration = Duration::from_secs(2);
 
 pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
@@ -453,7 +457,34 @@ impl LlmClient {
             cache: GenerationCache::new(512),
             retries: 3,
             no_llm: false,
+            meter: None,
         }
+    }
+
+    pub fn with_meter(self, meter: Arc<dyn Meter>) -> Self {
+        Self {
+            meter: Some(meter),
+            ..self
+        }
+    }
+
+    fn may_call(&self, p: &Provider, model: &str) -> Result<Option<Call>> {
+        let Some(meter) = &self.meter else {
+            return Ok(None);
+        };
+        let call = Call {
+            connection: p.connection.then(|| p.id.clone()),
+            provider: p.config.kind,
+            name: p.config.name.clone(),
+            model: model.into(),
+            local: p.reads_here(Some(model)),
+        };
+        meter.allow(&call)?;
+        Ok(Some(call))
+    }
+
+    fn tally(&self, call: Option<Call>) -> Option<Tally> {
+        Some(Tally::new(self.meter.clone()?, call?))
     }
 
     pub fn without_generation(self) -> Self {
@@ -708,16 +739,22 @@ impl LlmClient {
             return Ok(futures::stream::iter(chunk_words(&text).into_iter().map(Ok)).boxed());
         }
         let kind = p.config.kind;
+        let call = self.may_call(p, model)?;
         let mut lines = self
             .open(p, http, model, &kind.body(model, request))
             .await?;
+        let mut tally = self.tally(call);
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
         let key = p.api_key.clone();
         let stream = async_stream::try_stream! {
             let mut ended = false;
+            let mut counts_may_follow = false;
             while let Some(line) = lines.next().await {
                 let line = line?;
+                if let Some(tally) = tally.as_mut() {
+                    count_line(kind, &line, &mut tally.usage);
+                }
                 if carries_call(kind, &line) {
                     Err(Error::Upstream(format!("{name}: the reply was a tool call, not text")))?;
                 }
@@ -726,6 +763,7 @@ impl LlmClient {
                     StreamLine::Finish(text) => {
                         yield text;
                         ended = true;
+                        counts_may_follow = matches!(kind, ProviderKind::Openai | ProviderKind::Azure);
                         break;
                     }
                     StreamLine::Done => {
@@ -739,6 +777,17 @@ impl LlmClient {
             }
             if !ended {
                 Err(Error::Upstream(format!("{name}: stream ended before completion")))?;
+            }
+            if let Some(tally) = tally.as_mut().filter(|_| counts_may_follow) {
+                let rest = async {
+                    while let Some(Ok(line)) = lines.next().await {
+                        count_line(kind, &line, &mut tally.usage);
+                        if kind.parse(&line) == StreamLine::Done {
+                            break;
+                        }
+                    }
+                };
+                let _ = tokio::time::timeout(COUNTS_WAIT, rest).await;
             }
         };
         Ok(stream.boxed())

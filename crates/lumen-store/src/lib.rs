@@ -23,6 +23,7 @@ mod shadow;
 mod share;
 mod source;
 mod upgrade;
+mod usage;
 mod vector;
 mod workspace;
 
@@ -80,6 +81,7 @@ pub use source::{
     ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
     SourceListing, SourceStatus, SyncRun, Trust,
 };
+pub use usage::{Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, UsageTotal};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

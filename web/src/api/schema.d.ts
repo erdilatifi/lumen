@@ -276,6 +276,22 @@ export interface paths {
         patch: operations["change_connection"];
         trace?: never;
     };
+    "/v1/connections/{id}/limits/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_limit"];
+        post?: never;
+        delete: operations["remove_limit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connections/{id}/test": {
         parameters: {
             query?: never;
@@ -892,6 +908,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["trace_provenance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1605,6 +1653,20 @@ export interface components {
             consolidation?: components["schemas"]["LearnEvent"] | null;
             scopes: components["schemas"]["ScopeStatus"][];
         };
+        /** @enum {string} */
+        LimitAction: "stop" | "warn";
+        LimitBody: {
+            /** Format: double */
+            amount_usd: number;
+            action: components["schemas"]["LimitAction"];
+        };
+        LimitView: components["schemas"]["SpendingLimit"] & {
+            /** Format: double */
+            spent_usd: number;
+            /** Format: int64 */
+            calls_without_cost: number;
+            reached: boolean;
+        };
         LinkCollection: {
             access: components["schemas"]["ProjectAccess"];
         };
@@ -1737,6 +1799,8 @@ export interface components {
             uri: string;
         };
         PassageInput: string | components["schemas"]["VerifyPassage"];
+        /** @enum {string} */
+        Period: "day" | "month";
         PipelineConfig: {
             /**
              * @default {
@@ -2394,6 +2458,13 @@ export interface components {
             revision?: number | null;
             start: number;
         };
+        SpendingLimit: {
+            connection_id: string;
+            period: components["schemas"]["Period"];
+            /** Format: double */
+            amount_usd: number;
+            action: components["schemas"]["LimitAction"];
+        };
         StageTimings: {
             /** Format: double */
             dense_ms: number;
@@ -2536,6 +2607,31 @@ export interface components {
             base64?: string | null;
             name: string;
             text?: string | null;
+        };
+        UsageSummary: {
+            text: string;
+        };
+        UsageTotal: {
+            connection_id?: string | null;
+            provider: string;
+            model: string;
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            calls_without_tokens: number;
+            /** Format: int64 */
+            calls_without_cost: number;
+            /** Format: int64 */
+            input_tokens?: number | null;
+            /** Format: int64 */
+            output_tokens?: number | null;
+            /** Format: double */
+            cost_usd?: number | null;
+        };
+        UsageView: {
+            today: components["schemas"]["UsageTotal"][];
+            month: components["schemas"]["UsageTotal"][];
+            limits: components["schemas"]["LimitView"][];
         };
         Validity: {
             supersedes?: string | null;
@@ -3223,6 +3319,74 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4779,6 +4943,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    usage_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

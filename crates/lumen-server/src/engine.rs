@@ -26,6 +26,7 @@ use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 use crate::secrets::Secrets;
+use crate::usage::Ledger;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -82,7 +83,10 @@ impl Engine {
         store.save_prompt("answer", &config.prompt("answer"))?;
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: match LlmClient::new(config.providers.clone())? {
+            llm: match LlmClient::new(config.providers.clone())?.with_meter(Arc::new(Ledger::new(
+                store.clone(),
+                config.configs_dir.join("model-catalogue.yaml"),
+            ))) {
                 llm if config.no_llm => llm.without_generation(),
                 llm => llm,
             },
