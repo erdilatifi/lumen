@@ -13,6 +13,10 @@ use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};
 use crate::new_id;
 
+mod links;
+
+pub(crate) use links::{find_places, link_claims};
+
 const SUPPORTED: &str = "supported";
 const CLAIM_IN_WORKSPACE: &str = "((c.collection_id IS NULL AND ?1 = 'local')
     OR c.collection_id IN (SELECT id FROM collections WHERE workspace_id = ?1))";
@@ -184,13 +188,13 @@ pub(crate) fn add_span(
     .map_err(db)
 }
 
-pub(crate) fn current_span(
+fn current_anchor(
     conn: &Connection,
     workspace: &str,
     document: &str,
     checked_revision: u32,
     (start, end): (usize, usize),
-) -> Result<String> {
+) -> Result<Anchor> {
     let (revision, removed, text): (u32, bool, String) = conn
         .query_row(
             "SELECT d.revision, d.removed_at IS NOT NULL, d.text FROM documents d
@@ -211,8 +215,43 @@ pub(crate) fn current_span(
             "{start}..{end} is not a place in document '{document}'"
         )));
     }
-    let anchor = Anchor::capture(&text, start, end);
-    add_span(conn, workspace, document, revision, (start, end), &anchor)
+    Ok(Anchor::capture(&text, start, end))
+}
+
+pub(crate) fn current_span(
+    conn: &Connection,
+    workspace: &str,
+    document: &str,
+    checked_revision: u32,
+    range: (usize, usize),
+) -> Result<String> {
+    let anchor = current_anchor(conn, workspace, document, checked_revision, range)?;
+    add_span(conn, workspace, document, checked_revision, range, &anchor)
+}
+
+fn add_place(
+    conn: &Connection,
+    workspace: &str,
+    claim: &str,
+    place: &Place,
+    anchor: &Anchor,
+    checker: &str,
+) -> Result<String> {
+    let span = add_span(
+        conn,
+        workspace,
+        &place.document_id,
+        place.revision,
+        (place.start, place.end),
+        anchor,
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![claim, span, place.role.as_str(), place.score, checker],
+    )
+    .map_err(db)?;
+    Ok(span)
 }
 
 fn link_places(
@@ -230,19 +269,14 @@ fn link_places(
     conn.execute("DELETE FROM claim_evidence WHERE claim_id = ?1", [claim])
         .map_err(db)?;
     for place in places {
-        let span = current_span(
+        let anchor = current_anchor(
             conn,
             workspace,
             &place.document_id,
             place.revision,
             (place.start, place.end),
         )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO claim_evidence (claim_id, span_id, role, score, checker_id)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![claim, span, place.role.as_str(), place.score, checker],
-        )
-        .map_err(db)?;
+        add_place(conn, workspace, claim, place, &anchor, checker)?;
     }
     Ok(())
 }
