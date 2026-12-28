@@ -1,6 +1,6 @@
 # 0034. The model proposes an action, fixed rules decide
 
-Status: accepted (built 2026-12-23; nothing calls it yet)
+Status: accepted (built 2026-12-23; the tool loop in `lumen-server` calls it, and nothing starts that loop yet)
 
 ## Context
 
@@ -20,11 +20,14 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
    | `Irreversible` | send, publish, delete for ever, pay, run a command | always ask | this action, once |
 
 2. **The class comes from three sources, joined.** They are the class Lumen gives the tool, the claim of the tool's maker, and the target. A tool without a class from Lumen is `Irreversible`, whatever its maker claims. Joining never gives a looser class. An action that both changes something and reaches outside the project is `Irreversible`, so a write tool pointed at a web address is asked every time.
-3. **The place is derived, not stated.** The site of a web page is its parsed origin, so `https://a.example@b.example/` belongs to `b.example`. A project path with `..`, an absolute path, a backslash or a colon is refused. So is one with a Windows device name such as `NUL` or `COM1.txt` in any part, on every system, because Windows can open a device outside the project for it.
+3. **The place is derived, not stated.** The site of a web page is its parsed origin, so `https://a.example@b.example/` belongs to `b.example`. A project path with `..`, an absolute path, a backslash or a colon is refused. So is one with a Windows device name such as `NUL` or `COM1.txt` in any part, on every system, because Windows can open a device outside the project for it. A part that looks like a Windows short name, such as `GIT~1`, is refused too, because it is a second name for another file.
 4. **A yes for one action is bound to all of it.** It holds the task, the class and a BLAKE3 hash of the kind of target and of tool, target and content, each with its length in front. It is removed when used and ends five minutes after it was given.
 5. **Longer permissions** hold the tool and the task or project, and for reads the place. They can have an end. A permission whose start lies in the future, because the clock was set back, does not count.
 6. **After outside text was read in a task**, a permission for the task no longer covers places outside the project. The mark cannot be taken off. Changes to project files stay covered. A place remembered for the project stays covered too, because the user chose it for longer than one task.
-7. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
+7. **An action with an unknown outcome is asked again.** Such an action started and was cut off, so nobody can say whether it happened. No permission for the task or project covers the same tool on the same target again in that task, also when the content differs: a model that tries again rarely writes the same text letter for letter. Only a new yes for the exact action does. A read inside the project changes nothing and stays free.
+8. **Every action is written down.** The table `actions` (`0029_actions.sql`) holds who asked, the tool, the target, the class, a keyed form of the hash from rule 4, who decided, and when the action was decided, started and ended. The step to "running" is forced to disk before the tool starts. When a process ends without closing its actions, the next look at the database settles them: one that was running becomes unknown, one that had not started becomes refused. A settled action never moves again, so running it needs a new proposal and a new decision. The key of that hash is random and lies in the keychain of the computer; the database holds only its name. A plain hash would let anyone with the file test a guess at a short or well-known content. Without a keychain no hash is stored, and actions and approvals work as before.
+9. **A question is open for one hour.** After that, or if the clock was set to before the question was asked, a yes is refused and the action does not run. A no is always taken.
+10. **Types carry the rules.** Only a question can produce an approval, and a question about an `Irreversible` action has no method for a longer one. Approvals cannot be copied. A permit contains the action that was checked, so that is the one to run. Every decision has a typed reason.
 
 ## Alternatives
 
@@ -32,6 +35,8 @@ The crate `lumen-actions` decides. It is pure logic: no network, files, database
 - **Trust the hints of a connected tool.** They are written by the maker of the tool. They can raise the class, but not lower it.
 - **Compare the parts of an action without a hash.** Also exact, but every pending yes would keep a copy of the content.
 - **End remembered places as well once outside text was read.** Stricter, but every remembered place would work for one page per task.
+
+- **Keep the content in the record.** A user could read later what an action contained, but a copy of a mail or a file would outlive its original. The keyed hash still shows, on the computer that has the key, whether a given content is the one that was decided.
 
 ## Consequences
 
@@ -41,7 +46,9 @@ The rules hold only if the caller does its part:
 - it resolves links in the file system before it calls a path a project path;
 - it calls `outside_text_was_read` before the model sees text from outside, which includes imported documents and the results of connected tools;
 - it shows the target and the content from the question, and for a change a preview, before it takes a yes;
-- it runs the action from the permit and nothing else.
+- it runs the action from the permit and nothing else;
+- it calls `outcome_is_unknown` when an action was cut off, and again after a restart from the records;
+- it stores the recorded form of a target, which has no login, query or fragment of an address (of an address that cannot be read as a web address with a host, nothing is stored but the name of the service and a note), and never the text a tool returned. The question still shows the target in full, without the login.
 
 Known limits:
 

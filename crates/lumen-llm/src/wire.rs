@@ -10,7 +10,7 @@ use crate::content::Tools;
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const AZURE_API_VERSION: &str = "2024-10-21";
-pub(crate) const CUT_AT_LIMIT: &str = "answer cut at the token limit";
+pub const CUT_AT_LIMIT: &str = "answer cut at the token limit";
 const DECLINED: [&str; 7] = [
     "refusal",
     "content_filter",

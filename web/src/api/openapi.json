@@ -774,7 +774,7 @@
             }
           },
           "422": {
-            "description": "a field has a value it cannot have",
+            "description": "a field is unknown or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1461,7 +1461,7 @@
             }
           },
           "422": {
-            "description": "a field is missing or has a value it cannot have",
+            "description": "a field is missing, unknown, or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1756,7 +1756,7 @@
             }
           },
           "422": {
-            "description": "a field is missing or has a value it cannot have",
+            "description": "a field is missing, unknown, or has a value it cannot have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1848,7 +1848,7 @@
             }
           },
           "422": {
-            "description": "`access` is missing or is neither `read` nor `write`",
+            "description": "`access` is missing or is neither `read` nor `write`, or a field is unknown",
             "content": {
               "application/json": {
                 "schema": {
@@ -2214,6 +2214,86 @@
         }
       }
     },
+    "/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "what to look for, at most 2000 characters. Conversations and results are searched for the first 32 different words",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "only in this project; in every active project when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "how many of each kind, 8 by default, at most 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files by word and by meaning, conversations and results by word; `text` is plain text, never markup. `words_only` names the collections whose files could be searched only by word, `not_searched` those that could not be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`q` is missing, empty or too long, or `limit` is not a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings": {
       "get": {
         "tags": [],
@@ -2485,6 +2565,1090 @@
           }
         }
       }
+    },
+    "/v1/background": {
+      "get": {
+        "tags": [
+          "background"
+        ],
+        "operationId": "background_work",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWork"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "background"
+        ],
+        "operationId": "set_background_work",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackgroundWork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWork"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_sources",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedFolder"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "create_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the folder is connected and is being read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/estimate": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "estimate_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "what adding the folder would read; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEstimate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "get_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "documents that only this source holds are out of search; the files on disk are not touched"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/files": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_source_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FileState"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files that were not or not fully read, with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FolderFile"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/sync": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "sync_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/answers/changed": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "operationId": "changed",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "at most 200; 50 without it",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the answers with sentences whose state has changed since they were written, the newest change first, with the present state of each such sentence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnswerChanges"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/answers/{id}/lineage": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "operationId": "lineage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "for each sentence of a stored answer whether its evidence still holds, why, and the text of its places then and now; only live means supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerLineage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such answer for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts": {
+      "get": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "list_facts",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "only facts of this project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "everywhere",
+            "in": "query",
+            "description": "only facts that belong to no project; not together with `project_id`",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FactKind"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "0 observed, 1 suggested, 2 confirmed, 3 confirmed and supported by a document",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FactOrigin"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "every status when left out, also replaced facts",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FactStatus"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "part of the statement, in any case",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the facts this caller may use, last changed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Fact"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an unknown filter, or a value a filter cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "create_fact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the same statement is already there and was not changed, its level included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "remembered; confirmed when the origin is `user`, a suggestion for every other origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, a missing one, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/export": {
+      "get": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "export_facts",
+        "responses": {
+          "200": {
+            "description": "every fact this caller may use, with its history, as a file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactExport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/import": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "import_facts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "each line of the text is a suggestion from an import; nothing is confirmed. Lines that look like a password, key, card or ID number are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, or the text has no line or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, or a missing one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}": {
+      "delete": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "forget_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the fact and every earlier one it replaced are gone; `log_cleaned` is false when another program was reading the database, and the text then leaves the log file later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgottenFacts"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "correct_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectFact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "changed in place; a new statement counts as confirmed and is no longer supported by a document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact or project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked, another one already says this, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}/confirm": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "confirm_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "confirmed; a fact that was confirmed before is not changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked, or has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}/replace": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "replace_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceFact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new fact, in the same project; the old one stays in the history as `replaced`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the statement is empty or too long, or the dates are the wrong way round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked before, one already says this, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, a missing one, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2736,6 +3900,37 @@
                 "type": "string",
                 "enum": [
                   "job"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "answer_id",
+              "sentences",
+              "type"
+            ],
+            "properties": {
+              "answer_id": {
+                "type": "string"
+              },
+              "collection_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sentences": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedSentence"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "answer"
                 ]
               }
             }
@@ -3485,6 +4680,9 @@
           },
           {
             "type": "object",
+            "required": [
+              "state"
+            ],
             "properties": {
               "calibrated": {
                 "oneOf": [
@@ -3495,6 +4693,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "state": {
+                "$ref": "#/components/schemas/SentenceState"
               }
             }
           }
@@ -3730,7 +4931,8 @@
           "title": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateProject": {
         "type": "object",
@@ -3756,7 +4958,8 @@
           "name": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateProjectCollection": {
         "type": "object",
@@ -3777,7 +4980,8 @@
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CurvePoint": {
         "type": "object",
@@ -4348,6 +5552,79 @@
             "type": "string"
           },
           "verdict": {
+            "type": "string"
+          }
+        }
+      },
+      "Found": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "title",
+          "text",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutputKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FoundFile": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "collection_id",
+          "collection_name",
+          "name",
+          "text",
+          "by_word"
+        ],
+        "properties": {
+          "by_word": {
+            "type": "boolean"
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "collection_name": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           }
         }
@@ -5080,7 +6357,8 @@
           "access": {
             "$ref": "#/components/schemas/ProjectAccess"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "LlmPolicy": {
         "type": "string",
@@ -5329,6 +6607,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "OutputKind": {
+        "type": "string",
+        "enum": [
+          "document",
+          "table",
+          "checklist",
+          "code"
+        ]
       },
       "PackConfig": {
         "type": "object",
@@ -7507,6 +8794,48 @@
           }
         }
       },
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "files",
+          "conversations",
+          "results",
+          "words_only",
+          "not_searched"
+        ],
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Found"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundFile"
+            }
+          },
+          "not_searched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Found"
+            }
+          },
+          "words_only": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SentenceReport": {
         "type": "object",
         "required": [
@@ -8802,6 +10131,809 @@
           }
         },
         "additionalProperties": false
+      },
+      "BackgroundWork": {
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectedFolder": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "state",
+          "counts"
+        ],
+        "properties": {
+          "collection_id": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ItemCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_sync_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/FolderState"
+          }
+        }
+      },
+      "FileState": {
+        "type": "string",
+        "enum": [
+          "partial",
+          "skipped",
+          "failed"
+        ]
+      },
+      "FolderBody": {
+        "type": "object",
+        "required": [
+          "collection",
+          "location"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderEstimate": {
+        "type": "object",
+        "required": [
+          "location",
+          "files",
+          "bytes",
+          "left_out"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutGroup"
+            }
+          },
+          "location": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "FolderFile": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FolderState": {
+        "type": "string",
+        "enum": [
+          "reading",
+          "ready",
+          "stopped",
+          "not_reachable"
+        ]
+      },
+      "ItemCounts": {
+        "type": "object",
+        "required": [
+          "ok",
+          "partial",
+          "skipped",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LeftOutGroup": {
+        "type": "object",
+        "required": [
+          "reason",
+          "count",
+          "examples"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "AnswerChanges": {
+        "type": "object",
+        "required": [
+          "answer_id",
+          "question",
+          "answered_at",
+          "changed_at",
+          "sentences"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": "string"
+          },
+          "answered_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "changed_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceState"
+            }
+          }
+        }
+      },
+      "AnswerLineage": {
+        "type": "object",
+        "required": [
+          "answer_id",
+          "in_chat",
+          "sentences"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": "string"
+          },
+          "in_chat": {
+            "type": "boolean"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceLineage"
+            }
+          }
+        }
+      },
+      "ChangedSentence": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "state"
+        ],
+        "properties": {
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "CorrectFact": {
+        "type": "object",
+        "properties": {
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FactKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateFact": {
+        "type": "object",
+        "required": [
+          "statement"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactKind"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/FactOrigin"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CurrentPlace": {
+        "type": "object",
+        "required": [
+          "revision",
+          "start",
+          "end",
+          "text"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "EvidenceRole": {
+        "type": "string",
+        "enum": [
+          "support",
+          "contradict",
+          "context"
+        ]
+      },
+      "Fact": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "kind",
+          "statement",
+          "level",
+          "origin",
+          "status",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "local_only"
+        ],
+        "properties": {
+          "confirmed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactKind"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "local_only": {
+            "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/FactOrigin"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replaced_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FactStatus"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "valid_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "verified_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FactExport": {
+        "type": "object",
+        "required": [
+          "version",
+          "exported_at",
+          "facts"
+        ],
+        "properties": {
+          "exported_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "FactImport": {
+        "type": "object",
+        "required": [
+          "added",
+          "already_known",
+          "left_out"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          },
+          "already_known": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutLine"
+            }
+          }
+        }
+      },
+      "FactKind": {
+        "type": "string",
+        "enum": [
+          "fact",
+          "preference",
+          "decision",
+          "instruction",
+          "way_of_working"
+        ]
+      },
+      "FactOrigin": {
+        "type": "string",
+        "enum": [
+          "user",
+          "conversation",
+          "document",
+          "tool",
+          "import"
+        ]
+      },
+      "FactStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "replaced",
+          "revoked",
+          "expired"
+        ]
+      },
+      "ForgottenFacts": {
+        "type": "object",
+        "required": [
+          "ids",
+          "log_cleaned"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log_cleaned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImportFacts": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LeftOutLine": {
+        "type": "object",
+        "required": [
+          "line",
+          "reason"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        }
+      },
+      "LeftOutReason": {
+        "type": "string",
+        "enum": [
+          "secret",
+          "too_long"
+        ]
+      },
+      "LinkedPlace": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "uri",
+          "title",
+          "role",
+          "revision",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CurrentPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "role": {
+            "$ref": "#/components/schemas/EvidenceRole"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplaceFact": {
+        "type": "object",
+        "required": [
+          "statement"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FactKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SentenceLineage": {
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "sentence",
+          "state",
+          "places"
+        ],
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPlace"
+            }
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StateReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sentence": {
+            "type": "string"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SentenceState"
+          }
+        }
+      },
+      "SentenceState": {
+        "type": "string",
+        "enum": [
+          "live",
+          "dirty",
+          "withdrawn",
+          "unknown"
+        ]
+      },
+      "StateReason": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "document_changed",
+          "place_changed",
+          "place_vanished",
+          "document_removed",
+          "document_not_valid"
+        ]
       }
     }
   }

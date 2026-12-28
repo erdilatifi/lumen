@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 const LINK_TABLES: [&str; 2] = ["project_collections", "message_traces"];
 const OLDER_TABLES: [&str; 1] = ["collections"];
-const FOR_EVERY_WORKSPACE: [&str; 9] = [
+const FOR_EVERY_WORKSPACE: [&str; 13] = [
     "SELECT owner_id FROM jobs",
     "UPDATE messages SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status = 'streaming'",
     "UPDATE messages SET heartbeat_at = ?1 WHERE status = 'streaming' AND heartbeat_at > ?1",
@@ -14,8 +14,12 @@ const FOR_EVERY_WORKSPACE: [&str; 9] = [
     "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)",
     "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
     "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)",
+    "DELETE FROM app_settings WHERE key LIKE ?1 || '%'",
     "CREATE TEMP TABLE kept_facts AS SELECT * FROM facts",
     "DELETE FROM facts; INSERT INTO facts SELECT * FROM kept_facts",
+    "SELECT DISTINCT owner_id FROM actions",
+    "UPDATE actions SET state = 'refused'",
+    "UPDATE actions SET state = 'unknown'",
 ];
 
 fn tables_of_a_workspace() -> Vec<String> {
@@ -123,6 +127,7 @@ fn every_store_function_on_projects_conversations_and_facts_takes_the_workspace(
     let mut checked = 0;
     for source in [
         include_str!("../src/conversation.rs"),
+        include_str!("../src/search.rs"),
         include_str!("../src/fact.rs"),
         include_str!("../src/workspace.rs"),
     ] {
