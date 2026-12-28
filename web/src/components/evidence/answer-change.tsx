@@ -5,6 +5,7 @@ import type { AnswerLineage, TraceSummary } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { day, movedPlaces, reasonText, shaken } from "@/lib/standing";
+import { cn } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { Compare } from "./compare";
 import { SentenceBadge } from "./state";
@@ -14,18 +15,19 @@ type Answer = Pick<TraceSummary, "id" | "query" | "collection_id" | "created_at"
 function useNewerAnswer(answer: Answer) {
   const traces = useTraces(answer.collection_id ?? undefined);
   return traces.data
-    ?.filter((t) => t.kind === "answer" && t.query === answer.query && t.created_at > answer.created_at)
+    ?.filter((t) => t.kind === "answer" && !t.abstained && t.query === answer.query && t.created_at > answer.created_at)
     .sort((a, b) => b.created_at - a.created_at)[0];
 }
 
-function Actions({ answer }: { answer: Answer }) {
+function Actions({ answer, inChat }: { answer: Answer; inChat: boolean }) {
   const { askAgain, openTrace } = useApp();
   const navigate = useNavigate();
   const newer = useNewerAnswer(answer);
   const collection = answer.collection_id;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {collection && (
+      {inChat && <p className="text-xs text-muted">This answer is part of a chat. Ask again there to update it.</p>}
+      {collection && !inChat && (
         <Button
           size="sm"
           onClick={() => {
@@ -46,9 +48,17 @@ function Actions({ answer }: { answer: Answer }) {
   );
 }
 
+export function SourcesUnknown({ className }: { className?: string }) {
+  return (
+    <p role="note" className={cn("border border-line-strong p-3 text-sm text-muted", className)}>
+      Lumen could not find out whether the sources changed. The checks shown are from the time the answer was written.
+    </p>
+  );
+}
+
 export function AnswerChange({ answer, lineage }: { answer: Answer; lineage: AnswerLineage | undefined }) {
   const sentences = shaken(lineage);
-  if (!sentences.length) return null;
+  if (!lineage || !sentences.length) return null;
   const count = sentences.length === 1 ? "1 sentence" : `${sentences.length} sentences`;
   return (
     <section aria-label="Changed sources" className="brackets space-y-4 border border-line-strong p-4">
@@ -72,7 +82,7 @@ export function AnswerChange({ answer, lineage }: { answer: Answer; lineage: Ans
           </li>
         ))}
       </ol>
-      <Actions answer={answer} />
+      <Actions answer={answer} inChat={lineage.in_chat} />
     </section>
   );
 }

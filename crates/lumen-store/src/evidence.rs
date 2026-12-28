@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::conversation::stored_names;
-use crate::meta::{Store, collect, db};
+use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 
 mod lineage;
@@ -471,67 +471,85 @@ impl Store {
     }
 
     pub fn support(&self, workspace: &str, claim: &str) -> Result<Support> {
-        let found: Option<(String, bool)> = self
-            .read()
-            .query_row(
-                &format!(
-                    "SELECT v.state,
+        let claims = [claim.to_string()];
+        let found = self.supports(workspace, &claims)?.remove(claim);
+        Ok(found.unwrap_or(Support::Unknown))
+    }
+
+    pub fn supports(&self, workspace: &str, claims: &[String]) -> Result<HashMap<String, Support>> {
+        let found: Vec<(String, String, bool)> = {
+            let conn = self.read();
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT v.claim_id, v.state,
                      EXISTS (SELECT 1 FROM claim_evidence e WHERE e.claim_id = v.claim_id AND e.role = 'support')
                      AND NOT EXISTS (SELECT 1 FROM claim_evidence e JOIN spans s ON s.id = e.span_id
                          JOIN documents d ON d.id = s.document_id
                          WHERE e.claim_id = v.claim_id
                          AND s.workspace_id = ?1 AND (d.revision <> s.revision OR d.removed_at IS NOT NULL))
                      FROM verdict_state v JOIN claims c ON c.id = v.claim_id
-                     WHERE {CLAIM_IN_WORKSPACE} AND v.claim_id = ?2"
-                ),
-                [workspace, claim],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(db)?;
-        let Some((state, current)) = found else {
-            return Ok(Support::Unknown);
+                     WHERE {CLAIM_IN_WORKSPACE} AND v.claim_id IN (SELECT value FROM json_each(?2))"
+                ))
+                .map_err(db)?;
+            collect(
+                stmt.query_map(params![workspace, to_json(&claims)], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .map_err(db)?,
+            )?
         };
-        Ok(match VerdictState::parse(&state).map_err(db)? {
-            VerdictState::Live if current && self.places_are_valid(workspace, claim)? => {
-                Support::Supported
-            }
-            VerdictState::Withdrawn => Support::Withdrawn,
-            _ => Support::NeedsCheck,
-        })
+        let mut supports = HashMap::new();
+        let mut holding = Vec::new();
+        for (claim, state, current) in found {
+            let support = match VerdictState::parse(&state).map_err(db)? {
+                VerdictState::Live if current => {
+                    holding.push(claim.clone());
+                    Support::Supported
+                }
+                VerdictState::Withdrawn => Support::Withdrawn,
+                _ => Support::NeedsCheck,
+            };
+            supports.insert(claim, support);
+        }
+        for claim in self.claims_past_their_date(workspace, &holding)? {
+            supports.insert(claim, Support::NeedsCheck);
+        }
+        Ok(supports)
     }
 
-    fn places_are_valid(&self, workspace: &str, claim: &str) -> Result<bool> {
-        let documents: Vec<(String, String, String)> = {
+    fn claims_past_their_date(&self, workspace: &str, claims: &[String]) -> Result<Vec<String>> {
+        let documents: Vec<(String, String, String, String)> = {
             let conn = self.read();
             let mut stmt = conn
                 .prepare(
-                    "SELECT DISTINCT d.collection_id, d.id, d.uri FROM claim_evidence e
+                    "SELECT DISTINCT e.claim_id, d.collection_id, d.id, d.uri FROM claim_evidence e
                      JOIN spans s ON s.id = e.span_id JOIN documents d ON d.id = s.document_id
-                     WHERE e.claim_id = ?1 AND s.workspace_id = ?2",
+                     WHERE e.claim_id IN (SELECT value FROM json_each(?1)) AND s.workspace_id = ?2",
                 )
                 .map_err(db)?;
             collect(
-                stmt.query_map([claim, workspace], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                stmt.query_map(params![to_json(&claims), workspace], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
                 })
                 .map_err(db)?,
             )?
         };
         let now = now_ms();
         let mut timelines = HashMap::new();
-        for (collection, id, uri) in &documents {
+        let mut past = Vec::new();
+        for (claim, collection, id, uri) in documents {
             let timeline = match timelines.entry(collection) {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(new) => {
-                    new.insert(Timeline::valid_at(&self.dated(collection, None)?, now))
+                    let dated = self.dated(new.key(), None)?;
+                    new.insert(Timeline::valid_at(&dated, now))
                 }
             };
-            if timeline.absent.contains(id) || timeline.stale(id, uri) {
-                return Ok(false);
+            if timeline.absent.contains(&id) || timeline.stale(&id, &uri) {
+                past.push(claim);
             }
         }
-        Ok(true)
+        Ok(past)
     }
 
     pub fn dirty_claims(&self, workspace: &str, limit: usize) -> Result<Vec<Verdict>> {

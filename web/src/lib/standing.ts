@@ -20,13 +20,16 @@ export const reasonText = (reason: StateReason | null | undefined) => (reason ? 
 
 export type Standing = ReadonlyMap<number, SentenceState>;
 
-export const isShaken = (state: SentenceState | undefined) => state === "dirty" || state === "withdrawn";
+export const isShaken = (state: SentenceState | undefined): state is "dirty" | "withdrawn" => state === "dirty" || state === "withdrawn";
 
 export const shaken = (lineage: AnswerLineage | undefined): SentenceLineage[] =>
   (lineage?.sentences ?? []).filter((s) => isShaken(s.state));
 
 export const standingOf = (lineage: AnswerLineage | undefined): Standing =>
   new Map(lineage?.sentences.map((s) => [s.sentence_index, s.state]));
+
+export const stateIn = (standing: Standing | undefined, sentence: number): SentenceState | undefined =>
+  standing && (standing.get(sentence) ?? "unknown");
 
 export const movedPlaces = (places: LinkedPlace[]) => places.filter((p) => p.text !== p.current?.text);
 

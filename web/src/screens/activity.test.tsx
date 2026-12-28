@@ -38,22 +38,25 @@ const change = (sentences: AnswerChanges["sentences"]): AnswerChanges => ({ answ
 let traces: TraceRecord[] = [];
 let sentences: SentenceLineage[] = [];
 let changes: AnswerChanges[] = [];
+let changesFail = false;
 let lineageAnswer: () => Promise<Response>;
 let asked: unknown[] = [];
 let streams: ReadableStreamDefaultController<Uint8Array>[] = [];
+let cancelled: AbortSignal[] = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const send = (event: AppEvent) => streams.at(-1)!.enqueue(new TextEncoder().encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`));
 
 async function answer(url: string, init?: RequestInit) {
   const path = url.split("?")[0]!;
+  if (path === "/v1/events" && init?.signal) cancelled.push(init.signal);
   if (path === "/v1/events") return new Response(new ReadableStream<Uint8Array>({ start: (c) => void streams.push(c) }));
   if (path === "/v1/query") {
     asked.push(JSON.parse(String(init?.body)));
     return new Response(new ReadableStream<Uint8Array>());
   }
   if (path === "/v1/collections") return json([{ id: "notes", name: "notes", llm_policy: "local_only", document_count: 1, default_index_id: null, created_at: 1, read_groups: [] }]);
-  if (path === "/v1/answers/changed") return json(changes);
+  if (path === "/v1/answers/changed") return changesFail ? json({ title: "busy" }, 500) : json(changes);
   if (path.endsWith("/lineage")) return lineageAnswer();
   if (path === "/v1/traces") return json(traces);
   const found = traces.find((t) => path === `/v1/traces/${t.id}`);
@@ -94,13 +97,18 @@ describe("Changed answers", { timeout: 20_000 }, () => {
     traces = [trace("t1")];
     sentences = mixed();
     changes = [change(["dirty", "withdrawn"])];
-    lineageAnswer = async () => json({ answer_id: "t1", sentences });
+    lineageAnswer = async () => json({ answer_id: "t1", in_chat: false, sentences });
     asked = [];
     streams = [];
+    cancelled = [];
+    changesFail = false;
     useApp.setState({ collection: "notes", traceId: null, developerTools: false, question: null });
     vi.stubGlobal("fetch", vi.fn(answer));
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it("lists a changed answer and shows the old and the new text side by side", async () => {
     open("/activity");
@@ -131,7 +139,7 @@ describe("Changed answers", { timeout: 20_000 }, () => {
   it("shows no verdict before it knows whether the sources changed", async () => {
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
-    lineageAnswer = async () => (await gate, json({ answer_id: "t1", sentences }));
+    lineageAnswer = async () => (await gate, json({ answer_id: "t1", in_chat: false, sentences }));
     useApp.setState({ traceId: "t1" });
     open("/activity");
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/lineage"))).toBe(true), slow);
@@ -157,6 +165,24 @@ describe("Changed answers", { timeout: 20_000 }, () => {
     expect(asked[0]).toMatchObject({ collection: "notes", query: question });
     expect(app.state.location.pathname).toBe("/");
     expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveFocus());
+  });
+
+  it("does not offer to ask a chat answer again outside its chat", async () => {
+    lineageAnswer = async () => json({ answer_id: "t1", in_chat: true, sentences });
+    useApp.setState({ traceId: "t1" });
+    open("/activity");
+    const box = await changed();
+    expect(box).toHaveTextContent("This answer is part of a chat.");
+    expect(within(box).queryByRole("button", { name: "Update this answer" })).toBeNull();
+  });
+
+  it("does not offer a refusal as the newer answer", async () => {
+    traces = [{ ...trace("t3", written + 2 * 86_400_000), abstained: true }, trace("t2", written + 86_400_000), trace("t1")];
+    useApp.setState({ traceId: "t1" });
+    open("/activity");
+    fireEvent.click(await within(await changed()).findByRole("button", { name: /Newer answer from/ }, slow));
+    expect(useApp.getState().traceId).toBe("t2");
   });
 
   it("leads from an old answer to the newer one", async () => {
@@ -195,8 +221,47 @@ describe("Changed answers", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("button", { name: /How long do refunds take/ }, slow)).toBeInTheDocument();
   });
 
+  it("reads the list once or twice for many changes in a row and shows the last state", async () => {
+    changes = [];
+    open("/activity");
+    await screen.findByText("Nothing changed", {}, slow);
+    await waitFor(() => expect(streams).toHaveLength(1), slow);
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith("/v1/answers/changed")).length;
+    const before = reads();
+    changes = [change(["withdrawn"])];
+    for (let i = 0; i < 100; i++) {
+      send({ type: "answer", answer_id: `t${i}`, collection_id: "notes", sentences: [{ sentence_index: 0, state: "dirty" }] });
+      if (i % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await screen.findByRole("button", { name: /How long do refunds take/ }, slow);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(reads() - before).toBeGreaterThan(0);
+    expect(reads() - before).toBeLessThanOrEqual(2);
+  });
+
+  it("holds its connection only while the page is visible", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    open("/activity");
+    await waitFor(() => expect(streams).toHaveLength(1), slow);
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(cancelled[0]!.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(streams).toHaveLength(1);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(streams).toHaveLength(2), slow);
+  });
+
   it("marks a recent answer whose source changed", async () => {
     open("/");
     expect(await screen.findByText("source changed", {}, slow)).toBeInTheDocument();
+  });
+
+  it("dates the evidence of a recent answer and says when changes cannot be read", async () => {
+    changesFail = true;
+    open("/");
+    expect(await screen.findByText(/% evidence when written$/, {}, slow)).toBeInTheDocument();
+    expect(await screen.findByRole("note", {}, slow)).toHaveTextContent("could not find out");
   });
 });

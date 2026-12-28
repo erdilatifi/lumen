@@ -14,7 +14,7 @@ export const screens = [
   { to: "/share", label: "Share", icon: Share2, key: "9", developer: true, recorded: true },
 ] as const;
 
-export const screenMark = (key: string) => (/^\d$/.test(key) ? `0${key}` : key.toUpperCase());
-
 export const visibleScreens = (developerTools: boolean) =>
   screens.filter((s) => (developerTools || !s.developer) && (s.recorded || backend().mode === "live"));
+
+export const screenNumber = (key: string) => (/\d/.test(key) ? `0${key}` : key.toUpperCase());

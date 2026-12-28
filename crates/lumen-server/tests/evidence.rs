@@ -11,7 +11,8 @@ use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
-    CheckResult, CheckedBy, EvidenceRole, LOCAL_WORKSPACE, Place, Role, Support, TraceRecord,
+    CheckResult, CheckedBy, DEFAULT_PROJECT, EvidenceRole, LOCAL_WORKSPACE, NewMessage, Part,
+    Place, Role, Support, TraceRecord,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -414,6 +415,30 @@ async fn a_place_of_a_removed_document_has_no_current_text() {
         (&place["text"], &place["current"]),
         (&json!(SEATS), &Value::Null)
     );
+}
+
+#[tokio::test]
+async fn the_lineage_says_whether_an_answer_belongs_to_a_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, docs) = engine(dir.path()).await;
+    let store = &engine.store;
+    stored(&engine, &docs.id, "said", "prices.md", &[SEATS]);
+    stored(&engine, &docs.id, "asked", "prices.md", &[SEATS]);
+    let chat = store
+        .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Prices", "owner")
+        .unwrap();
+    let new = NewMessage {
+        parts: vec![Part::text("because")],
+        ..NewMessage::default()
+    };
+    let message = store
+        .add_message(LOCAL_WORKSPACE, &chat.id, &new, "owner")
+        .unwrap();
+    store
+        .link_trace(LOCAL_WORKSPACE, &message.id, "said")
+        .unwrap();
+    assert_eq!(lineage(&engine, None, "said").await.1["in_chat"], true);
+    assert_eq!(lineage(&engine, None, "asked").await.1["in_chat"], false);
 }
 
 #[tokio::test]

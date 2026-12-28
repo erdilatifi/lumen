@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { CheckedClaim, ClaimCheck } from "@/api/types";
 import { linkPieces, liveUrls } from "@/lib/links";
-import { STATE_LABEL, type Standing } from "@/lib/standing";
+import { isShaken, STATE_LABEL, stateIn, type Standing } from "@/lib/standing";
 import { cn } from "@/lib/utils";
 import { StateIcon } from "./evidence/state";
 import { VerdictIcon } from "./verdict";
@@ -93,8 +93,9 @@ export function AnswerText({
     if (c.start > cursor) parts.push(<Fragment key={`gap-${cursor}`}>{withChips(chars.slice(cursor, c.start).join(""), cites)}</Fragment>);
     const text = chars.slice(Math.max(c.start, cursor), c.end).join("");
     const hidden = withheld && c.verdict !== "supported";
-    const state = standing?.get(c.sentence_index);
-    const changed = state === "dirty" || state === "withdrawn" ? state : undefined;
+    const state = stateIn(standing, c.sentence_index);
+    const changed = isShaken(state) ? state : undefined;
+    const unsure = state === "unknown" && c.verdict === "supported";
     const stale = c.status === "stale";
     const contradicted = c.status === "contradicted";
     const reviewed = c.memory ? `Verified by review on ${new Date(c.memory.verified_at).toISOString().slice(0, 10)}` : undefined;
@@ -113,6 +114,8 @@ export function AnswerText({
               ? `${STATE_LABEL[changed]}: the source changed after this answer`
             : stale
               ? "Stale: the supporting document is superseded or past its validity date"
+            : unsure
+              ? STATE_LABEL.unknown
               : contradicted
                 ? "Contradicted: the cited source says something different"
                 : reviewed
@@ -122,11 +125,11 @@ export function AnswerText({
         data-changed={changed}
         data-withheld={hidden || undefined}
         data-reviewed={reviewed ? true : undefined}
-        className={cn("underline decoration-2 underline-offset-[5px] outline-none", changed ? "decoration-partial/80 decoration-dashed" : underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
+        className={cn("underline decoration-2 underline-offset-[5px] outline-none", changed ? "decoration-partial/80 decoration-dashed" : unsure ? "decoration-muted" : underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
       >
         {withChips(text, cites)}
-        {changed ? (
-          <StateIcon state={changed} className={cn("ml-0.5 inline size-3 -translate-y-px", changed === "dirty" ? "text-partial" : "text-unsupported")} />
+        {changed || unsure ? (
+          <StateIcon state={changed ?? "unknown"} className={cn("ml-0.5 inline size-3 -translate-y-px", unsure ? "text-muted" : changed === "dirty" ? "text-partial" : "text-unsupported")} />
         ) : (
           <VerdictIcon
             verdict={c.verdict}

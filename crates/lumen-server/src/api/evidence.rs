@@ -80,6 +80,7 @@ pub struct SentenceLineage {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AnswerLineage {
     pub answer_id: String,
+    pub in_chat: bool,
     pub sentences: Vec<SentenceLineage>,
 }
 
@@ -125,24 +126,25 @@ fn read_changes(engine: &Engine, caller: &Caller, limit: usize) -> Result<Vec<An
                 .collect::<Vec<_>>(),
         ),
     };
-    store
-        .answer_changes(LOCAL_WORKSPACE, readable.as_deref(), limit)?
+    let changes = store.answer_changes(LOCAL_WORKSPACE, readable.as_deref(), limit)?;
+    let claims: Vec<String> = changes.iter().flat_map(|c| c.claims.clone()).collect();
+    let supports = store.supports(LOCAL_WORKSPACE, &claims)?;
+    let state = |claim: &String| {
+        supports
+            .get(claim)
+            .map_or(SentenceState::Unknown, |s| state_of(*s))
+    };
+    Ok(changes
         .into_iter()
-        .map(|change| {
-            Ok(AnswerChanges {
-                answer_id: change.answer_id,
-                collection_id: change.collection_id,
-                question: change.question,
-                answered_at: change.answered_at,
-                changed_at: change.changed_at,
-                sentences: change
-                    .claims
-                    .iter()
-                    .map(|claim| sentence_state(store, claim))
-                    .collect::<Result<_>>()?,
-            })
+        .map(|change| AnswerChanges {
+            answer_id: change.answer_id,
+            collection_id: change.collection_id,
+            question: change.question,
+            answered_at: change.answered_at,
+            changed_at: change.changed_at,
+            sentences: change.claims.iter().map(state).collect(),
         })
-        .collect()
+        .collect())
 }
 
 #[utoipa::path(get, path = "/v1/answers/{id}/lineage", params(("id" = String, Path)),
@@ -165,18 +167,22 @@ struct Standing {
     since: i64,
 }
 
+fn state_of(support: Support) -> SentenceState {
+    match support {
+        Support::Supported => SentenceState::Live,
+        Support::NeedsCheck => SentenceState::Dirty,
+        Support::Withdrawn => SentenceState::Withdrawn,
+        Support::Unknown => SentenceState::Unknown,
+    }
+}
+
 fn standing(store: &Store, claim: &str) -> Result<Option<Standing>> {
     let Some(verdict) = store.verdict(LOCAL_WORKSPACE, claim)? else {
         return Ok(None);
     };
     let support = store.support(LOCAL_WORKSPACE, claim)?;
     Ok(Some(Standing {
-        state: match support {
-            Support::Supported => SentenceState::Live,
-            Support::NeedsCheck => SentenceState::Dirty,
-            Support::Withdrawn => SentenceState::Withdrawn,
-            Support::Unknown => SentenceState::Unknown,
-        },
+        state: state_of(support),
         reason: match verdict.reason {
             _ if verdict.state == VerdictState::Live && support == Support::NeedsCheck => {
                 StateReason::DocumentNotValid
@@ -192,7 +198,7 @@ fn standing(store: &Store, claim: &str) -> Result<Option<Standing>> {
 }
 
 pub(crate) fn sentence_state(store: &Store, claim: &str) -> Result<SentenceState> {
-    Ok(standing(store, claim)?.map_or(SentenceState::Unknown, |s| s.state))
+    Ok(state_of(store.support(LOCAL_WORKSPACE, claim)?))
 }
 
 pub(crate) fn read_lineage(engine: &Engine, caller: &Caller, id: &str) -> Result<AnswerLineage> {
@@ -224,6 +230,7 @@ pub(crate) fn read_lineage(engine: &Engine, caller: &Caller, id: &str) -> Result
         }
     }
     Ok(AnswerLineage {
+        in_chat: store.answer_is_in_chat(LOCAL_WORKSPACE, id)?,
         answer_id: trace.id,
         sentences: sentences.into_values().collect(),
     })

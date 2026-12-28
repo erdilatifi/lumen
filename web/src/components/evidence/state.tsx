@@ -4,8 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { VerdictBadge } from "@/components/verdict";
 import { STATE_LABEL } from "@/lib/standing";
 
-export function StateIcon({ state, className }: { state: "dirty" | "withdrawn"; className?: string }) {
-  const Icon = state === "dirty" ? RefreshCw : CircleSlash;
+export function StateIcon({ state, className }: { state: Exclude<SentenceState, "live">; className?: string }) {
+  const Icon = { dirty: RefreshCw, withdrawn: CircleSlash, unknown: History }[state];
   return <Icon aria-label={STATE_LABEL[state].toLowerCase()} className={className} />;
 }
 

@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
-import { isShaken, standingOf, type Standing } from "@/lib/standing";
+import { isShaken, standingOf, stateIn, type Standing } from "@/lib/standing";
 import { useApp } from "@/state/app";
-import { AnswerChange } from "./evidence/answer-change";
+import { AnswerChange, SourcesUnknown } from "./evidence/answer-change";
 import { SentenceBadge } from "./evidence/state";
 import { RankFlow } from "./rank-flow";
 import { ClaimJudge } from "./claim-judge";
@@ -69,7 +69,7 @@ export function TraceBody({
           <SectionTitle>Claim checks</SectionTitle>
           <ol className="space-y-3">
             {trace.claims.map((c) => {
-              const state = standing && (standing.get(c.sentence_index) ?? "unknown");
+              const state = stateIn(standing, c.sentence_index);
               const chance = isShaken(state) ? undefined : calibrated.get(c.sentence_index);
               return (
                 <li key={c.sentence_index} className="rounded-md border border-line p-3">
@@ -183,12 +183,7 @@ function ProvenanceButton({ id }: { id: string }) {
 }
 
 function Standings({ trace, lineage, failed }: { trace: TraceRecord; lineage: AnswerLineage | undefined; failed: boolean }) {
-  if (failed)
-    return (
-      <p role="note" className="mx-5 border border-line-strong p-3 text-sm text-muted">
-        Lumen could not find out whether the sources changed. The checks below are from the time the answer was written.
-      </p>
-    );
+  if (failed) return <SourcesUnknown className="mx-5" />;
   return (
     <div className="px-5 empty:hidden">
       <AnswerChange answer={trace} lineage={lineage} />

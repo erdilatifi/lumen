@@ -44,13 +44,30 @@ describe("AnswerPanel", () => {
     expect(screen.getByText(/Dropped sentence/)).toBeInTheDocument();
   });
 
+  const checked = run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "supported"), done({ status: "verified", verified_answer: draft })]);
+  const line = (sentence_index: number, state: SentenceLineage["state"]): SentenceLineage => ({ sentence_index, sentence: "", state, reason: null, since: 1, places: [] });
+
   it("does not count a sentence as supported once its source changed", () => {
-    const state = run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "supported"), done({ status: "verified", verified_answer: draft })]);
-    const line = { sentence_index: 1, sentence: "Dropped sentence.", state: "dirty", reason: "place_changed", since: 1, places: [] } satisfies SentenceLineage;
-    render(<AnswerPanel state={state} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", sentences: [line] }} />);
+    render(
+      <AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", in_chat: false, sentences: [line(0, "live"), line(1, "dirty")] }} />,
+    );
     expect(screen.getByText("1 supported")).toBeInTheDocument();
     expect(screen.getByText("1 with a changed source")).toBeInTheDocument();
     expect(screen.getByLabelText("to be checked again")).toBeInTheDocument();
+  });
+
+  it("does not call a sentence supported when nothing is known about its source", () => {
+    render(<AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", in_chat: false, sentences: [line(0, "live")] }} />);
+    expect(screen.getByText("1 supported")).toBeInTheDocument();
+    expect(screen.getByText("1 supported when written")).toBeInTheDocument();
+    expect(screen.getByLabelText("supported when written")).toBeInTheDocument();
+  });
+
+  it("says so and calls nothing supported when it cannot find out whether the sources changed", () => {
+    render(<AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineageFailed />);
+    expect(screen.getByRole("note")).toHaveTextContent("could not find out");
+    expect(screen.getByText("2 supported when written")).toBeInTheDocument();
+    expect(screen.queryByText(/^\d supported$/)).toBeNull();
   });
 
   it("marks a sentence corrected from the source and keeps the original behind a control", () => {

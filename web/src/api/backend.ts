@@ -586,7 +586,7 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   claimRefs = async () => [] as ClaimRef[];
-  lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, sentences: [] });
+  lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
   async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {

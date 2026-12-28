@@ -33,7 +33,7 @@ test.beforeEach(async () => {
     "/v1/traces": [trace],
     "/v1/traces/t1": trace,
     "/v1/answers/changed": [{ answer_id: "t1", collection_id: "notes", question: QUESTION, answered_at: WRITTEN, changed_at: WRITTEN + 60_000, sentences: ["dirty", "withdrawn"] }],
-    "/v1/answers/t1/lineage": { answer_id: "t1", sentences: SENTENCES },
+    "/v1/answers/t1/lineage": { answer_id: "t1", in_chat: false, sentences: SENTENCES },
   };
   local = await startLocalServer(({ path }) => (path in answers ? { json: answers[path] } : undefined));
 });
@@ -73,5 +73,10 @@ for (const { name, width, height, theme } of [
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(row).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await changed.getByRole("button", { name: "Update this answer" }).press("Enter");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.getByRole("textbox", { name: "Question" })).toBeFocused();
     expect(errors).toEqual([]);
   });

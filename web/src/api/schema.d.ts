@@ -899,6 +899,7 @@ export interface components {
         AnswerKind: "model" | "checked" | "not_found";
         AnswerLineage: {
             answer_id: string;
+            in_chat: boolean;
             sentences: components["schemas"]["SentenceLineage"][];
         };
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {

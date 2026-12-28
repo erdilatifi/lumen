@@ -23,7 +23,7 @@ describe("TraceDrawer provenance", () => {
           : path.endsWith("/claims")
             ? new Response("[]")
             : path.endsWith("/lineage")
-              ? new Response(JSON.stringify({ answer_id: recorded.id, sentences: [] }))
+              ? new Response(JSON.stringify({ answer_id: recorded.id, in_chat: false, sentences: [] }))
             : new Response(JSON.stringify(recorded)),
       ),
     );

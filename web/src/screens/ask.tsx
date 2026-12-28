@@ -8,7 +8,7 @@ import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
 import type { AnswerLineage, ClaimCheck, EventOf, Hit, RepairRecord, Source, TraceSummary } from "@/api/types";
 import { AnswerText } from "@/components/answer";
-import { AnswerChange } from "@/components/evidence/answer-change";
+import { AnswerChange, SourcesUnknown } from "@/components/evidence/answer-change";
 import { ClaimJudge } from "@/components/claim-judge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { ErrorNote, Gauge, Kbd, ScreenHeader, SectionTitle, Stat } from "@/compo
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { tilt } from "@/lib/tilt";
-import { isShaken, standingOf } from "@/lib/standing";
+import { isShaken, STATE_LABEL, standingOf, stateIn } from "@/lib/standing";
 import { cn, formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { useAsk, type AskState } from "@/lib/use-ask";
 import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
@@ -220,6 +220,7 @@ export function AnswerPanel({
   setFocus,
   onRetry,
   lineage,
+  lineageFailed = false,
   stored,
 }: {
   state: AskState;
@@ -228,6 +229,7 @@ export function AnswerPanel({
   setFocus: (c: ClaimCheck | null) => void;
   onRetry: () => void;
   lineage?: AnswerLineage;
+  lineageFailed?: boolean;
   stored?: TraceSummary;
 }) {
   const openTrace = useApp((s) => s.openTrace);
@@ -238,8 +240,11 @@ export function AnswerPanel({
   const counts = { supported: 0, partial: 0, unsupported: 0 };
   claims.forEach((c) => counts[c.verdict]++);
   const traceId = state.done?.trace_id ?? state.retrieval?.trace_id;
-  const standing = standingOf(lineage);
-  const holding = claims.filter((c) => c.verdict === "supported" && !isShaken(standing.get(c.sentence_index))).length;
+  const standing = lineageFailed ? standingOf(undefined) : lineage && standingOf(lineage);
+  const standings = claims.filter((c) => c.verdict === "supported").map((c) => stateIn(standing, c.sentence_index));
+  const changed = standings.filter(isShaken).length;
+  const unsure = standings.filter((s) => s === "unknown").length;
+  const holding = counts.supported - changed - unsure;
   const final = state.final?.ok ? state.final : null;
   const repairs = final?.status === "verified" ? state.done?.repairs : undefined;
   const corrected = repairedOnly(repairs);
@@ -320,14 +325,16 @@ export function AnswerPanel({
           {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
         </div>
       )}
+      {lineageFailed && <SourcesUnknown />}
       {stored && <AnswerChange answer={stored} lineage={lineage} />}
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
           <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
           <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
           <div className="flex gap-1.5">
-            <Badge tone="supported">{holding} supported</Badge>
-            {counts.supported > holding && <Badge tone="partial">{counts.supported - holding} with a changed source</Badge>}
+            {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{holding} supported</Badge>}
+            {unsure > 0 && <Badge>{`${unsure} ${STATE_LABEL.unknown.toLowerCase()}`}</Badge>}
+            {changed > 0 && <Badge tone="partial">{changed} with a changed source</Badge>}
             {counts.partial > 0 && <Badge tone="partial">{counts.partial} partial</Badge>}
             {counts.unsupported > 0 && <Badge tone="unsupported">{counts.unsupported} unsupported</Badge>}
           </div>
@@ -409,7 +416,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
             ) : changed.has(t.id) ? (
               <Badge tone="partial">source changed</Badge>
             ) : (
-              <Badge tone="supported">{percent(t.coverage)} evidence</Badge>
+              <Badge>{percent(t.coverage)} evidence when written</Badge>
             )}
             <span className="hidden font-mono text-[11px] text-faint sm:inline">{timeAgo(t.created_at)}</span>
             <Button size="sm" variant="ghost" aria-label={developerTools ? "Open trace" : "Open details"} onClick={() => openTrace(t.id)}>
@@ -418,6 +425,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
           </li>
         ))}
       </ul>
+      {changes.isError && <SourcesUnknown className="mt-3" />}
     </section>
   );
 }
@@ -446,6 +454,7 @@ export function AskScreen() {
 
   const question = useApp((s) => s.question);
   const takeQuestion = useApp((s) => s.takeQuestion);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [repeated, setRepeated] = useState<typeof question>(null);
   if (question && question !== repeated) {
     setRepeated(question);
@@ -454,7 +463,9 @@ export function AskScreen() {
   }
   useEffect(() => {
     const again = takeQuestion();
-    if (again) void ask(again);
+    if (!again) return;
+    void ask(again);
+    field.current?.focus();
   }, [question, takeQuestion, ask]);
 
   const answerId = state.done && Object.keys(state.claims).length ? state.done.trace_id : null;
@@ -485,6 +496,7 @@ export function AskScreen() {
         <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">Question</label>
           <Textarea
+            ref={field}
             id="question"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -550,6 +562,7 @@ export function AskScreen() {
               setFocus={setFocus}
               onRetry={() => submit(undefined, state.query)}
               lineage={lineage.data}
+              lineageFailed={lineage.isError}
               stored={stored}
             />
           )}

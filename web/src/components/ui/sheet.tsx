@@ -31,7 +31,7 @@ export function Sheet({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (opener.current instanceof HTMLElement) opener.current.focus();
+            if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
           }}
           className={cn(
             "fixed z-50 flex flex-col border-line-strong bg-bg/95 shadow-2xl backdrop-blur-xl focus-visible:outline-none",

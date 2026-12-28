@@ -46,6 +46,17 @@ impl Store {
             .map_err(db)
     }
 
+    pub fn answer_is_in_chat(&self, workspace: &str, id: &str) -> Result<bool> {
+        self.read()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM message_traces t JOIN messages m ON m.id = t.message_id
+                 WHERE t.trace_id = ?2 AND m.workspace_id = ?1)",
+                [workspace, id],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
     pub fn linked_document(
         &self,
         workspace: &str,

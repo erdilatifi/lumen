@@ -605,6 +605,49 @@ fn a_changed_heading_counts_only_when_it_is_linked() {
 }
 
 #[test]
+fn many_sentences_read_at_once_say_the_same_as_one_by_one() {
+    let d = desk();
+    let [a, b, c] = ["a.md", "b.md", "c.md"].map(|uri| d.write(uri, TEXT));
+    let live = d.live("t1", &[place(&a, TEXT, RULE)]);
+    let past = d.live("t2", &[place(&a, TEXT, RULE), place(&b, TEXT, RULE)]);
+    let moved = d.live("t3", &[place(&c, TEXT, RULE)]);
+    let withdrawn = d.live("t4", &[place(&a, TEXT, RULE)]);
+    let unread = d.claim("t5");
+    let old = SourceDoc {
+        uri: "b.md".into(),
+        title: "b.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: TEXT.into(),
+    };
+    let ended = Validity {
+        valid_until: Some(now_ms() - 1000),
+        ..Validity::default()
+    };
+    d.store.upsert_dated(&d.collection, &old, &ended).unwrap();
+    d.write("c.md", &TEXT.replace("30 days", "14 days"));
+    d.set_state(&withdrawn, "withdrawn");
+
+    let expected = [
+        (live, Support::Supported),
+        (past, Support::NeedsCheck),
+        (moved, Support::NeedsCheck),
+        (withdrawn, Support::Withdrawn),
+    ];
+    let mut asked: Vec<String> = expected.iter().map(|(id, _)| id.clone()).collect();
+    asked.push(unread.clone());
+    let found = d.store.supports(HERE, &asked).unwrap();
+    for (claim, support) in &expected {
+        assert_eq!(found.get(claim), Some(support));
+        assert_eq!(d.support(claim), *support);
+    }
+    assert_eq!(found.get(&unread), None);
+    assert_eq!(d.support(&unread), Support::Unknown);
+    assert!(d.store.supports("elsewhere", &asked).unwrap().is_empty());
+    assert!(d.store.supports(HERE, &[]).unwrap().is_empty());
+}
+
+#[test]
 fn a_document_that_is_not_valid_now_supports_nothing() {
     let d = desk();
     let doc = d.write("a.md", TEXT);
