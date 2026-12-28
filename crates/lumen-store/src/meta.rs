@@ -469,6 +469,24 @@ pub(crate) fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>) -> Res
     rows.collect::<rusqlite::Result<Vec<T>>>().map_err(db)
 }
 
+pub(crate) fn readable<T>(row: rusqlite::Result<T>) -> Result<Option<T>> {
+    use rusqlite::Error::{
+        FromSqlConversionFailure, IntegralValueOutOfRange, InvalidColumnType, Utf8Error,
+    };
+    match row.optional() {
+        Err(
+            error @ (FromSqlConversionFailure(..)
+            | IntegralValueOutOfRange(..)
+            | InvalidColumnType(..)
+            | Utf8Error(..)),
+        ) => {
+            tracing::warn!(%error, "a stored row cannot be read and is left out");
+            Ok(None)
+        }
+        row => row.map_err(db),
+    }
+}
+
 fn silent_owners(conn: &Connection, since: i64) -> Result<Vec<String>> {
     let mut stmt = conn
         .prepare(
