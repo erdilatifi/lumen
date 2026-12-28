@@ -265,3 +265,74 @@ fn a_call_is_noticed_on_its_line() {
         );
     }
 }
+
+#[test]
+fn what_is_written_but_not_shown_is_counted() {
+    let arguments = |kind| match kind {
+        ProviderKind::Anthropic => {
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"PIECE"}}"#
+        }
+        _ => {
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"PIECE"}}]}}]}"#
+        }
+    };
+    let opened = r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"a","name":"b"}}"#;
+    let thinks = r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#;
+    let whole_calls = [
+        (
+            ProviderKind::Gemini,
+            r#"data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"b","args":{"a":"PIECE"}}}]}}]}"#,
+        ),
+        (
+            ProviderKind::Ollama,
+            r#"{"message":{"tool_calls":[{"function":{"name":"b","arguments":{"a":"PIECE"}}}]}}"#,
+        ),
+    ];
+    let mut floods = vec![
+        (ProviderKind::Openai, "", arguments(ProviderKind::Openai)),
+        (ProviderKind::Azure, "", arguments(ProviderKind::Azure)),
+        (
+            ProviderKind::Anthropic,
+            opened,
+            arguments(ProviderKind::Anthropic),
+        ),
+        (
+            ProviderKind::Anthropic,
+            thinks,
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"PIECE"}}"#,
+        ),
+        (
+            ProviderKind::Openai,
+            "",
+            r#"data: {"choices":[{"delta":{"reasoning_content":"PIECE","reasoning":"PIECE"}}]}"#,
+        ),
+        (
+            ProviderKind::Ollama,
+            "",
+            r#"{"message":{"content":"","thinking":"PIECE"}}"#,
+        ),
+    ];
+    floods.extend(whole_calls.map(|(kind, line)| (kind, "", line)));
+    for (kind, start, line) in floods {
+        let mut decoder = Decoder::new(kind);
+        decoder.line(start).unwrap();
+        decoder.line(line).unwrap();
+        decoder.take_unseen();
+        let piece = "x".repeat(1_000);
+        let mut seen = 0;
+        for _ in 0..3 {
+            assert_eq!(decoder.line(&line.replace("PIECE", &piece)).unwrap(), None);
+            seen += decoder.take_unseen();
+        }
+        assert!((3_000..3_300).contains(&seen), "{kind:?} {line}: {seen}");
+        assert_eq!(decoder.take_unseen(), 0);
+    }
+}
+
+#[test]
+fn shown_text_is_not_counted_as_unseen() {
+    let mut decoder = Decoder::new(ProviderKind::Openai);
+    let line = r#"data: {"choices":[{"delta":{"role":"assistant","content":"Looking."}}]}"#;
+    assert_eq!(decoder.line(line).unwrap().unwrap(), "Looking.");
+    assert_eq!(decoder.take_unseen(), 0);
+}

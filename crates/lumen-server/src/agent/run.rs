@@ -205,7 +205,7 @@ impl<'a> Run<'a> {
         };
         let written = turn
             .as_ref()
-            .map_or(heard, |turn| json_len(&turn.message.content));
+            .map_or(heard, |turn| json_len(&turn.message.content).max(heard));
         let usage = turn.as_ref().map(|turn| turn.usage).unwrap_or_default();
         self.spent.add(usage, input, estimated_tokens(written));
         turn.map_err(Halt::End)
@@ -215,17 +215,19 @@ impl<'a> Run<'a> {
         let asked_for = request.max_tokens as usize * MAX_BYTES_PER_TOKEN + FREE_BYTES;
         let mut events = self.model.turn(request, &self.tools).await?;
         while let Some(event) = events.next().await {
-            match event? {
-                TurnEvent::Text(text) => {
-                    *heard += text.len();
-                    if *heard > asked_for {
-                        return Err(Error::Upstream(
-                            "the model wrote more than it was asked for".into(),
-                        ));
-                    }
-                    self.tell(Event::Text(text));
-                }
+            let (size, text) = match event? {
+                TurnEvent::Text(text) => (text.len(), Some(text)),
+                TurnEvent::Unseen(size) => (size, None),
                 TurnEvent::Done(turn) => return Ok(turn),
+            };
+            *heard += size;
+            if *heard > asked_for {
+                return Err(Error::Upstream(
+                    "the model wrote more than it was asked for".into(),
+                ));
+            }
+            if let Some(text) = text {
+                self.tell(Event::Text(text));
             }
             consume_budget().await;
         }
