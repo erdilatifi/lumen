@@ -131,14 +131,14 @@ class App:
 
 def crashes(app: App) -> None:
     first = app.serving(1)
-    second_start = subprocess.run([app.program], env=app.environment, timeout=60)
+    subprocess.run([app.program], env=app.environment, check=True, timeout=60)
     time.sleep(3)
     assert len(app.noted("server started ")) == 1, "a second start opened a second server"
-    print(f"one instance: the second start exited with {second_start.returncode}")
+    print("one instance: the second start left the work to the first")
 
     note = app.data / "opened note.md"
     note.write_text("# Opened\n\nThis file was opened with Lumen.\n", encoding="utf-8")
-    subprocess.run([app.program, note], env=app.environment, timeout=60)
+    subprocess.run([app.program, note], env=app.environment, check=True, timeout=60)
     wait_until("an opened file to be accepted", 30, lambda: collections_answered(first, 202))
     print("an opened file: the running server took it")
 
