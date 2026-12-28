@@ -204,6 +204,7 @@ impl Model for Silent {
 }
 
 struct Writes {
+    piece: TurnEvent,
     pieces: usize,
     asked: StdMutex<Vec<ChatRequest>>,
     end: Option<&'static str>,
@@ -211,7 +212,12 @@ struct Writes {
 
 impl Writes {
     fn endless() -> Self {
+        Self::repeating(TurnEvent::Text("abc".into()))
+    }
+
+    fn repeating(piece: TurnEvent) -> Self {
         Self {
+            piece,
             pieces: usize::MAX,
             asked: StdMutex::default(),
             end: None,
@@ -230,7 +236,8 @@ impl Writes {
 impl Model for Writes {
     fn turn<'a>(&'a self, request: ChatRequest, _: &'a Tools) -> BoxFuture<'a, Result<TurnStream>> {
         locked(&self.asked).push(request);
-        let text = std::iter::repeat_with(|| Ok(TurnEvent::Text("abc".into()))).take(self.pieces);
+        let piece = self.piece.clone();
+        let text = std::iter::repeat_with(move || Ok(piece.clone())).take(self.pieces);
         let end = self.end.map(|error| Err(Error::Upstream(error.into())));
         async move { Ok(futures::stream::iter(text.chain(end)).boxed()) }.boxed()
     }
@@ -905,6 +912,20 @@ async fn a_model_that_writes_far_more_than_it_was_asked_for_is_cut_off() {
     }
     assert!((160..2_000).contains(&shown), "{shown}");
     assert!(report.spent.output >= 10);
+}
+
+#[tokio::test]
+async fn endless_arguments_or_thinking_are_cut_off_and_counted() {
+    let (mut job, mut events) = job(Kit::default());
+    job.max_tokens = 10;
+    job.limits.time = Duration::from_secs(5);
+    let model = Writes::repeating(TurnEvent::Unseen(3));
+    let report = agent().run(&model, job).await.unwrap();
+    assert!(matches!(report.ending, Ending::ModelFailed(why) if why.contains("more than")));
+    assert!(report.spent.output >= 10);
+    while let Some(event) = events.recv().await {
+        assert!(!matches!(event, Event::Text(_)));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
