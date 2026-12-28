@@ -582,8 +582,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | wry | 0.58.2 | Apache-2.0 OR MIT | https://crates.io/crates/wry/0.58.2 |
 | x11 | 2.21.0 | MIT | https://crates.io/crates/x11/2.21.0 |
 | x11-dl | 2.21.0 | MIT | https://crates.io/crates/x11-dl/2.21.0 |
-| zbus | 5.19.0 | MIT | https://crates.io/crates/zbus/5.19.0 |
-| zbus | 6.8.0 | MIT | https://crates.io/crates/zbus/6.8.0 |
+| zbus | 5.19.1 | MIT | https://crates.io/crates/zbus/5.19.1 |
 | zbus_names | 4.3.5 | MIT | https://crates.io/crates/zbus_names/4.3.5 |
 | zlib-rs | 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 |
 | zvariant | 5.15.1 | MIT | https://crates.io/crates/zvariant/5.15.1 |
