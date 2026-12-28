@@ -377,7 +377,8 @@ async fn a_check_stopped_in_the_middle_is_finished_after_the_next_start() {
     let dir = tempfile::tempdir().unwrap();
     let (first, docs) = engine(dir.path(), true);
     write(&first, &docs, "prices.md", PRICES).await;
-    let [older, newer] = [("a1", 1), ("a2", 2)].map(|(id, created_at)| {
+    let now = now_ms();
+    let [older, newer] = [("a1", now - 1), ("a2", now)].map(|(id, created_at)| {
         let answer = Answer {
             id,
             question: "How many seats are there?",
