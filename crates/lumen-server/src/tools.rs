@@ -23,7 +23,6 @@ use crate::sign_in::WebKey;
 const SHORTEST_KEY: usize = 8;
 const KEY_IN_TEXT: &str =
     "a key may be entered only in its own field, not in the name, the address or the command";
-const KEY_KEPT: &str = "The tool server is removed, but its key could not be deleted from the keychain of this computer.";
 
 pub enum ToolSecret {
     Key(Secret),
@@ -272,17 +271,18 @@ impl Engine {
         }
     }
 
-    pub async fn remove_tool_server(
-        self: &Arc<Self>,
-        caller: &Caller,
-        id: &str,
-    ) -> Result<Option<&'static str>> {
+    pub async fn remove_tool_server(self: &Arc<Self>, caller: &Caller, id: &str) -> Result<()> {
         at_this_computer(caller)?;
         let saved = self.saved_server(id)?;
-        let secret_ref = self.store.delete_tool_server(LOCAL_WORKSPACE, id)?;
+        if let Some(name) = saved.secret_ref.clone() {
+            self.with_secrets(move |s| s.remove(&name)).await?;
+        }
+        let left = self.store.delete_tool_server(LOCAL_WORKSPACE, id)?;
         self.sign_ins.forget(id);
         self.drop_tool_home(&saved);
-        Ok(self.drop_key(secret_ref).await.map(|_| KEY_KEPT))
+        self.drop_key(left.filter(|left| Some(left) != saved.secret_ref.as_ref()))
+            .await;
+        Ok(())
     }
 
     async fn tool_route(

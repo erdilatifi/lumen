@@ -130,11 +130,6 @@ pub struct ToolServerView {
 }
 
 #[derive(Serialize, ToSchema)]
-pub struct ToolServerRemoved {
-    pub notice: Option<String>,
-}
-
-#[derive(Serialize, ToSchema)]
 pub struct ToolView {
     pub name: String,
     pub title: Option<String>,
@@ -326,21 +321,20 @@ pub async fn change_tool_server(
 }
 
 #[utoipa::path(delete, path = "/v1/tool-servers/{id}", params(("id" = String, Path)),
-    responses((status = 200, body = ToolServerRemoved), (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem)))]
+    responses((status = 204), (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem),
+        (status = 500, body = super::error::Problem)))]
 pub async fn remove_tool_server(
     State(e): S,
     Extension(caller): C,
     Path(id): Path<String>,
-) -> ApiResult<Json<ToolServerRemoved>> {
+) -> ApiResult<StatusCode> {
     owner_only(&caller)?;
-    let notice = to_the_end(
+    to_the_end(
         async move { e.remove_tool_server(&caller, &id).await },
         SERVER,
     )
     .await?;
-    Ok(Json(ToolServerRemoved {
-        notice: notice.map(String::from),
-    }))
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(put, path = "/v1/tool-servers/{id}/key", params(("id" = String, Path)), request_body = ToolSecretBody,

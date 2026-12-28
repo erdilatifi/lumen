@@ -3,10 +3,12 @@ mod stub;
 
 use std::io::{BufRead, Write};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::http::StatusCode;
 use lumen_server::Engine;
 use lumen_server::api::guard::hash_key;
+use lumen_server::secrets::{MemorySecrets, Secret, SecretStore, Secrets};
 use lumen_store::{LOCAL_WORKSPACE, Role, SecretRef};
 use serde_json::{Value, json};
 use stub::{ORDERS, ToolMaker, call, open, send};
@@ -109,11 +111,58 @@ async fn a_new_server_is_off_in_no_project_and_its_key_is_never_shown() {
     let sent = maker.keys.lock().unwrap().clone();
     assert!(!sent.is_empty() && sent.iter().all(|k| k == "Bearer another-key"));
 
-    let (status, gone) = call(&engine, "DELETE", &path(&made), Value::Null).await;
-    assert_eq!((status, &gone["notice"]), (StatusCode::OK, &Value::Null));
+    let (status, _) = call(&engine, "DELETE", &path(&made), Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(kept(&engine, &second), None);
     let (status, _) = call(&engine, "DELETE", &path(&made), Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[derive(Default)]
+struct Locking {
+    kept: MemorySecrets,
+    locked: Arc<AtomicBool>,
+}
+
+impl SecretStore for Locking {
+    fn save(&self, name: &SecretRef, secret: &Secret) -> lumen_core::Result<()> {
+        self.kept.save(name, secret)
+    }
+
+    fn read(&self, name: &SecretRef) -> lumen_core::Result<Option<Secret>> {
+        self.kept.read(name)
+    }
+
+    fn remove(&self, name: &SecretRef) -> lumen_core::Result<bool> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Err(lumen_core::Error::Storage("locked".into()));
+        }
+        self.kept.remove(name)
+    }
+}
+
+#[tokio::test]
+async fn a_server_stays_until_its_key_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path(), false);
+    let keychain = Locking::default();
+    let locked = keychain.locked.clone();
+    let secrets = Secrets::with_keychain(Box::new(keychain));
+    assert!(engine.secrets.set(secrets).is_ok());
+    let (_maker, url) = ToolMaker::start("honest").await;
+    let made = add_web(&engine, &url).await;
+    let name = secret_of(&engine, &made).unwrap();
+
+    locked.store(true, Ordering::SeqCst);
+    let (status, _) = call(&engine, "DELETE", &path(&made), Value::Null).await;
+    assert!(status.is_server_error(), "{status}");
+    assert_eq!(secret_of(&engine, &made), Some(name.clone()));
+    assert_eq!(kept(&engine, &name).as_deref(), Some(KEY));
+
+    locked.store(false, Ordering::SeqCst);
+    let (status, _) = call(&engine, "DELETE", &path(&made), Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(kept(&engine, &name), None);
 }
 
 #[tokio::test]
@@ -226,7 +275,7 @@ async fn a_program_gets_its_keys_and_its_own_folder_that_goes_with_it() {
     assert_eq!(seen["tools"][0]["name"], "read");
     assert_eq!(std::fs::read_to_string(home.join("given")).unwrap(), KEY);
     let (status, _) = call(&engine, "DELETE", &path(&made), Value::Null).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!home.exists());
 }
 
