@@ -161,6 +161,21 @@ pub(crate) fn link_claims(conn: &Connection, claims: &[LinkedClaim]) -> Result<(
     Ok(())
 }
 
+fn documents_now(conn: &Connection, places: &[Found]) -> Result<Option<Vec<(u32, bool)>>> {
+    places
+        .iter()
+        .map(|found| {
+            conn.query_row(
+                "SELECT revision, removed_at IS NOT NULL FROM documents WHERE id = ?1",
+                [&found.place.document_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)
+        })
+        .collect()
+}
+
 fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
     let workspace: Option<String> = conn
         .query_row(
@@ -174,8 +189,11 @@ fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
     let Some(workspace) = workspace else {
         return Ok(());
     };
+    let Some(documents) = documents_now(conn, &claim.places)? else {
+        return Ok(());
+    };
     let mut outdated = Vec::new();
-    for Found { place, anchor } in &claim.places {
+    for (Found { place, anchor }, (revision, removed)) in claim.places.iter().zip(documents) {
         let span = add_place(
             conn,
             &workspace,
@@ -184,13 +202,6 @@ fn link(conn: &Connection, claim: &LinkedClaim) -> Result<()> {
             anchor,
             &claim.checker_id,
         )?;
-        let (revision, removed): (u32, bool) = conn
-            .query_row(
-                "SELECT revision, removed_at IS NOT NULL FROM documents WHERE id = ?1",
-                [&place.document_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(db)?;
         if removed {
             outdated.push((span, VerdictReason::DocumentRemoved, place, revision));
         } else if revision != place.revision {
