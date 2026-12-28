@@ -1,5 +1,6 @@
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useDelete, useRename } from "@/api/conversations";
 import type { Conversation } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,12 @@ import { ErrorNote } from "@/components/ui/misc";
 import { cn, timeAgo } from "@/lib/utils";
 
 const nameOf = (c: Conversation) => c.title || "Untitled chat";
+
+const onEscape = (close: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  close();
+};
 
 function Rename({ conversation, onClose }: { conversation: Conversation; onClose: () => void }) {
   const rename = useRename();
@@ -25,7 +32,7 @@ function Rename({ conversation, onClose }: { conversation: Conversation; onClose
         value={title}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={onEscape(onClose)}
       />
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={!title.trim() || rename.isPending}>Save</Button>
@@ -39,7 +46,7 @@ function Rename({ conversation, onClose }: { conversation: Conversation; onClose
 function Remove({ conversation, onClose, onDeleted }: { conversation: Conversation; onClose: () => void; onDeleted: () => void }) {
   const remove = useDelete();
   return (
-    <div role="group" aria-label={`Delete ${nameOf(conversation)}`} className="space-y-2 p-2" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div role="group" aria-label={`Delete ${nameOf(conversation)}`} className="space-y-2 p-2" onKeyDown={onEscape(onClose)}>
       <p className="break-words text-xs text-muted">Delete “{nameOf(conversation)}”? Your files stay.</p>
       <div className="flex gap-2">
         <Button size="sm" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(conversation.id, { onSuccess: onDeleted })}>Delete</Button>
@@ -72,10 +79,24 @@ export function ConversationList({
   onDeleted: (id: string) => void;
 }) {
   const [changing, setChanging] = useState<{ id: string; how: "rename" | "delete" } | null>(null);
-  const close = () => setChanging(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const change = (id: string, how: "rename" | "delete") => (e: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e.currentTarget;
+    setChanging({ id, how });
+  };
+  const close = () => {
+    flushSync(() => setChanging(null));
+    opener.current?.focus();
+  };
+  const deleted = (id: string) => {
+    setChanging(null);
+    first.current?.focus();
+    onDeleted(id);
+  };
   return (
     <nav aria-label="Chats" className="flex h-full min-h-0 flex-col gap-3 p-3">
-      <Button variant="outline" size="sm" onClick={onNew} className="justify-start"><Plus /> New chat</Button>
+      <Button ref={first} variant="outline" size="sm" onClick={onNew} className="justify-start"><Plus /> New chat</Button>
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
         <Input type="search" aria-label="Search chats by name" placeholder="Search by name" value={title} onChange={(e) => onTitle(e.target.value)} className="h-8 pl-8 text-xs" />
@@ -87,22 +108,18 @@ export function ConversationList({
       <ul className="-mx-1 min-h-0 flex-1 space-y-px overflow-y-auto px-1">
         {conversations.map((c) => (
           <li key={c.id} className={cn("group border-l", c.id === active ? "border-fg bg-raised/70" : "border-transparent hover:bg-raised/50")}>
-            {changing?.id === c.id && changing.how === "rename" ? (
-              <Rename conversation={c} onClose={close} />
-            ) : changing?.id === c.id ? (
-              <Remove conversation={c} onClose={close} onDeleted={() => (close(), onDeleted(c.id))} />
-            ) : (
-              <div className="flex items-center">
-                <button type="button" aria-current={c.id === active ? "true" : undefined} onClick={() => onOpen(c.id)} className="min-w-0 flex-1 px-2.5 py-2 text-left">
-                  <span className="block truncate text-[13px]">{nameOf(c)}</span>
-                  <span className="block font-mono text-[10px] text-faint">{timeAgo(c.updated_at)}</span>
-                </button>
-                <span className={cn("flex pr-1 focus-within:opacity-100 group-hover:opacity-100", c.id !== active && "opacity-0 pointer-coarse:opacity-100")}>
-                  <Button size="icon" variant="ghost" className="size-7" aria-label={`Rename ${nameOf(c)}`} onClick={() => setChanging({ id: c.id, how: "rename" })}><Pencil className="!size-3.5" /></Button>
-                  <Button size="icon" variant="ghost" className="size-7" aria-label={`Delete ${nameOf(c)}`} onClick={() => setChanging({ id: c.id, how: "delete" })}><Trash2 className="!size-3.5" /></Button>
-                </span>
-              </div>
-            )}
+            {changing?.id === c.id && changing.how === "rename" && <Rename conversation={c} onClose={close} />}
+            {changing?.id === c.id && changing.how === "delete" && <Remove conversation={c} onClose={close} onDeleted={() => deleted(c.id)} />}
+            <div hidden={changing?.id === c.id} className="flex items-center">
+              <button type="button" aria-current={c.id === active ? "true" : undefined} onClick={() => onOpen(c.id)} className="min-w-0 flex-1 px-2.5 py-2 text-left">
+                <span className="block truncate text-[13px]">{nameOf(c)}</span>
+                <span className="block font-mono text-[10px] text-faint">{timeAgo(c.updated_at)}</span>
+              </button>
+              <span className={cn("flex pr-1 focus-within:opacity-100 group-hover:opacity-100", c.id !== active && "opacity-0 pointer-coarse:opacity-100")}>
+                <Button size="icon" variant="ghost" className="size-7" aria-label={`Rename ${nameOf(c)}`} onClick={change(c.id, "rename")}><Pencil className="!size-3.5" /></Button>
+                <Button size="icon" variant="ghost" className="size-7" aria-label={`Delete ${nameOf(c)}`} onClick={change(c.id, "delete")}><Trash2 className="!size-3.5" /></Button>
+              </span>
+            </div>
           </li>
         ))}
       </ul>

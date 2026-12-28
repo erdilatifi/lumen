@@ -15,9 +15,24 @@ const talk = [said("q", null, "user", "Beans?"), said("a", "q", "assistant", "Wa
 const technical = /retriev|chunk|embed|rerank|vector|pipeline|corpus|ingest|\bindex|token|\bllm\b|\brag\b|\btrace|\bprovider|verifier|onnx|threshold|abstention/i;
 
 let messages: unknown[];
+let hangs: "ask" | "create" | null;
+let release: () => void;
+let stopped: boolean;
+let deleted: string[];
 let asked: Record<string, unknown>[];
 
 const respond = (path: string, init?: RequestInit) => {
+  if (path.startsWith("/v1/query") && hangs === "ask") {
+    return new Promise<Response>((_, reject) => init!.signal!.addEventListener("abort", () => ((stopped = true), reject(new DOMException("stopped", "AbortError")))));
+  }
+  if (path === "/v1/conversations" && init?.method === "POST") {
+    const created = () => Response.json({ ...chat, id: "new" });
+    return hangs === "create" ? new Promise<Response>((done) => (release = () => done(created()))) : created();
+  }
+  if (init?.method === "DELETE") {
+    deleted.push(path);
+    return new Response(null, { status: 204 });
+  }
   if (path.startsWith("/v1/query")) {
     asked.push(JSON.parse(String(init!.body)));
     return new Response("data: {\"type\":\"started\"}\n\n", { headers: { "content-type": "text/event-stream" } });
@@ -53,12 +68,15 @@ describe("asking in a chat", { timeout: 20_000 }, () => {
     useRuns.setState({ runs: {} });
     messages = talk;
     asked = [];
+    hangs = null;
+    stopped = false;
+    deleted = [];
   });
   afterEach(cleanup);
 
   it("uses plain words and says what was not checked", async () => {
     open("/chat?c=c");
-    expect(await answer()).toHaveTextContent("Much sun.Stopped. This part was written and not checked.");
+    expect(await answer()).toHaveTextContent("Much sun.Not finished. This part was written and not checked.");
     const seen = screen.getByRole("region", { name: "Chat" });
     const labels = [...seen.querySelectorAll("[aria-label], [title], [placeholder]")].flatMap((e) => ["aria-label", "title", "placeholder"].map((a) => e.getAttribute(a) ?? ""));
     expect([seen.textContent, ...labels].join(" ")).not.toMatch(technical);
@@ -107,5 +125,66 @@ describe("asking in a chat", { timeout: 20_000 }, () => {
     const failed = await answer();
     expect(failed).toHaveTextContent("Half.This part was written and not checked.");
     expect(within(failed).getByRole("alert")).toBeInTheDocument();
+  });
+
+  const askMore = async () => {
+    open("/chat?c=c");
+    await answer();
+    hangs = "ask";
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "More?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    return screen.findByRole("button", { name: "Stop" });
+  };
+
+  it.each([
+    ["Rename Garden", "New name"],
+    ["Delete Garden", "Delete Garden"],
+    ["Edit", "Edit your question"],
+  ])("closes the form of %s with Escape, gives the focus back and lets the answer go on", async (opener, form) => {
+    if (opener === "Edit") {
+      open("/chat?c=c");
+      await answer();
+    } else await askMore();
+    fireEvent.click(screen.getByRole("button", { name: opener }));
+    const field = opener.startsWith("Delete") ? screen.getByRole("group", { name: form }) : screen.getByLabelText(form);
+    expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+    expect(field).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: opener })).toHaveFocus();
+    expect(stopped).toBe(false);
+  });
+
+  it("goes back to the question field when the answer is stopped", async () => {
+    const stop = await askMore();
+    stop.focus();
+    fireEvent.click(stop);
+    await screen.findByRole("button", { name: "Ask" });
+    expect(stopped).toBe(true);
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+  });
+
+  it("asks nothing when it is stopped before the chat is there, and keeps the question", async () => {
+    hangs = "create";
+    open("/chat");
+    const box = await screen.findByLabelText("Question", {}, { timeout: 8000 });
+    fireEvent.change(box, { target: { value: "Beans?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    release();
+    await waitFor(() => expect(deleted).toEqual(["/v1/conversations/new"]));
+    await screen.findByRole("button", { name: "Ask" });
+    expect(asked).toEqual([]);
+    expect(box).toHaveValue("Beans?");
+  });
+
+  it("says that a draft is not checked while it is written", async () => {
+    messages = [talk[0], said("a", "q", "assistant", "Draft.", { status: "streaming", answer_kind: null })];
+    open("/chat?c=c");
+    expect(await answer()).toHaveTextContent("being written in another window and is not checked yet");
+  });
+
+  it("says that a checked answer was checked when it was written", async () => {
+    messages = [talk[0], said("a", "q", "assistant", "Warm.", { answer_kind: "checked" })];
+    open("/chat?c=c");
+    expect(await answer()).toHaveTextContent("Checked against your files when it was written.");
   });
 });

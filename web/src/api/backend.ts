@@ -106,6 +106,7 @@ export interface Backend {
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
+  job(id: string): Promise<Job>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
   trace(id: string): Promise<TraceRecord & Partial<TraceDetail>>;
@@ -258,6 +259,7 @@ export class LiveBackend implements Backend {
   upload = (c: string, files: UploadFile[], pipeline?: string) =>
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+  job = (id: string) => this.request<Job>("GET", `/v1/jobs/${id}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const response = await fetch(`${this.base}/v1/query`, {
@@ -560,6 +562,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];
+  job = async (): Promise<Job> => {
+    throw new ReadOnlyError();
+  };
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const m = await this.manifest();
