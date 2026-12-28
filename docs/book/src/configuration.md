@@ -36,6 +36,8 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `proxy.budget_tokens` | integer 64 to 32000 | `LUMEN_PROXY_BUDGET_TOKENS` |
 | `proxy.on_not_found` | `"pass"` or `"answer"` | `LUMEN_PROXY_ON_NOT_FOUND` |
 
+`learning.check_again` checks changed sentences again with a checker on this computer. It never sends them to a hosted model, so with a hosted judge as the checker these jobs fail and say why.
+
 Secrets do not belong in the file: a key ending in `_key` or `_token` is refused. An unknown key, a wrong type, a value out of range or a duplicate key stops Lumen with exit 2 and names the line and the key.
 
 A flag wins over the environment, the environment over `lumen.toml`, `lumen.toml` over `.env`, and `.env` over the default. `lumen config show` prints each setting with its value and where it came from (`flag`, `env`, `lumen.toml`, `.env`, `auto` or `default`); `--json` prints the same as JSON. Secrets show as `set` or `unset`, never their value.

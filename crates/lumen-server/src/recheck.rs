@@ -7,7 +7,7 @@ use lumen_core::pack::Source;
 use lumen_core::remap::Follower;
 use lumen_core::text::CharMap;
 use lumen_core::traits::Verifier;
-use lumen_core::types::{Chunk, Verdict};
+use lumen_core::types::{Chunk, LlmPolicy, Verdict};
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{
     CheckResult, CheckedBy, EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Store,
@@ -130,6 +130,12 @@ fn claims_to_check(engine: &Engine, document: &str) -> Result<Vec<WaitingClaim>>
     Ok(chosen)
 }
 
+fn checking_policy(engine: &Engine, collection: &str) -> Result<LlmPolicy> {
+    Ok(engine
+        .collection_policy(Some(collection))?
+        .strictest(LlmPolicy::LocalOnly))
+}
+
 struct Passage {
     document_id: String,
     revision: u32,
@@ -148,7 +154,7 @@ struct Checker {
 impl Checker {
     async fn load(engine: &Arc<Engine>, collection: &str) -> Result<Self> {
         let pipeline = engine.pipeline(None)?;
-        let policy = engine.collection_policy(Some(collection))?;
+        let policy = checking_policy(engine, collection)?;
         let model = engine.served_verifier(&pipeline.verify.model).await;
         let verifier = engine.verifier(&model, policy).await?;
         let checker_id = engine
