@@ -8,8 +8,8 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use lumen_mcp_client::{
-    Address, Answer, Approval, Challenge, Connection, Fault, Limits, Reach, Route, ServerName,
-    Standing,
+    Address, Answer, Approval, ApprovedTool, Challenge, Connection, Fault, Limits, Reach, Route,
+    ServerName, Standing,
 };
 use serde_json::{Map, Value, json};
 
@@ -149,7 +149,7 @@ async fn open(url: &str, reach: Reach) -> Result<Connection, Fault> {
     Connection::open(ServerName::new("notes").unwrap(), route, limits).await
 }
 
-async fn call_read(connection: &Connection) -> Result<Answer, Fault> {
+async fn approved(connection: &Connection) -> (Approval, ApprovedTool) {
     let listing = connection.tools().await.unwrap();
     let approval = Approval {
         digest: listing.tools[0].digest().to_owned(),
@@ -158,6 +158,11 @@ async fn call_read(connection: &Connection) -> Result<Answer, Fault> {
     let Standing::Approved(tool) = listing.tools[0].standing(Some(&approval)) else {
         panic!("the tool is approved");
     };
+    (approval, tool)
+}
+
+async fn call_read(connection: &Connection) -> Result<Answer, Fault> {
+    let (_, tool) = approved(connection).await;
     let arguments = Map::from_iter([("region".to_owned(), json!("é"))]);
     connection.call(&tool, &arguments).await
 }
@@ -279,6 +284,24 @@ async fn only_the_chosen_kind_of_address_is_reached() {
         );
     }
     assert!(seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_approval_does_not_move_to_another_address() {
+    let (before, _) = serve("plain").await;
+    let connection = open(&before, Reach::ThisComputer).await.unwrap();
+    let (approval, tool) = approved(&connection).await;
+    let (other, _) = serve("plain").await;
+    for url in [other, format!("{before}/deeper"), format!("{before}?key=1")] {
+        let moved = open(&url, Reach::ThisComputer).await.unwrap();
+        let listing = moved.tools().await.unwrap();
+        let standing = listing.tools[0].standing(Some(&approval));
+        assert!(matches!(standing, Standing::Changed), "{url}");
+        let called = moved.call(&tool, &Map::new()).await;
+        assert!(matches!(called, Err(Fault::NotSent(_))), "{url} {called:?}");
+    }
+    let same = open(&before, Reach::ThisComputer).await.unwrap();
+    assert!(same.call(&tool, &Map::new()).await.is_ok());
 }
 
 #[tokio::test]
