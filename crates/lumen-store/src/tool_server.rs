@@ -403,6 +403,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::meta::MIGRATIONS;
     use crate::{
         DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE, NewProject, ProjectChange, ProjectStatus,
     };
@@ -656,10 +657,92 @@ mod tests {
         assert!(s.tool_approvals(HERE, &id).is_err());
         set("UPDATE tool_servers SET secret_ref = 'a key'");
         assert!(s.tool_server(HERE, &id).is_err());
+        for sql in [
+            "UPDATE tool_servers SET route = 'magic'",
+            "UPDATE tool_servers SET enabled = 2",
+        ] {
+            assert!(s.write().execute(sql, []).is_err(), "{sql}");
+        }
+        set("PRAGMA ignore_check_constraints = ON");
         set("UPDATE tool_servers SET secret_ref = NULL, route = 'magic'");
         assert!(s.tool_server(HERE, &id).is_err());
         set("UPDATE tool_servers SET route = 'program', place = 'npx'");
         assert!(s.tool_server(HERE, &id).is_err());
+    }
+
+    #[test]
+    fn a_server_and_a_project_of_two_workspaces_are_not_linked() {
+        let (_dir, s) = store();
+        s.write()
+            .execute(
+                "INSERT INTO workspaces (id, name, created_by, created_at, updated_at) VALUES ('w2', 'x', 'owner', 1, 1)",
+                [],
+            )
+            .unwrap();
+        let theirs = s
+            .create_tool_server("w2", "notes", &web("https://a.example"), None, "owner")
+            .unwrap();
+        let mine = add(&s, "notes");
+        for (workspace, server) in [(HERE, &theirs.id), ("w2", &theirs.id), ("w2", &mine.id)] {
+            let linked = s.add_project_tool_server(workspace, DEFAULT_PROJECT, server);
+            assert!(matches!(linked, Err(Error::NotFound(_))), "{workspace}");
+        }
+        assert!(
+            s.project_tool_servers(HERE, DEFAULT_PROJECT)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_server_added_again_has_no_approvals() {
+        let (_dir, s) = store();
+        let first = add(&s, "notes").id;
+        s.approve_tool(HERE, &first, "send", &"a".repeat(64), None, "owner")
+            .unwrap();
+        s.delete_tool_server(HERE, &first).unwrap();
+        let again = add(&s, "notes").id;
+        assert_ne!(again, first);
+        assert!(s.tool_approvals(HERE, &again).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_upgrade_adds_the_tables_and_keeps_what_was_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lumen.db");
+        let s = Store::open(&path).unwrap();
+        let project = s
+            .create_project(
+                HERE,
+                &NewProject {
+                    name: "Kept".into(),
+                    ..Default::default()
+                },
+                "owner",
+            )
+            .unwrap();
+        drop(s);
+        let before = MIGRATIONS[MIGRATIONS.len() - 2].0;
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                "DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
+                 DROP TABLE tool_servers; PRAGMA user_version = {before};"
+            ))
+            .unwrap();
+        let s = Store::open(&path).unwrap();
+        assert!(
+            s.project_tool_servers(HERE, &project.id)
+                .unwrap()
+                .is_empty()
+        );
+        let server = add(&s, "notes").id;
+        s.add_project_tool_server(HERE, &project.id, &server)
+            .unwrap();
+        assert_eq!(
+            names(s.project_tool_servers(HERE, &project.id).unwrap()),
+            ["notes"]
+        );
     }
 
     #[test]
