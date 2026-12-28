@@ -140,7 +140,7 @@ pub struct Store {
     conns: Vec<Mutex<Connection>>,
     next: AtomicUsize,
     pub(crate) owner: String,
-    host: String,
+    pub(crate) host: String,
     owners: PathBuf,
     _alive: Option<Alive>,
     pub(crate) retention_days: AtomicU32,

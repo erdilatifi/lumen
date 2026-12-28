@@ -25,6 +25,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 
 use crate::access::Caller;
+use crate::background::{self, ThisMachine};
 use crate::engine::Engine;
 use error::ApiError;
 use guard::{GuardState, RateLimiter};
@@ -450,13 +451,17 @@ pub async fn serve(
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    serve_until(engine, listener, async {
+    let background = background::spawn(engine.clone(), Vec::new(), Arc::new(ThisMachine));
+    let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
             () = shutdown_signal() => {}
             () = stop => {}
         }
+        engine.background.stop();
     })
-    .await
+    .await;
+    background.stop().await;
+    served
 }
 
 pub async fn serve_until(
