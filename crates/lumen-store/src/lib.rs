@@ -43,7 +43,7 @@ pub use conversation::{
 };
 pub use evidence::{
     ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument, OLDER_ANSWERS, Place,
-    Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
+    Support, Verdict, VerdictEvent, VerdictReason, VerdictState, WaitingClaim, WaitingDocument,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;

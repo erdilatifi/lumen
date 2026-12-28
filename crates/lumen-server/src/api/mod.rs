@@ -28,6 +28,7 @@ use utoipa::OpenApi;
 use crate::access::Caller;
 use crate::background::{self, ThisMachine};
 use crate::engine::Engine;
+use crate::recheck;
 use error::ApiError;
 use guard::{GuardState, RateLimiter};
 use routes::*;
@@ -456,7 +457,9 @@ pub async fn serve(
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    let background = background::spawn(engine.clone(), Vec::new(), Arc::new(ThisMachine));
+    let mut works = Vec::new();
+    recheck::start(&engine, &mut works);
+    let background = background::spawn(engine.clone(), works, Arc::new(ThisMachine));
     let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
             () = shutdown_signal() => {}

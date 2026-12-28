@@ -881,3 +881,81 @@ fn marking_a_document_with_a_thousand_linked_sentences_takes_under_a_second() {
         assert!(p95.max(removal_p95) < Duration::from_secs(1), "{name}");
     }
 }
+
+fn waiting(desk: &Desk, after: i64) -> Vec<(String, i64)> {
+    let last = desk.store.last_verdict_event().unwrap();
+    let found = desk.store.waiting_documents(HERE, after, last).unwrap();
+    found.into_iter().map(|d| (d.id, d.last_event)).collect()
+}
+
+fn waiting_ids(desk: &Desk, document: &Document) -> Vec<String> {
+    let found = desk.store.waiting_claims(HERE, &document.id).unwrap();
+    found.into_iter().map(|c| c.id).collect()
+}
+
+#[test]
+fn a_changed_document_waits_with_its_newest_answers_first() {
+    let desk = desk();
+    let old = "Refunds take a month.";
+    let first = desk.write("a.md", old);
+    let other = desk.write("b.md", old);
+    let older = desk.live("t1", &[place(&first, old, old)]);
+    let newer = desk.live("t2", &[place(&first, old, old)]);
+    let untouched = desk.live("t3", &[place(&other, old, old)]);
+    desk.store
+        .write()
+        .execute("UPDATE traces SET created_at = 9 WHERE id = 't2'", [])
+        .unwrap();
+    let before = desk.store.last_verdict_event().unwrap();
+    assert_eq!(waiting(&desk, 0), []);
+
+    desk.write("a.md", "Refunds take a week.");
+    let last = desk.store.last_verdict_event().unwrap();
+    assert_eq!(waiting(&desk, before), [(first.id.clone(), last)]);
+    assert_eq!(waiting(&desk, last), []);
+    assert_eq!(waiting_ids(&desk, &first), [newer.clone(), older.clone()]);
+    assert_eq!(waiting_ids(&desk, &other), Vec::<String>::new());
+    assert_eq!(desk.support(&untouched), Support::Supported);
+    assert_eq!(
+        desk.store.waiting_claims("elsewhere", &first.id).unwrap(),
+        []
+    );
+
+    for claim in [&newer, &older] {
+        let event = desk.verdict(claim).last_event;
+        desk.store
+            .finish_check(HERE, claim, event, &CheckResult::NotSupported, &by("x"))
+            .unwrap();
+    }
+    assert_eq!(waiting(&desk, 0), []);
+}
+
+#[test]
+fn a_sentence_waits_only_while_one_of_its_documents_is_there() {
+    let desk = desk();
+    let old = "Refunds take a month.";
+    let first = desk.write("a.md", old);
+    let second = desk.write("b.md", old);
+    let alone = desk.live("t1", &[place(&first, old, old)]);
+    let both = desk.live("t2", &[place(&first, old, old), place(&second, old, old)]);
+    desk.store
+        .write()
+        .execute(
+            "UPDATE documents SET removed_at = 5 WHERE id = ?1",
+            [&first.id],
+        )
+        .unwrap();
+    assert_eq!(desk.support(&alone), Support::NeedsCheck);
+    assert_eq!(waiting_ids(&desk, &first), [both]);
+    assert_eq!(waiting(&desk, 0).len(), 1);
+
+    desk.store
+        .write()
+        .execute(
+            "UPDATE documents SET removed_at = 6 WHERE id = ?1",
+            [&second.id],
+        )
+        .unwrap();
+    assert_eq!(waiting_ids(&desk, &first), Vec::<String>::new());
+    assert_eq!(waiting(&desk, 0), []);
+}

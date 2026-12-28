@@ -34,6 +34,11 @@ const KEYS: [(&str, &str, Kind); 18] = [
     ("learning.explore", "LUMEN_LEARNING_EXPLORE", Kind::Flag),
     ("learning.display", "LUMEN_LEARNING_DISPLAY", Kind::Flag),
     (
+        "learning.check_again",
+        "LUMEN_LEARNING_CHECK_AGAIN",
+        Kind::Flag,
+    ),
+    (
         "learning.retention_days",
         "LUMEN_LEARNING_RETENTION_DAYS",
         Kind::Days,

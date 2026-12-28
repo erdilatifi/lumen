@@ -24,6 +24,7 @@ pub mod projection;
 pub mod promote;
 pub mod provenance;
 pub mod proxy;
+pub mod recheck;
 pub mod redaction;
 mod repair;
 pub mod rerank;
