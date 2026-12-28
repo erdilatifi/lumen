@@ -269,6 +269,8 @@ async fn only_the_chosen_kind_of_address_is_reached() {
             "{url} {refused:?}"
         );
     }
+    let open_line = open(&url, Reach::Public).await.err().unwrap();
+    assert!(open_line.to_string().contains("https"), "{open_line}");
     assert!(seen.lock().unwrap().is_empty());
 }
 
