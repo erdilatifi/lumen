@@ -1127,7 +1127,7 @@ mod tests {
         let used = || {
             let c = &f.collection.id;
             (
-                f.store.symbol_bodies(c, "go", 8).unwrap().len(),
+                f.store.symbol_bodies(c, "go", None, 8).unwrap().len(),
                 f.store.release_notes(c).unwrap().len(),
                 f.store.dated(c, None).unwrap().len(),
             )
