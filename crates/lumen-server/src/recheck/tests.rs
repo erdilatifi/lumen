@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::lexical::LexicalVerifier;
-use lumen_core::types::{Collection, DocKind, LlmPolicy, SourceDoc};
+use lumen_core::types::{Collection, DocKind, SourceDoc};
 use lumen_store::{Support, TraceRecord};
 use serde_json::json;
 use tokio::sync::oneshot;
@@ -414,4 +414,19 @@ async fn a_check_stopped_in_the_middle_is_finished_after_the_next_start() {
     })
     .await;
     running.stop().await;
+}
+
+#[test]
+fn a_check_nobody_asked_for_never_reaches_a_hosted_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path(), true);
+    for (name, set, expected) in [
+        ("a", LlmPolicy::RemoteAllowed, LlmPolicy::LocalOnly),
+        ("b", LlmPolicy::AskEachTime, LlmPolicy::AskEachTime),
+        ("c", LlmPolicy::LocalOnly, LlmPolicy::LocalOnly),
+        ("d", LlmPolicy::NoLlm, LlmPolicy::NoLlm),
+    ] {
+        let docs = engine.store.create_collection(name, set).unwrap();
+        assert_eq!(checking_policy(&engine, &docs.id).unwrap(), expected);
+    }
 }
