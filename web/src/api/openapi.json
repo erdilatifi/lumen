@@ -4897,7 +4897,8 @@
           "status",
           "created_by",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "local_only"
         ],
         "properties": {
           "confirmed_at": {
@@ -4931,6 +4932,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "local_only": {
+            "type": "boolean"
           },
           "origin": {
             "$ref": "#/components/schemas/FactOrigin"

@@ -1402,6 +1402,7 @@ export interface components {
             kind: components["schemas"]["FactKind"];
             /** Format: int32 */
             level: number;
+            local_only: boolean;
             origin: components["schemas"]["FactOrigin"];
             project_id?: string | null;
             replaced_by?: string | null;

@@ -21,6 +21,8 @@ The tables and code already called "memory" in this repository (`0016_memory.sql
 9. **Forgetting removes the fact and every earlier fact it replaced**, with their links and events. Newer facts stay. Nothing remains that says a fact was forgotten.
 10. **Forgotten text leaves the files.** SQLite leaves old bytes behind in two ways. Every connection sets `secure_delete`, so freed space is overwritten. That is not enough: when SQLite moves rows between pages, a copy can stay in the unused part of a page. So `forget_fact` also empties the `facts` table and writes the kept rows back, and then empties the write-ahead log.
 11. **Workspace.** `facts` has a workspace and `created_by`. The other two tables take the workspace from the fact. A fact belongs to the person in `created_by`, and a replacement belongs to the same person, whoever made it.
+12. **A place counts only where the person may read.** `verify_fact`, and a new fact that comes from a place, get the collections the person may read. Any other document is reported as not found, so a caller that forgets the list is refused.
+13. **Only the user's own words may leave the computer.** Every fact says `local_only`. It is false only when the origin is `user`, the project allows a remote model, and no linked place lies in a collection that does not. Confirming or rewording keeps the origin, so it does not lift the limit. Replacing the fact does, because the user then says it in new words. The value is worked out on every read, so a changed collection or project counts at once. An answer that uses a remote model must leave out every fact with `local_only`.
 
 ## Alternatives
 
