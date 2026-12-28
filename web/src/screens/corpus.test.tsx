@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "@/state/app";
 import CorpusScreen from "./corpus";
 
+vi.mock("@tanstack/react-router", () => ({ useSearch: () => ({}) }));
+
 const slow = { timeout: 8000 };
 const collection = (id: string) => ({ id, name: id, llm_policy: "local_only", document_count: 1, default_index_id: null });
 const document = (id: string) => ({ id: `doc-${id}`, uri: `${id}.md`, char_len: 10, revision: 1 });
