@@ -11,6 +11,7 @@ pub mod check;
 pub mod claims;
 pub mod combine;
 pub mod contract;
+pub mod disagree;
 pub mod escalate;
 pub mod exact;
 pub mod format;

@@ -10,6 +10,10 @@ use thiserror::Error;
 
 const CONSISTENCY_OVERLAP: f32 = 0.6;
 const TOLERANCE: f64 = 1e-9;
+const MAX_EXTRA_WORDS: usize = 2;
+const VALUE_VERBS: &[&str] = &[
+    "amount", "amounts", "be", "comes", "equals", "is", "set", "stands", "total", "totals", "was",
+];
 
 pub const ALL: [Contradiction; 6] = [
     Contradiction::Number,
@@ -494,6 +498,62 @@ pub fn check(
         })
 }
 
+pub(crate) fn values_differ(first: &str, second: &str) -> bool {
+    let glossary = Glossary::default();
+    let a = Text::read(first, &capitals(second), &glossary);
+    let b = Text::read(second, &capitals(first), &glossary);
+    let (open_a, open_b) = (a.unshared(&b), b.unshared(&a));
+    let ([x], [y]) = (open_a.as_slice(), open_b.as_slice()) else {
+        return false;
+    };
+    eligible(x)
+        && eligible(y)
+        && comparable(x, y)
+        && states_value(first, x)
+        && states_value(second, y)
+        && same_subject(&a.context, &b.context)
+}
+
+fn states_value(text: &str, value: &Typed) -> bool {
+    let words: Vec<&str> = TOKEN.find_iter(text).map(|m| m.as_str()).collect();
+    match &value.value {
+        Value::Date(..) => true,
+        Value::Number(q) => {
+            q.dim != Dim::None
+                || words
+                    .get(value.last + 1)
+                    .is_some_and(|w| is_content_word(&w.to_lowercase()))
+        }
+        Value::Version(_) => {
+            let before = &words[..value.first];
+            let named = before
+                .last()
+                .is_some_and(|w| VERSION_LEADS.contains(&w.to_lowercase().as_str()));
+            has_content(&before[..before.len() - usize::from(named)])
+        }
+        _ => has_content(&words[..value.first]),
+    }
+}
+
+fn has_content(words: &[&str]) -> bool {
+    words.iter().any(|w| content_stem(w).is_some())
+}
+
+fn same_subject(a: &HashSet<String>, b: &HashSet<String>) -> bool {
+    let telling = |set: &HashSet<String>| -> HashSet<String> {
+        set.iter()
+            .filter(|w| !VALUE_VERBS.iter().any(|v| stem(v) == **w))
+            .cloned()
+            .collect()
+    };
+    let (a, b) = (telling(a), telling(b));
+    let shared = a.intersection(&b).count();
+    let extra = a.len().max(b.len()) - shared;
+    shared > 0
+        && shared == a.len().min(b.len())
+        && extra <= if shared == 1 { 0 } else { MAX_EXTRA_WORDS }
+}
+
 pub fn apply(mut check: ClaimCheck, glossary: &Glossary, kinds: &[Contradiction]) -> ClaimCheck {
     if matches!(
         check.status,
@@ -545,6 +605,13 @@ impl Text {
                 .collect(),
             values: scan.values,
         }
+    }
+
+    fn unshared(&self, other: &Text) -> Vec<&Typed> {
+        self.values
+            .iter()
+            .filter(|v| !other.values.iter().any(|w| matched(v, w) || matched(w, v)))
+            .collect()
     }
 }
 
