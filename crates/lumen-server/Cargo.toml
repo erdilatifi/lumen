@@ -10,6 +10,7 @@ default = ["onnx"]
 onnx = ["lumen-models/onnx"]
 
 [dependencies]
+lumen-actions.workspace = true
 lumen-core.workspace = true
 lumen-stats.workspace = true
 lumen-store.workspace = true
