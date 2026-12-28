@@ -224,13 +224,13 @@ fn folder_refusal(entry: &DirEntry) -> Option<&'static str> {
 }
 
 #[cfg(unix)]
-fn drive_of(folder: &Path) -> Option<u64> {
+pub fn drive_of(folder: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     std::fs::symlink_metadata(folder).ok().map(|m| m.dev())
 }
 
 #[cfg(not(unix))]
-fn drive_of(_: &Path) -> Option<u64> {
+pub fn drive_of(_: &Path) -> Option<u64> {
     None
 }
 
@@ -627,6 +627,30 @@ mod tests {
         let named = |left: &LeftOut| left.path == "shm" && left.reason == OTHER_DRIVE;
         assert!(scan.unreadable_folders.iter().any(named));
         assert!(scan.files.iter().all(|f| !f.path.starts_with("shm/")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_volume_mounted_at_a_folder_is_left_out_as_a_link() {
+        let run = |program: &str, args: &[&str]| {
+            let done = std::process::Command::new(program).args(args).output();
+            let done = done.unwrap();
+            assert!(done.status.success(), "{program} {args:?}");
+            String::from_utf8_lossy(&done.stdout).trim().to_owned()
+        };
+        let place = Place::new();
+        place.write("guide.md", "# Guide");
+        let mounted = place.root().join("volume");
+        let drive = std::env::var("SystemDrive").unwrap();
+        let volume = run("mountvol", &[&format!("{drive}\\"), "/L"]);
+        assert!(volume.starts_with(r"\\?\Volume{"), "{volume}");
+        let at = mounted.to_str().unwrap();
+        run("cmd", &["/C", "mklink", "/J", at, &volume]);
+        assert!(mounted.join("Windows").is_dir());
+        let (found, left_out) = (place.found(), place.left_out());
+        std::fs::remove_dir(&mounted).unwrap();
+        assert_eq!(found, ["guide.md"]);
+        assert_eq!(left_out, pairs(&[("volume", LINK)]));
     }
 
     #[test]

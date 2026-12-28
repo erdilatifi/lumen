@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use folder::Lumen;
-use lumen_server::watch::{BEING_WRITTEN, queue_due};
+use lumen_server::watch::{BEING_WRITTEN, DriveOf, Folders, queue_due};
 use lumen_store::{ItemState, Source, SourceStatus};
 
 const HOUR_MS: i64 = 3_600_000;
@@ -25,10 +25,14 @@ fn desk() -> Desk {
 }
 
 fn desk_with_settle(settle: Duration) -> Desk {
+    desk_with(settle, Folders::default().drive_of)
+}
+
+fn desk_with(settle: Duration, drive_of: DriveOf) -> Desk {
     let dir = tempfile::tempdir().unwrap();
     let notes = dir.path().join("notes");
     fs::create_dir(&notes).unwrap();
-    let lumen = Lumen::with_settle(&dir.path().join("data"), settle);
+    let lumen = Lumen::with(&dir.path().join("data"), settle, drive_of);
     let source = lumen.connect(&notes);
     Desk {
         _dir: dir,
@@ -209,6 +213,41 @@ async fn a_folder_that_disappears_deletes_nothing() {
     fs::remove_file(desk.notes.join("part1/n1.md")).unwrap();
     desk.compare().await;
     assert_eq!(desk.status(), SourceStatus::Ready);
+    desk.is_right().await;
+}
+
+#[tokio::test]
+async fn a_connected_drive_that_is_gone_deletes_nothing_even_with_a_file_in_its_place() {
+    let drive = Arc::new(AtomicU64::new(7));
+    let seen = drive.clone();
+    let desk = desk_with(
+        Duration::ZERO,
+        Arc::new(move |_: &Path| Some(seen.load(Ordering::SeqCst))),
+    );
+    desk.write_notes(20);
+    desk.compare().await;
+    let before = desk.lumen.content(&desk.source).await;
+    let away = desk.notes.with_file_name("away");
+    fs::rename(&desk.notes, &away).unwrap();
+    desk.write("stray.md", &note(77));
+    drive.store(1, Ordering::SeqCst);
+    for _ in 0..2 {
+        desk.compare().await;
+        assert_eq!(desk.status(), SourceStatus::NotReachable);
+        assert_eq!(desk.lumen.content(&desk.source).await, before);
+    }
+    fs::remove_dir_all(&desk.notes).unwrap();
+    fs::rename(&away, &desk.notes).unwrap();
+    drive.store(9, Ordering::SeqCst);
+    fs::remove_file(desk.notes.join("part1/n1.md")).unwrap();
+    desk.compare().await;
+    assert_eq!(desk.status(), SourceStatus::Ready);
+    desk.is_right().await;
+    for n in 2..20 {
+        fs::remove_file(desk.notes.join(format!("part{}/n{n}.md", n % 7))).unwrap();
+    }
+    desk.compare().await;
+    assert_eq!(desk.reading(), 1);
     desk.is_right().await;
 }
 

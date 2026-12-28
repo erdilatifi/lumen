@@ -7,7 +7,7 @@ use futures::future::BoxFuture;
 use lumen_core::types::SourceDoc;
 use lumen_core::{Error, Result, now_ms};
 use lumen_ingest::folder::{
-    FolderScan, FoundFile, ReadFile, Unread, hash_file, read_file, scan_folder,
+    FolderScan, FoundFile, ReadFile, Unread, drive_of, hash_file, read_file, scan_folder,
 };
 use lumen_ingest::load::classify;
 use lumen_store::{
@@ -27,13 +27,19 @@ const READ_FILES: usize = 25;
 const READ_BYTES: u64 = 16 << 20;
 const NEEDS_MB: u64 = 256;
 
+pub type DriveOf = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
+
 pub struct Folders {
     pub settle: Duration,
+    pub drive_of: DriveOf,
 }
 
 impl Default for Folders {
     fn default() -> Self {
-        Self { settle: SETTLE }
+        Self {
+            settle: SETTLE,
+            drive_of: Arc::new(drive_of),
+        }
     }
 }
 
@@ -55,8 +61,11 @@ impl Work for Folders {
                 Err(Error::NotFound(_)) => return Ok(Outcome::Done),
                 run => run?,
             };
+            let root = PathBuf::from(&source.location);
             let compare = Compare {
-                root: PathBuf::from(&source.location),
+                drive: (self.drive_of)(&root),
+                drive_of: self.drive_of.clone(),
+                root,
                 prefix: prefix_of(turn.engine(), &source)?,
                 settle: self.settle,
                 source,
@@ -144,8 +153,21 @@ fn prefix_of(engine: &Engine, source: &Source) -> Result<String> {
     Ok(free.next().unwrap_or_default())
 }
 
-fn is_reachable(root: &Path) -> bool {
-    std::fs::read_dir(root).is_ok_and(|mut entries| entries.next().is_some())
+fn most_are_gone(known: &HashMap<String, SourceItem>, listing: &SourceListing) -> bool {
+    let files = listing.files.iter();
+    let paths: HashSet<&str> = files.clone().map(|f| f.path.as_str()).collect();
+    let hashes: HashSet<&str> = files.filter_map(|f| f.content_hash.as_deref()).collect();
+    let is_unreadable = |path: &str| {
+        let mut folders = listing.unreadable_folders.iter();
+        folders.any(|folder| Path::new(path).starts_with(folder))
+    };
+    let is_gone = |item: &&SourceItem| {
+        let hash = item.content_hash.as_deref();
+        !paths.contains(item.path.as_str())
+            && !hash.is_some_and(|hash| hashes.contains(hash))
+            && !is_unreadable(&item.path)
+    };
+    known.values().filter(is_gone).count() * 2 > known.len()
 }
 
 fn is_read(state: ItemState) -> bool {
@@ -201,6 +223,8 @@ struct Compare<'a> {
     source: Source,
     run: String,
     root: PathBuf,
+    drive: Option<u64>,
+    drive_of: DriveOf,
     prefix: String,
     settle: Duration,
     turn: &'a Turn,
@@ -224,13 +248,20 @@ impl Compare<'_> {
         let Some(hashes) = self.hashes(&scan).await? else {
             return Ok(Outcome::Stopped);
         };
-        if !is_reachable(&self.root) {
+        if !self.is_reachable() {
             return self.not_reachable();
         }
         let listing = self.listing(&scan, &known, hashes);
+        let last_drive = engine.store.drive_of_source(&self.source.id)?;
+        if last_drive.is_some() && last_drive != self.drive && most_are_gone(&known, &listing) {
+            return self.not_reachable();
+        }
         let changes = engine
             .store
             .apply_listing(LOCAL_WORKSPACE, &self.run, &listing)?;
+        if let Some(drive) = self.drive {
+            engine.store.set_drive_of_source(&self.source.id, drive)?;
+        }
         let collection = engine.collection(&self.source.collection_id)?;
         engine.forget_removed(&collection).await?;
         self.record_left_out(&scan, &known)?;
@@ -242,7 +273,7 @@ impl Compare<'_> {
             if !self.turn.may_go_on().await {
                 return Ok(Outcome::Stopped);
             }
-            if !is_reachable(&self.root) {
+            if !self.is_reachable() {
                 return self.not_reachable();
             }
             let done = (total - files.len()) as f64 / total as f64;
@@ -252,6 +283,11 @@ impl Compare<'_> {
         }
         engine.store.finish_sync(LOCAL_WORKSPACE, &self.run)?;
         Ok(Outcome::Done)
+    }
+
+    fn is_reachable(&self) -> bool {
+        (self.drive_of)(&self.root) == self.drive
+            && std::fs::read_dir(&self.root).is_ok_and(|mut entries| entries.next().is_some())
     }
 
     fn not_reachable(&self) -> Result<Outcome> {
