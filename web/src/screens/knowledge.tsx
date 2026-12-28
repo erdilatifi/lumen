@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, FolderPlus, Pause, Play, RotateCw, Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useBackgroundWork, useCollection, useFolderFiles, useFolders } from "@/api/queries";
 import type { ConnectedFolder, FileState, FolderEstimate } from "@/api/types";
@@ -156,7 +156,7 @@ function Progress({ folder }: { folder: ConnectedFolder }) {
         <div className="h-full bg-dense transition-[width]" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
       </div>
       <p className="text-muted">
-        {total ? `${done.toLocaleString()} of ${filesLabel(total)} read.` : "Looking for new and changed files."}
+        {total ? `${done.toLocaleString()} of ${filesLabel(total)} checked.` : "Looking for new and changed files."}
         {usable > 0 && ` You can already ask about ${filesLabel(usable)}.`}
       </p>
     </div>
@@ -167,6 +167,11 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
   const client = useQueryClient();
   const [open, setOpen] = useState<FileState | null>(null);
   const [removing, setRemoving] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const keep = () => {
+    setRemoving(false);
+    removeButton.current?.focus();
+  };
   const refresh = () => client.invalidateQueries({ queryKey: keys.folders(folder.collection_id) });
   const sync = useMutation({ mutationFn: (path?: string) => backend().syncFolder(folder.id, path), onSuccess: refresh });
   const remove = useMutation({ mutationFn: () => backend().removeFolder(folder.id), onSuccess: refresh });
@@ -195,7 +200,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
         {manages && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => sync.mutate(undefined)} disabled={busy}><RotateCw /> {again}</Button>
-            <Button size="sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${folder.name}`}><Trash2 /></Button>
+            <Button ref={removeButton} size="sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${folder.name}`}><Trash2 /></Button>
           </div>
         )}
       </CardHeader>
@@ -228,10 +233,10 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
         {shown && <UnreadFiles key={shown} folder={folder} state={shown} again={manages && !busy ? sync.mutate : undefined} />}
         {removing && (
           <div className="space-y-2 border border-line-strong p-3">
-            <p>Remove this folder from Lumen? Its files are no longer searched. The files on your disk stay, and old answers keep their sources.</p>
+            <p>Remove this folder from Lumen? Its files are no longer searched. The files on your disk stay, and Lumen keeps the text it has read, so that old answers can still show their sources.</p>
             <div className="flex gap-2">
               <Button size="sm" variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>Remove folder</Button>
-              <Button autoFocus size="sm" variant="ghost" onClick={() => setRemoving(false)}>Keep it</Button>
+              <Button autoFocus size="sm" variant="ghost" onClick={keep}>Keep it</Button>
             </div>
           </div>
         )}

@@ -115,7 +115,7 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
   it("says how far reading is and that the first files can be asked about", async () => {
     folders = [folder({ state: "reading", reading: { done: 180, total: 5000 }, counts: { ok: 100, partial: 0, skipped: 0, failed: 0 } })];
     show();
-    expect(await screen.findByText(/180 of 5,000 files read/, {}, slow)).toHaveTextContent("You can already ask about 100 files.");
+    expect(await screen.findByText(/180 of 5,000 files checked/, {}, slow)).toHaveTextContent("You can already ask about 100 files.");
     expect(screen.getByRole("progressbar", { name: "Reading papers" })).toHaveAttribute("aria-valuenow", "180");
     folders = [folder({ counts: { ok: 5000, partial: 0, skipped: 0, failed: 0 } })];
     expect(await screen.findByText("up to date", {}, slow)).toBeInTheDocument();
@@ -159,8 +159,9 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     folders = [folder()];
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Remove papers" }, slow));
-    expect(screen.getByText(/The files on your disk stay/)).toBeInTheDocument();
+    expect(screen.getByText(/The files on your disk stay, and Lumen keeps the text it has read/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.getByRole("button", { name: "Remove papers" })).toHaveFocus();
     expect(called("DELETE", "/v1/sources/s")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Remove papers" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove folder" }));

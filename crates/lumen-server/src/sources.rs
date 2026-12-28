@@ -84,6 +84,12 @@ impl Running {
         }
         connected
     }
+
+    pub(crate) async fn end(self) {
+        let (engine, source) = (self.engine.clone(), self.source.clone());
+        drop(self);
+        engine.finish_removal_or_warn(&source).await;
+    }
 }
 
 impl Drop for Running {
@@ -126,6 +132,21 @@ fn typed_folder(location: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 
+pub(crate) fn scan_source(location: &str) -> Result<FolderScan> {
+    let folder = typed_folder(location)?;
+    let found = plain(&folder);
+    let same = match cfg!(windows) {
+        true => found.to_lowercase() == location.to_lowercase(),
+        false => found == location,
+    };
+    if !same || refusal(&folder).is_some() {
+        return Err(Error::Invalid(format!(
+            "{location} is not the folder that was added."
+        )));
+    }
+    scan_folder(Path::new(location))
+}
+
 pub(crate) fn by_path(items: Vec<SourceItem>) -> HashMap<String, SourceItem> {
     items
         .into_iter()
@@ -138,8 +159,9 @@ fn is_read(state: ItemState) -> bool {
     matches!(state, ItemState::Ok | ItemState::Partial)
 }
 
-fn look(root: &Path, prefix: &str, known: &HashMap<String, SourceItem>) -> Option<Look> {
-    let scan = scan_folder(root).ok()?;
+fn look(location: &str, prefix: &str, known: &HashMap<String, SourceItem>) -> Option<Look> {
+    let root = Path::new(location);
+    let scan = scan_source(location).ok()?;
     if scan.is_empty() && !known.is_empty() {
         return None;
     }
@@ -485,6 +507,13 @@ impl Engine {
     }
 
     pub fn continue_reading(self: &Arc<Self>) -> Result<()> {
+        let removed = self.store.unfinished_removals()?;
+        let engine = self.clone();
+        tokio::spawn(async move {
+            for source in removed {
+                engine.finish_removal_or_warn(&source).await;
+            }
+        });
         for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
             self.start_source_sync(&source, None);
         }
@@ -512,7 +541,7 @@ impl Engine {
             if let Err(e) = engine.sync_source(&source, only.as_deref()).await {
                 running.stopped(&source, &e);
             }
-            drop(running);
+            running.end().await;
         });
     }
 
@@ -523,10 +552,27 @@ impl Engine {
 
     pub async fn delete_source(&self, source: &Source) -> Result<()> {
         self.store.delete_source(&source.workspace_id, &source.id)?;
-        self.syncs().remove(&source.id);
-        match self.store.collection(&source.collection_id)? {
-            Some(collection) => self.forget_removed(&collection).await,
-            None => Ok(()),
+        let being_read = matches!(self.syncs().get(&source.id), Some(SyncState::Reading(_)));
+        if !being_read {
+            self.finish_removal_or_warn(&source.id).await;
+        }
+        Ok(())
+    }
+
+    async fn finish_removal(&self, source: &str) -> Result<()> {
+        let Some(collection) = self.store.remove_late_documents(source)? else {
+            return Ok(());
+        };
+        self.syncs().remove(source);
+        if let Some(collection) = self.store.collection(&collection)? {
+            self.forget_removed(&collection).await?;
+        }
+        self.store.close_removal(source)
+    }
+
+    async fn finish_removal_or_warn(&self, source: &str) {
+        if let Err(error) = self.finish_removal(source).await {
+            tracing::warn!(%error, source, "a removed folder is cleared at the next start");
         }
     }
 
@@ -567,8 +613,9 @@ impl Engine {
         let root = PathBuf::from(&source.location);
         let place = Place::new(root.clone(), Arc::new(drive_of));
         let looked = {
-            let (root, prefix, known) = (root.clone(), prefix.clone(), known.clone());
-            tokio::task::spawn_blocking(move || look(&root, &prefix, &known))
+            let (location, prefix, known) =
+                (source.location.clone(), prefix.clone(), known.clone());
+            tokio::task::spawn_blocking(move || look(&location, &prefix, &known))
                 .await
                 .map_err(blocking_failed)?
         };
@@ -669,8 +716,8 @@ impl Engine {
         {
             return Ok(None);
         }
-        let root = PathBuf::from(&source.location);
-        let scan = tokio::task::spawn_blocking(move || scan_folder(&root))
+        let location = source.location.clone();
+        let scan = tokio::task::spawn_blocking(move || scan_source(&location))
             .await
             .map_err(blocking_failed)?;
         let files = scan.map(|scan| scan.files).unwrap_or_default();
@@ -780,9 +827,6 @@ impl Engine {
         if self.is_connected(source) {
             return recorded.map(|()| true);
         }
-        let read: Vec<String> = items.into_iter().filter_map(|i| i.document_id).collect();
-        self.store.drop_unheld(&source.workspace_id, &read)?;
-        self.forget_removed(&collection).await?;
         Ok(false)
     }
 

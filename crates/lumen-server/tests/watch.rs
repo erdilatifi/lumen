@@ -29,7 +29,7 @@ fn desk_with_settle(settle: Duration) -> Desk {
 }
 
 fn desk_with(settle: Duration, drive_of: DriveOf) -> Desk {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = folder::new_dir();
     let notes = dir.path().join("notes");
     fs::create_dir(&notes).unwrap();
     let lumen = Lumen::with(&dir.path().join("data"), settle, drive_of);
@@ -214,6 +214,21 @@ async fn a_folder_that_disappears_deletes_nothing() {
     desk.compare().await;
     assert_eq!(desk.status(), SourceStatus::Ready);
     desk.is_right().await;
+}
+
+#[tokio::test]
+async fn a_folder_replaced_by_a_link_is_not_compared() {
+    let desk = desk();
+    desk.write_notes(20);
+    desk.compare().await;
+    let before = desk.lumen.content(&desk.source).await;
+    let away = desk.notes.with_file_name("away");
+    fs::rename(&desk.notes, &away).unwrap();
+    fs::write(away.join("private.md"), note(77)).unwrap();
+    folder::link(&away, &desk.notes);
+    desk.compare().await;
+    assert_eq!(desk.status(), SourceStatus::NotReachable);
+    assert_eq!(desk.lumen.content(&desk.source).await, before);
 }
 
 #[tokio::test]

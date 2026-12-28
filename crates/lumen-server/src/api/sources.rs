@@ -79,10 +79,14 @@ pub struct FolderFile {
     pub reason: Option<String>,
 }
 
+const ASK_AN_ADMIN: &str = "Lumen could not read on. An admin can see the reason.";
+
 fn shown(e: &Engine, caller: &Caller, source: Source) -> ApiResult<ConnectedFolder> {
+    let admin = caller.require(Role::Admin).is_ok();
     let (reading, problem) = match e.syncs().get(&source.id) {
         Some(SyncState::Reading(reading)) => (Some(*reading), None),
-        Some(SyncState::Stopped(problem)) => (None, Some(problem.clone())),
+        Some(SyncState::Stopped(problem)) if admin => (None, Some(problem.clone())),
+        Some(SyncState::Stopped(_)) => (None, Some(ASK_AN_ADMIN.into())),
         None => (None, None),
     };
     let last_run = e.store.sync_runs(LOCAL_WORKSPACE, &source.id, 1)?;
@@ -96,10 +100,7 @@ fn shown(e: &Engine, caller: &Caller, source: Source) -> ApiResult<ConnectedFold
     Ok(ConnectedFolder {
         counts: e.store.item_counts(LOCAL_WORKSPACE, &source.id)?,
         name: crate::sources::folder_name(&source.location).to_string(),
-        location: caller
-            .require(Role::Admin)
-            .is_ok()
-            .then_some(source.location),
+        location: admin.then_some(source.location),
         id: source.id,
         collection_id: source.collection_id,
         state,

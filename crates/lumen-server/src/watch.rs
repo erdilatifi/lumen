@@ -5,12 +5,12 @@ use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
 use lumen_core::{Error, Result, now_ms};
-use lumen_ingest::folder::{FoundFile, ReadFile, Unread, drive_of, hash_file, scan_folder};
+use lumen_ingest::folder::{FoundFile, ReadFile, Unread, drive_of, hash_file};
 use lumen_store::{LOCAL_WORKSPACE, Source, SourceKind};
 
 use crate::background::{Outcome, Turn, Work};
 use crate::engine::Engine;
-use crate::sources::{Place, blocking_failed, by_path, listing_of};
+use crate::sources::{Place, blocking_failed, by_path, listing_of, scan_source};
 
 pub const KIND: &str = "compare_folder";
 pub const BEING_WRITTEN: &str = "The file is still being written. Lumen reads it the next time.";
@@ -60,13 +60,16 @@ impl Work for Folders {
                     None => tokio::time::sleep(ASK_AGAIN).await,
                 }
             };
-            let Some(source) = engine.store.source(LOCAL_WORKSPACE, subject)? else {
-                return Ok(Outcome::Done);
+            let ended = match engine.store.source(LOCAL_WORKSPACE, subject) {
+                Ok(Some(source)) => match compare(&source, self, turn).await {
+                    Err(error) if !running.stopped(&source, &error) => Ok(Outcome::Done),
+                    ended => ended,
+                },
+                Ok(None) => Ok(Outcome::Done),
+                Err(error) => Err(error),
             };
-            match compare(&source, self, turn).await {
-                Err(error) if !running.stopped(&source, &error) => Ok(Outcome::Done),
-                ended => ended,
-            }
+            running.end().await;
+            ended
         })
     }
 }
@@ -166,8 +169,8 @@ async fn compare(source: &Source, folders: &Folders, turn: &Turn) -> Result<Outc
     turn.report(0.0, "looking for changes");
     let root = PathBuf::from(&source.location);
     let place = Place::new(root.clone(), folders.drive_of.clone());
-    let folder = root.clone();
-    let scan = match blocking(move || scan_folder(&folder)).await? {
+    let location = source.location.clone();
+    let scan = match blocking(move || scan_source(&location)).await? {
         Ok(scan) if known.is_empty() || !scan.is_empty() => scan,
         _ => return not_reachable(),
     };

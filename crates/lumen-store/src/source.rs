@@ -215,6 +215,26 @@ fn drive_key(source: &str) -> String {
     format!("source_drive:{source}")
 }
 
+fn removal_key(source: &str) -> String {
+    format!("removed_source:{source}")
+}
+
+#[derive(Serialize, Deserialize)]
+struct Removal {
+    collection: String,
+    uris: Vec<String>,
+}
+
+fn set_removal(conn: &Connection, source: &str, removal: &Removal) -> Result<()> {
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![removal_key(source), to_json(removal)],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
 fn find_source(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Source>> {
     conn.query_row(
         &format!("{SOURCE_SQL} AND s.id = ?2"),
@@ -578,8 +598,20 @@ impl Store {
     pub fn delete_source(&self, workspace: &str, id: &str) -> Result<()> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_source(&tx, workspace, id)?;
+        let collection = need_source(&tx, workspace, id)?.collection_id;
         let documents = documents_of(&tx, id)?;
+        let uris = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT DISTINCT uri FROM source_items
+                     WHERE source_id = ?1 AND uri IS NOT NULL AND state <> 'removed'",
+                )
+                .map_err(db)?;
+            collect(stmt.query_map([id], |r| r.get(0)).map_err(db)?)?
+        };
+        set_removal(&tx, id, &Removal { collection, uris })?;
+        tx.execute("DELETE FROM app_settings WHERE key = ?1", [drive_key(id)])
+            .map_err(db)?;
         tx.execute(
             "DELETE FROM sources WHERE id = ?1 AND workspace_id = ?2",
             [id, workspace],
@@ -589,23 +621,65 @@ impl Store {
         tx.commit().map_err(db)
     }
 
-    pub fn drop_unheld(&self, workspace: &str, documents: &[String]) -> Result<()> {
+    pub fn unfinished_removals(&self) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT substr(key, length(?1) + 1) FROM app_settings
+                 WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([removal_key("")], |r| r.get(0))
+                .map_err(db)?,
+        )
+    }
+
+    pub fn remove_late_documents(&self, source: &str) -> Result<Option<String>> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
+        let note: Option<String> = tx
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = ?1",
+                [removal_key(source)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        let Some(note) = note else {
+            return Ok(None);
+        };
+        let mut removal: Removal =
+            serde_json::from_str(&note).map_err(|e| Error::Storage(e.to_string()))?;
         let documents: Vec<String> = {
             let mut stmt = tx
                 .prepare(
-                    "SELECT d.id FROM documents d JOIN collections k ON k.id = d.collection_id
-                     WHERE k.workspace_id = ?1 AND d.id IN (SELECT value FROM json_each(?2))",
+                    "SELECT id FROM documents WHERE collection_id = ?1
+                     AND uri IN (SELECT value FROM json_each(?2)) AND removed_at IS NULL",
                 )
                 .map_err(db)?;
             collect(
-                stmt.query_map(params![workspace, to_json(&documents)], |r| r.get(0))
-                    .map_err(db)?,
+                stmt.query_map(params![removal.collection, to_json(&removal.uris)], |r| {
+                    r.get(0)
+                })
+                .map_err(db)?,
             )?
         };
         remove_unheld(&tx, &documents)?;
-        tx.commit().map_err(db)
+        removal.uris.clear();
+        set_removal(&tx, source, &removal)?;
+        tx.commit().map_err(db)?;
+        Ok(Some(removal.collection))
+    }
+
+    pub fn close_removal(&self, source: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                [removal_key(source)],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     pub fn source_document(&self, collection: &str, uri: &str) -> Result<Option<String>> {
@@ -1561,21 +1635,43 @@ mod tests {
     }
 
     #[test]
-    fn documents_read_after_their_source_was_deleted_are_dropped() {
+    fn documents_read_after_their_source_was_deleted_are_removed_and_uploads_stay() {
         let f = folder();
         f.sync(&[("a.md", "one")]);
-        let kept = f.id_of("notes/a.md");
-        let late = f
-            .store
-            .upsert_document(&f.collection.id, &doc("notes/late.md", "late"))
-            .unwrap()
-            .0
-            .id;
-        let read = [kept, late];
-        f.store.drop_unheld("far", &read).unwrap();
-        assert_eq!(f.uris(), ["notes/a.md", "notes/late.md"]);
-        f.store.drop_unheld(HERE, &read).unwrap();
-        assert_eq!(f.uris(), ["notes/a.md"]);
+        let upload = |uri: &str| {
+            let added = f.store.upsert_document(&f.collection.id, &doc(uri, uri));
+            added.unwrap();
+        };
+        upload("letter.md");
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let files = listing(&[("a.md", "one"), ("late.md", "late"), ("b.md", "two")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        f.store.set_drive_of_source(&f.source.id, 7).unwrap();
+        let place = new_source(&f.collection.id);
+        let other = f.store.create_source(HERE, &place, "owner").unwrap();
+        f.store.delete_source(HERE, &f.source.id).unwrap();
+        assert_eq!(f.store.drive_of_source(&f.source.id).unwrap(), None);
+        assert_eq!(f.uris(), ["letter.md"]);
+        for uri in ["notes/a.md", "notes/b.md", "notes/late.md"] {
+            upload(uri);
+        }
+        let run = f.store.start_sync(HERE, &other.id).unwrap();
+        let held = listing(&[("b.md", "two")]);
+        f.store.apply_listing(HERE, &run, &held).unwrap();
+
+        let id = &f.source.id;
+        assert_eq!(f.store.unfinished_removals().unwrap(), [id.as_str()]);
+        let collection = f.store.remove_late_documents(id).unwrap();
+        assert_eq!(collection.as_ref(), Some(&f.collection.id));
+        assert_eq!(f.uris(), ["letter.md", "notes/b.md"]);
+        assert_eq!(f.store.unfinished_removals().unwrap(), [id.as_str()]);
+
+        upload("notes/late.md");
+        f.store.remove_late_documents(id).unwrap();
+        assert_eq!(f.uris(), ["letter.md", "notes/b.md", "notes/late.md"]);
+        f.store.close_removal(id).unwrap();
+        assert!(f.store.unfinished_removals().unwrap().is_empty());
+        assert_eq!(f.store.remove_late_documents(id).unwrap(), None);
     }
 
     #[test]

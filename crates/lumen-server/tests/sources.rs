@@ -35,6 +35,11 @@ fn data_dir() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
 }
 
+fn location(folder: &Path) -> String {
+    let folder = folder.canonicalize().unwrap().display().to_string();
+    folder.trim_start_matches(r"\\?\").into()
+}
+
 async fn mock_llm() -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -101,7 +106,7 @@ async fn desk() -> Desk {
     let new = NewSource {
         project_id: DEFAULT_PROJECT.into(),
         collection_id: collection.id.clone(),
-        location: folder.display().to_string(),
+        location: location(&folder),
         ..NewSource::default()
     };
     let source = engine
@@ -530,6 +535,34 @@ impl Shelf {
             .collect()
     }
 
+    fn sql(&self, statements: &str) {
+        let database = rusqlite::Connection::open(self.engine.config.db_path()).unwrap();
+        database.execute_batch(statements).unwrap();
+    }
+
+    async fn removals_finished(&self) {
+        for _ in 0..12_000 {
+            if self.engine.store.unfinished_removals().unwrap().is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the removal did not finish within a minute");
+    }
+
+    async fn start_until_removals_finished(&self) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let stopped = async {
+            let _ = stopped.await;
+        };
+        let serve = lumen_server::api::serve(self.engine.clone(), listener, stopped);
+        let server = tokio::spawn(serve);
+        self.removals_finished().await;
+        stop.send(()).unwrap();
+        server.await.unwrap().unwrap();
+    }
+
     async fn entries(&self) -> u64 {
         let collection = self.engine.store.collection("docs").unwrap().unwrap();
         let index = &self.engine.store.indexes(&collection.id).unwrap()[0];
@@ -726,6 +759,124 @@ async fn a_source_deleted_while_it_is_read_leaves_nothing_behind() {
 }
 
 #[tokio::test]
+async fn a_source_deleted_while_a_batch_fails_leaves_nothing_behind() {
+    let shelf = Shelf::new().await;
+    for i in 0..9 {
+        shelf.write(&format!("notes/{i}.md"), format!("Entry {i}."));
+    }
+    shelf.sql(
+        "CREATE TRIGGER deleted AFTER INSERT ON documents WHEN NEW.uri LIKE '%/7.md' BEGIN
+             INSERT INTO app_settings (key, value)
+             SELECT 'removed_source:' || source_id,
+                    json_object('collection', NEW.collection_id, 'uris', json_group_array(uri))
+             FROM source_items GROUP BY source_id;
+             DELETE FROM sources;
+         END;
+         CREATE TRIGGER failing BEFORE INSERT ON chunks
+         WHEN NOT EXISTS (SELECT 1 FROM sources) BEGIN SELECT RAISE(ABORT, 'disk'); END;",
+    );
+    let store = &shelf.engine.store;
+    let collection = store.collection("docs").unwrap().unwrap();
+    let folder = shelf.data.path().join("notes").display().to_string();
+    let source = shelf
+        .engine
+        .add_folder(&collection, &folder, LOCAL_WORKSPACE, DEFAULT_PROJECT, "me")
+        .unwrap();
+    for _ in 0..12_000 {
+        let left = store.source(LOCAL_WORKSPACE, &source.id).unwrap();
+        if left.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    shelf.removals_finished().await;
+    assert!(shelf.uris().is_empty());
+    assert_eq!(shelf.entries().await, 0);
+}
+
+#[tokio::test]
+async fn a_removal_that_was_cut_off_is_finished_at_the_next_start() {
+    let shelf = Shelf::new().await;
+    let crane = shelf.write("notes/crane.md", NOTE);
+    shelf.write("notes/light.md", "The lighthouse is white.");
+    let (id, _) = shelf.read("notes").await;
+    let store = &shelf.engine.store;
+    store.start_sync(LOCAL_WORKSPACE, &id).unwrap();
+    store.delete_source(LOCAL_WORKSPACE, &id).unwrap();
+    let doc = folder::read_file(crane.parent().unwrap(), &crane, "notes/crane.md".into())
+        .unwrap()
+        .doc;
+    let collection = store.collection("docs").unwrap().unwrap();
+    let pipeline = shelf.engine.pipeline(None).unwrap();
+    shelf
+        .engine
+        .ingest(&collection, vec![doc].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    assert_eq!(shelf.uris(), ["notes/crane.md"]);
+    assert!(shelf.entries().await > 0);
+    shelf.start_until_removals_finished().await;
+    assert!(shelf.uris().is_empty());
+    assert_eq!(shelf.entries().await, 0);
+}
+
+#[tokio::test]
+async fn a_removal_that_cannot_be_finished_now_succeeds_and_is_finished_later() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    shelf.sql(
+        "CREATE TRIGGER failing BEFORE UPDATE ON app_settings
+         BEGIN SELECT RAISE(ABORT, 'disk'); END;",
+    );
+    let uri = format!("/v1/sources/{id}");
+    let (status, _) = shelf.send(None, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(shelf.uris().is_empty());
+    assert_eq!(shelf.entries().await, 1);
+    shelf.sql("DROP TRIGGER failing;");
+    shelf.start_until_removals_finished().await;
+    assert_eq!(shelf.entries().await, 0);
+}
+
+#[tokio::test]
+async fn a_folder_that_became_a_browser_profile_is_not_read_again() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    let (id, _) = shelf.read("notes").await;
+    shelf.write("notes/light.md", "The lighthouse is white.");
+    let profile = shelf.write("notes/Login Data", "x");
+    assert_eq!(shelf.sync(&id).await["state"], "not_reachable");
+    assert_eq!(shelf.uris(), ["notes/crane.md"]);
+    std::fs::remove_file(profile).unwrap();
+    assert_eq!(shelf.sync(&id).await["counts"]["ok"], 2);
+}
+
+#[tokio::test]
+async fn only_an_admin_sees_the_text_of_an_error() {
+    let shelf = Shelf::new().await;
+    shelf.write("notes/crane.md", NOTE);
+    shelf.sql(
+        "CREATE TRIGGER failing BEFORE INSERT ON chunks
+         BEGIN SELECT RAISE(ABORT, 'disk of the office'); END;",
+    );
+    let (id, folder) = shelf.read("notes").await;
+    assert_eq!(folder["state"], "stopped");
+    let uri = format!("/v1/sources/{id}");
+    let mut problems = Vec::new();
+    for role in [Role::Admin, Role::Editor] {
+        let key = shelf.key(&format!("{role:?}"), &[], role);
+        let (_, seen) = shelf.send(Some(&key), "GET", &uri, Value::Null).await;
+        problems.push(seen["problem"].as_str().unwrap().to_string());
+    }
+    assert!(problems[0].contains("disk of the office"), "{problems:?}");
+    assert_eq!(
+        problems[1],
+        "Lumen could not read on. An admin can see the reason."
+    );
+}
+
+#[tokio::test]
 async fn an_estimate_counts_the_files_and_adds_nothing() {
     let shelf = Shelf::new().await;
     for i in 0..9 {
@@ -856,7 +1007,7 @@ async fn a_source_deleted_after_its_import_was_cut_off_leaves_search() {
     let new = NewSource {
         project_id: DEFAULT_PROJECT.into(),
         collection_id: collection.id.clone(),
-        location: shelf.data.path().join("notes").display().to_string(),
+        location: location(crane.parent().unwrap()),
         ..NewSource::default()
     };
     let store = &shelf.engine.store;
