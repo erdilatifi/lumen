@@ -114,6 +114,22 @@ pub async fn update_collection(
     Ok(Json(e.collection(&c.id)?))
 }
 
+#[utoipa::path(delete, path = "/v1/collections/{id}", params(("id" = String, Path)),
+    responses((status = 204, description = "the collection is gone with its copies of files and its search indexes; the original files stay where they are"),
+        (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem),
+        (status = 409, description = "its files are being read, or more than one project uses it", body = super::error::Problem)))]
+pub async fn delete_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let c = e.administrable(&caller, &id)?;
+    tokio::spawn(async move { e.delete_collection(&c.id).await })
+        .await
+        .map_err(|_| Error::Storage("the collection could not be removed".into()))??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(get, path = "/v1/collections/{id}/indexes", params(("id" = String, Path)), responses((status = 200, body = Vec<IndexInfo>)))]
 pub async fn list_indexes(
     State(e): S,

@@ -44,7 +44,8 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: "/chat",
-    validateSearch: (s: Record<string, unknown>): { c?: string; project?: string } => ({
+    validateSearch: (s: Record<string, unknown>): { c?: string; project?: string; ask?: string } => ({
+      ask: typeof s.ask === "string" ? s.ask : undefined,
       c: typeof s.c === "string" ? s.c : undefined,
       project: typeof s.project === "string" ? s.project : undefined,
     }),

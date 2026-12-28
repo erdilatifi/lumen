@@ -9,10 +9,10 @@ use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, IndexStatus, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
-use lumen_models::{EmbedBatcher, ModelsError};
+use lumen_models::{EmbedBatcher, Hardware, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
-    VectorIndex,
+    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
+    TraceRecord, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
@@ -516,25 +516,52 @@ impl Engine {
             .store
             .index(id)?
             .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
-        let qdrant = match (info.backend.as_str(), &self.config.qdrant_url) {
-            ("qdrant", None) => {
-                return Err(Error::Config(
-                    "QDRANT_URL is not set; the index lives in Qdrant".into(),
-                ));
-            }
-            ("qdrant", Some(url)) => Some(url.clone()),
-            _ => None,
-        };
+        self.qdrant_of(&info)?;
         let info = self.store.remove_index(id)?;
-        self.indexes.lock().await.remove(id);
-        let dir = self.config.index_dir(id);
+        self.drop_index_files(&info).await?;
+        Ok(info)
+    }
+
+    pub async fn delete_collection(&self, id: &str) -> Result<()> {
+        for index in self.store.indexes(id)? {
+            self.qdrant_of(&index)?;
+        }
+        let indexes = self.store.delete_collection(LOCAL_WORKSPACE, id)?;
+        let mut left = None;
+        for index in &indexes {
+            if let Err(error) = self.drop_index_files(index).await {
+                tracing::warn!(index = %index.id, %error, "the search index of a removed collection is left behind");
+                left = Some(self.config.index_dir(&index.id));
+            }
+        }
+        left.map_or(Ok(()), |dir| {
+            Err(Error::Storage(format!(
+                "the collection is removed, but its search index is still in use; stop Lumen and delete the folder {}",
+                dir.display()
+            )))
+        })
+    }
+
+    fn qdrant_of(&self, info: &IndexInfo) -> Result<Option<&str>> {
+        match (info.backend.as_str(), &self.config.qdrant_url) {
+            ("qdrant", None) => Err(Error::Config(
+                "QDRANT_URL is not set; the index lives in Qdrant".into(),
+            )),
+            ("qdrant", Some(url)) => Ok(Some(url.as_str())),
+            _ => Ok(None),
+        }
+    }
+
+    async fn drop_index_files(&self, info: &IndexInfo) -> Result<()> {
+        self.indexes.lock().await.remove(&info.id);
+        let dir = self.config.index_dir(&info.id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
         }
-        if let Some(url) = qdrant {
+        if let Some(url) = self.qdrant_of(info)? {
             QdrantIndex::create(
-                &url,
-                &format!("lumen_{id}"),
+                url,
+                &format!("lumen_{}", info.id),
                 info.dim,
                 QdrantParams::default(),
             )
@@ -542,7 +569,16 @@ impl Engine {
             .drop_collection()
             .await?;
         }
-        Ok(info)
+        Ok(())
+    }
+
+    pub async fn warm_checker(&self) -> Result<()> {
+        let id = self
+            .served_verifier(&self.config.pipeline.verify.model)
+            .await;
+        lumen_models::admit_verifier(&id, &self.config.models_dir, &Hardware::detect())
+            .map_err(|e| Error::Model(e.to_string()))?;
+        self.unbound_verifier(&id).await.map(drop)
     }
 
     pub async fn refresh_index(&self, id: &str) -> Result<()> {

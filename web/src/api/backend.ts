@@ -10,6 +10,7 @@ import type {
   Comparison,
   Conversation,
   ConversationMessage,
+  ConnectionView,
   ConversationStatus,
   DocumentDetail,
   Document,
@@ -25,6 +26,8 @@ import type {
   Job,
   Labels,
   LocalServer,
+  ModelOffer,
+  NewConnection,
   Output,
   OutputText,
   OutputVersion,
@@ -94,6 +97,12 @@ export interface Backend {
   project(id: string): Promise<Project>;
   createProject(name: string): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
+  deleteCollection(id: string): Promise<void>;
+  projectModels(id: string): Promise<ModelOffer[]>;
+  connections(): Promise<ConnectionView[]>;
+  addConnection(wanted: NewConnection): Promise<ConnectionView>;
+  removeConnection(id: string): Promise<void>;
   projectCollections(id: string): Promise<ProjectCollections>;
   projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
   linkCollection(project: string, collection: string): Promise<void>;
@@ -348,6 +357,14 @@ export class LiveBackend implements Backend {
   createProjectCollection = (id: string, display_name: string) =>
     this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
   localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
+  deleteProject = (id: string) => this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(id)}`);
+  deleteCollection = (id: string) => this.request<undefined>("DELETE", `/v1/collections/${encodeURIComponent(id)}`);
+  projectModels = (id: string) => this.request<ModelOffer[]>("GET", `/v1/projects/${encodeURIComponent(id)}/models`);
+  connections = () => this.request<ConnectionView[]>("GET", "/v1/connections");
+  addConnection = (wanted: NewConnection) => this.request<ConnectionView>("POST", "/v1/connections", wanted);
+  removeConnection = async (id: string) => {
+    await this.request("DELETE", `/v1/connections/${encodeURIComponent(id)}`);
+  };
   starters = () => this.request<Starter[]>("GET", "/v1/starters");
   runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
     this.request<StarterResult>("POST", `/v1/starters/${encodeURIComponent(id)}/run`, run, signal);
@@ -709,6 +726,12 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   localServers = async () => [] as LocalServer[];
+  deleteProject = refused;
+  deleteCollection = refused;
+  projectModels = async () => [] as ModelOffer[];
+  connections = async () => [] as ConnectionView[];
+  addConnection = refused;
+  removeConnection = refused;
   starters = async () => [] as Starter[];
   runStarter = refused;
   outputs = async () => [] as Output[];

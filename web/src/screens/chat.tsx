@@ -21,13 +21,13 @@ const NEAR_THE_END = 120;
 const NO_CHOICE = {};
 
 export default function ChatScreen() {
-  const { c: id, project } = useSearch({ from: "/chat" });
+  const { c: id, project, ask: prepared = "" } = useSearch({ from: "/chat" });
   const client = useQueryClient();
   const navigate = useNavigate();
   const { collection } = useCollection();
   const [title, setTitle] = useState("");
   const [listOpen, setListOpen] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({ "": prepared });
   const [chosen, setChosen] = useState<Record<string, Record<string, string>>>({});
   const [mode, setMode] = useState<AnswerMode>("auto");
   const input = useRef<HTMLTextAreaElement>(null);

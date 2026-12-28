@@ -57,6 +57,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         list_collections,
         create_collection,
         get_collection,
+        delete_collection,
         list_indexes,
         list_documents,
         get_document,
@@ -274,7 +275,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route(
             "/v1/collections/{id}",
-            get(get_collection).patch(update_collection),
+            get(get_collection)
+                .patch(update_collection)
+                .delete(delete_collection),
         )
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
@@ -511,6 +514,7 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     crate::connections::spawn(engine.clone());
+    warm_checker(engine.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
@@ -521,6 +525,15 @@ pub async fn serve(
         }
     })
     .await
+}
+
+fn warm_checker(engine: Arc<Engine>) {
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        if let Err(reason) = runtime.block_on(engine.warm_checker()) {
+            tracing::info!(%reason, "the checking model is not loaded ahead of the first answer");
+        }
+    });
 }
 
 pub async fn serve_until(
