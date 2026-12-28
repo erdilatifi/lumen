@@ -8,7 +8,7 @@ import type { LlmPolicy, Project } from "@/api/types";
 import { ConnectModel } from "@/components/connect-model";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/misc";
-import { EXAMPLE_NAME, EXAMPLE_QUESTIONS, isExample, makeExample, removeExample } from "@/lib/example";
+import { EXAMPLE_QUESTIONS, isExample, makeExample, removeExample } from "@/lib/example";
 import { useCheckAgain, useReadiness } from "@/lib/first-run";
 import { allowsMore, DEFAULT_PROJECT, privacyChoices } from "@/lib/project";
 import { said } from "@/lib/said";
@@ -108,13 +108,12 @@ function ExampleProject({ project, ready, onRemoved }: { project: Project; ready
 function ProjectWelcome({ project, projects, onProject }: { project: Project; projects: Project[]; onProject: (id: string | undefined) => void }) {
   const readiness = useReadiness(project);
   const checkAgain = useCheckAgain();
-  const linked = useProjectCollections(project.id);
   const [notice, setNotice] = useState<string | null>(null);
   const [stays, setStays] = useState(false);
   const [connected, setConnected] = useState(false);
   const step = readiness.step === "privacy" && stays ? "connect" : readiness.step;
-  const example = !!linked.data && isExample(project, linked.data);
-  const made = projects.find((p) => p.name === EXAMPLE_NAME && p.status === "active");
+  const example = isExample(project);
+  const made = projects.find((p) => isExample(p) && p.status === "active");
   return (
     <>
       {step === "connect" && (

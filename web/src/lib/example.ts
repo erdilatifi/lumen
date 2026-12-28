@@ -6,6 +6,7 @@ import { DEFAULT_PROJECT } from "./project";
 
 export const EXAMPLE_NAME = "Example: a bike trip";
 export const EXAMPLE_FILES = "Example files";
+export const EXAMPLE_GOAL = "An invented project that Lumen made to show what it does.";
 
 const TEXTS: Record<string, string> = {
   "trip-plan.md": `# Spring bike trip
@@ -47,6 +48,9 @@ See you soon at the lake house
 `,
 };
 
+const uploaded = (name: string) => `upload/${name}`;
+const SHIPPED = new Set(Object.keys(TEXTS).map(uploaded));
+
 export const EXAMPLE_QUESTIONS = [
   "When do we meet, and how much does each person pay?",
   "Do the plan and the message from the lake house agree about lunch?",
@@ -55,16 +59,16 @@ export const EXAMPLE_QUESTIONS = [
 
 const exampleCollection = ({ collections }: ProjectCollections) => collections.find((c) => c.display_name === EXAMPLE_FILES && c.access === "write");
 
-export const isExample = (project: { id: string; name: string }, linked: ProjectCollections) =>
-  project.id !== DEFAULT_PROJECT && (!!exampleCollection(linked) || (project.name === EXAMPLE_NAME && !linked.collections.length));
+export const isExample = (project: { id: string; goal: string }) => project.id !== DEFAULT_PROJECT && project.goal === EXAMPLE_GOAL;
 
 export async function makeExample(signal: AbortSignal): Promise<string> {
   const api = backend();
-  const project = (await api.projects()).find((p) => p.name === EXAMPLE_NAME && p.status === "active") ?? (await api.createProject(EXAMPLE_NAME));
-  if (project.llm_policy !== "remote_allowed") await api.updateProject(project.id, { llm_policy: "remote_allowed" });
+  const project =
+    (await api.projects()).find((p) => isExample(p) && p.status === "active") ??
+    (await api.createProject(EXAMPLE_NAME, { goal: EXAMPLE_GOAL, llm_policy: "remote_allowed" }));
   const place = (exampleCollection(await api.projectCollections(project.id)) ?? (await api.createProjectCollection(project.id, EXAMPLE_FILES))).collection.id;
   const kept = new Set((await api.documents(place)).map((d) => d.uri));
-  const missing = Object.entries(TEXTS).flatMap(([name, text]) => (kept.has(name) ? [] : [{ name, text }]));
+  const missing = Object.entries(TEXTS).flatMap(([name, text]) => (kept.has(uploaded(name)) ? [] : [{ name, text }]));
   if (missing.length) {
     const job = await api.upload(place, missing);
     const failed = (await finished([job.id], signal)).find((job) => job.status !== "succeeded");
@@ -77,7 +81,7 @@ export async function removeExample(project: string, ownFilesToo: boolean): Prom
   const api = backend();
   const collection = exampleCollection(await api.projectCollections(project))?.collection.id;
   if (collection) {
-    const ownFiles = (await api.documents(collection)).filter((d) => !(d.uri in TEXTS)).length;
+    const ownFiles = (await api.documents(collection)).filter((d) => !SHIPPED.has(d.uri)).length;
     if (ownFiles && !ownFilesToo) return { ownFiles };
     await api.deleteCollection(collection);
   }

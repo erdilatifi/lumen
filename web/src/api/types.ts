@@ -20,6 +20,7 @@ export type Conversation = Schemas["Conversation"];
 export type ProjectCollections = Schemas["ProjectCollections"];
 export type ProjectStatus = Schemas["ProjectStatus"];
 export type UpdateProject = Schemas["UpdateProject"];
+export type ProjectStart = Pick<Schemas["CreateProject"], "goal" | "llm_policy">;
 export type LlmPolicy = Schemas["LlmPolicy"];
 export type IndexInfo = Schemas["IndexInfo"];
 export type Document = Schemas["Document"];

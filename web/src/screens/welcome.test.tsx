@@ -3,14 +3,14 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { EXAMPLE_FILES, EXAMPLE_NAME, EXAMPLE_QUESTIONS } from "@/lib/example";
+import { EXAMPLE_FILES, EXAMPLE_GOAL, EXAMPLE_NAME, EXAMPLE_QUESTIONS } from "@/lib/example";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
 const slow = { timeout: 8000 };
 const NOTICE = "What you send goes to the provider.";
 
-interface FakeProject { id: string; name: string; status: string; llm_policy: string }
+interface FakeProject { id: string; name: string; goal?: string; status: string; llm_policy: string }
 interface FakeCollection { id: string; project: string; display_name: string; llm_policy: string; files: string[] }
 interface FakeConnection { id: string; label: string; method: string; status: string; model: string; problem?: string; notice?: string }
 
@@ -35,7 +35,7 @@ function answer(method: string, path: string, body: Record<string, unknown>): [n
     case "GET projects":
       return [200, projects];
     case "POST projects":
-      projects.push({ id: `p${projects.length}`, name: String(body.name), status: "active", llm_policy: "local_only" });
+      projects.push({ id: `p${projects.length}`, name: String(body.name), goal: String(body.goal ?? ""), status: "active", llm_policy: String(body.llm_policy ?? "local_only") });
       return [201, projects.at(-1)];
     case "PATCH projects/id":
       return [200, Object.assign(project!, body)];
@@ -50,7 +50,7 @@ function answer(method: string, path: string, body: Record<string, unknown>): [n
       collections.push({ id: `c${collections.length}`, project: id, display_name: String(body.display_name), llm_policy: project!.llm_policy, files: [] });
       return [201, { collection: { id: collections.at(-1)!.id }, display_name: body.display_name, access: "write" }];
     case "GET collections/id/documents":
-      return [200, collection!.files.map((uri) => ({ id: uri, uri, title: uri, updated_at: 1 }))];
+      return [200, collection!.files.map((name) => ({ id: name, uri: `upload/${name}`, title: name, updated_at: 1 }))];
     case "DELETE collections/id":
       collections = collections.filter((c) => c !== collection);
       return [204, null];
@@ -92,7 +92,7 @@ const open = (address = "/") => {
 
 const online = (): FakeConnection => ({ id: "k", label: "OpenAI", method: "api_key", status: "working", model: "m" });
 const example = (files: string[]) => {
-  projects.push({ id: "ex", name: EXAMPLE_NAME, status: "active", llm_policy: "remote_allowed" });
+  projects.push({ id: "ex", name: EXAMPLE_NAME, goal: EXAMPLE_GOAL, status: "active", llm_policy: "remote_allowed" });
   collections.push({ id: "cx", project: "ex", display_name: EXAMPLE_FILES, llm_policy: "remote_allowed", files });
 };
 const calls = (method: string) => sent.filter((s) => s.path.startsWith(`${method} `)).map((s) => s.path);
@@ -186,6 +186,26 @@ describe("Welcome", { timeout: 20_000 }, () => {
     await waitFor(() => expect(projects.map((p) => p.id)).toEqual(["default"]), slow);
     expect(collections).toEqual([]);
     await waitFor(() => expect(app.state.location.search).not.toHaveProperty("project"), slow);
+  });
+
+  it("leaves a project of the same name as it is", async () => {
+    connections = [online()];
+    projects.push({ id: "mine", name: EXAMPLE_NAME, goal: "My own trip", status: "active", llm_policy: "local_only" });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Try with an example" }, slow));
+    await screen.findByRole("region", { name: "This is the example" }, slow);
+    expect(projects.find((p) => p.id === "mine")!.llm_policy).toBe("local_only");
+    expect(calls("PATCH")).toEqual([]);
+    expect(collections.map((c) => c.project)).not.toContain("mine");
+  });
+
+  it("opens the example again without reading its files twice", async () => {
+    connections = [online()];
+    example(["trip-plan.md", "costs.md", "message-from-the-lake-house.md"]);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Open the example" }, slow));
+    await screen.findByRole("region", { name: "This is the example" }, slow);
+    expect(sent).toEqual([]);
   });
 
   it("asks again before it removes files the person added to the example", async () => {

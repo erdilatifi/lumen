@@ -34,6 +34,7 @@ import type {
   Passage,
   Problem,
   Project,
+  ProjectStart,
   ProjectCollection,
   ProjectCollections,
   ProjectStatus,
@@ -95,7 +96,7 @@ export interface Backend {
   updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
   projects(): Promise<Project[]>;
   project(id: string): Promise<Project>;
-  createProject(name: string): Promise<Project>;
+  createProject(name: string, start?: ProjectStart): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
   deleteProject(id: string): Promise<void>;
   deleteCollection(id: string): Promise<void>;
@@ -244,7 +245,7 @@ export class LiveBackend implements Backend {
     this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
   projects = () => this.request<Project[]>("GET", "/v1/projects");
   project = (id: string) => this.request<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
-  createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
+  createProject = (name: string, start?: ProjectStart) => this.request<Project>("POST", "/v1/projects", { name, ...start });
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
   projectCollections = (id: string) =>
