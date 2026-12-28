@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_core::Error;
 use lumen_core::types::LlmPolicy;
 use lumen_store::{
     LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
@@ -154,6 +155,9 @@ pub async fn delete_project(
 ) -> ApiResult<StatusCode> {
     let project = e.writable_project(&caller, &id)?;
     e.store.delete_project(LOCAL_WORKSPACE, &project.id)?;
+    tokio::task::spawn_blocking(move || e.changes.clean_up())
+        .await
+        .map_err(|error| Error::Storage(error.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

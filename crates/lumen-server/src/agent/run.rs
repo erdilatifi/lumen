@@ -513,6 +513,7 @@ impl<'a> Tracked<'a> {
             action,
             brings_outside_text,
             &job.asked_by,
+            agent.record_key(),
         )?;
         let events = job.events.clone();
         let _ = events.send(Event::Action(Box::new(record.clone())));

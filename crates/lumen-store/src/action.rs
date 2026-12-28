@@ -1,4 +1,4 @@
-use lumen_actions::{Action, Class, Fingerprint, ProjectId, QUESTION_LIFETIME, Task};
+use lumen_actions::{Action, Class, KeyedHash, ProjectId, QUESTION_LIFETIME, RecordKey, Task};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -6,7 +6,7 @@ use crate::meta::{Store, collect, db};
 use crate::new_id;
 use crate::workspace::need_project;
 
-const ACTION_SQL: &str = "SELECT id, project_id, task_id, tool, target, class, fingerprint, brings_outside_text, state,
+const ACTION_SQL: &str = "SELECT id, project_id, task_id, tool, target, class, keyed_hash, brings_outside_text, state,
     note, created_by, created_at, updated_at, expires_at, decided_by, decided_at, started_at, ended_at
     FROM actions WHERE workspace_id = ?1";
 
@@ -85,7 +85,7 @@ pub struct ActionRecord {
     pub tool: String,
     pub target: String,
     pub class: Class,
-    pub fingerprint: Fingerprint,
+    pub keyed_hash: Option<KeyedHash>,
     pub brings_outside_text: bool,
     pub state: ActionState,
     pub note: String,
@@ -145,15 +145,18 @@ impl ActionRecord {
     }
 }
 
-fn read_as<T>(r: &Row, column: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
-    let text: String = r.get(column)?;
-    parse(&text).ok_or_else(|| {
+fn parsed<T>(text: &str, column: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+    parse(text).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(
             column,
             rusqlite::types::Type::Text,
             Box::new(Error::Storage(format!("unreadable action: '{text}'"))),
         )
     })
+}
+
+fn read_as<T>(r: &Row, column: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+    parsed(&r.get::<_, String>(column)?, column, parse)
 }
 
 fn action_row(r: &Row) -> rusqlite::Result<ActionRecord> {
@@ -166,7 +169,10 @@ fn action_row(r: &Row) -> rusqlite::Result<ActionRecord> {
         tool: r.get(3)?,
         target: r.get(4)?,
         class: read_as(r, 5, Class::parse)?,
-        fingerprint: read_as(r, 6, Fingerprint::from_hex)?,
+        keyed_hash: r
+            .get::<_, Option<String>>(6)?
+            .map(|text| parsed(&text, 6, KeyedHash::from_hex))
+            .transpose()?,
         brings_outside_text: r.get(7)?,
         state: read_as(r, 8, ActionState::parse)?,
         note: r.get(9)?,
@@ -203,12 +209,13 @@ impl Store {
         action: &Action,
         brings_outside_text: bool,
         created_by: &str,
+        key: Option<&RecordKey>,
     ) -> Result<ActionRecord> {
         let id = new_id();
         let conn = self.write();
         need_project(&conn, workspace, task.project().as_str())?;
         conn.execute(
-            "INSERT INTO actions (id, workspace_id, project_id, task_id, tool, target, class, fingerprint,
+            "INSERT INTO actions (id, workspace_id, project_id, task_id, tool, target, class, keyed_hash,
              brings_outside_text, state, owner_id, created_by, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
             params![
@@ -219,7 +226,7 @@ impl Store {
                 action.tool().name(),
                 action.target().recorded(),
                 action.class().as_str(),
-                action.fingerprint().to_string(),
+                key.map(|key| action.keyed_hash(key).to_string()),
                 brings_outside_text,
                 ActionState::Proposed.as_str(),
                 self.owner,
@@ -391,8 +398,12 @@ mod tests {
         )
     }
 
+    fn key() -> RecordKey {
+        RecordKey::from_secret("k")
+    }
+
     fn add(s: &Store) -> ActionRecord {
-        s.add_action(HERE, &task(), &write("x"), true, "key:7")
+        s.add_action(HERE, &task(), &write("x"), true, "key:7", Some(&key()))
             .unwrap()
     }
 
@@ -465,8 +476,8 @@ mod tests {
             assert_eq!(record.created_by, "key:7");
             assert_eq!(record.target, "project file a.md");
             assert_eq!(record.class, Class::Undoable);
-            assert_eq!(record.fingerprint, write("x").fingerprint());
-            assert_ne!(record.fingerprint, write("y").fingerprint());
+            assert_eq!(record.keyed_hash, Some(write("x").keyed_hash(&key())));
+            assert_ne!(record.keyed_hash, Some(write("y").keyed_hash(&key())));
             let decided = !matches!(state, Proposed | Waiting);
             assert_eq!(record.expires_at.is_some(), state != Proposed, "{state:?}");
             assert_eq!(record.decided_by.as_deref(), decided.then_some("owner"));
@@ -551,7 +562,7 @@ mod tests {
         let s = store(dir.path());
         let record = add(&s);
         assert!(matches!(
-            s.add_action("far", &task(), &write("x"), true, "owner"),
+            s.add_action("far", &task(), &write("x"), true, "owner", None),
             Err(Error::NotFound(_))
         ));
         assert!(matches!(

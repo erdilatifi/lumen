@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
+use lumen_store::NewProject;
+
 use super::*;
-use crate::agent::changes::Step;
 use crate::agent::tools::Writer;
 
 const OLD: &str = "old\ntext\n";
@@ -12,7 +13,13 @@ const NEW: &str = "new\ntext\n";
 const CHILD_FOLDER: &str = "LUMEN_CHILD_FOLDER";
 const CHILD_STEP: &str = "LUMEN_CHILD_STEP";
 const CHILD_CHANGE: &str = "LUMEN_CHILD_CHANGE";
-const STEPS: [Step; 4] = [Step::SaveCopy, Step::WriteNew, Step::Replace, Step::Finish];
+const STEPS: [Step; 5] = [
+    Step::SaveCopy,
+    Step::WriteNew,
+    Step::Replace,
+    Step::Put,
+    Step::Finish,
+];
 
 struct Change {
     path: &'static str,
@@ -81,8 +88,7 @@ fn desk() -> OpenAgent {
 fn watched(at: impl Fn(&Path, Step) -> io::Result<()> + Send + Sync + 'static) -> OpenAgent {
     let dir = prepared();
     let root = dir.path().to_owned();
-    let changes = Changes::watched(root.join("changes"), move |step| at(&root, step));
-    OpenAgent::with(dir, changes)
+    OpenAgent::with(dir, Secrets::in_memory(), move |step| at(&root, step))
 }
 
 impl OpenAgent {
@@ -92,6 +98,11 @@ impl OpenAgent {
 
     fn text(&self, path: &str) -> Option<String> {
         text_of(&self.at(path))
+    }
+
+    fn copy(&self, id: &str) -> PathBuf {
+        let all = self.dir.path().join("changes");
+        all.join(LOCAL_WORKSPACE).join(id)
     }
 
     fn writer(&self) -> Kit {
@@ -296,6 +307,7 @@ async fn a_full_disk_at_any_step_leaves_the_old_or_the_new_file_whole() {
             } else {
                 assert_eq!(record.state, ActionState::Failed, "{fails_at:?}");
                 assert_eq!(now.as_deref(), change.before);
+                assert!(!desk.copy(&record.id).exists());
                 desk.nothing_is_left_over();
             }
         }
@@ -442,7 +454,7 @@ async fn an_undo_does_not_follow_a_link_or_write_a_damaged_copy() {
 
     let damaged = desk();
     let id = damaged.change(&CHANGES[0]).await.id;
-    let copy = damaged.dir.path().join("changes").join(&id).join("before");
+    let copy = damaged.copy(&id).join("before");
     std::fs::write(copy, "something else").unwrap();
     assert!(damaged.undo(&id, "key:7", None).is_err());
     assert_eq!(damaged.text(CHANGES[0].path).as_deref(), Some(NEW));
@@ -530,14 +542,131 @@ async fn a_private_file_stays_private_in_the_copy_and_after_the_undo() {
         let path = desk.at(change.path);
         std::fs::set_permissions(&path, PermissionsExt::from_mode(0o600)).unwrap();
         let id = desk.change(change).await.id;
-        let copy = desk.dir.path().join("changes").join(&id).join("before");
-        assert_eq!(mode(&copy), 0o600);
+        let copy = desk.copy(&id);
+        assert_eq!(mode(&copy.join("before")), 0o600);
+        assert_eq!(mode(copy.parent().unwrap()), 0o700);
+        assert_eq!(mode(&desk.dir.path().join("changes")), 0o700);
         if change.after.is_some() {
             assert_eq!(mode(&path), 0o600);
         }
         desk.undone(&id, None);
         assert_eq!(mode(&path), 0o600);
     }
+}
+
+#[cfg(windows)]
+fn icacls(path: &Path, arguments: &[&str]) {
+    let done = Command::new("icacls").arg(path).args(arguments).output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{done:?}");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_private_file_keeps_its_access_list_and_its_copy_is_private() {
+    use crate::agent::access::Access;
+    const EVERYONE: &str = "*S-1-1-0:(OI)(CI)R";
+    const ONLY_THE_OWNER: [&str; 3] = ["/inheritance:r", "/grant:r", "*S-1-3-4:F"];
+    let lets_everyone_in = |path: &Path| {
+        let access = serde_json::to_string(&Access::of(path).unwrap()).unwrap();
+        access.contains(";WD)")
+    };
+    for change in [&CHANGES[0], &CHANGES[2]] {
+        let desk = desk();
+        icacls(desk.dir.path(), &["/grant", EVERYONE]);
+        let path = desk.at(change.path);
+        std::fs::write(desk.at("notes/open.md"), OLD).unwrap();
+        assert!(lets_everyone_in(&desk.at("notes/open.md")));
+        icacls(&path, &ONLY_THE_OWNER);
+        let private = Access::of(&path).unwrap();
+        let record = desk.change(change).await;
+        assert_eq!(record.state, ActionState::Done, "{}", record.note);
+        assert!(!lets_everyone_in(&desk.copy(&record.id).join("before")));
+        if change.after.is_some() {
+            assert_eq!(Access::of(&path).unwrap(), private);
+        }
+        let undo = desk.undone(&record.id, None);
+        assert_eq!(undo.state, ActionState::Done, "{}", undo.note);
+        assert_eq!(Access::of(&path).unwrap(), private);
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_file_whose_access_list_forbids_writing_is_not_replaced() {
+    let desk = desk();
+    icacls(&desk.at(CHANGES[0].path), &["/deny", "*S-1-1-0:(WD)"]);
+    for change in [&CHANGES[0], &CHANGES[2]] {
+        let (tool, input) = change.call();
+        let report = desk.carry_out(&[(tool, &input)], |_| panic!("asked")).await;
+        assert!(report.actions.is_empty());
+    }
+    assert_eq!(desk.text(CHANGES[0].path).as_deref(), Some(OLD));
+}
+
+#[tokio::test]
+async fn a_file_that_appears_in_the_last_moment_is_not_replaced() {
+    const THEIRS: &str = "written by the person";
+    let desk = watched(|root, step| match step {
+        Step::Put => std::fs::write(root.join("project/notes/fresh.md"), THEIRS),
+        _ => Ok(()),
+    });
+    let record = desk.change(&CHANGES[1]).await;
+    assert_eq!(record.state, ActionState::Failed, "{}", record.note);
+    assert_eq!(desk.text(CHANGES[1].path).as_deref(), Some(THEIRS));
+    desk.nothing_is_left_over();
+}
+
+impl OpenAgent {
+    fn change_in(&self, project: &str, state: ActionState) -> String {
+        let task = Task::new(ProjectId::new(project), "t");
+        let target = Target::Project(ProjectPath::new("notes/plan.md").unwrap());
+        let tool = Tool::classified("write_project_file", Class::Undoable);
+        let action = Action::new(tool, target, "x");
+        let added = self
+            .store
+            .add_action(LOCAL_WORKSPACE, &task, &action, false, "key:7", None);
+        let id = added.unwrap().id;
+        for next in [ActionState::Approved, ActionState::Running, state] {
+            self.store
+                .advance_action(LOCAL_WORKSPACE, &id, next, Some("key:7"), "")
+                .unwrap();
+        }
+        std::fs::create_dir_all(self.copy(&id)).unwrap();
+        std::fs::write(self.copy(&id).join("before"), OLD).unwrap();
+        id
+    }
+}
+
+#[tokio::test]
+async fn copies_go_with_their_project_and_with_a_failed_change() {
+    let desk = desk();
+    let new = NewProject {
+        name: "Another".into(),
+        ..NewProject::default()
+    };
+    let project = desk
+        .store
+        .create_project(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap();
+    let kept = desk.change(&CHANGES[0]).await.id;
+    let deleted = desk.change_in(&project.id, ActionState::Done);
+    let failed = desk.change_in(DEFAULT_PROJECT, ActionState::Failed);
+    let of_another_workspace = desk.dir.path().join("changes/another/change/before");
+    std::fs::create_dir_all(of_another_workspace.parent().unwrap()).unwrap();
+    std::fs::write(&of_another_workspace, OLD).unwrap();
+    desk.store
+        .delete_project(LOCAL_WORKSPACE, &project.id)
+        .unwrap();
+    let refused = desk.undo(&deleted, "key:7", None);
+    assert!(matches!(refused, Err(Error::NotFound(_))), "{refused:?}");
+    assert!(desk.copy(&deleted).exists() && desk.copy(&failed).exists());
+
+    let desk = desk.restarted();
+    assert!(!desk.copy(&deleted).exists());
+    assert!(!desk.copy(&failed).exists());
+    assert!(of_another_workspace.exists());
+    assert_eq!(desk.undone(&kept, None).state, ActionState::Done);
 }
 
 #[tokio::test]
@@ -551,15 +680,15 @@ async fn child_that_is_stopped_while_writing() {
     };
     let root = PathBuf::from(dir);
     let reached = root.join("reached");
-    let changes = Changes::watched(root.join("changes"), move |now| {
+    let store = Arc::new(Store::open(&root.join("lumen.db")).unwrap());
+    let changes = Changes::watched(&root, store, LOCAL_WORKSPACE, move |now| {
         if format!("{now:?}") == step {
             std::fs::write(&reached, "")?;
             std::thread::sleep(Duration::from_secs(60));
         }
         Ok(())
     });
-    let store = Store::open(&root.join("lumen.db")).unwrap();
-    let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE, Arc::new(changes));
+    let agent = Agent::new(Arc::new(Secrets::in_memory()), Arc::new(changes));
     let folder = ProjectFolder::open(&root.join("project")).unwrap();
     let changes = Arc::clone(&agent.changes);
     let (tool, input) = CHANGES[change.parse::<usize>().unwrap()].call();

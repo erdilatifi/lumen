@@ -1,6 +1,8 @@
+mod access;
 mod changes;
 mod limits;
 mod model;
+mod record_key;
 mod run;
 mod stop;
 mod tool;
@@ -10,17 +12,19 @@ pub mod tools;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 
 use changes::{Edit, NotChanged, current, hash_of};
 use lumen_actions::{
-    Action, Approval, AskedBecause, Class, Permissions, Question, Target, Task, Tool,
+    Action, Approval, AskedBecause, Class, Permissions, Question, RecordKey, Target, Task, Tool,
 };
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ActionRecord, ActionState, Store};
 use serde_json::json;
 use tokio::sync::oneshot;
+
+use crate::secrets::Secrets;
 
 pub use changes::Changes;
 pub use limits::{Limits, Price, Spend, Spent};
@@ -75,6 +79,8 @@ pub struct Agent {
     store: Arc<Store>,
     workspace: String,
     changes: Arc<Changes>,
+    secrets: Arc<Secrets>,
+    record_key: OnceLock<Option<RecordKey>>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -84,20 +90,14 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Agent {
-    pub fn new(store: Arc<Store>, workspace: impl Into<String>, changes: Arc<Changes>) -> Self {
-        let workspace = workspace.into();
-        let is_running = |id: &str| {
-            let record = store.action(&workspace, id)?;
-            Ok(record.is_some_and(|record| record.state == ActionState::Running))
-        };
-        if let Err(error) = changes.sweep(is_running) {
-            tracing::warn!(%error, "cannot remove what an interrupted change left behind");
-        }
+    pub fn new(secrets: Arc<Secrets>, changes: Arc<Changes>) -> Self {
         Self {
-            changes,
             permissions: Mutex::default(),
-            store,
-            workspace,
+            store: changes.store(),
+            workspace: changes.workspace().to_owned(),
+            changes,
+            secrets,
+            record_key: OnceLock::new(),
             waiting: Mutex::default(),
             running: Mutex::default(),
         }
@@ -151,13 +151,17 @@ impl Agent {
             .action(&self.workspace, id)?
             .filter(|record| record.created_by == by)
             .ok_or_else(missing)?;
-        let change = self.changes.find(id)?.ok_or_else(missing)?;
+        let project = record.task.project().as_str();
+        if self.store.project(&self.workspace, project)?.is_none() {
+            return Err(missing());
+        }
         if !matches!(record.state, ActionState::Done | ActionState::Unknown) {
             return Err(Error::Invalid(format!(
                 "action '{id}' is {} and has nothing to undo",
                 record.state.as_str()
             )));
         }
+        let change = self.changes.find(id)?.ok_or_else(missing)?;
         let folder = ProjectFolder::open(&change.root)?;
         if folder.root() != change.root {
             return Err(Error::Forbidden(
@@ -186,9 +190,14 @@ impl Agent {
             Target::Project(path.clone()),
             json!({"undo": id, "before": now_hash, "after": change.before}).to_string(),
         );
-        let undo = self
-            .store
-            .add_action(&self.workspace, &record.task, &action, false, by)?;
+        let undo = self.store.add_action(
+            &self.workspace,
+            &record.task,
+            &action,
+            false,
+            by,
+            self.record_key(),
+        )?;
         let step = |next, note: &str| {
             self.store
                 .advance_action(&self.workspace, &undo.id, next, Some(by), note)
@@ -200,7 +209,7 @@ impl Agent {
             path: &path,
             before: now_hash.as_deref(),
             after: saved.as_deref(),
-            permissions: self.changes.saved_permissions(id),
+            access: change.access.as_ref(),
         };
         let done = self.changes.apply(&folder, edit, || true);
         let ended = match done {
@@ -209,6 +218,21 @@ impl Agent {
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };
         ended.map(|record| Undo::Ended(Box::new(record)))
+    }
+
+    fn record_key(&self) -> Option<&RecordKey> {
+        let find = || match record_key::record_key(&self.store, &self.secrets) {
+            Ok(Some(key)) => Some(key),
+            Ok(None) => {
+                tracing::warn!("actions are recorded without a hash: there is no keychain");
+                None
+            }
+            Err(e) => {
+                tracing::warn!("actions are recorded without a hash: {e}");
+                None
+            }
+        };
+        self.record_key.get_or_init(find).as_ref()
     }
 
     fn recall(&self, task: &Task) -> Result<()> {

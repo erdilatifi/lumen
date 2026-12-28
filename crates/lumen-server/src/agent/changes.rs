@@ -1,15 +1,18 @@
-use std::fs::{self, File, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use lumen_actions::ProjectPath;
 use lumen_core::{Error, Result};
+use lumen_store::{ActionState, Store};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::access::{self, Access};
 use super::tools::ProjectFolder;
 
+const FOLDER: &str = "changes";
 const MANIFEST: &str = "change.json";
 const BEFORE: &str = "before";
 
@@ -18,12 +21,16 @@ pub enum Step {
     SaveCopy,
     WriteNew,
     Replace,
+    Put,
     Finish,
 }
 
 type AtStep = dyn Fn(Step) -> io::Result<()> + Send + Sync;
 
 pub struct Changes {
+    store: Arc<Store>,
+    workspace: String,
+    all: PathBuf,
     dir: PathBuf,
     pub(super) one_at_a_time: Mutex<()>,
     at: Box<AtStep>,
@@ -35,6 +42,7 @@ pub struct Change {
     pub path: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub access: Option<Access>,
 }
 
 pub struct Edit<'a> {
@@ -42,7 +50,7 @@ pub struct Edit<'a> {
     pub path: &'a ProjectPath,
     pub before: Option<&'a str>,
     pub after: Option<&'a [u8]>,
-    pub permissions: Option<Permissions>,
+    pub access: Option<&'a Access>,
 }
 
 #[derive(Debug)]
@@ -62,19 +70,35 @@ pub fn hash_of(bytes: &[u8]) -> String {
 }
 
 impl Changes {
-    pub fn new(dir: PathBuf) -> Self {
-        Self::watched(dir, |_| Ok(()))
+    pub fn open(data_dir: &Path, store: Arc<Store>, workspace: &str) -> Self {
+        Self::watched(data_dir, store, workspace, |_| Ok(()))
     }
 
     pub(super) fn watched(
-        dir: PathBuf,
+        data_dir: &Path,
+        store: Arc<Store>,
+        workspace: &str,
         at: impl Fn(Step) -> io::Result<()> + Send + Sync + 'static,
     ) -> Self {
-        Self {
-            dir,
+        let all = data_dir.join(FOLDER);
+        let changes = Self {
+            store,
+            workspace: workspace.to_owned(),
+            dir: all.join(workspace),
+            all,
             one_at_a_time: Mutex::default(),
             at: Box::new(at),
-        }
+        };
+        changes.clean_up();
+        changes
+    }
+
+    pub fn store(&self) -> Arc<Store> {
+        Arc::clone(&self.store)
+    }
+
+    pub fn workspace(&self) -> &str {
+        &self.workspace
     }
 
     pub fn find(&self, id: &str) -> Result<Option<Change>> {
@@ -101,11 +125,6 @@ impl Changes {
         Ok(Some(bytes))
     }
 
-    pub fn saved_permissions(&self, id: &str) -> Option<Permissions> {
-        let copy = fs::metadata(self.dir.join(id).join(BEFORE)).ok()?;
-        Some(copy.permissions())
-    }
-
     pub fn apply(
         &self,
         folder: &ProjectFolder,
@@ -116,15 +135,35 @@ impl Changes {
             .one_at_a_time
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let done = self.carry_out(folder, &edit, still_wanted);
+        if matches!(done, Err(NotChanged::Failed(_)))
+            && let Err(error) = self.forget(edit.id)
+        {
+            tracing::warn!(%error, "cannot remove the copy of a change that failed");
+        }
+        done
+    }
+
+    fn carry_out(
+        &self,
+        folder: &ProjectFolder,
+        edit: &Edit<'_>,
+        still_wanted: impl Fn() -> bool,
+    ) -> std::result::Result<(), NotChanged> {
         let place = folder.place(edit.path)?;
         let old = unchanged(&place, edit.before)?;
-        self.save(folder, &edit, &place, old.as_deref())?;
+        let access = match old {
+            Some(_) => Some(Access::of(&place)?),
+            None => edit.access.cloned(),
+        };
+        self.save(folder, edit, old.as_deref(), access.as_ref())?;
         let ready = || {
             (self.at)(Step::Replace)?;
             if !still_wanted() {
                 return Err(Error::Invalid("the run ended before the change".into()));
             }
-            unchanged(&folder.place(edit.path)?, edit.before)
+            unchanged(&folder.place(edit.path)?, edit.before)?;
+            Ok((self.at)(Step::Put)?)
         };
         let Some(new) = edit.after else {
             ready()?;
@@ -133,9 +172,9 @@ impl Changes {
         };
         let staged = place.with_file_name(staged_name(edit.id));
         let put = self
-            .stage(&staged, &place, new, edit.permissions)
+            .stage(&staged, new, access.as_ref())
             .and_then(|()| ready())
-            .and_then(|_| {
+            .and_then(|()| {
                 if edit.before.is_some() {
                     Ok(fs::rename(&staged, &place)?)
                 } else {
@@ -159,27 +198,30 @@ impl Changes {
         &self,
         folder: &ProjectFolder,
         edit: &Edit<'_>,
-        place: &Path,
         old: Option<&[u8]>,
+        access: Option<&Access>,
     ) -> Result<()> {
         (self.at)(Step::SaveCopy)?;
         let dir = self.dir.join(edit.id);
-        fs::create_dir_all(&self.dir)?;
+        for folder in [&self.all, &self.dir] {
+            access::private_folder(folder)?;
+            sync_folder(folder)?;
+        }
         fs::create_dir(&dir)?;
         if let Some(old) = old {
-            let permissions = fs::metadata(place)?.permissions();
-            write_through(&dir.join(BEFORE), old, Some(permissions))?;
+            write_through(access::private_file(&dir.join(BEFORE))?, old)?;
         }
         let change = Change {
             root: folder.root().to_owned(),
             path: edit.path.as_str().to_owned(),
             before: old.map(hash_of),
             after: edit.after.map(hash_of),
+            access: access.cloned(),
         };
         let manifest =
             serde_json::to_vec(&change).map_err(|error| Error::Invalid(error.to_string()))?;
         let unfinished = dir.join("change.new");
-        write_through(&unfinished, &manifest, None)?;
+        write_through(access::private_file(&unfinished)?, &manifest)?;
         fs::rename(unfinished, dir.join(MANIFEST))?;
         self.saved_copy(edit.id, &change)?;
         sync_folder(&dir.join(MANIFEST))?;
@@ -187,19 +229,9 @@ impl Changes {
         Ok(())
     }
 
-    fn stage(
-        &self,
-        staged: &Path,
-        place: &Path,
-        new: &[u8],
-        permissions: Option<Permissions>,
-    ) -> Result<()> {
+    fn stage(&self, staged: &Path, new: &[u8], access: Option<&Access>) -> Result<()> {
         (self.at)(Step::WriteNew)?;
-        let permissions = fs::metadata(place)
-            .map(|old| old.permissions())
-            .ok()
-            .or(permissions);
-        write_through(staged, new, permissions)?;
+        write_through(access::new_file(staged, access)?, new)?;
         if hash_of(&fs::read(staged)?) != hash_of(new) {
             return Err(Error::Storage(
                 "the new file did not arrive on the disk as it was approved".into(),
@@ -208,28 +240,54 @@ impl Changes {
         Ok(())
     }
 
-    pub fn sweep(&self, is_running: impl Fn(&str) -> Result<bool>) -> Result<()> {
+    pub fn clean_up(&self) {
+        let _only = self
+            .one_at_a_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let entries = match fs::read_dir(&self.dir) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            entries => entries?,
+            Err(error) if error.kind() == ErrorKind::NotFound => return,
+            Err(error) => return tracing::warn!(%error, "cannot look for old copies of files"),
+            Ok(entries) => entries,
         };
-        for entry in entries {
-            let Ok(id) = entry?.file_name().into_string() else {
-                continue;
-            };
-            let Ok(Some(change)) = self.find(&id) else {
-                continue;
-            };
-            let staged = change
-                .root
-                .join(&change.path)
-                .with_file_name(staged_name(&id));
-            if fs::symlink_metadata(&staged).is_ok_and(|found| found.is_file()) && !is_running(&id)?
-            {
-                fs::remove_file(staged)?;
+        for id in entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok()) {
+            if let Err(error) = self.settle(&id) {
+                tracing::warn!(%error, "cannot remove what the change '{id}' left behind");
             }
         }
-        Ok(())
+    }
+
+    fn settle(&self, id: &str) -> Result<()> {
+        let state = match self.store.action(&self.workspace, id)? {
+            Some(record) => {
+                let project = record.task.project().as_str();
+                let kept = self.store.project(&self.workspace, project)?;
+                kept.map(|_| record.state)
+            }
+            None => None,
+        };
+        if state == Some(ActionState::Running) {
+            return Ok(());
+        }
+        if let Ok(Some(change)) = self.find(id) {
+            let place = change.root.join(&change.path);
+            gone(fs::remove_file(place.with_file_name(staged_name(id))))?;
+        }
+        match state {
+            Some(ActionState::Done | ActionState::Unknown) => Ok(()),
+            _ => self.forget(id),
+        }
+    }
+
+    fn forget(&self, id: &str) -> Result<()> {
+        Ok(gone(fs::remove_dir_all(self.dir.join(id)))?)
+    }
+}
+
+fn gone(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        removed => removed,
     }
 }
 
@@ -237,11 +295,7 @@ fn staged_name(id: &str) -> String {
     format!(".lumen-{id}.new")
 }
 
-fn write_through(path: &Path, bytes: &[u8], permissions: Option<Permissions>) -> io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    if let Some(permissions) = permissions {
-        file.set_permissions(permissions)?;
-    }
+fn write_through(mut file: File, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()
 }
@@ -261,7 +315,19 @@ pub fn current(place: &Path) -> Result<Option<Vec<u8>>> {
         Ok(found) if found.permissions().readonly() => {
             Err(Error::Forbidden("this file is read-only".into()))
         }
-        Ok(_) => super::tools::read_bytes(place).map(Some),
+        Ok(_) => {
+            may_be_written(place)?;
+            super::tools::read_bytes(place).map(Some)
+        }
+    }
+}
+
+fn may_be_written(place: &Path) -> Result<()> {
+    match OpenOptions::new().write(true).open(place) {
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => Err(Error::Forbidden(
+            "the access rules of this file do not allow writing".into(),
+        )),
+        opened => Ok(opened.map(drop)?),
     }
 }
 

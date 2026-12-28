@@ -69,7 +69,7 @@ impl Writer {
                     path,
                     before: before.as_deref(),
                     after: after.as_deref().map(str::as_bytes),
-                    permissions: None,
+                    access: None,
                 };
                 self.changes.apply(&self.folder, edit, still_wanted)
             });

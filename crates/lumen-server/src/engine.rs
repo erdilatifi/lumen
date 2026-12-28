@@ -11,13 +11,14 @@ use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
-    VectorIndex,
+    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
+    TraceRecord, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::agent::Changes;
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -42,6 +43,7 @@ pub(crate) const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
 pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
+    pub changes: Arc<Changes>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -77,6 +79,7 @@ impl Engine {
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
         store.save_prompt("answer", &config.prompt("answer"))?;
+        let changes = Changes::open(&config.data_dir, Arc::clone(&store), LOCAL_WORKSPACE);
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: match LlmClient::new(config.providers.clone())? {
@@ -84,6 +87,7 @@ impl Engine {
                 llm => llm,
             },
             store,
+            changes: Arc::new(changes),
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),

@@ -6,7 +6,7 @@ CREATE TABLE actions (
     tool TEXT NOT NULL,
     target TEXT NOT NULL,
     class TEXT NOT NULL,
-    fingerprint TEXT NOT NULL,
+    keyed_hash TEXT,
     brings_outside_text INTEGER NOT NULL,
     state TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
