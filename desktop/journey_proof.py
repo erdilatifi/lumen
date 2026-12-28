@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -143,6 +144,12 @@ class Computer:
         self.desktop.agree()
         self.desktop.agree()
 
+    def start_during_the_trial(self) -> None:
+        wait_until("the first start of the new version", 240, lambda: self.step() == "trying")
+        assert self.app, "Lumen was not started"
+        subprocess.run([self.desktop.program], env=self.app.environment, timeout=60)
+        assert self.step() in ("trying", "kept"), f"a second start ended the trial: {self.state()}"
+
     def forget_the_return(self) -> None:
         self.desktop.agree()
         wait_until("the return to be forgotten", 30, lambda: self.step() == "")
@@ -188,6 +195,8 @@ def update_and_return(computer: Computer, count: int, names: list[str]) -> None:
     computer.work(names[-1])
     before = computer.everything()
     computer.update()
+    if count % 2 == 0:
+        computer.start_during_the_trial()
     wait_until("the new version to be kept", 400, lambda: computer.step() == "kept")
     computer.serves(computer.new_version)
     computer.unchanged(before, names, "after the update")
