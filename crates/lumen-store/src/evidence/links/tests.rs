@@ -415,3 +415,32 @@ fn storing_an_answer_again_never_ends_dirty() {
     assert_eq!(support(&desk.store, &claims[0]), Support::NeedsCheck);
     assert_eq!(count(&desk.store, "verdict_events"), events);
 }
+
+#[test]
+fn a_document_deleted_while_an_answer_is_stored_leaves_its_sentence_unknown() {
+    let desk = desk();
+    let gone = write(&desk.store, &desk.collection, "a.md", TEXT);
+    let kept = write(&desk.store, &desk.collection, "b.md", TEXT);
+    let sentences = vec![
+        sentence(
+            0,
+            Shown::Supported,
+            vec![span(&kept, TEXT, RULE), span(&gone, TEXT, RULE)],
+        ),
+        sentence(1, Shown::Supported, vec![span(&kept, TEXT, NOON)]),
+    ];
+    let (trace, claims) = answer("t1", Some(&desk.collection), sentences);
+    let places = find_places(&desk.store.read(), &trace.claims, &claims).unwrap();
+    assert_eq!(places.len(), 2);
+    desk.store.insert_trace(&trace).unwrap();
+    desk.store.insert_claims(&claims).unwrap();
+    desk.store
+        .write()
+        .execute("DELETE FROM documents WHERE id = ?1", [&gone.id])
+        .unwrap();
+
+    link_claims(&desk.store.write(), &places).unwrap();
+    assert_eq!(support(&desk.store, &claims[0]), Support::Unknown);
+    assert_eq!(support(&desk.store, &claims[1]), Support::Supported);
+    assert_eq!(count(&desk.store, "claim_evidence"), 1);
+}
