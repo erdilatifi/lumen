@@ -286,10 +286,9 @@ impl Engine {
                 DocumentChange::Unchanged => report.unchanged += 1,
             }
             if doc.kind == DocKind::Code
-                && doc.language.as_deref() == Some("rust")
                 && !self.store.has_symbols(&document.id, document.revision)?
+                && let Some(symbols) = lumen_ingest::symbols::document_symbols(&doc)
             {
-                let symbols = lumen_ingest::symbols::rust_symbols(&doc.text);
                 self.store
                     .put_symbols(&document.id, document.revision, &symbols)?;
             }
