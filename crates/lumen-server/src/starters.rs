@@ -403,8 +403,7 @@ impl Engine {
         collections.retain(|c| project.llm_policy.strictest(c.llm_policy) == c.llm_policy);
         if collections.is_empty() {
             return Err(Error::Policy(
-                "the rule of this project for AI models is stricter than the rule of its files"
-                    .into(),
+                "the project is stricter about AI models than its files, so Lumen cannot answer from them. Change this under Privacy on the page of the project, or in Settings for the files".into(),
             ));
         }
         let query = searched(filled);
@@ -477,7 +476,7 @@ impl Engine {
             });
         }
         Err(Error::NotFound(
-            "Lumen found no answer to this in your files".into(),
+            "Lumen found no answer to this in your files. Ask in other words, or add the file that has the answer".into(),
         ))
     }
 
@@ -582,7 +581,12 @@ impl Engine {
             notes: Vec::new(),
         };
         for id in ids {
-            let missing = || Error::NotFound(format!("file '{id}' in this project"));
+            let missing = || {
+                Error::NotFound(
+                    "One of the chosen files is no longer in this project. Choose the files again"
+                        .into(),
+                )
+            };
             let document = self.store.document(id)?.ok_or_else(missing)?;
             let collection = collections
                 .iter()
@@ -593,7 +597,7 @@ impl Engine {
             if part.len() < text.len() {
                 material.notes.push(format!(
                     "Only the beginning of {} was read, because it is long.",
-                    document.uri
+                    shown_name(&document.uri)
                 ));
             }
             material.policy = material.policy.strictest(collection.llm_policy);
@@ -660,7 +664,7 @@ impl Engine {
     ) -> Result<(String, Option<&'static str>)> {
         if !self.llm.generation_allowed(policy) {
             return Err(Error::Policy(
-                "no AI model may read this project, so nothing can be written".into(),
+                "no AI model may read this project or its files, so nothing can be written. Change this under Privacy on the page of the project, or in Settings for the files".into(),
             ));
         }
         let generation = &self.config.pipeline.generation;
@@ -701,7 +705,9 @@ impl Engine {
             }
         }
         match kept.is_empty() {
-            true => Err(Error::Upstream("the AI model sent no text".into())),
+            true => Err(Error::Upstream(
+                "the AI model sent no text. Try again, or say more exactly what you want".into(),
+            )),
             false => Ok((kept, problem)),
         }
     }
@@ -731,7 +737,7 @@ impl Engine {
             .unwrap_or_default();
         if text.chars().count() > READ_CHARS {
             return Err(Error::Invalid(
-                "this text is too long for the AI model to change in one go".into(),
+                "this text is too long for the AI model to change in one go. Edit it yourself, or ask for a shorter result first".into(),
             ));
         }
         let project = self.readable_project(caller, &output.project_id)?;
@@ -760,7 +766,9 @@ impl Engine {
             )));
         }
         if content == text.trim() {
-            return Err(Error::Upstream("the AI model changed nothing".into()));
+            return Err(Error::Upstream(
+                "the AI model changed nothing. Try again, or say more exactly what you want".into(),
+            ));
         }
         let new = NewVersion {
             content,

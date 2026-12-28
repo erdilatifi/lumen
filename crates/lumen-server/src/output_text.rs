@@ -1,8 +1,14 @@
+use std::sync::LazyLock;
+
 use lumen_store::{Output, OutputKind};
+use regex::{Captures, Regex};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 const MAX_COMPARED_CELLS: usize = 4_000_000;
+
+static TAG_START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(\\*)<([A-Za-z/!?])").expect("valid pattern"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -165,6 +171,53 @@ pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
     Some(lines.concat())
 }
 
+fn inert(line: &str) -> String {
+    TAG_START
+        .replace_all(&line.replace("![", "!\\["), |found: &Captures| {
+            let escape = if found[1].len() % 2 == 0 { "\\" } else { "" };
+            format!("{}{escape}<{}", &found[1], &found[2])
+        })
+        .into_owned()
+}
+
+fn fence(line: &str) -> Option<(char, usize, &str)> {
+    let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let rest = line.trim_start_matches(mark);
+    let length = line.len() - rest.len();
+    (length >= 3).then_some((mark, length, rest))
+}
+
+fn closes(line: &str, mark: char, length: usize) -> bool {
+    let start = line.trim_start_matches(' ');
+    line.len() - start.len() <= 3
+        && fence(start)
+            .is_some_and(|(m, l, rest)| m == mark && l >= length && rest.trim().is_empty())
+}
+
+fn loads_nothing(text: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut open = None;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| match open {
+            Some((mark, length)) => {
+                if closes(line, mark, length) {
+                    open = None;
+                }
+                line.to_owned()
+            }
+            None => match fence(line) {
+                Some((mark, length, rest)) if mark == '~' || !rest.contains('`') => {
+                    open = Some((mark, length));
+                    line.to_owned()
+                }
+                _ => inert(line),
+            },
+        })
+        .collect();
+    lines.join("\n")
+}
+
 pub fn to_markdown(output: &Output, text: &str) -> String {
     let body = match output.kind {
         OutputKind::Code => {
@@ -174,11 +227,11 @@ pub fn to_markdown(output: &Output, text: &str) -> String {
             }
             format!("{fence}\n{}\n{fence}", text.trim_end())
         }
-        _ => text.trim().to_owned(),
+        _ => loads_nothing(text.trim()),
     };
     match body.starts_with("# ") {
         true => format!("{body}\n"),
-        false => format!("# {}\n\n{body}\n", output.title),
+        false => format!("# {}\n\n{body}\n", inert(&output.title)),
     }
 }
 
@@ -264,6 +317,24 @@ mod tests {
         );
         assert_eq!(to_csv(OutputKind::Document, "text"), None);
         assert_eq!(to_csv(OutputKind::Code, "text"), None);
+    }
+
+    #[test]
+    fn an_exported_text_loads_nothing_and_keeps_its_code() {
+        for (text, expected) in [
+            ("![x](https://a.example)", "!\\[x](https://a.example)"),
+            ("<img src=x>", "\\<img src=x>"),
+            ("\\\\<img src=x>", "\\\\\\<img src=x>"),
+            ("\\<b> 1 < 2", "\\<b> 1 < 2"),
+            ("[here](https://a.example)", "[here](https://a.example)"),
+            ("```html\n<img>\n```\n<img>", "```html\n<img>\n```\n\\<img>"),
+            ("~~~\n```\n~~~\n<img>", "~~~\n```\n~~~\n\\<img>"),
+            ("```\n    ```\n```\n<img>", "```\n    ```\n```\n\\<img>"),
+            ("- a\n  ```\n<img>", "- a\n  ```\n\\<img>"),
+            ("```\r<b>\r```\r<img>", "```\n<b>\n```\n\\<img>"),
+        ] {
+            assert_eq!(loads_nothing(text), expected, "{text}");
+        }
     }
 
     #[test]

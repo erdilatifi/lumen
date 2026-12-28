@@ -94,6 +94,26 @@ describe("Home", { timeout: 20_000 }, () => {
     expect(topic).toHaveValue("Tea");
   });
 
+  it("reads the saved results again when a run is stopped", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let lists = 0;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (String(url).startsWith("/v1/outputs?")) lists += 1;
+      if (!String(url).endsWith("/run")) return answer(url, init);
+      return new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new DOMException("stopped", "AbortError"))));
+    });
+    open("/");
+    fireEvent.click(await screen.findByRole("button", { name: /^Write a report/ }, slow));
+    fireEvent.change(await screen.findByLabelText(/What is it about/), { target: { value: "Tea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const before = lists;
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() => expect(lists).toBeGreaterThan(before));
+  });
+
   it("says that it does not search the web and reads only the pages named", async () => {
     const page = { ...file("p"), uri: "https://example.org/tea", updated_at: 1 };
     replies["GET /v1/collections/c/documents"] = () => ({ body: [file("lease"), page] });

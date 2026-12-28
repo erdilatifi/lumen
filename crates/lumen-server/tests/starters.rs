@@ -30,7 +30,10 @@ enum Model {
     Empty,
     Cut,
     Slip,
+    Slow,
 }
+
+const WRITING: Duration = Duration::from_millis(400);
 
 type Heard = Arc<Mutex<Vec<Value>>>;
 
@@ -52,9 +55,12 @@ async fn reply(State((model, heard)): State<(Model, Heard)>, Json(body): Json<Va
     if body.get("tools").is_some() && model != Model::Good {
         return (StatusCode::BAD_REQUEST, "this model has no tools").into_response();
     }
+    if model == Model::Slow {
+        tokio::time::sleep(WRITING).await;
+    }
     let system = body["messages"][0]["content"].as_str().unwrap();
     let text = match model {
-        Model::Good | Model::WithoutTools | Model::Cut => good_reply(system),
+        Model::Good | Model::WithoutTools | Model::Cut | Model::Slow => good_reply(system),
         Model::Slip if calls > 1 => good_reply(system),
         Model::Broken | Model::Slip => "Sure! Zebras paint quarterly invoices underwater. [S99]",
         Model::Data => "{\"name\": \"write\", \"arguments\": {",
@@ -335,6 +341,48 @@ async fn a_reply_that_is_no_text_saves_nothing() {
         }
         assert_eq!(saved(&e, &files).await, 0, "{model:?}");
     }
+}
+
+#[tokio::test]
+async fn a_stopped_run_saves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (provider, heard) = fake(Model::Slow).await;
+    let e = engine(dir.path(), vec![provider]);
+    let files = with_files(&e, "local_only").await;
+    for (id, field, _) in SIX {
+        heard.lock().unwrap().clear();
+        let (engine, body) = (e.clone(), asked(&files, id, field));
+        let running = tokio::spawn(async move { run(&engine, id, body).await });
+        for _ in 0..200 {
+            if !heard.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(!heard.lock().unwrap().is_empty(), "{id} asked no model");
+        running.abort();
+        assert!(running.await.unwrap_err().is_cancelled(), "{id}");
+        tokio::time::sleep(WRITING * 2).await;
+        assert_eq!(saved(&e, &files).await, 0, "{id}");
+    }
+    let (status, made) = run(&e, "write-report", asked(&files, "write-report", "topic")).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(saved(&e, &files).await, 1);
+}
+
+#[tokio::test]
+async fn a_chosen_file_that_is_gone_is_not_named_by_its_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let (provider, _) = fake(Model::Good).await;
+    let e = engine(dir.path(), vec![provider]);
+    let files = with_files(&e, "local_only").await;
+    let gone = json!({"project_id": files.project, "fields": {"aspect": WISH},
+        "document_ids": [files.documents[0], "gone-id"]});
+    let (status, problem) = run(&e, "compare-files", gone).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let detail = problem["detail"].as_str().unwrap();
+    assert!(detail.contains("Choose the files again"), "{detail}");
+    assert!(!detail.contains("gone-id"), "{detail}");
 }
 
 #[tokio::test]

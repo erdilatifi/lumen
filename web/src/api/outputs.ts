@@ -26,13 +26,19 @@ export const useComparison = (id: string, from: string | undefined, to: string) 
 export const useNotes = (id: string) =>
   useQuery<string[]>({ queryKey: [NOTES, id], queryFn: () => [], staleTime: Infinity, gcTime: Infinity }).data ?? [];
 
+export function useRefreshOutputs() {
+  const client = useQueryClient();
+  return (project: string) => client.invalidateQueries({ queryKey: [LIST, project] });
+}
+
 export function useKeepResult() {
   const client = useQueryClient();
+  const refresh = useRefreshOutputs();
   return (made: OutputText | StarterResult) => {
     const { id, project_id } = made.output;
     client.setQueryData([NOTES, id], "notes" in made ? made.notes : []);
     client.setQueryData([ONE, id, "newest"], { output: made.output, version: made.version, content: made.content });
-    void client.invalidateQueries({ queryKey: [LIST, project_id] });
+    void refresh(project_id);
     void client.invalidateQueries({ queryKey: [ONE, id, "versions"] });
   };
 }

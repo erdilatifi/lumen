@@ -6280,12 +6280,16 @@
           "output_id",
           "number",
           "made_by",
+          "created_by",
           "created_at"
         ],
         "properties": {
           "created_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
           },
           "id": {
             "type": "string"

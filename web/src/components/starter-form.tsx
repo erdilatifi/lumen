@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
-import { useKeepResult } from "@/api/outputs";
+import { useKeepResult, useRefreshOutputs } from "@/api/outputs";
 import { keys } from "@/api/queries";
 import type { Project, Starter, StarterResult } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ export function StarterForm({
   const id = useId();
   const client = useQueryClient();
   const keep = useKeepResult();
+  const refreshOutputs = useRefreshOutputs();
   const files = useProjectFiles(project);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [chosen, setChosen] = useState<string[]>([]);
@@ -79,6 +80,7 @@ export function StarterForm({
       keep(made);
       onMade(made.output.id);
     },
+    onError: () => refreshOutputs(project),
     onSettled: () => {
       setStep("");
       if (starter.files === "links") refresh();

@@ -1770,6 +1770,7 @@ export interface components {
         OutputVersion: {
             /** Format: int64 */
             created_at: number;
+            created_by: string;
             id: string;
             made_by: components["schemas"]["MadeBy"];
             message_id?: string | null;
