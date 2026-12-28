@@ -26,10 +26,10 @@ function Rail() {
   const developerTools = useApp((s) => s.developerTools);
   return (
     <nav aria-label="Screens" className="relative flex w-14 shrink-0 flex-col items-center border-r border-line bg-bg pb-3">
-      <Link to="/" className="grid h-12 w-full place-items-center border-b border-line" aria-label="Lumen home">
+      <Link to="/" className="grid h-12 w-full shrink-0 place-items-center border-b border-line" aria-label="Lumen home">
         <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-6" />
       </Link>
-      <div className="mt-3 flex flex-col items-center gap-1.5">
+      <div className="mt-3 flex flex-col items-center gap-1.5 [@media(max-height:640px)]:gap-1">
         {visibleScreens(developerTools).map((screen) => {
           const { to, label, icon: Icon, key } = screen;
           const on = active.to === to;
