@@ -840,6 +840,7 @@ EXEMPT_WORKFLOWS = {
     "dco.yml": "sign-off check",
     "desktop.yml": "desktop window build and process checks, scores nothing",
     "desktop-packages.yml": "desktop installer and package build and install checks, scores nothing",
+    "desktop-journey.yml": "desktop update and go-back journey on release candidates, scores nothing",
     "docs.yml": "documentation build",
     "image.yml": "container image build",
     "langchain.yml": "integration tests",
