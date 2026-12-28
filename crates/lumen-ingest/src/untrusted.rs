@@ -5,7 +5,7 @@ use proptest::prelude::*;
 
 use crate::chunk::{CodeChunker, FixedChunker, RecursiveChunker};
 use crate::load::uploaded;
-use crate::symbols::rust_symbols;
+use crate::symbols::document_symbols;
 use crate::{docx, pdf};
 
 const NAMES: &[&str] = &[
@@ -114,7 +114,7 @@ proptest! {
         assert_in_bounds(&doc, &RecursiveChunker { max, overlap: max / 4 });
         assert_in_bounds(&doc, &CodeChunker { fallback: RecursiveChunker { max, overlap: 0 } });
         let len = doc.text.chars().count();
-        for s in rust_symbols(&doc.text) {
+        for s in document_symbols(&doc).unwrap_or_default() {
             prop_assert!(s.start <= s.head_end && s.head_end <= s.end && s.end <= len);
         }
     }

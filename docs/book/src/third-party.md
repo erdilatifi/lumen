@@ -356,6 +356,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | tree-sitter-language | 0.1.9 | MIT | https://crates.io/crates/tree-sitter-language/0.1.9 |
 | tree-sitter-python | 0.25.0 | MIT | https://crates.io/crates/tree-sitter-python/0.25.0 |
 | tree-sitter-rust | 0.24.2 | MIT | https://crates.io/crates/tree-sitter-rust/0.24.2 |
+| tree-sitter-typescript | 0.23.2 | MIT | https://crates.io/crates/tree-sitter-typescript/0.23.2 |
 | try-lock | 0.2.5 | MIT | https://crates.io/crates/try-lock/0.2.5 |
 | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | https://crates.io/crates/ttf-parser/0.25.1 |
 | type1-encoding-parser | 0.1.1 | MIT | https://crates.io/crates/type1-encoding-parser/0.1.1 |
@@ -400,7 +401,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | winnow | 1.0.5 | MIT | https://crates.io/crates/winnow/1.0.5 |
 | writeable | 0.6.4 | Unicode-3.0 | https://crates.io/crates/writeable/0.6.4 |
 | yoke | 0.8.4 | Unicode-3.0 | https://crates.io/crates/yoke/0.8.4 |
-| zbus | 6.8.0 | MIT | https://crates.io/crates/zbus/6.8.0 |
+| zbus | 6.9.0 | MIT | https://crates.io/crates/zbus/6.9.0 |
 | zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/zbus-secret-service-keyring-store/2.0.0 |
 | zbus_utils | 6.2.0 | MIT | https://crates.io/crates/zbus_utils/6.2.0 |
 | zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
@@ -583,6 +584,7 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | x11 | 2.21.0 | MIT | https://crates.io/crates/x11/2.21.0 |
 | x11-dl | 2.21.0 | MIT | https://crates.io/crates/x11-dl/2.21.0 |
 | zbus | 5.19.0 | MIT | https://crates.io/crates/zbus/5.19.0 |
+| zbus | 6.8.0 | MIT | https://crates.io/crates/zbus/6.8.0 |
 | zbus_names | 4.3.5 | MIT | https://crates.io/crates/zbus_names/4.3.5 |
 | zlib-rs | 0.6.10 | Zlib | https://crates.io/crates/zlib-rs/0.6.10 |
 | zvariant | 5.15.1 | MIT | https://crates.io/crates/zvariant/5.15.1 |
