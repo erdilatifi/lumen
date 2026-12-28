@@ -14,4 +14,4 @@ pub use client::{
 pub use content::{
     Content, Part, ToolCall, ToolChoice, ToolDef, ToolResult, Tools, Turn, TurnEvent, Usage,
 };
-pub use wire::{ProviderKind, StreamLine, parse_sse_line};
+pub use wire::{CUT_AT_LIMIT, ProviderKind, StreamLine, parse_sse_line};

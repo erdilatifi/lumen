@@ -127,6 +127,7 @@ pub struct Usage {
 #[derive(Debug, Clone)]
 pub enum TurnEvent {
     Text(String),
+    Unseen(usize),
     Done(Turn),
 }
 
