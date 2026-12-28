@@ -1,4 +1,4 @@
-import { ClipboardCheck, FlaskConical, Folder, History, Library, ListChecks, MessageSquareText, MessagesSquare, Orbit, Settings, Share2 } from "lucide-react";
+import { Brain, ClipboardCheck, FlaskConical, Folder, History, Library, ListChecks, MessageSquareText, MessagesSquare, Orbit, Settings, Share2 } from "lucide-react";
 import { backend } from "@/api/backend-context";
 
 export const screens = [
@@ -7,6 +7,7 @@ export const screens = [
   { to: "/settings", label: "Settings", icon: Settings, key: "3", developer: false, recorded: true },
   { to: "/projects", label: "Projects", icon: Folder, key: "4", developer: false, recorded: false },
   { to: "/activity", label: "Activity", icon: History, key: "a", developer: false, recorded: false },
+  { to: "/memory", label: "Memory", icon: Brain, key: "m", developer: false, recorded: false },
   { to: "/observatory", label: "Observatory", icon: Orbit, key: "5", developer: true, recorded: true },
   { to: "/lab", label: "Lab", icon: FlaskConical, key: "6", developer: true, recorded: true },
   { to: "/certify", label: "Certify", icon: ClipboardCheck, key: "7", developer: true, recorded: true },

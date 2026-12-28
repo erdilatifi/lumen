@@ -6,10 +6,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
-const everyday = ["Ask", "Documents", "Settings", "Projects", "Activity"];
+const everyday = ["Ask", "Documents", "Settings", "Projects", "Activity", "Memory"];
 const developer = ["Observatory", "Lab", "Certify", "Review", "Share", "Chat"];
 
-const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^\d\d$/).map((number) => number.textContent);
+const numbers = (nav: HTMLElement) => within(nav).getAllByText(/^(\d\d|A|M)$/).map((number) => number.textContent);
 
 let app: typeof router;
 
@@ -77,17 +77,19 @@ describe("Developer tools", { timeout: 20_000 }, () => {
   it("numbers the menu without gaps and never renumbers a screen", async () => {
     const nav = await open("/settings");
     await screen.findByRole("switch", { name: "Developer tools" }, { timeout: 8000 });
-    expect(numbers(nav)).toEqual(["01", "02", "03", "04"]);
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "A", "M"]);
     expect(screen.getAllByRole("banner")[0]).toHaveTextContent("03 · Settings");
     await jump("2");
     expect(app.state.location.pathname).toBe("/corpus");
     act(() => useApp.getState().setDeveloperTools(true));
-    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
+    expect(numbers(nav)).toEqual(["01", "02", "03", "04", "A", "M", "05", "06", "07", "08", "09", "10"]);
     await jump("5");
     expect(app.state.location.pathname).toBe("/observatory");
     await jump("0");
     expect(app.state.location.pathname).toBe("/chat");
     expect(screen.getAllByRole("banner")[0]).toHaveTextContent("10 · Chat");
+    await jump("m");
+    expect(app.state.location.pathname).toBe("/memory");
   });
 
   describe("frame counter", () => {
