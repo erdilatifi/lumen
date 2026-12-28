@@ -4313,7 +4313,7 @@ export interface operations {
     search: {
         parameters: {
             query: {
-                /** @description what to look for, at most 2000 characters */
+                /** @description what to look for, at most 2000 characters. Conversations and results are searched for the first 32 different words */
                 q: string;
                 /** @description only in this project; in every active project when left out */
                 project_id?: string;

@@ -1,4 +1,5 @@
-use lumen_core::{Error, Result};
+use lumen_core::Result;
+use lumen_core::fold::composed;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -8,6 +9,7 @@ use crate::meta::{Store, collect, db};
 use crate::output::OutputKind;
 
 const TITLE_WEIGHT: f32 = 4.0;
+const MAX_WORDS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Searchable {
@@ -28,25 +30,37 @@ pub struct Found {
 }
 
 fn match_words(query: &str) -> Option<String> {
-    let words: Vec<String> = query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(|w| format!("\"{w}\"*"))
+    let query = composed(query).to_lowercase();
+    let mut words: Vec<&str> = Vec::new();
+    for word in query.split(|c: char| !c.is_alphanumeric()) {
+        if words.iter().any(|kept| kept.starts_with(word)) {
+            continue;
+        }
+        words.retain(|kept| !word.starts_with(kept));
+        words.push(word);
+    }
+    let wanted: Vec<String> = words
+        .iter()
+        .filter(|word| !word.is_empty())
+        .take(MAX_WORDS)
+        .map(|word| format!("\"{word}\"*"))
         .collect();
-    (!words.is_empty()).then(|| words.join(" "))
+    (!wanted.is_empty()).then(|| wanted.join(" "))
 }
 
-fn spoken(parts: &str) -> Result<String> {
-    let parts: Vec<Part> =
-        serde_json::from_str(parts).map_err(|e| Error::Storage(format!("message parts: {e}")))?;
-    Ok(parts
+fn spoken(message: &str, parts: &str) -> String {
+    let Ok(parts) = serde_json::from_str::<Vec<Part>>(parts) else {
+        tracing::warn!(message, "a damaged message is left out of the search");
+        return String::new();
+    };
+    parts
         .into_iter()
         .filter_map(|part| match part {
             Part::Known(PartContent::Text { text }) => Some(text),
             _ => None,
         })
         .collect::<Vec<_>>()
-        .join("\n"))
+        .join("\n")
 }
 
 fn best(rows: Vec<Found>, query: &str, limit: usize) -> Result<Vec<Found>> {
@@ -129,7 +143,7 @@ impl Store {
             let conn = self.read();
             let mut stmt = conn
                 .prepare(
-                    "SELECT c.id, c.project_id, p.name, c.title, c.updated_at, m.parts
+                    "SELECT c.id, c.project_id, p.name, c.title, c.updated_at, m.id, m.parts
                      FROM conversations c JOIN projects p ON p.id = c.project_id
                      LEFT JOIN messages m ON m.conversation_id = c.id
                      WHERE c.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL
@@ -144,7 +158,7 @@ impl Store {
             while let Some(r) = found.next().map_err(db)? {
                 let id: String = r.get(0).map_err(db)?;
                 let said = match r.get::<_, Option<String>>(5).map_err(db)? {
-                    Some(parts) => spoken(&parts)?,
+                    Some(message) => spoken(&message, &r.get::<_, String>(6).map_err(db)?),
                     None => String::new(),
                 };
                 match rows.last_mut().filter(|last| last.id == id) {
@@ -281,6 +295,44 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(ids(&best(rows, "text OR", 10).unwrap()), ["a"]);
+    }
+
+    #[test]
+    fn a_long_question_is_cut_to_the_words_that_matter() {
+        let wanted = |query: &str| match_words(query).unwrap_or_default();
+        let letters: Vec<String> = ('a'..='z').cycle().take(1000).map(String::from).collect();
+        assert_eq!(wanted(&letters.join(" ")).split(' ').count(), 26);
+        assert_eq!(wanted("be Beans bean BEANS sun"), r#""beans"* "sun"*"#);
+        assert_eq!(wanted("sun beans be"), r#""sun"* "beans"*"#);
+        let numbers: Vec<String> = (100..200).map(|n| n.to_string()).collect();
+        let kept: Vec<String> = (100..132).map(|n| format!("\"{n}\"*")).collect();
+        assert_eq!(wanted(&numbers.join(" ")), kept.join(" "));
+    }
+
+    #[test]
+    fn a_word_with_a_separate_accent_is_found() {
+        for (written, asked) in [
+            ("r\u{e9}sum\u{e9}s", "re\u{301}sume\u{301}s"),
+            ("re\u{301}sume\u{301}s", "r\u{e9}sum\u{e9}s"),
+            ("re\u{301}sume\u{301}s", "re\u{301}sume\u{301}s"),
+        ] {
+            let rows = vec![found("a", "Notes", written)];
+            assert_eq!(ids(&best(rows, asked, 10).unwrap()), ["a"], "{asked}");
+        }
+    }
+
+    #[test]
+    fn a_damaged_message_is_left_out_and_the_rest_is_found() {
+        let r = rig();
+        r.store
+            .write()
+            .execute(
+                "UPDATE messages SET parts = '[{\"type\":' WHERE role = 'user'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(r.chats(None, None, "beans"), [r.conversation.as_str()]);
+        assert!(r.chats(None, None, "seeds").is_empty());
     }
 
     struct Rig {
@@ -460,6 +512,41 @@ mod tests {
         );
         r.store.delete_project(HERE, &r.project).unwrap();
         nothing();
+    }
+
+    #[test]
+    fn a_member_finds_only_their_own_work_in_their_own_projects() {
+        let r = rig();
+        let theirs = NewProject {
+            name: "Shed".into(),
+            ..NewProject::default()
+        };
+        let shed = r.store.create_project(HERE, &theirs, "guest").unwrap().id;
+        for (project, by) in [(&r.project, "guest"), (&shed, "owner")] {
+            r.store
+                .create_conversation(HERE, project, "Beans", by)
+                .unwrap();
+            let new = NewOutput {
+                project_id: project.clone(),
+                title: "Beans".into(),
+                ..NewOutput::default()
+            };
+            r.store.create_output(HERE, &new, by).unwrap();
+        }
+        assert_eq!(r.chats(None, None, "beans").len(), 3);
+        assert_eq!(r.results(None, None, "beans").len(), 3);
+        for project in [None, Some(r.project.as_str())] {
+            assert_eq!(
+                r.chats(project, Some("owner"), "beans"),
+                [r.conversation.as_str()]
+            );
+            assert_eq!(
+                r.results(project, Some("owner"), "beans"),
+                [r.output.as_str()]
+            );
+        }
+        assert!(r.chats(None, Some("guest"), "beans").is_empty());
+        assert!(r.results(None, Some("guest"), "beans").is_empty());
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use futures::StreamExt;
-use lumen_core::fold::bare;
+use lumen_core::fold::{bare, composed};
 use lumen_core::text::words;
 use lumen_core::types::Hit;
 use lumen_core::{Error, Result};
@@ -58,7 +58,8 @@ struct Passages {
 }
 
 pub fn excerpt(text: &str, query: &str) -> String {
-    let wanted: Vec<Vec<char>> = words(query)
+    let (text, query) = (composed(text), composed(query));
+    let wanted: Vec<Vec<char>> = words(&query)
         .map(|word| word.chars().map(bare).collect())
         .collect();
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -170,7 +171,7 @@ impl Engine {
 }
 
 #[utoipa::path(get, path = "/v1/search",
-    params(("q" = String, Query, description = "what to look for, at most 2000 characters"),
+    params(("q" = String, Query, description = "what to look for, at most 2000 characters. Conversations and results are searched for the first 32 different words"),
         ("project_id" = Option<String>, Query, description = "only in this project; in every active project when left out"),
         ("limit" = Option<usize>, Query, description = "how many of each kind, 8 by default, at most 50")),
     responses((status = 200, description = "files by word and by meaning, conversations and results by word; `text` is plain text, never markup. `words_only` names the collections whose files could be searched only by word, `not_searched` those that could not be searched", body = SearchResults),
@@ -211,7 +212,10 @@ pub async fn search(
         .await?;
     let created_by = (!caller.sees_everything()).then(|| caller.principal());
     let engine = e.clone();
+    let turn = e.text_search.clone().acquire_owned().await;
+    let turn = turn.map_err(|e| Error::Storage(e.to_string()))?;
     let (conversations, results) = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let (project, by) = (project.as_deref(), created_by.as_deref());
         let short = |found: Vec<Found>| -> Vec<Found> {
             found
@@ -258,9 +262,16 @@ mod tests {
     #[test]
     fn an_excerpt_finds_a_word_written_with_or_without_accents() {
         let filler = "filler ".repeat(40);
-        for (written, asked) in [("Über", "uber"), ("cafe", "Café"), ("kërkim", "kerkim")] {
+        for (written, asked) in [
+            ("Über", "uber"),
+            ("cafe", "Café"),
+            ("kërkim", "kerkim"),
+            ("résumé", "re\u{301}sume\u{301}"),
+        ] {
             let shown = excerpt(&format!("{filler}{written} here"), asked);
             assert!(shown.ends_with(&format!("{written} here")), "{shown}");
         }
+        let shown = excerpt(&format!("{filler}re\u{301}sume\u{301} here"), "résumé");
+        assert!(shown.ends_with("résumé here"), "{shown}");
     }
 }

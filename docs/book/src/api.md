@@ -84,11 +84,18 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 
 `GET /v1/search?q=beans` answers with three lists: `files`, `conversations` and `results`.
 
-Files are found by word and by meaning, with the default index of their collection. `by_word` is `false` when a file only has a similar meaning. A collection in `words_only` could be searched only by word, because its embedding model did not load; one in `not_searched` could not be searched at all. Conversations and results are found by word: every word of the question must be in the title or the text, the last letters of a word may be missing, and accents and case do not matter. Of a result only the current version is searched.
+Files are found by word and by meaning, with the default index of their collection. `by_word` is `false` when a file only has a similar meaning. A collection in `words_only` could be searched only by word, because its embedding model did not load; one in `not_searched` could not be searched at all. Conversations and results are found by word: every word of the question must be in the title or the text, the last letters of a word may be missing, and accents and case do not matter. A repeated word, or one that is the start of another word of the question, counts once, and of a longer question the first 32 words are used. Of a result only the current version is searched.
 
 Only what you may read is found, and only in active projects. An archived or deleted project hides its conversations and results, and also the files of a collection that is in no other active project. Archived and deleted conversations and deleted results are not found either. `?project_id=` with an archived project answers `409`.
 
 `text` is a short piece of plain text around the first word found. It can hold anything a file holds, also HTML, so show it as text. A search is not recorded.
+
+Known limits:
+
+- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
+- The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
 
 ## Live events
 

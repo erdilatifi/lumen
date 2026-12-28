@@ -47,6 +47,10 @@ pub fn unseen(c: char) -> bool {
         )
 }
 
+pub fn composed(text: &str) -> String {
+    text.nfc().collect()
+}
+
 pub fn latin(c: char) -> char {
     match c {
         'а' | 'А' | 'α' | 'Α' | 'ɑ' | 'ᴀ' => 'a',

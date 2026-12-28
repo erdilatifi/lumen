@@ -2224,7 +2224,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "what to look for, at most 2000 characters",
+            "description": "what to look for, at most 2000 characters. Conversations and results are searched for the first 32 different words",
             "required": true,
             "schema": {
               "type": "string"
