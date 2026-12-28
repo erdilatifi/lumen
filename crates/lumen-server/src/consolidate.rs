@@ -63,9 +63,7 @@ impl Drop for Heavy<'_> {
 }
 
 pub fn low_memory(min_free_mb: u64) -> bool {
-    lumen_models::Hardware::detect()
-        .available_ram_mb
-        .is_some_and(|free| free < min_free_mb)
+    lumen_models::free_ram_mb().is_some_and(|free| free < min_free_mb)
 }
 
 pub fn due(now: i64, last_run: Option<i64>, hour_utc: u32) -> bool {

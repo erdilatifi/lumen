@@ -59,13 +59,13 @@ impl Drop for Writing {
 }
 
 #[derive(Clone)]
-struct TrackedJob {
-    engine: Arc<Engine>,
-    job: Job,
+pub(crate) struct TrackedJob {
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) job: Job,
 }
 
 impl TrackedJob {
-    fn set(&self, status: &str, progress: f64, message: &str) {
+    pub(crate) fn set(&self, status: &str, progress: f64, message: &str) {
         let written = self
             .engine
             .store
@@ -81,6 +81,15 @@ impl TrackedJob {
         if self.engine.store.abandon_job(&self.job.id).is_ok()
             && let Some(job) = self.stored()
             && job.status == "interrupted"
+        {
+            self.announce(&job);
+        }
+    }
+
+    pub(crate) fn put_back(&self, reason: &str) {
+        let written = self.engine.store.put_back_background(&self.job.id, reason);
+        if written.is_ok()
+            && let Some(job) = self.stored()
         {
             self.announce(&job);
         }

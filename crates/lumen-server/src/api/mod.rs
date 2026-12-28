@@ -3,6 +3,7 @@ pub mod certify;
 pub mod conversations;
 pub mod error;
 pub mod events;
+pub mod evidence;
 pub mod facts;
 pub mod guard;
 pub mod help;
@@ -26,7 +27,9 @@ use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 
 use crate::access::Caller;
+use crate::background::{self, ThisMachine};
 use crate::engine::Engine;
+use crate::recheck;
 use error::ApiError;
 use guard::{GuardState, RateLimiter};
 use routes::*;
@@ -79,6 +82,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         certify::save_labels,
         review::judge_claim,
         review::trace_claims,
+        evidence::changed,
+        evidence::lineage,
         review::review_next,
         review::review_label,
         review::get_review_settings,
@@ -287,6 +292,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/feedback/signals", post(source_signal))
         .route("/v1/claims/{id}/judgements", post(review::judge_claim))
         .route("/v1/traces/{id}/claims", get(review::trace_claims))
+        .route("/v1/answers/changed", get(evidence::changed))
+        .route("/v1/answers/{id}/lineage", get(evidence::lineage))
         .route("/v1/review/next", get(review::review_next))
         .route("/v1/review/{item}/label", post(review::review_label))
         .route(
@@ -466,16 +473,23 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     crate::capture::link_older_answers(engine.store.clone());
+    evidence::watch(engine.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    serve_until(engine, listener, async {
+    let mut works = Vec::new();
+    recheck::start(&engine, &mut works);
+    let background = background::spawn(engine.clone(), works, Arc::new(ThisMachine));
+    let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
             () = shutdown_signal() => {}
             () = stop => {}
         }
+        engine.background.stop();
     })
-    .await
+    .await;
+    background.stop().await;
+    served
 }
 
 pub async fn serve_until(

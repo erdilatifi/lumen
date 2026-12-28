@@ -45,11 +45,13 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/answers/changed` | The stored answers with sentences whose state has changed ([below](#is-an-old-answer-still-true)). |
+| `GET /v1/answers/{id}/lineage` | For each sentence of a stored answer whether its evidence still holds ([below](#is-an-old-answer-still-true)). |
 | `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
-| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). `POST /v1/traces/{id}/promote` turns one into an eval case. |
-| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. |
+| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). Each claim row also has a `state`: [whether the sentence still holds](#is-an-old-answer-still-true). `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. `lumen:state` of a sentence says [whether it still holds](#is-an-old-answer-still-true). |
 | `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
 | `POST /v1/claims/{id}/judgements`, `GET /v1/traces/{id}/claims` | Confirm or dispute one checked claim, with a reason (`wrong_source`, `missing_evidence`, `misread`, `outdated`, `other`) and an optional "show me where" span. The claim is then queued for blind review. The second route lists a trace's claim ids with your own judgement of each. |
 | `POST /v1/feedback/signals` | Record that a source of a traced answer was opened or copied: `{"trace_id", "kind": "open_source" or "copy_span", "source": "S1"}`. Stored locally; used for retrieval only when exploration is on. |
@@ -96,6 +98,23 @@ A key uses the facts it made, and a key in group `*` uses all of them. A fact in
 
 Forgetting overwrites the text in the database files. It does not change the message or document the fact came from, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
 
+## Is an old answer still true
+
+`GET /v1/answers/{id}/lineage` takes the `trace_id` of an answer and needs the same access as `GET /v1/traces/{id}`. Each entry of `sentences` has `sentence_index`, `sentence`, a `state`, a `reason`, `since` (milliseconds) and its `places`.
+
+| `state` | Meaning |
+| --- | --- |
+| `live` | The sentence was supported and its places still hold the same text. Only this state means supported. |
+| `dirty` | A place or its document changed, was removed or is no longer valid, and nobody has checked the sentence again. |
+| `withdrawn` | A new check did not support the sentence. |
+| `unknown` | The sentence was not supported, or its places are not known. |
+
+`reason` is `checked`, `document_changed`, `place_changed`, `place_vanished`, `document_removed` or `document_not_valid`, and `null` for `unknown`. A place names its document, `revision`, `start` and `end`, the `text` it had when the sentence was supported, and `current` with the text there now. `current` is `null` when the place or the document is gone. A place in a collection you may not read is left out.
+
+The same `state` is on each claim row of `GET /v1/traces/{id}`, on each sentence of its provenance record as `lumen:state`, and in the MCP tool `check_answer`. It is an added field: `verdict` keeps what the check said when the answer was written.
+
+`GET /v1/answers/changed` lists the answers you may read that have at least one sentence whose state has changed since it was first set, the newest change first. Each entry has `answer_id`, `collection_id`, the `question`, `answered_at` and `changed_at` (milliseconds), and in `sentences` the present state of each such sentence. A sentence that was checked again and still holds is in the list as `live`. `limit` is 50 when you leave it out, and at most 200. A document that only passed its end date is not a change here; its sentences show it in the lineage.
+
 ## Live events
 
 `GET /v1/events` stays open and sends one server-sent event for each change. Every key may listen, and it gets only the changes of collections it may read.
@@ -104,8 +123,9 @@ Forgetting overwrites the text in the database files. It does not change the mes
 | --- | --- | --- |
 | `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
 | `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
+| `answer` | `type`, `answer_id`, `collection_id`, `sentences` (each `sentence_index`, `state`) | The state of these sentences changed. Read `GET /v1/answers/{id}/lineage` again. |
 
-Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
+Skip an event whose name you do not know. When more than 100 answers change at once, one `resync` is sent instead. Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. A job of another process that shares the database, such as `lumen ingest` on the command line, sends no `job` event. An `answer` event is sent within about a second, also when another process changed the document.
 
 ## Checking an answer you already have
 
@@ -174,13 +194,14 @@ curl http://127.0.0.1:7700/v1/chat/completions \
 
 ## MCP
 
-Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Five tools are read-only; `index_source` is the one write tool.
+Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Six tools are read-only; `index_source` is the one write tool.
 
 | Tool | Input | Returns |
 | --- | --- | --- |
 | `list_collections` | none | each collection with its document count and whether it is indexed |
 | `search_knowledge` | `query`, `collection`, `k` (1–20, default 5) | passages with document id, character span and confidence; no LLM needed |
 | `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
+| `check_answer` | `trace_id` of an earlier answer | for each sentence whether it [still holds](#is-an-old-answer-still-true), with the text of its sources then and now; no LLM needed |
 | `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
 | `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 0) | the job id at once, or the ingest report when indexing finishes within `wait_seconds`; an indexed collection is refreshed with the pipeline of the index that search reads |
 | `job_status` | `job_id`, `wait_seconds` (default 0) | progress of an indexing job |
