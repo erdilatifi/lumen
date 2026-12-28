@@ -1,6 +1,6 @@
 # 0032. A checked sentence is linked to places in the documents, and a changed place makes it unchecked
 
-Status: accepted (store part built 2026-12-23; no answer writes these rows yet)
+Status: accepted (store part built 2026-12-23; stored answers write these rows since 2026-12-24)
 
 ## Context
 
@@ -16,6 +16,8 @@ A sentence of an answer is checked once, against the text of that moment. When t
 6. **No rows means unknown.** Answers from before this migration have no rows and read as `unknown`, never as supported.
 7. **Reading checks again.** A sentence is returned as supported only when it is `live`, a supporting place is linked, and every linked place is in the current revision of a document that is not removed. The document must also be valid at the moment of reading: started, not expired, and not superseded by another document of the collection.
 8. **Workspace.** `spans` has a workspace. The other three tables take it from the sentence, and a sentence has the workspace of its collection, or `local` when it has none. None of the four has `created_by`, because no person makes these rows.
+9. **An answer and its links are one transaction.** `insert_trace_with_claims` writes the answer, its sentences, their places and their first state together. The evidence JSON of a sentence stays as it was. Only a sentence that was supported and shown as supported gets links, and only when every place of its evidence is found: a document of the same collection, a stored revision, and a place that holds the quoted text. If one place is unclear, the sentence has no rows and reads as `unknown`.
+10. **A document that changed before the answer was stored makes the sentence `dirty`.** Its places are linked in the revision the check has read. The events show first `live` and then `dirty`, with the reason and the newer revision.
 
 ## Alternatives
 
