@@ -476,6 +476,48 @@ async fn the_lineage_follows_the_access_rules_of_answers() {
     );
 }
 
+async fn changes(engine: &Arc<Engine>, key: Option<&str>, query: &str) -> Vec<Value> {
+    let response = open(engine, key, &format!("/v1/answers/changed{query}")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn changed_answers_are_listed_only_for_those_who_may_read_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, docs) = engine(dir.path()).await;
+    let store = &engine.store;
+    let hr = store.create_collection("hr", LlmPolicy::LocalOnly).unwrap();
+    store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
+    write(&engine, &hr, "prices.md", DOCS[2].1).await;
+    stored(&engine, &docs.id, "open", "prices.md", &[SEATS]);
+    stored(&engine, &docs.id, "same", "prices.md", &[SUPPORT]);
+    stored(&engine, &hr.id, "secret", "prices.md", &[SEATS]);
+    assert!(changes(&engine, None, "").await.is_empty());
+
+    let prices = DOCS[2].1.replace("two seats", "three seats");
+    write(&engine, &docs, "prices.md", &prices).await;
+    write(&engine, &hr, "prices.md", &prices).await;
+    let listed = changes(&engine, None, "").await;
+    let ids: Vec<&Value> = listed.iter().map(|a| &a["answer_id"]).collect();
+    assert_eq!(ids, ["secret", "open"]);
+    assert_eq!(listed[1]["question"], "why?");
+    assert_eq!(listed[1]["collection_id"], docs.id);
+    assert_eq!(listed[1]["answered_at"], 1);
+    assert!(listed[1]["changed_at"].as_i64().unwrap() > 1);
+    assert_eq!(listed[1]["sentences"], json!(["dirty"]));
+    assert_eq!(changes(&engine, None, "?limit=1").await, listed[..1]);
+
+    let outsider = key(&engine, "outsider", &["eng"]);
+    assert_eq!(
+        changes(&engine, Some(&outsider), "?limit=1").await,
+        listed[1..]
+    );
+}
+
 async fn check_answer(engine: &Arc<Engine>, key: Option<&str>, id: &str) -> Value {
     let mut request = Request::post("/mcp").header("content-type", "application/json");
     if let Some(key) = key {

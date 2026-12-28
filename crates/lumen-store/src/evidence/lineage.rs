@@ -1,8 +1,9 @@
 use lumen_core::Result;
 use lumen_core::events::ChangedSentence;
+use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, params};
 
-use crate::meta::{Store, collect, db};
+use crate::meta::{Store, collect, db, to_json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkedDocument {
@@ -20,6 +21,16 @@ pub struct ChangedAnswer {
     pub answer_id: String,
     pub collection_id: Option<String>,
     pub sentences: Vec<ChangedSentence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerChange {
+    pub answer_id: String,
+    pub collection_id: Option<String>,
+    pub question: String,
+    pub answered_at: i64,
+    pub changed_at: i64,
+    pub claims: Vec<String>,
 }
 
 impl Store {
@@ -109,5 +120,44 @@ impl Store {
             }
         }
         Ok(answers)
+    }
+
+    pub fn answer_changes(
+        &self,
+        workspace: &str,
+        collections: Option<&[String]>,
+        limit: usize,
+    ) -> Result<Vec<AnswerChange>> {
+        let collections = collections.map(|ids| to_json(&ids));
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.id, t.collection_id, t.query, t.created_at, max(e.created_at),
+                     json_group_array(DISTINCT c.id)
+                 FROM verdict_events e
+                 JOIN claims c ON c.id = e.claim_id
+                 JOIN traces t ON t.id = c.trace_id
+                 WHERE e.old_state <> e.new_state
+                 AND ((t.collection_id IS NULL AND ?1 = 'local')
+                     OR t.collection_id IN (SELECT id FROM collections WHERE workspace_id = ?1))
+                 AND (?2 IS NULL OR t.collection_id IN (SELECT value FROM json_each(?2)))
+                 GROUP BY t.id ORDER BY max(e.id) DESC LIMIT ?3",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, collections, limit as i64], |r| {
+                Ok(AnswerChange {
+                    answer_id: r.get(0)?,
+                    collection_id: r.get(1)?,
+                    question: r.get(2)?,
+                    answered_at: r.get(3)?,
+                    changed_at: r.get(4)?,
+                    claims: serde_json::from_str(&r.get::<_, String>(5)?).map_err(|e| {
+                        rusqlite::Error::FromSqlConversionFailure(5, Type::Text, Box::new(e))
+                    })?,
+                })
+            })
+            .map_err(db)?,
+        )
     }
 }

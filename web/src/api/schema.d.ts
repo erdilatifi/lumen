@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/v1/answers/changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["changed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/answers/{id}/lineage": {
         parameters: {
             query?: never;
@@ -868,6 +884,16 @@ export interface components {
             prefix: string;
             suffix: string;
             text: string;
+        };
+        AnswerChanges: {
+            answer_id: string;
+            /** Format: int64 */
+            answered_at: number;
+            /** Format: int64 */
+            changed_at: number;
+            collection_id?: string | null;
+            question: string;
+            sentences: components["schemas"]["SentenceState"][];
         };
         /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
@@ -2530,6 +2556,29 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    changed: {
+        parameters: {
+            query?: {
+                /** @description at most 200; 50 without it */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the answers with sentences whose state has changed since they were written, the newest change first, with the present state of each such sentence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerChanges"][];
+                };
+            };
+        };
+    };
     lineage: {
         parameters: {
             query?: never;

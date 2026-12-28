@@ -10,6 +10,44 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/answers/changed": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "operationId": "changed",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "at most 200; 50 without it",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the answers with sentences whose state has changed since they were written, the newest change first, with the present state of each such sentence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnswerChanges"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/answers/{id}/lineage": {
       "get": {
         "tags": [
@@ -2581,6 +2619,44 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "AnswerChanges": {
+        "type": "object",
+        "required": [
+          "answer_id",
+          "question",
+          "answered_at",
+          "changed_at",
+          "sentences"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": "string"
+          },
+          "answered_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "changed_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceState"
+            }
           }
         }
       },

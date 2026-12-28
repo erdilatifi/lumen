@@ -81,6 +81,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         certify::save_labels,
         review::judge_claim,
         review::trace_claims,
+        evidence::changed,
         evidence::lineage,
         review::review_next,
         review::review_label,
@@ -282,6 +283,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/feedback/signals", post(source_signal))
         .route("/v1/claims/{id}/judgements", post(review::judge_claim))
         .route("/v1/traces/{id}/claims", get(review::trace_claims))
+        .route("/v1/answers/changed", get(evidence::changed))
         .route("/v1/answers/{id}/lineage", get(evidence::lineage))
         .route("/v1/review/next", get(review::review_next))
         .route("/v1/review/{item}/label", post(review::review_label))

@@ -42,8 +42,9 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument, OLDER_ANSWERS, Place,
-    Support, Verdict, VerdictEvent, VerdictReason, VerdictState, WaitingClaim, WaitingDocument,
+    AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
+    OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
+    WaitingClaim, WaitingDocument,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;

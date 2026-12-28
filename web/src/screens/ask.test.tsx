@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaimCheck, EventOf, QueryEvent } from "@/api/types";
+import type { ClaimCheck, EventOf, QueryEvent, SentenceLineage } from "@/api/types";
 import { PROVISIONAL_PREFIX } from "@/lib/final-answer";
 import { finish, reduce, type AskState } from "@/lib/use-ask";
 import { AnswerPanel } from "./ask";
@@ -42,6 +42,15 @@ describe("AnswerPanel", () => {
     expect(screen.queryByText(/Dropped sentence/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 1 withheld sentence (unverified)" }));
     expect(screen.getByText(/Dropped sentence/)).toBeInTheDocument();
+  });
+
+  it("does not count a sentence as supported once its source changed", () => {
+    const state = run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "supported"), done({ status: "verified", verified_answer: draft })]);
+    const line = { sentence_index: 1, sentence: "Dropped sentence.", state: "dirty", reason: "place_changed", since: 1, places: [] } satisfies SentenceLineage;
+    render(<AnswerPanel state={state} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", sentences: [line] }} />);
+    expect(screen.getByText("1 supported")).toBeInTheDocument();
+    expect(screen.getByText("1 with a changed source")).toBeInTheDocument();
+    expect(screen.getByLabelText("to be checked again")).toBeInTheDocument();
   });
 
   it("marks a sentence corrected from the source and keeps the original behind a control", () => {

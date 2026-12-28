@@ -1,7 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import type { CheckedClaim, ClaimCheck } from "@/api/types";
 import { linkPieces, liveUrls } from "@/lib/links";
+import { STATE_LABEL, type Standing } from "@/lib/standing";
 import { cn } from "@/lib/utils";
+import { StateIcon } from "./evidence/state";
 import { VerdictIcon } from "./verdict";
 
 const underline: Record<string, string> = {
@@ -69,6 +71,7 @@ export function AnswerText({
   onFocusClaim,
   withheld = false,
   suspect = [],
+  standing,
 }: {
   answer: string;
   claims: Record<number, CheckedClaim>;
@@ -78,6 +81,7 @@ export function AnswerText({
   onFocusClaim?: (claim: ClaimCheck | null) => void;
   withheld?: boolean;
   suspect?: string[];
+  standing?: Standing;
 }) {
   const chars = Array.from(answer);
   const ordered = Object.values(claims).sort((a, b) => a.start - b.start);
@@ -89,6 +93,8 @@ export function AnswerText({
     if (c.start > cursor) parts.push(<Fragment key={`gap-${cursor}`}>{withChips(chars.slice(cursor, c.start).join(""), cites)}</Fragment>);
     const text = chars.slice(Math.max(c.start, cursor), c.end).join("");
     const hidden = withheld && c.verdict !== "supported";
+    const state = standing?.get(c.sentence_index);
+    const changed = state === "dirty" || state === "withdrawn" ? state : undefined;
     const stale = c.status === "stale";
     const contradicted = c.status === "contradicted";
     const reviewed = c.memory ? `Verified by review on ${new Date(c.memory.verified_at).toISOString().slice(0, 10)}` : undefined;
@@ -103,6 +109,8 @@ export function AnswerText({
         title={
           hidden
             ? "Withheld: the sources do not fully support this sentence"
+            : changed
+              ? `${STATE_LABEL[changed]}: the source changed after this answer`
             : stale
               ? "Stale: the supporting document is superseded or past its validity date"
               : contradicted
@@ -111,20 +119,25 @@ export function AnswerText({
         }
         data-stale={stale || undefined}
         data-contradicted={contradicted || undefined}
+        data-changed={changed}
         data-withheld={hidden || undefined}
         data-reviewed={reviewed ? true : undefined}
-        className={cn("underline decoration-2 underline-offset-[5px] outline-none", underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
+        className={cn("underline decoration-2 underline-offset-[5px] outline-none", changed ? "decoration-partial/80 decoration-dashed" : underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
       >
         {withChips(text, cites)}
-        <VerdictIcon
-          verdict={c.verdict}
-          className={cn(
-            "ml-0.5 inline size-3 -translate-y-px",
-            c.verdict === "supported" ? "text-supported" : c.verdict === "partial" ? "text-partial" : "text-unsupported",
-          )}
-        />
+        {changed ? (
+          <StateIcon state={changed} className={cn("ml-0.5 inline size-3 -translate-y-px", changed === "dirty" ? "text-partial" : "text-unsupported")} />
+        ) : (
+          <VerdictIcon
+            verdict={c.verdict}
+            className={cn(
+              "ml-0.5 inline size-3 -translate-y-px",
+              c.verdict === "supported" ? "text-supported" : c.verdict === "partial" ? "text-partial" : "text-unsupported",
+            )}
+          />
+        )}
         {stale && <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">stale</span>}
-        {reviewed && !hidden && (
+        {reviewed && !hidden && !changed && (
           <span title={reviewed} className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">
             reviewed
           </span>

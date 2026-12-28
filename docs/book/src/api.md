@@ -40,6 +40,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/answers/changed` | The stored answers with sentences whose state has changed ([below](#is-an-old-answer-still-true)). |
 | `GET /v1/answers/{id}/lineage` | For each sentence of a stored answer whether its evidence still holds ([below](#is-an-old-answer-still-true)). |
 | `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
@@ -94,6 +95,8 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 `reason` is `checked`, `document_changed`, `place_changed`, `place_vanished`, `document_removed` or `document_not_valid`, and `null` for `unknown`. A place names its document, `revision`, `start` and `end`, the `text` it had when the sentence was supported, and `current` with the text there now. `current` is `null` when the place or the document is gone. A place in a collection you may not read is left out.
 
 The same `state` is on each claim row of `GET /v1/traces/{id}`, on each sentence of its provenance record as `lumen:state`, and in the MCP tool `check_answer`. It is an added field: `verdict` keeps what the check said when the answer was written.
+
+`GET /v1/answers/changed` lists the answers you may read that have at least one sentence whose state has changed since it was first set, the newest change first. Each entry has `answer_id`, `collection_id`, the `question`, `answered_at` and `changed_at` (milliseconds), and in `sentences` the present state of each such sentence. A sentence that was checked again and still holds is in the list as `live`. `limit` is 50 when you leave it out, and at most 200. A document that only passed its end date is not a change here; its sentences show it in the lineage.
 
 ## Live events
 

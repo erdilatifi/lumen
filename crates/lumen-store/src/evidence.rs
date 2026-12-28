@@ -18,7 +18,7 @@ mod links;
 mod older;
 mod waiting;
 
-pub use lineage::{ChangedAnswer, LinkedDocument};
+pub use lineage::{AnswerChange, ChangedAnswer, LinkedDocument};
 pub(crate) use links::{find_places, link_claims};
 pub use older::OLDER_ANSWERS;
 pub use waiting::{WaitingClaim, WaitingDocument};

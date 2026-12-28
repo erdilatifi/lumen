@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_core::events::AppEvent;
@@ -13,7 +13,7 @@ use lumen_store::{
     EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Store, Support, VerdictReason,
     VerdictState,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
 use utoipa::ToSchema;
 
@@ -23,6 +23,8 @@ use crate::engine::Engine;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 const ANSWERS_AT_ONCE: usize = 100;
+const CHANGES_SHOWN: usize = 50;
+const MOST_CHANGES: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -79,6 +81,68 @@ pub struct SentenceLineage {
 pub struct AnswerLineage {
     pub answer_id: String,
     pub sentences: Vec<SentenceLineage>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AnswerChanges {
+    pub answer_id: String,
+    pub collection_id: Option<String>,
+    pub question: String,
+    pub answered_at: i64,
+    pub changed_at: i64,
+    pub sentences: Vec<SentenceState>,
+}
+
+#[derive(Deserialize)]
+pub struct ChangesQuery {
+    limit: Option<usize>,
+}
+
+#[utoipa::path(get, path = "/v1/answers/changed",
+    params(("limit" = Option<usize>, Query, description = "at most 200; 50 without it")),
+    responses((status = 200, description = "the answers with sentences whose state has changed since they were written, the newest change first, with the present state of each such sentence", body = Vec<AnswerChanges>)))]
+pub async fn changed(
+    State(engine): State<Arc<Engine>>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<ChangesQuery>,
+) -> ApiResult<Json<Vec<AnswerChanges>>> {
+    let limit = query.limit.unwrap_or(CHANGES_SHOWN).min(MOST_CHANGES);
+    let read = tokio::task::spawn_blocking(move || read_changes(&engine, &caller, limit))
+        .await
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(read?))
+}
+
+fn read_changes(engine: &Engine, caller: &Caller, limit: usize) -> Result<Vec<AnswerChanges>> {
+    let store = &engine.store;
+    let readable = match caller.sees_everything() {
+        true => None,
+        false => Some(
+            engine
+                .readable_collections(caller)?
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+        ),
+    };
+    store
+        .answer_changes(LOCAL_WORKSPACE, readable.as_deref(), limit)?
+        .into_iter()
+        .map(|change| {
+            Ok(AnswerChanges {
+                answer_id: change.answer_id,
+                collection_id: change.collection_id,
+                question: change.question,
+                answered_at: change.answered_at,
+                changed_at: change.changed_at,
+                sentences: change
+                    .claims
+                    .iter()
+                    .map(|claim| sentence_state(store, claim))
+                    .collect::<Result<_>>()?,
+            })
+        })
+        .collect()
 }
 
 #[utoipa::path(get, path = "/v1/answers/{id}/lineage", params(("id" = String, Path)),

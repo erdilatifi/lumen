@@ -959,3 +959,38 @@ fn a_sentence_waits_only_while_one_of_its_documents_is_there() {
     assert_eq!(waiting_ids(&desk, &first), Vec::<String>::new());
     assert_eq!(waiting(&desk, 0), []);
 }
+
+#[test]
+fn a_list_of_changes_holds_each_changed_answer_once_with_the_newest_first() {
+    let desk = desk();
+    let old = "Refunds take a month.";
+    let first = desk.write("a.md", old);
+    let other = desk.write("b.md", old);
+    let refunds = desk.live("t1", &[place(&first, old, old)]);
+    let parcels = desk.live("t2", &[place(&other, old, old)]);
+    desk.store
+        .write()
+        .execute("UPDATE traces SET collection_id = ?1", [&desk.collection])
+        .unwrap();
+    let list = |workspace: &str, collections: Option<&[String]>, limit: usize| {
+        let found = desk.store.answer_changes(workspace, collections, limit);
+        let answers = found.unwrap().into_iter();
+        answers.map(|a| (a.answer_id, a.claims)).collect::<Vec<_>>()
+    };
+    assert_eq!(list(HERE, None, 9), []);
+
+    desk.write("a.md", "Refunds take a week.");
+    desk.write("b.md", "Refunds take a day.");
+    let event = desk.verdict(&refunds).last_event;
+    desk.store
+        .finish_check(HERE, &refunds, event, &CheckResult::NotSupported, &by("x"))
+        .unwrap();
+
+    let newest = ("t1".to_string(), vec![refunds]);
+    let both = [newest.clone(), ("t2".to_string(), vec![parcels])];
+    assert_eq!(list(HERE, None, 9), both);
+    assert_eq!(list(HERE, None, 1), [newest]);
+    assert_eq!(list(HERE, Some(&[desk.collection.clone()]), 9), both);
+    assert_eq!(list(HERE, Some(&["hidden".into()]), 9), []);
+    assert_eq!(list("elsewhere", None, 9), []);
+}
