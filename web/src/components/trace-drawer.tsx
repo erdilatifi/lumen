@@ -3,17 +3,19 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileDown, Orbit } from "lucide-react";
 import { useState } from "react";
 import { backend } from "@/api/backend-context";
-import { useTrace } from "@/api/queries";
-import type { Calibrated, TraceDetail, TraceRecord } from "@/api/types";
+import { useLineage, useTrace } from "@/api/queries";
+import type { AnswerLineage, Calibrated, TraceDetail, TraceRecord } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
+import { isShaken, standingOf, stateIn, type Standing } from "@/lib/standing";
 import { useApp } from "@/state/app";
+import { AnswerChange, SourcesUnknown } from "./evidence/answer-change";
+import { SentenceBadge } from "./evidence/state";
 import { RankFlow } from "./rank-flow";
 import { ClaimJudge } from "./claim-judge";
-import { VerdictBadge } from "./verdict";
 import { Waterfall } from "./waterfall";
 
 function Chance({ calibrated }: { calibrated: Calibrated }) {
@@ -23,7 +25,15 @@ function Chance({ calibrated }: { calibrated: Calibrated }) {
   return null;
 }
 
-export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Partial<TraceDetail>; judge?: boolean }) {
+export function TraceBody({
+  trace,
+  judge = false,
+  standing,
+}: {
+  trace: TraceRecord & Partial<TraceDetail>;
+  judge?: boolean;
+  standing?: Standing;
+}) {
   const calibrated = new Map(trace.claim_rows?.map((r) => [r.sentence_index, r.calibrated]));
   const [raw, setRaw] = useState(false);
   const developerTools = useApp((s) => s.developerTools);
@@ -59,12 +69,13 @@ export function TraceBody({ trace, judge = false }: { trace: TraceRecord & Parti
           <SectionTitle>Claim checks</SectionTitle>
           <ol className="space-y-3">
             {trace.claims.map((c) => {
-              const chance = calibrated.get(c.sentence_index);
+              const state = stateIn(standing, c.sentence_index);
+              const chance = isShaken(state) ? undefined : calibrated.get(c.sentence_index);
               return (
                 <li key={c.sentence_index} className="rounded-md border border-line p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
-                    <VerdictBadge verdict={c.verdict} score={chance || !developerTools ? undefined : c.score} />
+                    <SentenceBadge verdict={c.verdict} state={state} score={chance || !developerTools ? undefined : c.score} />
                     {chance && <Chance calibrated={chance} />}
                     {c.cited.map((t) => (
                       <Badge key={t}>{t}</Badge>
@@ -171,9 +182,20 @@ function ProvenanceButton({ id }: { id: string }) {
   );
 }
 
+function Standings({ trace, lineage, failed }: { trace: TraceRecord; lineage: AnswerLineage | undefined; failed: boolean }) {
+  if (failed) return <SourcesUnknown className="mx-5" />;
+  return (
+    <div className="px-5 empty:hidden">
+      <AnswerChange answer={trace} lineage={lineage} />
+    </div>
+  );
+}
+
 export function TraceDrawer() {
   const { traceId, openTrace, developerTools } = useApp();
   const trace = useTrace(traceId);
+  const lineage = useLineage(trace.data?.claims.length ? trace.data.id : null);
+  const live = backend().mode === "live";
   const navigate = useNavigate();
   return (
     <Sheet
@@ -203,12 +225,12 @@ export function TraceDrawer() {
                 <Orbit /> Replay in Observatory
               </Button>
             )}
-            {backend().mode === "live" && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
+            {live && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
           </span>
         ) : undefined
       }
     >
-      {trace.isLoading && (
+      {(trace.isLoading || lineage.isLoading) && (
         <div className="space-y-3 p-5">
           <Skeleton className="h-16" />
           <Skeleton className="h-64" />
@@ -217,7 +239,12 @@ export function TraceDrawer() {
       <div className="p-5">
         <ErrorNote error={trace.error} />
       </div>
-      {trace.data && <TraceBody trace={trace.data} judge={backend().mode === "live"} />}
+      {trace.data && !lineage.isLoading && (
+        <>
+          <Standings trace={trace.data} lineage={lineage.data} failed={lineage.isError} />
+          <TraceBody trace={trace.data} judge={live} standing={live ? standingOf(lineage.isError ? undefined : lineage.data) : undefined} />
+        </>
+      )}
     </Sheet>
   );
 }
