@@ -43,6 +43,7 @@ pub struct ConsolidationConfig {
     pub explore: bool,
     pub local_training: bool,
     pub display_probability: bool,
+    pub check_again: bool,
 }
 
 impl Default for ConsolidationConfig {
@@ -56,6 +57,7 @@ impl Default for ConsolidationConfig {
             explore: false,
             local_training: false,
             display_probability: false,
+            check_again: false,
         }
     }
 }
@@ -160,6 +162,7 @@ fn consolidation() -> ConsolidationConfig {
         explore: env("LUMEN_LEARNING_EXPLORE").is_some_and(|v| v == "1" || v == "true"),
         local_training: env("LUMEN_LEARNING_ADAPTER").is_some_and(|v| v == "1" || v == "true"),
         display_probability: env("LUMEN_LEARNING_DISPLAY").is_some_and(|v| v == "1" || v == "true"),
+        check_again: env("LUMEN_LEARNING_CHECK_AGAIN").is_some_and(|v| v == "1" || v == "true"),
     }
 }
 

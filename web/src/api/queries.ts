@@ -10,6 +10,7 @@ export const keys = {
   project: (id: string) => ["projects", id] as const,
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
   projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
+  facts: ["facts"] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
   document: (id: string, index?: string) => ["document", id, index] as const,
@@ -31,6 +32,8 @@ export const keys = {
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
+  lineage: (answer: string) => ["lineage", answer] as const,
+  answerChanges: ["answer-changes"] as const,
   reviewNext: ["review-next"] as const,
   shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
@@ -52,8 +55,10 @@ export function useCollection() {
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
 
-export const useProject = (id: string) =>
-  useQuery({ queryKey: keys.project(id), queryFn: () => backend().project(id), retry: false });
+export const useFacts = () => useQuery({ queryKey: keys.facts, queryFn: () => backend().facts() });
+
+export const useProject = (id: string | undefined) =>
+  useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });
 
 export const useProjectCollections = (id: string) =>
   useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
@@ -126,6 +131,17 @@ export const useClaimRefs = (traceId?: string | null) =>
     enabled: !!traceId && backend().mode === "live",
     refetchInterval: (query) => (query.state.data?.length ? false : 1500),
   });
+
+export const useLineage = (answerId?: string | null) =>
+  useQuery({
+    queryKey: keys.lineage(answerId ?? ""),
+    queryFn: () => backend().lineage(answerId!),
+    enabled: !!answerId && backend().mode === "live",
+    staleTime: 0,
+  });
+
+export const useAnswerChanges = () =>
+  useQuery({ queryKey: keys.answerChanges, queryFn: () => backend().answerChanges(), enabled: backend().mode === "live" });
 
 export const useReviewNext = () =>
   useQuery({ queryKey: keys.reviewNext, queryFn: () => backend().reviewNext(), staleTime: Infinity, retry: false });

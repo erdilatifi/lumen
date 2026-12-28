@@ -269,3 +269,16 @@ undoable - project task-changes-then-unknown preview:unknown
 undoable - move task-changes-then-unknown preview:unknown
 irreversible - service once-then-unknown allowed:once
 undoable - project once-then-unknown allowed:once
+
+unset - item nothing irreversible:no-class
+read-inside - item nothing allowed:inside
+read-inside - item text allowed:inside
+read-inside read-outside item nothing outside:new
+read-inside irreversible item nothing irreversible:always
+read-outside - item nothing outside:new
+undoable - item nothing preview:new
+undoable - item once allowed:once
+undoable - item once-other-target preview:new
+irreversible - item nothing irreversible:always
+irreversible - item once allowed:once
+irreversible - item once-other-target irreversible:always

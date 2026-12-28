@@ -119,7 +119,7 @@ export function UsageCard() {
     <Card className="lg:col-span-2">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Gauge className="size-4" /> Cost and limits</CardTitle>
-        <span className="text-xs text-faint">Estimates from the prices Lumen knows. Your provider's bill decides.</span>
+        <span className="text-xs text-faint">Estimates from the prices Lumen knows. The bill from the model's company is what counts.</span>
       </CardHeader>
       <CardBody className="space-y-4">
         {usage.data && (

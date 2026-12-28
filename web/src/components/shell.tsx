@@ -6,11 +6,12 @@ import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useLiveChanges } from "@/lib/use-live-changes";
 import { cn, docsLabel, policyName } from "@/lib/utils";
 import { applyTheme, useApp } from "@/state/app";
 import { CommandPalette } from "./command-palette";
 import { KeyPrompt } from "./key-prompt";
-import { screens, visibleScreens } from "./screens";
+import { screenNumber, screens, visibleScreens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
 
 function useActiveScreen() {
@@ -30,7 +31,8 @@ function Rail() {
         <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-6" />
       </Link>
       <div className="mt-3 flex flex-col items-center gap-1.5">
-        {visibleScreens(developerTools).map(({ to, label, icon: Icon, key }) => {
+        {visibleScreens(developerTools).map((screen) => {
+          const { to, label, icon: Icon, key } = screen;
           const on = active.to === to;
           return (
             <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">g {key}</Kbd></span>}>
@@ -51,13 +53,13 @@ function Rail() {
                   )}
                 />
                 <Icon className={cn("size-[17px] stroke-[1.5]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
-                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[8px] leading-none", on ? "text-muted" : "text-faint/70")}>0{key}</span>
+                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[8px] leading-none", on ? "text-muted" : "text-faint/70")}>{screenNumber(key)}</span>
               </Link>
             </Tooltip>
           );
         })}
       </div>
-      <span className="label-mono mt-auto [writing-mode:vertical-rl] rotate-180 tracking-[0.3em]">lumen</span>
+      <span className="label-mono mt-auto [writing-mode:vertical-rl] [@media(max-height:640px)]:hidden rotate-180 tracking-[0.3em]">lumen</span>
     </nav>
   );
 }
@@ -106,7 +108,7 @@ function TopBar() {
     <header className="flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-line bg-bg/70 px-3 sm:px-5 backdrop-blur-xl">
       <span className="hud-title hidden sm:inline">Lumen</span>
       <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
-      <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">0{active.key} · {active.label}</span>
+      <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">{screenNumber(active.key)} · {active.label}</span>
       <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
       <label className="sr-only" htmlFor="collection">Collection</label>
       <Select
@@ -219,6 +221,7 @@ export function Shell() {
   const theme = useApp((s) => s.theme);
   const active = useActiveScreen();
   useEffect(() => applyTheme(theme), [theme]);
+  useLiveChanges();
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">

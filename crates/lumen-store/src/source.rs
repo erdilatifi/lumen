@@ -85,6 +85,14 @@ pub struct SourceItem {
     pub reason: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSource {
+    pub document_id: String,
+    pub trust: Trust,
+    pub source_date: Option<i64>,
+    pub modified_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncRun {
     pub id: String,
@@ -195,6 +203,10 @@ fn checked_location(kind: SourceKind, location: &str) -> Result<&str> {
         ));
     }
     Ok(location)
+}
+
+fn drive_key(source: &str) -> String {
+    format!("source_drive:{source}")
 }
 
 fn find_source(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Source>> {
@@ -476,6 +488,37 @@ impl Store {
         )
     }
 
+    pub fn document_sources(
+        &self,
+        workspace: &str,
+        documents: &[String],
+    ) -> Result<Vec<DocumentSource>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT i.document_id, MAX(s.trust = 'others'), MAX(i.source_date), MAX(i.modified_at)
+                 FROM source_items i JOIN sources s ON s.id = i.source_id JOIN projects p ON p.id = s.project_id
+                 WHERE s.workspace_id = ?1 AND p.deleted_at IS NULL AND i.state <> 'removed'
+                 AND i.document_id IN (SELECT value FROM json_each(?2))
+                 GROUP BY i.document_id ORDER BY i.document_id",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, to_json(&documents)], |r| {
+                Ok(DocumentSource {
+                    document_id: r.get(0)?,
+                    trust: match r.get(1)? {
+                        true => Trust::Others,
+                        false => Trust::Mine,
+                    },
+                    source_date: r.get(2)?,
+                    modified_at: r.get(3)?,
+                })
+            })
+            .map_err(db)?,
+        )
+    }
+
     pub fn update_source(
         &self,
         workspace: &str,
@@ -731,6 +774,23 @@ impl Store {
 
     pub fn source_not_reachable(&self, workspace: &str, run: &str) -> Result<()> {
         self.close_run(workspace, run, SourceStatus::NotReachable, false)
+    }
+
+    pub fn drive_of_source(&self, source: &str) -> Result<Option<u64>> {
+        let drive = self.setting(&drive_key(source))?;
+        Ok(drive.and_then(|drive| drive.parse().ok()))
+    }
+
+    pub fn set_drive_of_source(&self, source: &str, drive: u64) -> Result<()> {
+        self.set_setting(&drive_key(source), &drive.to_string())?;
+        self.write()
+            .execute(
+                "DELETE FROM app_settings WHERE key LIKE ?1 || '%'
+                 AND substr(key, length(?1) + 1) NOT IN (SELECT id FROM sources)",
+                [drive_key("")],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     fn close_run(
@@ -1327,6 +1387,25 @@ mod tests {
     }
 
     #[test]
+    fn the_drive_of_a_source_is_remembered_until_the_source_is_gone() {
+        let f = folder();
+        let place = new_source(&f.collection.id);
+        let other = f.store.create_source(HERE, &place, "owner").unwrap().id;
+        let id = &f.source.id;
+        assert_eq!(f.store.drive_of_source(id).unwrap(), None);
+        f.store.set_drive_of_source(id, 7).unwrap();
+        f.store.set_drive_of_source(&other, u64::MAX).unwrap();
+        assert_eq!(f.store.drive_of_source(id).unwrap(), Some(7));
+        f.store
+            .write()
+            .execute("DELETE FROM sources WHERE id = ?1", [id])
+            .unwrap();
+        f.store.set_drive_of_source(&other, 9).unwrap();
+        assert_eq!(f.store.drive_of_source(id).unwrap(), None);
+        assert_eq!(f.store.drive_of_source(&other).unwrap(), Some(9));
+    }
+
+    #[test]
     fn a_failed_file_keeps_its_document_and_is_tried_again() {
         let f = folder();
         f.sync(&[("a.md", "one")]);
@@ -1704,6 +1783,45 @@ mod tests {
             ..SourceItem::default()
         };
         not_found(s.record_item(HERE, &run, &item));
+    }
+
+    #[test]
+    fn a_document_says_whose_it_is_and_which_dates_are_known() {
+        let f = folder();
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let file = seen("a.md", "one");
+        f.store
+            .apply_listing(HERE, &run, &listing(&[("a.md", "one")]))
+            .unwrap();
+        let document = f.import(&file);
+        let item = SourceItem {
+            path: file.path.clone(),
+            document_id: Some(document.clone()),
+            content_hash: file.content_hash.clone(),
+            modified_at: Some(5),
+            source_date: Some(3),
+            ..SourceItem::default()
+        };
+        f.store.record_item(HERE, &run, &item).unwrap();
+        f.store.finish_sync(HERE, &run).unwrap();
+        let ids = [document.clone(), "unknown".to_string()];
+        let known = |trust| DocumentSource {
+            document_id: document.clone(),
+            trust,
+            source_date: Some(3),
+            modified_at: Some(5),
+        };
+        let found = || f.store.document_sources(HERE, &ids).unwrap();
+        assert_eq!(found(), [known(Trust::Others)]);
+        let change = SourceChange {
+            trust: Some(Trust::Mine),
+            ..SourceChange::default()
+        };
+        f.store.update_source(HERE, &f.source.id, &change).unwrap();
+        assert_eq!(found(), [known(Trust::Mine)]);
+        assert_eq!(f.store.document_sources("far", &ids).unwrap(), []);
+        f.sync(&[]);
+        assert_eq!(found(), []);
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub use batcher::{EmbedBatcher, Queued};
 pub use cpu::{CpuBudget, OrtPool, cpu_budget, ort_pool};
 pub use download::models_dir;
 pub use guard::{ModelsError, admit_verifier, fits, need_mb};
-pub use hardware::{Hardware, on_battery};
+pub use hardware::{Hardware, free_ram_mb, on_battery};
 pub use hash::HashEmbedder;
 pub use judge::{JudgeRecord, LlmJudge};
 pub use lexical::{LexicalReranker, LexicalVerifier};

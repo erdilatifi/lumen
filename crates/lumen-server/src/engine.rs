@@ -64,6 +64,7 @@ pub struct Engine {
     pub(crate) connecting: Mutex<()>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
+    pub background: crate::background::Signals,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -111,6 +112,7 @@ impl Engine {
             connecting: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
+            background: Default::default(),
         }))
     }
 
@@ -318,7 +320,7 @@ impl Engine {
         trace: TraceRecord,
         claims: Vec<ClaimRecord>,
         exposures: Vec<lumen_store::Exposure>,
-    ) {
+    ) -> tokio::task::JoinHandle<()> {
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
@@ -326,7 +328,7 @@ impl Engine {
             } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
                 tracing::warn!(error = %e, "failed to write retrieval features");
             }
-        });
+        })
     }
 
     pub async fn strict_verifier(

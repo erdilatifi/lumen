@@ -31,6 +31,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult};
+use super::evidence::{SentenceState, sentence_state};
 use super::guard::{admit, generate_key, hash_key};
 use crate::access::Caller;
 use crate::answer::AnswerRequest;
@@ -477,12 +478,18 @@ pub async fn query(
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    let collection = e.readable(&caller, &req.retrieve.collection)?;
-    e.admit_provider(&collection, req.provider.as_deref())?;
-    e.require_model(&collection, &req).await?;
-    admit(&e)?;
     let stream = req.stream.unwrap_or(true);
-    let mut rx = e.answer_as(req, "api", Some(caller.principal()));
+    let mut rx = if req.is_scoped() {
+        let scope = e.answer_scope(&caller, &req).await?;
+        admit(&e)?;
+        e.answer_in(scope, req, "api")?
+    } else {
+        let collection = e.readable(&caller, &req.retrieve.collection)?;
+        e.admit_provider(&collection, req.provider.as_deref())?;
+        e.require_model(&collection, &req).await?;
+        admit(&e)?;
+        e.answer_as(req, "api", Some(caller.principal()))
+    };
     if stream {
         return Ok(sse(rx).into_response());
     }
@@ -555,6 +562,7 @@ pub struct ClaimRow {
     pub claim: ClaimRecord,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calibrated: Option<Calibrated>,
+    pub state: SentenceState,
 }
 
 fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
@@ -566,17 +574,20 @@ fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
         ),
         None => (None, None),
     };
-    Ok(e.store
+    e.store
         .claims_for_trace(&trace.id)?
         .into_iter()
-        .map(|claim| ClaimRow {
-            calibrated: on.then(|| match trace.collection_id {
-                Some(_) => displayed(fit.as_ref(), newest.as_ref(), &claim).into(),
-                None => Displayed::Hidden.into(),
-            }),
-            claim,
+        .map(|claim| {
+            Ok(ClaimRow {
+                calibrated: on.then(|| match trace.collection_id {
+                    Some(_) => displayed(fit.as_ref(), newest.as_ref(), &claim).into(),
+                    None => Displayed::Hidden.into(),
+                }),
+                state: sentence_state(&e.store, &claim.id)?,
+                claim,
+            })
         })
-        .collect())
+        .collect()
 }
 
 #[derive(Serialize, ToSchema)]
@@ -630,7 +641,11 @@ pub async fn trace_provenance(
         Some(id) => e.store.index(id)?,
         None => None,
     };
-    let body = crate::provenance::record(&trace, &documents, &revisions, index.as_ref());
+    let mut states = std::collections::BTreeMap::new();
+    for claim in e.store.claims_for_trace(&trace.id)? {
+        states.insert(claim.sentence_index, sentence_state(&e.store, &claim.id)?);
+    }
+    let body = crate::provenance::record(&trace, &documents, &revisions, index.as_ref(), &states);
     Ok(([(header::CONTENT_TYPE, "application/ld+json")], Json(body)).into_response())
 }
 
