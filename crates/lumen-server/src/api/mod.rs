@@ -477,9 +477,11 @@ pub async fn serve(
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    let mut works = Vec::new();
+    let mut works: Vec<Arc<dyn background::Work>> =
+        vec![Arc::new(crate::watch::Folders::default())];
     recheck::start(&engine, &mut works);
     let background = background::spawn(engine.clone(), works, Arc::new(ThisMachine));
+    crate::watch::spawn(engine.clone());
     let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
             () = shutdown_signal() => {}

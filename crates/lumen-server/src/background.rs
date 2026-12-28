@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
@@ -56,6 +57,7 @@ impl Machine for ThisMachine {
 pub struct Signals {
     wake: Notify,
     stopping: watch::Sender<bool>,
+    asked_again: Mutex<HashSet<String>>,
 }
 
 impl Default for Signals {
@@ -63,6 +65,7 @@ impl Default for Signals {
         Self {
             wake: Notify::new(),
             stopping: watch::Sender::new(false),
+            asked_again: Mutex::default(),
         }
     }
 }
@@ -70,6 +73,10 @@ impl Default for Signals {
 impl Signals {
     pub fn stop(&self) {
         self.stopping.send_replace(true);
+    }
+
+    fn asked_again(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.asked_again.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn stopped(&self) -> bool {
@@ -88,7 +95,11 @@ impl Engine {
         subject: &str,
         collection: Option<&str>,
     ) -> Result<Job> {
+        let mut asked_again = self.background.asked_again();
         let job = self.store.queue_background(kind, subject, collection)?;
+        if job.status == "running" {
+            asked_again.insert(job.id.clone());
+        }
         self.background.wake.notify_one();
         Ok(job)
     }
@@ -265,6 +276,22 @@ impl Queue {
     }
 
     async fn work_on(&self, work: Arc<dyn Work>, taken: BackgroundJob) {
+        let (id, collection) = (taken.job.id.clone(), taken.job.collection_id.clone());
+        let subject = taken.subject.clone();
+        self.engine.background.asked_again().remove(&id);
+        let kind = work.kind();
+        self.finish(work, taken).await;
+        let asked_again = self.engine.background.asked_again().remove(&id);
+        if asked_again
+            && let Err(error) = self
+                .engine
+                .queue_background(kind, &subject, collection.as_deref())
+        {
+            tracing::warn!(%error, "background work that was asked for again could not be queued");
+        }
+    }
+
+    async fn finish(&self, work: Arc<dyn Work>, taken: BackgroundJob) {
         let job = TrackedJob {
             engine: self.engine.clone(),
             job: taken.job,
