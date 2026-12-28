@@ -108,6 +108,21 @@ fn before_details(address: &str) -> &str {
     }
 }
 
+fn without_login(address: &str) -> String {
+    let host = address
+        .find("//")
+        .filter(|at| *at == 0 || address[..*at].ends_with(':'))
+        .map_or(0, |at| at + 2);
+    let (scheme, rest) = address.split_at(host);
+    let end = rest.find('/').unwrap_or(rest.len());
+    match rest[..end].rfind('@') {
+        Some(at) if host > 0 || (rest[..at].contains(':') && !rest.starts_with("mailto:")) => {
+            format!("{scheme}{}", &rest[at + 1..])
+        }
+        _ => address.to_string(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Project(ProjectPath),
@@ -146,8 +161,8 @@ impl Target {
         match self {
             Target::Web(address) => address.recorded(),
             Target::Service { name, address } => match Url::parse(address) {
-                Ok(url) => format!("{name}: {}", without_secrets(url)),
-                Err(_) => format!("{name}: {}", before_details(address)),
+                Ok(url) if url.has_host() => format!("{name}: {}", without_secrets(url)),
+                _ => format!("{name}: {}", without_login(before_details(address))),
             },
             Target::Project(_)
             | Target::ProjectMove { .. }
@@ -330,6 +345,15 @@ mod tests {
             ("files.example/x?token=s3cret", "files.example/x"),
             ("files.example/x#s3cret", "files.example/x"),
             ("?token=s3cret", ""),
+            ("//ann:s3cret@files.example/x", "//files.example/x"),
+            ("//s3cret@files.example/x@y", "//files.example/x@y"),
+            (
+                "https://ann:s3cret@files example/x",
+                "https://files example/x",
+            ),
+            ("ann:s3cret@files.example/x", "files.example/x"),
+            ("ann:s3cret@files.example/x//y", "files.example/x//y"),
+            ("files.example/ann@a.example", "files.example/ann@a.example"),
         ] {
             let expected = format!("files: {recorded}");
             assert_eq!(service(address).recorded(), expected);
