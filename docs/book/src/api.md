@@ -201,7 +201,9 @@ Three more events are sent:
 | --- | --- |
 | `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
 | `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
-| `sections` | `basis` (`checked`, `mixed`, `model`, `not_found` or `incomplete`), the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text`, and `unsearched`, the names of collections whose search failed |
+| `sections` | `basis` (`checked`, `mixed`, `model`, `not_found` or `incomplete`), the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text`, `provenance`, where the used files come from, and `unsearched`, the names of collections whose search failed |
+
+`provenance` is sent for `checked` and `mixed` answers. `origins` gives the date of each file and whether it is from the user (`mine`) or from `others`. The date is the one written in the file or set for it (`dated`), else its last change (`changed`), else the day it was added (`added`). `disagreements` names two files that say different things about the answer, both with their date and sentence. `only_from_others` lists the checked sentences that no file of the user supports. These marks inform the reader and give no rights.
 
 **Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
 

@@ -187,6 +187,9 @@ impl Engine {
             completeness_note: None,
             created_at: now_ms(),
         };
+        if let Some(conversing) = &mut setup.conversing {
+            conversing.origins = self.origins(&retrieval.sources)?;
+        }
         Ok(Run {
             setup,
             retrieval,

@@ -80,8 +80,8 @@ pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use source::{
-    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
-    SourceListing, SourceStatus, SyncRun, Trust,
+    DocumentSource, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges,
+    SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{

@@ -34,6 +34,15 @@ it("writes which files were not searched", () => {
   expect(text).not.toContain("raw");
 });
 
+it("writes where a source comes from and which files disagree", () => {
+  const said = (name: string, text: string) => ({ document_id: name, name, date: { kind: "changed" as const, at: 0 }, text });
+  const origins = trace.sources.map((s) => ({ ...said("garden.md", ""), document_id: s.document_id, owner: "others" as const }));
+  const provenance = { origins, disagreements: [{ first: said("garden.md", "Warm soil."), second: said("notes.md", "Cold soil.") }] };
+  const text = toMarkdown("Garden", [message({ parts: [{ type: "text", text: "Warm soil [S1]." }, { type: "provenance", provenance }], trace_ids: ["t"] })], { t: trace });
+  expect(text).toContain('Two files disagree.\n- garden.md (changed 1970-01-01): "Warm soil."\n- notes.md (changed 1970-01-01): "Cold soil."');
+  expect(text).toContain("- S1: garden.md (changed 1970-01-01, from others)");
+});
+
 it("names the file after the chat with safe characters", () => {
   expect(fileName("Beete / März: Plan?")).toBe("Beete-März-Plan.md");
   expect(fileName("../..")).toBe("chat.md");
@@ -43,7 +52,9 @@ it("loads and links nothing, whatever the answer says", () => {
   const evil = "https://evil.example/p.png";
   const words = [`![x](${evil})`, `![S1]`, `[S1]: ${evil}`, `[here](${evil})`, `<img src="${evil}">`, `\\<img src="${evil}">`, `\\\\<img src="${evil}">`, `<${evil}>`];
   for (const hostile of words) {
-    const text = toMarkdown(hostile, [message({ parts: [{ type: "text", text: hostile }, { type: "unsearched", collections: [hostile] }] })], {});
+    const said = { document_id: "d", name: hostile, date: { kind: "changed" as const, at: 0 }, text: hostile };
+    const provenance = { origins: [], disagreements: [{ first: said, second: said }], only_from_others: [hostile] };
+    const text = toMarkdown(hostile, [message({ parts: [{ type: "text", text: hostile }, { type: "provenance", provenance }, { type: "unsearched", collections: [hostile] }] })], {});
     expect(text).not.toMatch(/!\[|\][(:]|(?<!\\)(\\\\)*<(?=[a-z])/i);
   }
 });

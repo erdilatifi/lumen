@@ -23,7 +23,7 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
     .expect("inline label regex")
 });
 
-fn without_labels(text: &str) -> String {
+pub(super) fn without_labels(text: &str) -> String {
     let mut fenced = false;
     let lines: Vec<String> = text
         .split('\n')
@@ -45,7 +45,7 @@ pub(super) fn unchecked(text: &str) -> AnswerSection {
     AnswerSection::new(SectionLabel::Unchecked, without_labels(text))
 }
 
-fn linked(claim: &ClaimCheck) -> bool {
+pub(super) fn linked(claim: &ClaimCheck) -> bool {
     claim.verdict == Verdict::Supported && !claim.evidence.is_empty()
 }
 

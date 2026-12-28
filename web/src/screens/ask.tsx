@@ -76,6 +76,7 @@ function highlight(text: string, needles: string[]) {
 export function SourceCard({
   source,
   hit,
+  origin,
   evidence,
   active,
   focused,
@@ -84,6 +85,7 @@ export function SourceCard({
 }: {
   source: Source;
   hit?: Hit;
+  origin?: string;
   evidence: string[];
   active: boolean;
   focused: boolean;
@@ -110,6 +112,7 @@ export function SourceCard({
         <Badge tone="fused" style={{ opacity: brightness }}>{source.tag}</Badge>
         <div className="min-w-0 flex-1">
           <div className="truncate font-mono text-[11px] text-muted">{hit?.document_uri ?? source.document_id}</div>
+          {origin && <div className="text-xs text-muted">{origin}</div>}
           {hit && hit.chunk.heading_path.length > 0 && (
             <div className="truncate text-xs text-faint">{hit.chunk.heading_path.slice(-2).join(" › ")}</div>
           )}

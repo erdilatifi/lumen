@@ -5196,6 +5196,14 @@
           }
         }
       },
+      "DateKind": {
+        "type": "string",
+        "enum": [
+          "dated",
+          "changed",
+          "added"
+        ]
+      },
       "DiskPart": {
         "type": "object",
         "required": [
@@ -5919,6 +5927,96 @@
             "type": "string"
           },
           "verdict": {
+            "type": "string"
+          }
+        }
+      },
+      "FileDate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DateKind"
+          }
+        }
+      },
+      "FileDisagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/FileStatement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/FileStatement"
+          }
+        }
+      },
+      "FileOrigin": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FileOwner": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "others"
+        ]
+      },
+      "FileStatement": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date",
+          "text"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           }
         }
@@ -7293,6 +7391,24 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "provenance",
+              "type"
+            ],
+            "properties": {
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "provenance"
+                ]
+              }
+            }
           }
         ]
       },
@@ -7693,6 +7809,29 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "Provenance": {
+        "type": "object",
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileDisagreement"
+            }
+          },
+          "only_from_others": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileOrigin"
             }
           }
         }
@@ -8126,6 +8265,9 @@
             "properties": {
               "basis": {
                 "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
               },
               "sections": {
                 "type": "array",
