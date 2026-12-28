@@ -37,6 +37,7 @@ pub mod shadow;
 pub mod share;
 pub mod sources;
 pub mod symbols;
+pub mod tools;
 
 pub use config::ServerConfig;
 pub use engine::{Engine, way_out};

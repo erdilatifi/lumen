@@ -67,7 +67,7 @@ fn reach_of(address: &str) -> Result<Reach> {
     Ok(Reach::Only(is_public))
 }
 
-fn refuse_key_like(texts: &[Option<&str>]) -> Result<()> {
+pub(crate) fn refuse_key_like(texts: &[Option<&str>]) -> Result<()> {
     let is_word_end = |c: char| c.is_whitespace() || "/\"'`,;:=()[]<>".contains(c);
     let like_a_key = |word: &str| {
         word.len() >= KEY_LIKE_CHARS && KEY_STARTS.iter().any(|start| word.starts_with(start))
@@ -82,7 +82,7 @@ fn refuse_key_like(texts: &[Option<&str>]) -> Result<()> {
     Ok(())
 }
 
-fn refuse_key_in(key: &Secret, texts: &[Option<&str>]) -> Result<()> {
+pub(crate) fn refuse_key_in(key: &Secret, texts: &[Option<&str>]) -> Result<()> {
     let key = Zeroizing::new(key.expose().to_lowercase());
     if texts
         .iter()
@@ -116,7 +116,7 @@ fn check_result(
 }
 
 impl Engine {
-    async fn with_secrets<T: Send + 'static>(
+    pub(crate) async fn with_secrets<T: Send + 'static>(
         self: &Arc<Self>,
         work: impl FnOnce(&Secrets) -> Result<T> + Send + 'static,
     ) -> Result<T> {
@@ -126,7 +126,7 @@ impl Engine {
             .map_err(|e| Error::Storage(e.to_string()))?
     }
 
-    async fn keep_key(
+    pub(crate) async fn keep_key(
         self: &Arc<Self>,
         key: Option<Secret>,
     ) -> Result<(Option<SecretRef>, Option<&'static str>)> {
@@ -137,7 +137,10 @@ impl Engine {
         Ok((Some(name), SecretPlace::notice(place)))
     }
 
-    async fn drop_key(self: &Arc<Self>, name: Option<SecretRef>) -> Option<&'static str> {
+    pub(crate) async fn drop_key(
+        self: &Arc<Self>,
+        name: Option<SecretRef>,
+    ) -> Option<&'static str> {
         let name = name?;
         let removed = self.with_secrets(move |s| s.remove(&name)).await;
         removed

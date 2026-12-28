@@ -12,6 +12,7 @@ pub mod projects;
 pub mod review;
 pub mod routes;
 pub mod share;
+pub mod tools;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -52,6 +53,17 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::test_connection,
         connections::project_models,
         connections::project_connections,
+        tools::list_tool_servers,
+        tools::add_tool_server,
+        tools::change_tool_server,
+        tools::remove_tool_server,
+        tools::replace_tool_key,
+        tools::look_at_tools,
+        tools::approve_tool,
+        tools::withdraw_tool,
+        tools::project_tool_servers,
+        tools::add_project_tool_server,
+        tools::remove_project_tool_server,
         list_collections,
         create_collection,
         get_collection,
@@ -392,6 +404,32 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/connections",
             get(connections::project_connections),
+        )
+        .route(
+            "/v1/tool-servers",
+            get(tools::list_tool_servers).post(tools::add_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}",
+            axum::routing::patch(tools::change_tool_server).delete(tools::remove_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}/key",
+            axum::routing::put(tools::replace_tool_key),
+        )
+        .route("/v1/tool-servers/{id}/look", post(tools::look_at_tools))
+        .route(
+            "/v1/tool-servers/{id}/tools/{tool}",
+            axum::routing::put(tools::approve_tool).delete(tools::withdraw_tool),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers",
+            get(tools::project_tool_servers),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers/{server}",
+            axum::routing::put(tools::add_project_tool_server)
+                .delete(tools::remove_project_tool_server),
         )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))
