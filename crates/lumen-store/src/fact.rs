@@ -343,6 +343,13 @@ fn already_there(fact: &Fact) -> Error {
     Error::Conflict(format!("fact '{}' already says this", fact.id))
 }
 
+fn stays_here(fact: &Fact, instead: &str) -> Error {
+    Error::Conflict(format!(
+        "fact '{}' must not be sent to a remote model; {instead}",
+        fact.id
+    ))
+}
+
 fn add_event(
     conn: &Connection,
     fact: &str,
@@ -717,6 +724,12 @@ impl Store {
         let levels = (Some(old.level), level);
         add_event(&tx, id, levels, FactReason::Corrected, by, now)?;
         let fact = need_fact(&tx, workspace, id)?;
+        if old.local_only && !fact.local_only {
+            return Err(stays_here(
+                &old,
+                "it cannot move to a place where that is allowed",
+            ));
+        }
         tx.commit().map_err(db)?;
         Ok(fact)
     }
@@ -730,6 +743,12 @@ impl Store {
             return Err(Error::Invalid(format!(
                 "fact '{id}' is confirmed, only the user can replace it"
             )));
+        }
+        if old.local_only && comparable(&old.statement) == comparable(&new.statement) {
+            return Err(stays_here(
+                &old,
+                "correct it, or replace it with other words",
+            ));
         }
         let project = new.project_id.as_deref();
         check_scope(&tx, workspace, project)?;

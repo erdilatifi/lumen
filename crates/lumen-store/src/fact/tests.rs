@@ -101,6 +101,16 @@ impl Desk {
         (fact, document)
     }
 
+    fn set_project_policy(&self, policy: LlmPolicy) {
+        self.store
+            .write()
+            .execute(
+                "UPDATE projects SET llm_policy = ?1 WHERE id = ?2",
+                [policy.as_str(), DEFAULT_PROJECT],
+            )
+            .unwrap();
+    }
+
     fn get(&self, id: &str) -> Fact {
         self.store.fact(HERE, id).unwrap().unwrap()
     }
@@ -721,15 +731,69 @@ fn a_fact_linked_to_a_collection_or_project_that_stays_local_stays_local() {
         (LlmPolicy::LocalOnly, true),
         (LlmPolicy::RemoteAllowed, false),
     ] {
-        d.store
-            .write()
-            .execute(
-                "UPDATE projects SET llm_policy = ?1 WHERE id = ?2",
-                [policy.as_str(), DEFAULT_PROJECT],
-            )
-            .unwrap();
+        d.set_project_policy(policy);
         assert_eq!(d.get(&inside.id).local_only, local);
     }
+}
+
+#[test]
+fn moving_a_fact_never_lets_it_leave_the_computer() {
+    let d = desk();
+    let inside = NewFact {
+        project_id: Some(DEFAULT_PROJECT.into()),
+        ..said("In a project", FactOrigin::User)
+    };
+    let (inside, _) = d.store.remember_fact(HERE, &inside, ME).unwrap();
+    d.set_project_policy(LlmPolicy::LocalOnly);
+    let kept = d.get(&inside.id);
+    let everywhere = |statement: Option<&str>| {
+        let change = FactChange {
+            statement: statement.map(String::from),
+            project_id: Some(None),
+            ..FactChange::default()
+        };
+        d.store.correct_fact(HERE, &inside.id, &change, ME)
+    };
+    for statement in [None, Some("In other words")] {
+        let moved = everywhere(statement);
+        assert!(matches!(moved, Err(Error::Conflict(_))), "{moved:?}");
+        assert_eq!(d.get(&inside.id), kept);
+    }
+    d.set_project_policy(LlmPolicy::RemoteAllowed);
+    assert_eq!(everywhere(None).unwrap().project_id, None);
+}
+
+#[test]
+fn a_fact_that_stays_local_is_not_replaced_by_its_own_words() {
+    let d = desk();
+    let expire = |id: &str| {
+        d.store
+            .write()
+            .execute("UPDATE facts SET expires_at = 1 WHERE id = ?1", [id])
+            .unwrap();
+    };
+    for origin in FROM_OTHERS {
+        let words = format!("From {}", origin.as_str());
+        let fact = d.remember(&words, origin);
+        expire(&fact.id);
+        let same = said(&format!("  {} ", words.to_uppercase()), FactOrigin::User);
+        let elsewhere = NewFact {
+            project_id: Some(DEFAULT_PROJECT.into()),
+            ..same.clone()
+        };
+        for new in [same, elsewhere] {
+            let replaced = d.store.replace_fact(HERE, &fact.id, &new, ME);
+            assert!(matches!(replaced, Err(Error::Conflict(_))), "{replaced:?}");
+        }
+        assert_eq!(d.get(&fact.id).status, FactStatus::Expired);
+        let new = said(&format!("{words}, said by me"), FactOrigin::User);
+        let next = d.store.replace_fact(HERE, &fact.id, &new, ME).unwrap();
+        assert!(!next.local_only);
+    }
+    let mine = d.remember("Mine", FactOrigin::User);
+    expire(&mine.id);
+    let again = said("Mine", FactOrigin::User);
+    assert!(d.store.replace_fact(HERE, &mine.id, &again, ME).is_ok());
 }
 
 #[test]
