@@ -767,6 +767,7 @@ async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
             method: ConnectionMethod::Local,
             label: label.into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         e.store

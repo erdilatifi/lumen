@@ -71,6 +71,24 @@ describe("AnswerPanel", () => {
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
   });
 
+  it("says what happened to a failed model and asks the next one only when told to", () => {
+    const next = { provider: "c2", name: "mine", model: "m", local: true };
+    const failed: QueryEvent = { type: "model_failed", message: "first: The provider did not accept this key.", next };
+    const onRetry = vi.fn();
+    show(run([retrieval, failed, { type: "error", message: "upstream: first" }]), onRetry);
+    expect(screen.getByTestId("failed-model")).toHaveTextContent("first: The provider did not accept this key.");
+    expect(screen.queryByText(/upstream/)).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask mine (m, on this computer)" }));
+    expect(onRetry).toHaveBeenCalledWith("c2");
+  });
+
+  it("offers no model when there is no other one", () => {
+    show(run([retrieval, { type: "model_failed", message: "first: gone" }, done({ status: "verified", verified_answer: draft })]));
+    expect(screen.getByText("first: gone")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ask / })).not.toBeInTheDocument();
+  });
+
   it("shows the refusal and hides the draft of an abstained answer", () => {
     const abstain: QueryEvent = { type: "abstain", reason: "unsupported_answer", confidence: 0.1, message: "Too weak." };
     show(run([retrieval, tokens, abstain, done({ status: "abstained", abstained: true })]));

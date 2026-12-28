@@ -25,6 +25,7 @@ use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
+use crate::secrets::Secrets;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -58,6 +59,8 @@ pub struct Engine {
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub start_secret: std::sync::OnceLock<StartSecret>,
+    pub secrets: std::sync::OnceLock<Secrets>,
+    pub(crate) connecting: Mutex<()>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
 }
@@ -100,6 +103,8 @@ impl Engine {
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             start_secret: std::sync::OnceLock::new(),
+            secrets: std::sync::OnceLock::new(),
+            connecting: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
         }))

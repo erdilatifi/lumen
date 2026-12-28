@@ -3,8 +3,8 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
-use lumen_core::types::LlmPolicy;
-use lumen_llm::{ChatRequest, Message, TokenStream};
+use lumen_core::types::{LlmPolicy, ModelOffer};
+use lumen_llm::{ChatRequest, Message, Served, TokenStream};
 use tokio::sync::mpsc;
 
 use super::check::{Checking, Sentence};
@@ -19,7 +19,7 @@ pub(super) struct Generation {
     pub(super) policy: LlmPolicy,
     pub(super) request: ChatRequest,
     pub(super) label: String,
-    pub(super) served: Option<String>,
+    pub(super) served: Option<Served>,
     started: Instant,
 }
 
@@ -66,6 +66,19 @@ fn word_stream(text: String) -> TokenStream {
     futures::stream::iter(words.into_iter().map(Ok)).boxed()
 }
 
+async fn report_failed_model(
+    error: &Error,
+    next: impl Future<Output = Option<ModelOffer>>,
+    tx: &mpsc::Sender<QueryEvent>,
+) {
+    let Error::Upstream(message) = error else {
+        return;
+    };
+    let message = message.clone();
+    let next = next.await;
+    let _ = tx.send(QueryEvent::ModelFailed { message, next }).await;
+}
+
 impl Engine {
     pub(super) async fn open_generation(
         &self,
@@ -101,12 +114,11 @@ impl Engine {
         let generation_started = Instant::now();
         let (tokens, label, served) =
             match self.llm.stream(&provider, policy, request.clone()).await {
-                Ok(g) => {
-                    let label = g.label();
-                    (g.tokens, label, Some(g.provider))
-                }
+                Ok(g) => (g.tokens, g.served.label(), Some(g.served)),
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
+                    let next = self.llm.next_after(&provider, policy);
+                    report_failed_model(&e, next, tx).await;
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
@@ -176,6 +188,10 @@ impl Engine {
                         .await;
                 }
                 Err(e) => {
+                    if let Some(served) = &generation.served {
+                        let next = self.llm.next_after_served(served, generation.policy);
+                        report_failed_model(&e, next, tx).await;
+                    }
                     failed = Some(e.to_string());
                     break;
                 }
