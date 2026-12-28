@@ -990,7 +990,10 @@ fn a_list_of_changes_holds_each_changed_answer_once_with_the_newest_first() {
     let both = [newest.clone(), ("t2".to_string(), vec![parcels])];
     assert_eq!(list(HERE, None, 9), both);
     assert_eq!(list(HERE, None, 1), [newest]);
-    assert_eq!(list(HERE, Some(&[desk.collection.clone()]), 9), both);
+    assert_eq!(
+        list(HERE, Some(std::slice::from_ref(&desk.collection)), 9),
+        both
+    );
     assert_eq!(list(HERE, Some(&["hidden".into()]), 9), []);
     assert_eq!(list("elsewhere", None, 9), []);
 }
