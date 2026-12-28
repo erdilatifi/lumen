@@ -12,7 +12,7 @@ use lumen_verify::provenance::{Statement, provenance};
 use super::sections::{linked, without_labels};
 use crate::engine::Engine;
 
-fn origin(document: Document, source: Option<&DocumentSource>) -> FileOrigin {
+fn origin(document: Document, added: i64, source: Option<&DocumentSource>) -> FileOrigin {
     let dated = source
         .and_then(|s| s.source_date)
         .or(document.validity.valid_from)
@@ -25,7 +25,7 @@ fn origin(document: Document, source: Option<&DocumentSource>) -> FileOrigin {
         name: document.uri,
         date: dated
             .or(changed)
-            .unwrap_or(FileDate::new(DateKind::Added, document.updated_at)),
+            .unwrap_or(FileDate::new(DateKind::Added, added)),
         owner: source.map(|s| match s.trust {
             Trust::Mine => FileOwner::Mine,
             Trust::Others => FileOwner::Others,
@@ -50,7 +50,8 @@ impl Engine {
         let mut origins = Vec::new();
         for id in &ids {
             if let Some(document) = self.store.document(id)? {
-                origins.push(origin(document, known.get(id)));
+                let added = self.store.first_added(id)?.unwrap_or(document.updated_at);
+                origins.push(origin(document, added, known.get(id)));
             }
         }
         Ok(origins)

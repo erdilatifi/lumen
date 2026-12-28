@@ -124,11 +124,12 @@ impl Shown {
         (!blocks.is_empty()).then(|| blocks.join("\n\n"))
     }
 
-    pub(super) fn display_with(&self, unsearched: &[String], notes: &[String]) -> Option<String> {
-        let mut blocks = vec![self.display()?];
-        blocks.extend_from_slice(notes);
-        blocks.extend(not_searched(unsearched));
-        Some(blocks.join("\n\n"))
+    pub(super) fn display_with(&self, unsearched: &[String]) -> Option<String> {
+        let shown = self.display()?;
+        Some(match not_searched(unsearched) {
+            Some(note) => format!("{shown}\n\n{note}"),
+            None => shown,
+        })
     }
 
     pub(super) fn from_model(text: &str) -> Self {

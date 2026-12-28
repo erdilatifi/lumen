@@ -226,9 +226,7 @@ impl Engine {
                 }
                 _ => Provenance::default(),
             };
-            trace.shown_answer = shown
-                .display_with(&unsearched, &provenance.notes())
-                .or(trace.shown_answer);
+            trace.shown_answer = shown.display_with(&unsearched).or(trace.shown_answer);
             let Shown { basis, sections } = shown;
             let basis = match basis {
                 AnswerBasis::NotFound if !unsearched.is_empty() => AnswerBasis::Incomplete,

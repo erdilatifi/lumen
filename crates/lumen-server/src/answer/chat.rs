@@ -133,7 +133,7 @@ impl Engine {
             }
             None => {
                 let shown = Shown::from_model(&answer);
-                shown_answer = shown.display_with(&unsearched, &[]);
+                shown_answer = shown.display_with(&unsearched);
                 let Shown { basis, sections } = shown;
                 let _ = tx
                     .send(QueryEvent::Sections {

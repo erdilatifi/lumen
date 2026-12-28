@@ -539,7 +539,7 @@ pub fn mark_stale(mut check: ClaimCheck, stale: &[String]) -> ClaimCheck {
     check
 }
 
-pub(crate) fn tokens(text: &str) -> Vec<String> {
+fn tokens(text: &str) -> Vec<String> {
     text.replace('\u{2019}', "'")
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '_')
@@ -592,7 +592,7 @@ fn swapped(claim: &[String], evidence: &[String]) -> Option<String> {
     })
 }
 
-pub(crate) fn flipped(claim: &[String], evidence: &[String]) -> bool {
+fn flipped(claim: &[String], evidence: &[String]) -> bool {
     let claim = match claim.split_first() {
         Some((first, rest)) if first == "yes" || first == "no" => rest,
         _ => claim,

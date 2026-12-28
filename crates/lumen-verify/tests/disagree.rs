@@ -170,6 +170,29 @@ fn only_a_disagreement_about_the_answer_is_named_and_only_once() {
 }
 
 #[test]
+fn two_points_on_which_the_same_two_files_differ_are_both_named() {
+    let passages = [
+        Passage {
+            document: "contract",
+            text: "The deposit is 500 euros. The notice period is 30 days.",
+        },
+        Passage {
+            document: "mail",
+            text: "The deposit is 700 euros. The notice period is 14 days.",
+        },
+    ];
+    let found = disagreements(
+        &["The deposit is 500 euros.", "The notice period is 30 days."],
+        &passages,
+    );
+    let named: Vec<&str> = found.iter().map(|d| d.second.sentence.as_str()).collect();
+    assert_eq!(
+        named,
+        ["The deposit is 700 euros.", "The notice period is 14 days."]
+    );
+}
+
+#[test]
 fn one_file_that_contradicts_itself_is_not_two_files() {
     let passages = ["The deposit is 500 euros.", "The deposit is 700 euros."].map(|text| Passage {
         document: "contract",

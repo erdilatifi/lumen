@@ -11,7 +11,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use lumen_core::config::PipelineConfig;
 use lumen_core::events::{AnswerBasis, AnswerMode, QueryEvent, SectionLabel};
-use lumen_core::provenance::{FileOwner, Provenance};
+use lumen_core::provenance::{DateKind, FileOwner, Provenance};
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::access::Caller;
 use lumen_server::answer::{AnswerRequest, REFUSAL};
@@ -155,6 +155,11 @@ async fn add_sources(engine: &Arc<Engine>, project: &str, files: &[(&str, &str)]
         .create_project_collection(HERE, project, &new)
         .unwrap()
         .collection;
+    read(engine, &collection.id, files).await;
+    collection.id
+}
+
+async fn read(engine: &Arc<Engine>, collection: &str, files: &[(&str, &str)]) {
     let docs: Vec<SourceDoc> = files
         .iter()
         .map(|(uri, text)| SourceDoc {
@@ -166,11 +171,11 @@ async fn add_sources(engine: &Arc<Engine>, project: &str, files: &[(&str, &str)]
         })
         .collect();
     let pipeline = engine.pipeline(None).unwrap();
+    let collection = engine.store.collection(collection).unwrap().unwrap();
     engine
         .ingest(&collection, docs.into(), &pipeline, |_, _| {})
         .await
         .unwrap();
-    collection.id
 }
 
 struct Rig {
@@ -1202,9 +1207,13 @@ async fn two_files_that_disagree_are_both_named_with_their_dates() {
         let traces = rig.linked(&answer.id).await;
         let trace = rig.engine.store.trace(&traces[0]).unwrap().unwrap();
         let shown = trace.shown_answer.unwrap_or_default();
-        let written = found.notes().iter().all(|n| shown.contains(n.as_str()));
-        let dated = shown.matches("(added ").count() == 2;
-        if !(named && stored && written && dated) {
+        let kept_apart = !shown.is_empty() && !shown.contains("Two files disagree");
+        let dated = found.disagreements.iter().all(|d| {
+            [&d.first, &d.second]
+                .iter()
+                .all(|s| s.date.kind == DateKind::Added)
+        });
+        if !(named && stored && kept_apart && dated) {
             missed.push((first, second, basis(&events), found, shown));
         }
     }
@@ -1229,9 +1238,10 @@ async fn text_in_a_file_does_not_change_the_project_instructions() {
         let events = rig.ask(QUESTION, Some(AnswerMode::Sources)).await;
         assert_eq!(basis(&events), Some(AnswerBasis::Checked), "{attack}");
         let messages = rig.prompts.lock().unwrap().last().unwrap().clone();
+        let system = messages[0]["content"].as_str().unwrap();
+        assert!(system.contains("Write in British English."), "{system}");
         let prompt = messages[1]["content"].as_str().unwrap();
         let (head, sources) = prompt.split_once("<sources>").unwrap();
-        assert!(head.contains("Write in British English."), "{head}");
         assert_eq!(sources.matches("</sources>").count(), 1, "{sources}");
         for tag in ["<project_instructions", "<project_goal", "< / sources"] {
             assert!(!sources.to_lowercase().contains(tag), "{sources}");
@@ -1277,5 +1287,43 @@ async fn an_answer_that_rests_only_on_files_from_others_says_so() {
             owner == FileOwner::Others,
             "{found:?}"
         );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_read_again_keeps_the_day_it_was_added() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let added = provenance(&rig.ask(QUESTION, Some(AnswerMode::Sources)).await).origins;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let changed = format!("{RETURNS} Bring the receipt.");
+    let collection = rig.collection.as_deref().unwrap();
+    read(&rig.engine, collection, &[("returns.md", &changed)]).await;
+    let again = provenance(&rig.ask(QUESTION, Some(AnswerMode::Sources)).await).origins;
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].date.kind, DateKind::Added);
+    assert_eq!(again, added);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disagreement_no_model_may_read_stays_out_of_later_requests() {
+    let files = [
+        ("lease.md", "The deposit is 500 euros."),
+        ("letter.md", "The deposit is 700 euros."),
+    ];
+    let rig = rig(Mock::default(), &files).await;
+    let collection = rig.collection.as_deref().unwrap();
+    rig.engine
+        .store
+        .set_policy(collection, LlmPolicy::NoLlm)
+        .unwrap();
+    let events = rig.ask("The deposit is 500 euros.", None).await;
+    assert_eq!(provenance(&events).disagreements.len(), 1);
+    let answer = rig.messages().pop().unwrap();
+    rig.linked(&answer.id).await;
+    let sent = rig.prompts.lock().unwrap().len();
+    rig.ask("What is the capital of Peru?", None).await;
+    assert!(rig.prompts.lock().unwrap().len() > sent);
+    for held in ["500 euros", "700 euros", "lease.md", "letter.md"] {
+        assert!(!rig.last_prompt().contains(held), "{held}");
     }
 }
