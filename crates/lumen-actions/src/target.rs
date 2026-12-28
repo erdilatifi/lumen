@@ -100,6 +100,14 @@ fn without_secrets(mut url: Url) -> String {
     url.into()
 }
 
+fn before_details(address: &str) -> &str {
+    let start = usize::from(address.starts_with('#'));
+    match address[start..].find(['?', '#']) {
+        Some(end) => &address[..start + end],
+        None => address,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Project(ProjectPath),
@@ -139,7 +147,7 @@ impl Target {
             Target::Web(address) => address.recorded(),
             Target::Service { name, address } => match Url::parse(address) {
                 Ok(url) => format!("{name}: {}", without_secrets(url)),
-                Err(_) => self.to_string(),
+                Err(_) => format!("{name}: {}", before_details(address)),
             },
             Target::Project(_)
             | Target::ProjectMove { .. }
@@ -318,6 +326,10 @@ mod tests {
             ("mailto:ann@a.example?body=s3cret", "mailto:ann@a.example"),
             ("ann@a.example", "ann@a.example"),
             ("#general", "#general"),
+            ("#general?key=s3cret", "#general"),
+            ("files.example/x?token=s3cret", "files.example/x"),
+            ("files.example/x#s3cret", "files.example/x"),
+            ("?token=s3cret", ""),
         ] {
             let expected = format!("files: {recorded}");
             assert_eq!(service(address).recorded(), expected);
