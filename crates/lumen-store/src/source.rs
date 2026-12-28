@@ -560,7 +560,7 @@ impl Store {
                 "{SOURCE_SQL} AND (EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id AND r.ended_at IS NULL)
                  OR NOT EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id))
                  AND (SELECT COUNT(*) FROM (SELECT added + changed + failed AS found FROM sync_runs r
-                 WHERE r.source_id = s.id AND r.started_at >= COALESCE(s.last_sync_at, 0)
+                 WHERE r.source_id = s.id AND r.started_at > COALESCE(s.last_sync_at, 0)
                  ORDER BY r.started_at DESC, r.id DESC LIMIT ?2) WHERE found = 0) < ?2
                  ORDER BY s.created_at, s.id"
             ))
@@ -576,8 +576,11 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         need_source(&tx, workspace, id)?;
         let documents = documents_of(&tx, id)?;
-        tx.execute("DELETE FROM sources WHERE id = ?1", [id])
-            .map_err(db)?;
+        tx.execute(
+            "DELETE FROM sources WHERE id = ?1 AND workspace_id = ?2",
+            [id, workspace],
+        )
+        .map_err(db)?;
         remove_unheld(&tx, &documents)?;
         tx.commit().map_err(db)
     }
