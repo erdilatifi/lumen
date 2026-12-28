@@ -15,7 +15,7 @@ use crate::pdf::{MAX_PDF_BYTES, is_pdf, pdf_text};
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const FETCH_CONCURRENCY: usize = 8;
-const SKIP_DIRS: &[&str] = &[
+pub(crate) const SKIP_DIRS: &[&str] = &[
     "target",
     "node_modules",
     "dist",
@@ -185,7 +185,7 @@ const CP1252_HIGH: [char; 32] = [
     '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
-fn decode_text(bytes: &[u8]) -> Option<String> {
+pub(crate) fn decode_text(bytes: &[u8]) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     if let Some(units) = utf16_units(bytes) {
         return Some(String::from_utf16_lossy(&units));
@@ -226,7 +226,7 @@ fn utf16_units(bytes: &[u8]) -> Option<Vec<u16>> {
     )
 }
 
-fn size_limit(path: &Path) -> u64 {
+pub(crate) fn size_limit(path: &Path) -> u64 {
     if is_pdf(path) {
         MAX_PDF_BYTES
     } else if is_docx(path) {
