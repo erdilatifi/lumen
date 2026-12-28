@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use folder::Lumen;
 use lumen_server::watch::{BEING_WRITTEN, DriveOf, Folders, queue_due};
-use lumen_store::{ItemState, Source, SourceStatus};
+use lumen_store::{ItemState, Source, SourceStatus, SyncRun};
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -29,7 +29,7 @@ fn desk_with_settle(settle: Duration) -> Desk {
 }
 
 fn desk_with(settle: Duration, drive_of: DriveOf) -> Desk {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = folder::new_dir();
     let notes = dir.path().join("notes");
     fs::create_dir(&notes).unwrap();
     let lumen = Lumen::with(&dir.path().join("data"), settle, drive_of);
@@ -82,6 +82,11 @@ impl Desk {
         (item.state, item.reason.unwrap_or_default())
     }
 
+    fn runs(&self) -> Vec<SyncRun> {
+        let store = &self.lumen.engine.store;
+        store.sync_runs("local", &self.source.id, 10).unwrap()
+    }
+
     async fn read_some(&self, total: usize) -> String {
         let id = self.lumen.ask_to_compare(&self.source);
         self.lumen
@@ -114,12 +119,7 @@ async fn a_thousand_changes_end_like_a_fresh_import() {
     for (word, found) in [("topic5001x", true), ("topic1x", false), ("topic2x", false)] {
         assert_eq!(desk.lumen.finds(word).await, found, "{word}");
     }
-    let runs = desk
-        .lumen
-        .engine
-        .store
-        .sync_runs("local", &desk.source.id, 1);
-    let run = runs.unwrap().remove(0);
+    let run = &desk.runs()[0];
     let counts = (run.added, run.changed, run.removed, run.failed);
     assert_eq!(counts, (250, 500, 250, 0));
 }
@@ -214,6 +214,21 @@ async fn a_folder_that_disappears_deletes_nothing() {
     desk.compare().await;
     assert_eq!(desk.status(), SourceStatus::Ready);
     desk.is_right().await;
+}
+
+#[tokio::test]
+async fn a_folder_replaced_by_a_link_is_not_compared() {
+    let desk = desk();
+    desk.write_notes(20);
+    desk.compare().await;
+    let before = desk.lumen.content(&desk.source).await;
+    let away = desk.notes.with_file_name("away");
+    fs::rename(&desk.notes, &away).unwrap();
+    fs::write(away.join("private.md"), note(77)).unwrap();
+    folder::link(&away, &desk.notes);
+    desk.compare().await;
+    assert_eq!(desk.status(), SourceStatus::NotReachable);
+    assert_eq!(desk.lumen.content(&desk.source).await, before);
 }
 
 #[tokio::test]
@@ -404,4 +419,44 @@ async fn folders_are_queued_at_the_start_and_every_four_hours() {
     assert!(!queued_at(now + 4 * HOUR_MS - 1));
     assert!(queued_at(now + 4 * HOUR_MS));
     assert!(queued_at(now));
+}
+
+#[tokio::test]
+async fn a_check_asked_for_during_a_compare_starts_no_second_run() {
+    let desk = desk();
+    desk.write_notes(400);
+    let id = desk.read_some(400).await;
+    desk.lumen.engine.start_source_sync(&desk.source, None);
+    desk.lumen.finished(&id).await;
+    assert_eq!(desk.runs().len(), 1);
+    desk.is_right().await;
+}
+
+#[tokio::test]
+async fn a_compare_waits_for_the_check_that_reads_the_folder() {
+    let desk = desk();
+    desk.write_notes(400);
+    desk.lumen.engine.start_source_sync(&desk.source, None);
+    desk.compare().await;
+    let runs = desk.runs();
+    assert_eq!(runs.len(), 2);
+    let (compare, check) = (&runs[0], &runs[1]);
+    assert!(check.ended_at.unwrap() <= compare.started_at);
+    assert_eq!((check.added, compare.added), (400, 0));
+    desk.is_right().await;
+}
+
+#[tokio::test]
+async fn a_folder_removed_while_it_is_compared_leaves_nothing() {
+    let desk = desk();
+    desk.write_notes(400);
+    let id = desk.read_some(400).await;
+    let engine = &desk.lumen.engine;
+    engine
+        .store
+        .delete_source("local", &desk.source.id)
+        .unwrap();
+    desk.lumen.finished(&id).await;
+    let left = engine.store.documents(&desk.lumen.collection.id).unwrap();
+    assert!(left.is_empty(), "{}", left.len());
 }
