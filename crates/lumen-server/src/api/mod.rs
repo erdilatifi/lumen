@@ -1,3 +1,4 @@
+pub mod background;
 pub mod backup;
 pub mod certify;
 pub mod conversations;
@@ -11,6 +12,7 @@ pub mod projects;
 pub mod review;
 pub mod routes;
 pub mod share;
+pub mod sources;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -25,7 +27,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use utoipa::OpenApi;
 
 use crate::access::Caller;
-use crate::background::{self, ThisMachine};
+use crate::background::{ThisMachine, Work, spawn};
 use crate::engine::Engine;
 use error::ApiError;
 use guard::{GuardState, RateLimiter};
@@ -41,6 +43,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         description = "A RAG engine that links every answer sentence to its evidence."
     ),
     paths(
+        background::background_work,
+        background::set_background_work,
         backup::backup_status,
         backup::export_everything,
         backup::prepare_restore,
@@ -89,6 +93,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         share::share_preview,
         share::share_consent,
         share::share_withdraw,
+        sources::list_sources,
+        sources::create_source,
+        sources::estimate_source,
+        sources::get_source,
+        sources::delete_source,
+        sources::list_source_files,
+        sources::sync_source,
         projects::list_projects,
         projects::create_project,
         projects::get_project,
@@ -108,6 +119,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
+        sources::FileState,
         lumen_core::events::AppEvent,
         lumen_verify::Request,
         lumen_verify::format::PassageInput,
@@ -292,6 +304,17 @@ pub fn router(engine: Arc<Engine>) -> Router {
             axum::routing::put(share::share_consent).delete(share::share_withdraw),
         )
         .route(
+            "/v1/sources",
+            get(sources::list_sources).post(sources::create_source),
+        )
+        .route("/v1/sources/estimate", post(sources::estimate_source))
+        .route(
+            "/v1/sources/{id}",
+            get(sources::get_source).delete(sources::delete_source),
+        )
+        .route("/v1/sources/{id}/files", get(sources::list_source_files))
+        .route("/v1/sources/{id}/sync", post(sources::sync_source))
+        .route(
             "/v1/projects",
             get(projects::list_projects).post(projects::create_project),
         )
@@ -362,6 +385,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/keys", get(list_keys).post(create_key))
         .route("/v1/audit", get(list_audit))
         .route("/v1/keys/{id}", axum::routing::delete(revoke_key))
+        .route(
+            "/v1/background",
+            get(background::background_work).put(background::set_background_work),
+        )
         .route("/v1/backup", get(backup::backup_status))
         .route("/v1/backup/export", post(backup::export_everything))
         .route(
@@ -444,6 +471,9 @@ pub async fn serve(
         latency_budget_ms = engine.config.latency_budget_ms,
         "lumen listening"
     );
+    if let Err(error) = engine.continue_reading() {
+        tracing::warn!(%error, "folders that were being read are not continued");
+    }
     if engine.config.consolidation.nightly {
         crate::consolidate::spawn(engine.clone());
     }
@@ -451,8 +481,8 @@ pub async fn serve(
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    let works: Vec<Arc<dyn background::Work>> = vec![Arc::new(crate::watch::Folders::default())];
-    let background = background::spawn(engine.clone(), works, Arc::new(ThisMachine));
+    let works: Vec<Arc<dyn Work>> = vec![Arc::new(crate::watch::Folders::default())];
+    let background = spawn(engine.clone(), works, Arc::new(ThisMachine));
     crate::watch::spawn(engine.clone());
     let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
