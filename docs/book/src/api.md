@@ -182,7 +182,7 @@ Four optional fields change how a question is answered. Without all four, `/v1/q
 | --- | --- |
 | `conversation_id` | the question and the answer are written into this conversation, and its earlier messages are sent to the model |
 | `project_id` | the question is answered with the goal, the instructions and the collections of this project; a conversation brings its own project |
-| `parent_id` | the message of this conversation that the question follows; the default is the newest one. An earlier message starts a new branch, and the model receives only the messages that lead to it. Needs `conversation_id` |
+| `parent_id` | the message of this conversation that the question follows; the default is the newest one. An earlier message starts a new branch, and the model receives only the messages that lead to it. The id of a question with the same text gives that question one more answer and does not store it twice. An empty string starts the conversation anew. Needs `conversation_id` |
 | `mode` | `auto` (the default when one of the others is given), `sources` or `chat` |
 
 A question in an archived project is answered with `409`. Asking in a conversation writes to it, so the key needs the `editor` role.

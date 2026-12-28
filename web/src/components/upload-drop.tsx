@@ -1,28 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderUp, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
-import { backend } from "@/api/backend-context";
 import { keys } from "@/api/queries";
 import { ErrorNote } from "@/components/ui/misc";
-import { isBinary, planUpload, relativeName, toBase64 } from "@/lib/upload";
+import { sendFiles } from "@/lib/send-files";
 import { cn } from "@/lib/utils";
-
-interface Named {
-  file: File;
-  name: string;
-  size: number;
-}
-
-async function send(collection: string, pipeline: string | undefined, files: File[]) {
-  const plan = planUpload(files.map((file): Named => ({ file, name: relativeName(file), size: file.size })));
-  for (const batch of plan.batches) {
-    const payload = await Promise.all(
-      batch.map(async (f) => (isBinary(f.name) ? { name: f.name, base64: toBase64(await f.file.arrayBuffer()) } : { name: f.name, text: await f.file.text() })),
-    );
-    await backend().upload(collection, payload, pipeline);
-  }
-  return { files: plan.batches.flat().length, unsupported: plan.unsupported, tooLarge: plan.tooLarge };
-}
 
 export function UploadDrop({ collection, pipeline }: { collection: string; pipeline?: string }) {
   const client = useQueryClient();
@@ -30,7 +12,7 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const upload = useMutation({
-    mutationFn: (picked: File[]) => send(collection, pipeline, picked),
+    mutationFn: (picked: File[]) => sendFiles(collection, pipeline, picked),
     onSettled: () => client.invalidateQueries({ queryKey: keys.jobs }),
   });
   const pick = (list: FileList | null) => list && list.length > 0 && upload.mutate(Array.from(list));
@@ -70,7 +52,7 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
       </div>
       {result && (
         <p className="text-xs text-muted">
-          {result.files ? `Uploaded ${result.files} file${result.files === 1 ? "" : "s"}; follow the progress in the list.` : "Nothing to upload."}
+          {result.names.length ? `Uploaded ${result.names.length} file${result.names.length === 1 ? "" : "s"}; follow the progress in the list.` : "Nothing to upload."}
           {result.unsupported > 0 && ` Skipped ${result.unsupported} unsupported (images, Office files, binaries).`}
           {result.tooLarge > 0 && ` Skipped ${result.tooLarge} over the size limit.`}
         </p>

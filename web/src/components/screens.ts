@@ -1,4 +1,4 @@
-import { ClipboardCheck, FlaskConical, Folder, History, Library, ListChecks, MessageSquareText, Orbit, Settings, Share2 } from "lucide-react";
+import { ClipboardCheck, FlaskConical, Folder, History, Library, ListChecks, MessageSquareText, MessagesSquare, Orbit, Settings, Share2 } from "lucide-react";
 import { backend } from "@/api/backend-context";
 
 export const screens = [
@@ -12,9 +12,10 @@ export const screens = [
   { to: "/certify", label: "Certify", icon: ClipboardCheck, key: "7", developer: true, recorded: true },
   { to: "/review", label: "Review", icon: ListChecks, key: "8", developer: true, recorded: true },
   { to: "/share", label: "Share", icon: Share2, key: "9", developer: true, recorded: true },
+  { to: "/chat", label: "Chat", icon: MessagesSquare, key: "0", developer: true, recorded: false },
 ] as const;
 
 export const visibleScreens = (developerTools: boolean) =>
   screens.filter((s) => (developerTools || !s.developer) && (s.recorded || backend().mode === "live"));
 
-export const screenNumber = (key: string) => (/\d/.test(key) ? `0${key}` : key.toUpperCase());
+export const screenNumber = (key: string) => (/\d/.test(key) ? String(Number(key) || 10).padStart(2, "0") : key.toUpperCase());

@@ -18,6 +18,7 @@ const RECENT_MESSAGES: usize = 12;
 const MESSAGE_CHARS: usize = 2_000;
 const NOTE_CHARS: usize = 160;
 const MESSAGES_READ: usize = 100;
+const START: &str = "";
 
 static BLOCK_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -176,10 +177,40 @@ impl History {
     }
 }
 
-pub(super) fn up_to<'a>(messages: &'a [Message], parent: Option<&str>) -> Result<&'a [Message]> {
+pub(super) struct Place<'a> {
+    pub(super) earlier: &'a [Message],
+    pub(super) asked_before: Option<&'a Message>,
+}
+
+pub(super) fn place<'a>(
+    messages: &'a [Message],
+    parent: Option<&str>,
+    query: &str,
+) -> Result<Place<'a>> {
     let Some(parent) = parent else {
-        return Ok(messages);
+        return Ok(Place {
+            earlier: messages,
+            asked_before: None,
+        });
     };
+    let earlier = up_to(messages, parent)?;
+    let asked_before = earlier
+        .last()
+        .filter(|m| m.role == MessageRole::User && message_text(&m.parts) == query);
+    let earlier = match asked_before {
+        Some(question) => up_to(messages, question.parent_id.as_deref().unwrap_or(START))?,
+        None => earlier,
+    };
+    Ok(Place {
+        earlier,
+        asked_before,
+    })
+}
+
+fn up_to<'a>(messages: &'a [Message], parent: &str) -> Result<&'a [Message]> {
+    if parent == START {
+        return Ok(&[]);
+    }
     messages
         .iter()
         .position(|m| m.id == parent)
@@ -196,10 +227,10 @@ fn branch(messages: &[Message]) -> Vec<&Message> {
         }
         let message = &messages[at];
         found.push(message);
-        next = match &message.parent_id {
-            Some(parent) => messages[..at].iter().rposition(|m| m.id == *parent),
-            None => at.checked_sub(1),
-        };
+        next = message
+            .parent_id
+            .as_ref()
+            .and_then(|parent| messages[..at].iter().rposition(|m| m.id == *parent));
     }
     found.reverse();
     found

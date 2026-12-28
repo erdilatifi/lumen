@@ -10,6 +10,7 @@ use lumen_store::{
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use super::history::Place;
 use super::sections::unchecked;
 
 const SAVE_EVERY: Duration = Duration::from_millis(250);
@@ -36,21 +37,24 @@ pub(super) struct Exchange {
 pub(super) fn open_exchange(
     store: &Store,
     conversation: &str,
-    parent: Option<&Message>,
+    place: &Place,
     question: &str,
     asker: &str,
 ) -> Result<Exchange> {
-    let question = store.add_message(
-        LOCAL_WORKSPACE,
-        conversation,
-        &NewMessage {
-            parent_id: parent.map(|m| m.id.clone()),
-            role: MessageRole::User,
-            parts: vec![Part::text(question)],
-            ..NewMessage::default()
-        },
-        asker,
-    )?;
+    let question = match place.asked_before {
+        Some(asked) => asked.clone(),
+        None => store.add_message(
+            LOCAL_WORKSPACE,
+            conversation,
+            &NewMessage {
+                parent_id: place.earlier.last().map(|m| m.id.clone()),
+                role: MessageRole::User,
+                parts: vec![Part::text(question)],
+                ..NewMessage::default()
+            },
+            asker,
+        )?,
+    };
     let answer = store.add_message(
         LOCAL_WORKSPACE,
         conversation,

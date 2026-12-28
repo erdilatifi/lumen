@@ -54,8 +54,8 @@ export function useCollection() {
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
 
-export const useProject = (id: string) =>
-  useQuery({ queryKey: keys.project(id), queryFn: () => backend().project(id), retry: false });
+export const useProject = (id: string | undefined) =>
+  useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });
 
 export const useProjectCollections = (id: string) =>
   useQuery({ queryKey: keys.projectCollections(id), queryFn: () => backend().projectCollections(id) });
