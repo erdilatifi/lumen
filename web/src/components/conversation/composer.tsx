@@ -81,7 +81,7 @@ export function Composer({
                 ? "Reading your files…"
                 : files.failed
                   ? "Some files could not be read. Look under Documents for the reason."
-                  : attached?.names.length
+                  : attached?.names.length && !files.error
                     ? `Added to ${attached.place}: ${attached.names.join(", ")}`
                     : null}
               {attached?.problems.map((p) => <span key={p} className="block">{p}</span>)}

@@ -84,6 +84,21 @@ describe("asking in a chat", { timeout: 20_000 }, () => {
     expect(await answer()).toHaveTextContent("Warm soil.From the AI model, not checked.");
   });
 
+  it("does not say that files were added when their state cannot be read", async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path.endsWith("/v1/jobs/mine")) return Response.json({ detail: "The list of tasks is broken" }, { status: 500 });
+      if (path.endsWith("/projects/default/collections")) return Response.json({ collections: [{ collection: { id: "w" }, display_name: "Files", access: "write" }], hidden: 0 });
+      if (path.startsWith("/v1/collections/w")) return Response.json({ id: "mine" });
+      return respond(path, init);
+    });
+    open("/chat?c=c");
+    await answer();
+    fireEvent.change(screen.getByLabelText("Files to add"), { target: { files: [Object.assign(new File(["a"], "a.md"), { text: async () => "a" })] } });
+    expect(await screen.findByText(/The list of tasks is broken/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Added to/)).not.toBeInTheDocument();
+  });
+
   it("continues from the version that is shown", async () => {
     open("/chat?c=c");
     await answer();
