@@ -91,7 +91,7 @@ The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confi
 
 A key uses the facts it made, and a key in group `*` uses all of them. A fact in a project the key may not use is hidden too. Every other fact answers `404`. Changes need the editor role, and every body refuses a field it does not know with `422`.
 
-`local_only` says that a fact must not be sent to a remote model. It is `false` only for a fact with the origin `user`, when its project (if it has one) and the collection of every document it is linked to allow a remote model. Confirming or correcting a fact does not lift this.
+`local_only` says that a fact must not be sent to a remote model. It is `false` only for a fact with the origin `user`, when its project (if it has one) and the collection of every document it is linked to allow a remote model. Confirming or correcting a fact does not lift this. A `PATCH` that moves the fact to a place where it could be sent answers `409`, and so does `replace` with the same words.
 
 Forgetting overwrites the text in the database files. It does not change the message or document the fact came from, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
 

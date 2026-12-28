@@ -194,6 +194,36 @@ async fn a_fact_is_remembered_confirmed_corrected_replaced_and_forgotten() {
 }
 
 #[tokio::test]
+async fn a_fact_of_a_local_project_is_not_moved_out_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let new = json!({"name": "Local", "llm_policy": "local_only"});
+    let project = ok(&e, None, "POST", "/v1/projects", new).await;
+    let inside = json!({"statement": "Inside", "project_id": project["id"]});
+    let uri = format!("/v1/facts/{}", remember(&e, None, inside).await);
+    let moves = [
+        json!({"project_id": null}),
+        json!({"project_id": null, "statement": "In other words"}),
+    ];
+    for out in moves {
+        let (status, answer) = call(&e, None, "PATCH", &uri, Some(out)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+    }
+    let list = ok(&e, None, "GET", "/v1/facts?everywhere=true", Value::Null).await;
+    assert_eq!(list, json!([]));
+    let kept = ok(
+        &e,
+        None,
+        "PATCH",
+        &uri,
+        json!({"statement": "Still inside"}),
+    )
+    .await;
+    assert_eq!(kept["project_id"], project["id"]);
+    assert_eq!(kept["local_only"], true);
+}
+
+#[tokio::test]
 async fn facts_are_narrowed_by_every_filter() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
