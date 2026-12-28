@@ -144,7 +144,7 @@ pub(crate) fn scan_source(location: &str) -> Result<FolderScan> {
             "{location} is not the folder that was added."
         )));
     }
-    scan_folder(Path::new(location))
+    Ok(scan_folder(Path::new(location))?)
 }
 
 pub(crate) fn by_path(items: Vec<SourceItem>) -> HashMap<String, SourceItem> {
