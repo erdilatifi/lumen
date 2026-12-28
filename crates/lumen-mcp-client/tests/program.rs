@@ -180,7 +180,7 @@ async fn approved(connection: &Connection, class: Option<Class>) -> ApprovedTool
     let listing = connection.tools().await.unwrap();
     let digest = listing.tools[0].digest().to_owned();
     match listing.tools[0].standing(Some(&Approval { digest, class })) {
-        Standing::Approved(tool) => tool,
+        Standing::Approved(tool) => *tool,
         other => panic!("{other:?}"),
     }
 }

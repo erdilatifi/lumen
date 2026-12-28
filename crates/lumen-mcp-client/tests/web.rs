@@ -150,7 +150,7 @@ async fn approved(connection: &Connection) -> (Approval, ApprovedTool) {
     let Standing::Approved(tool) = listing.tools[0].standing(Some(&approval)) else {
         panic!("the tool is approved");
     };
-    (approval, tool)
+    (approval, *tool)
 }
 
 async fn call_read(connection: &Connection) -> Result<Answer, Fault> {
