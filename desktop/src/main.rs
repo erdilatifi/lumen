@@ -7,6 +7,7 @@ mod desk;
 mod earlier;
 mod guard;
 mod handover;
+mod instance;
 mod logs;
 mod notices;
 mod pages;
@@ -18,6 +19,7 @@ mod server;
 mod session;
 mod supervisor;
 mod system;
+mod toast;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
@@ -30,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use desk::Desk;
 use guard::{Start, Trial};
+use instance::{Claim, Instance};
 use logs::Logs;
 use server::Folders;
 use session::Session;
@@ -50,18 +53,7 @@ fn main() {
         std::process::exit(i32::from(!matches!(ended, Some(Ok(())))));
     }
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(
-            |app, arguments, folder| {
-                if !arguments.iter().any(|argument| argument == IN_BACKGROUND) {
-                    bring_forward(app);
-                }
-                if let Some(desk) = app.try_state::<Desk>() {
-                    desk.open(desk::files(&arguments, Path::new(&folder)));
-                }
-            },
-        ))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .manage(OpensAgain::default())
         .on_window_event(|window, event| {
             let Some(desk) = window.try_state::<Desk>() else {
@@ -77,6 +69,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            let instance = only_instance(app.handle())?;
             let data_dir = data_dir(app.handle())?;
             crash::record_panics(&data_dir, "lumen-desktop");
             std::fs::create_dir_all(&data_dir)?;
@@ -90,12 +83,16 @@ fn main() {
                     std::process::exit(0);
                 }
                 Start::Stuck(problem) => {
+                    if let Ok(instance) = &instance {
+                        listen(app.handle(), instance);
+                    }
                     earlier::stuck(app.handle(), data_dir, &problem);
                     return Ok(());
                 }
             };
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
+            let noted = logs.clone();
             let session = Session::default();
             let shown = session.clone();
             let handed = session.clone();
@@ -181,17 +178,28 @@ fn main() {
                 earlier::tell(app.handle(), &folders, state);
             }
             update::set_up(app.handle(), folders, returned.is_none())?;
+            match instance {
+                Ok(instance) => listen(app.handle(), &instance),
+                Err(error) => noted.note(&format!("another start is not noticed: {error}")),
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the desktop window could not start");
     app.run(|app, event| match event {
         RunEvent::Exit => {
+            let instance = app.try_state::<Instance>();
+            if let Some(instance) = &instance {
+                instance.refuse();
+            }
             if let Some(trial) = app.try_state::<Trial>() {
                 trial.paused();
             }
             if let Some(supervisor) = app.try_state::<Supervisor>() {
                 supervisor.stop();
+            }
+            if let Some(instance) = &instance {
+                instance.release();
             }
             if app.state::<OpensAgain>().0.load(Ordering::SeqCst) {
                 app.cleanup_before_exit();
@@ -202,6 +210,42 @@ fn main() {
         RunEvent::Reopen { .. } => bring_forward(app),
         _ => {}
     });
+}
+
+fn only_instance(app: &AppHandle) -> tauri::Result<io::Result<Instance>> {
+    let folder = app.path().app_local_data_dir()?;
+    let code = match instance::claim(
+        &folder,
+        &instance::Start::of_this_process(),
+        instance::PATIENCE,
+    ) {
+        Ok(Claim::First(instance)) => {
+            app.manage(instance.clone());
+            return Ok(Ok(instance));
+        }
+        Err(error) => return Ok(Err(error)),
+        Ok(Claim::HandedOver) => 0,
+        Ok(Claim::Unanswered) => {
+            eprintln!("Lumen is already running but does not answer.");
+            1
+        }
+    };
+    app.cleanup_before_exit();
+    std::process::exit(code)
+}
+
+fn listen(app: &AppHandle, instance: &Instance) {
+    let app = app.clone();
+    instance.listen(move |start| started_again(&app, &start));
+}
+
+fn started_again(app: &AppHandle, start: &instance::Start) {
+    if !start.arguments.iter().any(|a| a == IN_BACKGROUND) {
+        bring_forward(app);
+    }
+    if let Some(desk) = app.try_state::<Desk>() {
+        desk.open(desk::files(&start.arguments, Path::new(&start.folder)));
+    }
 }
 
 fn open_again(app: &AppHandle) {

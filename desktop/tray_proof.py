@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -20,6 +21,11 @@ WATCHER_XML = f"""<node><interface name="{WATCHER}">
 <signal name="StatusNotifierHostRegistered"/>
 <signal name="StatusNotifierHostUnregistered"/>
 </interface></node>"""
+NOTICES = "org.freedesktop.Notifications"
+NOTICES_PATH = "/org/freedesktop/Notifications"
+NOTICES_XML = f"""<node><interface name="{NOTICES}"><method name="Notify">
+{"".join(f'<arg type="{kind}" direction="in"/>' for kind in ("s", "u", "s", "s", "s", "as", "a{sv}", "i"))}
+<arg type="u" direction="out"/></method></interface></node>"""
 KEEP_RUNNING = "Keep running when the window is closed"
 MISSING_LIBRARIES = [
     f"lib{name}3.so{version}" for name in ("ayatana-appindicator", "appindicator") for version in ("", ".1")
@@ -34,12 +40,23 @@ class Tray:
         self.items: list[tuple[str, str]] = []
         interface = Gio.DBusNodeInfo.new_for_xml(WATCHER_XML).interfaces[0]
         self.bus.register_object(WATCHER_PATH, interface, self.registered, self.read, None)
-        request = GLib.Variant("(su)", (WATCHER, 4))
-        bus = "org.freedesktop.DBus"
-        self.bus.call_sync(
-            bus, "/org/freedesktop/DBus", bus, "RequestName", request, None, Gio.DBusCallFlags.NONE, 5000, None
-        )
+        self.ask_bus("RequestName", GLib.Variant("(su)", (WATCHER, 4)))
+        self.notices: list[tuple[str, tuple]] = []
+        interface = Gio.DBusNodeInfo.new_for_xml(NOTICES_XML).interfaces[0]
+        self.bus.register_object(NOTICES_PATH, interface, self.notified, None, None)
+        self.ask_bus("RequestName", GLib.Variant("(su)", (NOTICES, 4)))
         threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+
+    def ask_bus(self, method: str, parameters: GLib.Variant):
+        bus = "org.freedesktop.DBus"
+        answer = self.bus.call_sync(
+            bus, "/org/freedesktop/DBus", bus, method, parameters, None, Gio.DBusCallFlags.NONE, 5000, None
+        )
+        return answer.unpack()[0]
+
+    def notified(self, _bus, sender, _path, _interface, _method, parameters, invocation) -> None:
+        self.notices.append((sender, parameters.unpack()))
+        invocation.return_value(GLib.Variant("(u)", (len(self.notices),)))
 
     def registered(self, _bus, sender, _path, _interface, _method, parameters, invocation) -> None:
         self.items.append((sender, parameters.unpack()[0]))
@@ -179,13 +196,20 @@ def stays_in_the_tray(program: Path, data: Path, tray: Tray, screen: Screen) -> 
         assert len(screen.windows()) == 1, "a window in use was hidden when the tray returned"
         screen.close_window()
         hidden(screen, app)
+        subprocess.run([program, "--background"], env=app.environment, check=True, timeout=30)
+        time.sleep(2)
+        hidden(screen, app)
+        subprocess.run([program], env=app.environment, check=True, timeout=30)
+        visible(screen, "brought back by a second start")
+        screen.close_window()
+        hidden(screen, app)
         tray.click("Open Lumen")
         visible(screen, "opened from the tray")
         screen.close_window()
         hidden(screen, app)
         tray.click("Quit Lumen")
         ended(app, "quitting from the tray")
-        print("tray: closing hides, a lost tray brings the window back, open and quit work")
+        print("tray: closing hides, a lost tray or a second start brings the window back, open and quit work")
     finally:
         app.end()
 
@@ -269,6 +293,25 @@ def starts_hidden(program: Path, data: Path, tray: Tray, screen: Screen) -> None
         app.end()
 
 
+def tells_that_it_stopped(program: Path, data: Path, tray: Tray, screen: Screen) -> None:
+    tray.show(True)
+    app = App(program, data, "--background")
+    try:
+        for start in (1, 2, 3, 4):
+            app.wait_for("server listening ", start)
+            app.kill_server()
+        app.wait_for("gave up", 1)
+        wait_until("the notification", 10, lambda: bool(tray.notices))
+        ((sender, (name, _, icon, title, words, *_)),) = tray.notices
+        assert (name, icon, title) == ("Lumen", "lumen-desktop", "Lumen"), (name, icon, title)
+        assert words.startswith("Lumen stopped working."), words
+        time.sleep(1)
+        assert tray.ask_bus("NameHasOwner", GLib.Variant("(s)", (sender,))), "the sender left, which removes the notice"
+        print("notification: a hidden Lumen tells under its own name that it stopped")
+    finally:
+        app.end()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("program", type=Path)
@@ -278,7 +321,15 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         killed_tray(program, Path(data), screen)
     tray = Tray()
-    for scenario in (stays_in_the_tray, starts_hidden, without_a_host, without_the_library, without_known_images):
+    scenarios = (
+        stays_in_the_tray,
+        starts_hidden,
+        tells_that_it_stopped,
+        without_a_host,
+        without_the_library,
+        without_known_images,
+    )
+    for scenario in scenarios:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             scenario(program, Path(data), tray, screen)
 

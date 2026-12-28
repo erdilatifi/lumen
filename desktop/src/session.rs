@@ -3,6 +3,8 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::Url;
 
 use crate::api::Api;
@@ -11,10 +13,12 @@ use crate::pages;
 pub const WAIT_FOR_SECRET: &str =
     "window.lumenStartSecret = new Promise((give) => { window.lumenGiveStartSecret = give; });";
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Secret(String);
 
 impl Secret {
+    pub const LINE: usize = 65;
+
     pub fn new() -> io::Result<Self> {
         let mut bytes = [0; 32];
         getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
@@ -26,6 +30,10 @@ impl Secret {
     pub fn write_line(&self, mut input: impl io::Write) -> io::Result<()> {
         writeln!(input, "{}", self.0)?;
         input.flush()
+    }
+
+    pub fn is_line(&self, given: &[u8]) -> bool {
+        Sha256::digest(given) == Sha256::digest(format!("{}\n", self.0))
     }
 }
 
