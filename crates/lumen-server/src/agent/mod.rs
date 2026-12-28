@@ -23,6 +23,7 @@ use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ActionRecord, ActionState, Store};
 use serde_json::json;
 use tokio::sync::oneshot;
+use tokio::task::spawn_blocking;
 
 use crate::secrets::Secrets;
 
@@ -80,7 +81,7 @@ pub struct Agent {
     workspace: String,
     changes: Arc<Changes>,
     secrets: Arc<Secrets>,
-    record_key: OnceLock<Option<RecordKey>>,
+    record_key: Arc<OnceLock<Option<RecordKey>>>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -97,7 +98,7 @@ impl Agent {
             workspace: changes.workspace().to_owned(),
             changes,
             secrets,
-            record_key: OnceLock::new(),
+            record_key: Arc::default(),
             waiting: Mutex::default(),
             running: Mutex::default(),
         }
@@ -190,14 +191,13 @@ impl Agent {
             Target::Project(path.clone()),
             json!({"undo": id, "before": now_hash, "after": change.before}).to_string(),
         );
-        let undo = self.store.add_action(
-            &self.workspace,
-            &record.task,
-            &action,
-            false,
-            by,
-            self.record_key(),
-        )?;
+        let key = self
+            .record_key
+            .get_or_init(|| find_record_key(&self.store, &self.secrets))
+            .as_ref();
+        let undo = self
+            .store
+            .add_action(&self.workspace, &record.task, &action, false, by, key)?;
         let step = |next, note: &str| {
             self.store
                 .advance_action(&self.workspace, &undo.id, next, Some(by), note)
@@ -220,19 +220,19 @@ impl Agent {
         ended.map(|record| Undo::Ended(Box::new(record)))
     }
 
-    fn record_key(&self) -> Option<&RecordKey> {
-        let find = || match record_key::record_key(&self.store, &self.secrets) {
-            Ok(Some(key)) => Some(key),
-            Ok(None) => {
-                tracing::warn!("actions are recorded without a hash: there is no keychain");
-                None
+    async fn record_key(&self) -> Option<&RecordKey> {
+        if self.record_key.get().is_none() {
+            let store = Arc::clone(&self.store);
+            let secrets = Arc::clone(&self.secrets);
+            let found = Arc::clone(&self.record_key);
+            let finding = spawn_blocking(move || {
+                found.get_or_init(|| find_record_key(&store, &secrets));
+            });
+            if let Err(e) = finding.await {
+                tracing::warn!("this action is recorded without a hash: {e}");
             }
-            Err(e) => {
-                tracing::warn!("actions are recorded without a hash: {e}");
-                None
-            }
-        };
-        self.record_key.get_or_init(find).as_ref()
+        }
+        self.record_key.get()?.as_ref()
     }
 
     fn recall(&self, task: &Task) -> Result<()> {
@@ -247,6 +247,20 @@ impl Agent {
             }
         }
         Ok(())
+    }
+}
+
+fn find_record_key(store: &Store, secrets: &Secrets) -> Option<RecordKey> {
+    match record_key::record_key(store, secrets) {
+        Ok(Some(key)) => Some(key),
+        Ok(None) => {
+            tracing::warn!("actions are recorded without a hash: there is no keychain");
+            None
+        }
+        Err(e) => {
+            tracing::warn!("actions are recorded without a hash: {e}");
+            None
+        }
     }
 }
 
