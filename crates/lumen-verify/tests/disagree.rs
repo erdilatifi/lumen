@@ -200,3 +200,9 @@ fn one_file_that_contradicts_itself_is_not_two_files() {
     });
     assert!(disagreements(&["The deposit is 500 euros."], &passages).is_empty());
 }
+
+#[test]
+fn a_number_that_only_names_a_thing_is_not_a_value() {
+    let (second, third) = ("Step 2 is optional.", "Step 3 is optional.");
+    assert!(!conflict(second, third) && !conflict(third, second));
+}
