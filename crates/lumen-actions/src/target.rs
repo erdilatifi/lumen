@@ -83,9 +83,21 @@ impl WebAddress {
         url.into()
     }
 
+    fn recorded(&self) -> String {
+        without_secrets(self.0.clone())
+    }
+
     fn site(&self) -> String {
         self.0.origin().ascii_serialization()
     }
+}
+
+fn without_secrets(mut url: Url) -> String {
+    let _ = url.set_password(None);
+    let _ = url.set_username("");
+    url.set_query(None);
+    url.set_fragment(None);
+    url.into()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +134,20 @@ pub enum Place {
 }
 
 impl Target {
+    pub fn recorded(&self) -> String {
+        match self {
+            Target::Web(address) => address.recorded(),
+            Target::Service { name, address } => match Url::parse(address) {
+                Ok(url) => format!("{name}: {}", without_secrets(url)),
+                Err(_) => self.to_string(),
+            },
+            Target::Project(_)
+            | Target::ProjectMove { .. }
+            | Target::ProjectItem { .. }
+            | Target::OutsideFile(_) => self.to_string(),
+        }
+    }
+
     pub fn place(&self) -> Place {
         match self {
             Target::Project(_) | Target::ProjectMove { .. } | Target::ProjectItem { .. } => {
@@ -267,6 +293,34 @@ mod tests {
         ] {
             let target = Target::Web(WebAddress::new(address).unwrap());
             assert_eq!(target.to_string(), shown);
+        }
+    }
+
+    #[test]
+    fn a_recorded_address_has_no_login_query_or_fragment() {
+        let service = |address: &str| Target::Service {
+            name: "files".into(),
+            address: address.into(),
+        };
+        for address in [
+            "https://a.example/x",
+            "https://a.example/x?token=s3cret",
+            "https://a.example/x#s3cret",
+            "https://ann:s3cret@a.example/x",
+            "https://s3cret@a.example/x?a=s3cret#s3cret",
+        ] {
+            let page = Target::Web(WebAddress::new(address).unwrap());
+            assert_eq!(page.recorded(), "https://a.example/x", "{address}");
+            let recorded = service(address).recorded();
+            assert_eq!(recorded, "files: https://a.example/x", "{address}");
+        }
+        for (address, recorded) in [
+            ("mailto:ann@a.example?body=s3cret", "mailto:ann@a.example"),
+            ("ann@a.example", "ann@a.example"),
+            ("#general", "#general"),
+        ] {
+            let expected = format!("files: {recorded}");
+            assert_eq!(service(address).recorded(), expected);
         }
     }
 

@@ -6,8 +6,8 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_ingest::net::Fetched;
 use lumen_store::{
-    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, Part, ProjectAccess,
-    ProjectChange, Role, TraceRecord,
+    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, NewSource, Part,
+    ProjectAccess, ProjectChange, Role, SeenFile, SourceListing, TraceRecord,
 };
 
 use super::*;
@@ -392,6 +392,62 @@ async fn sources_and_conversations_of_the_project_are_read() {
     assert!(texts[1].as_ref().unwrap().contains(expected));
     assert!(texts[2].as_ref().unwrap().contains(&library.conversation));
     assert_eq!(texts[3].as_ref().unwrap(), "user:\nWho owns a value?\n");
+}
+
+#[tokio::test]
+async fn a_removed_source_is_neither_read_nor_found() {
+    let library = library().await;
+    let engine = &library.scope.engine;
+    let store = &engine.store;
+    let collection = store.collection("docs").unwrap().unwrap();
+    store
+        .link_collection(
+            LOCAL_WORKSPACE,
+            DEFAULT_PROJECT,
+            &collection.id,
+            ProjectAccess::Write,
+        )
+        .unwrap();
+    let new = NewSource {
+        project_id: DEFAULT_PROJECT.into(),
+        collection_id: collection.id.clone(),
+        location: "/notes".into(),
+        ..NewSource::default()
+    };
+    let folder = store
+        .create_source(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap()
+        .id;
+    let listing = SourceListing {
+        files: vec![SeenFile {
+            path: "ownership.md".into(),
+            uri: "ownership.md".into(),
+            size: None,
+            modified_at: None,
+            content_hash: None,
+        }],
+        ..SourceListing::default()
+    };
+    let run = store.start_sync(LOCAL_WORKSPACE, &folder).unwrap();
+    store
+        .apply_listing(LOCAL_WORKSPACE, &run, &listing)
+        .unwrap();
+    assert!(all(&library, &library.scope).await[1].is_ok());
+
+    let run = store.start_sync(LOCAL_WORKSPACE, &folder).unwrap();
+    let changes = store.apply_emptied(LOCAL_WORKSPACE, &run).unwrap();
+    assert_eq!(changes.removed, ["ownership.md"]);
+    let texts = all(&library, &library.scope).await;
+    let refused = texts[1].as_ref().unwrap_err();
+    assert!(refused.contains("removed"), "{refused}");
+    for text in &texts[..2] {
+        let shown = text.as_ref().unwrap_or_else(|error| error);
+        assert!(!shown.contains("Each value"), "{shown}");
+    }
+
+    engine.forget_removed(&collection).await.unwrap();
+    let found = all(&library, &library.scope).await.remove(0).unwrap();
+    assert!(!found.contains("Each value"), "{found}");
 }
 
 fn nothing_leaks(texts: &[std::result::Result<String, String>]) {

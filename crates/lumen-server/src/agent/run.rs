@@ -24,7 +24,7 @@ use super::{
 
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
 pub(super) const MAX_RESULT_BYTES: usize = 48 * 1024;
-const MAX_NOTE_CHARS: usize = 300;
+const BROKE_OFF: &str = "the tool broke off before it reported a result";
 const MAX_BYTES_PER_TOKEN: usize = 16;
 const FREE_BYTES: usize = 1024;
 
@@ -205,7 +205,7 @@ impl<'a> Run<'a> {
         };
         let written = turn
             .as_ref()
-            .map_or(heard, |turn| json_len(&turn.message.content));
+            .map_or(heard, |turn| json_len(&turn.message.content).max(heard));
         let usage = turn.as_ref().map(|turn| turn.usage).unwrap_or_default();
         self.spent.add(usage, input, estimated_tokens(written));
         turn.map_err(Halt::End)
@@ -215,17 +215,19 @@ impl<'a> Run<'a> {
         let asked_for = request.max_tokens as usize * MAX_BYTES_PER_TOKEN + FREE_BYTES;
         let mut events = self.model.turn(request, &self.tools).await?;
         while let Some(event) = events.next().await {
-            match event? {
-                TurnEvent::Text(text) => {
-                    *heard += text.len();
-                    if *heard > asked_for {
-                        return Err(Error::Upstream(
-                            "the model wrote more than it was asked for".into(),
-                        ));
-                    }
-                    self.tell(Event::Text(text));
-                }
+            let (size, text) = match event? {
+                TurnEvent::Text(text) => (text.len(), Some(text)),
+                TurnEvent::Unseen(size) => (size, None),
                 TurnEvent::Done(turn) => return Ok(turn),
+            };
+            *heard += size;
+            if *heard > asked_for {
+                return Err(Error::Upstream(
+                    "the model wrote more than it was asked for".into(),
+                ));
+            }
+            if let Some(text) = text {
+                self.tell(Event::Text(text));
             }
             consume_budget().await;
         }
@@ -342,25 +344,26 @@ impl<'a> Run<'a> {
         )));
         let outcome = tokio::select! {
             biased;
-            joined = &mut work.0 => joined.unwrap_or_else(|_| {
-                Outcome::Unknown("the tool broke off before it reported a result".into())
-            }),
+            joined = &mut work.0 => joined.ok().flatten(),
             () = self.job.stop.pressed() => return Err(Halt::End(Ending::Stopped)),
             () = sleep_until(self.deadline) => return Err(Halt::End(Ending::TimeLimit)),
         };
         if tracked.record.brings_outside_text {
             locked(&self.agent.permissions).outside_text_was_read(&self.job.task);
         }
-        let (state, text) = match outcome {
-            Outcome::Done(text) => (ActionState::Done, text),
-            Outcome::Failed(text) => (ActionState::Failed, text),
-            Outcome::Unknown(text) => (ActionState::Unknown, text),
+        let (state, note, text) = match outcome {
+            Some(Outcome::Done(text)) => (ActionState::Done, "", text),
+            Some(Outcome::Failed(text)) => {
+                (ActionState::Failed, "the tool reported a failure", text)
+            }
+            Some(Outcome::Unknown(text)) => (
+                ActionState::Unknown,
+                "the tool could not tell whether it happened",
+                text,
+            ),
+            None => (ActionState::Unknown, BROKE_OFF, BROKE_OFF.into()),
         };
-        let note = match state {
-            ActionState::Done => String::new(),
-            _ => text.chars().take(MAX_NOTE_CHARS).collect(),
-        };
-        tracked.advance(state, None, &note)?;
+        tracked.advance(state, None, note)?;
         Ok((state, text))
     }
 
@@ -452,11 +455,9 @@ impl<'a> Run<'a> {
     }
 }
 
-async fn started(tool: Arc<dyn AgentTool>, id: String, action: Action) -> Outcome {
-    match spawn_blocking(move || tool.run(id, action)).await {
-        Ok(work) => work.await,
-        Err(_) => Outcome::Unknown("the tool broke off before it reported a result".into()),
-    }
+async fn started(tool: Arc<dyn AgentTool>, id: String, action: Action) -> Option<Outcome> {
+    let work = spawn_blocking(move || tool.run(id, action)).await.ok()?;
+    Some(work.await)
 }
 
 fn json_len(value: &impl Serialize) -> usize {
@@ -596,7 +597,7 @@ impl Drop for OnlyRun<'_> {
     }
 }
 
-struct AbortOnDrop(JoinHandle<Outcome>);
+struct AbortOnDrop(JoinHandle<Option<Outcome>>);
 
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
