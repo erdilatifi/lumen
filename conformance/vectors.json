@@ -70,6 +70,11 @@
    "output": "\u845b\udb40\udd00\u57ce\ud83d\ude00\ufe0f!"
   },
   {
+   "name": "form_selectors_with_nothing_to_select_removed",
+   "input": "\ufe0fa \ufe00b\n\ufe01c\t\ufe0fd\ufe0e \u3007\udb40\udd00 0\ufe00",
+   "output": "a b\nc\td \u3007\udb40\udd00 0\ufe00"
+  },
+  {
    "name": "other_characters_of_the_tag_plane_removed",
    "input": "x\udb40\udc80\udb40\uddf0\udb43\udfffy",
    "output": "xy"

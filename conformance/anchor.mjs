@@ -15,6 +15,7 @@ const INVISIBLE = [
 const IDEOGRAPH_SELECTORS = [[0xe0100, 0xe01ef]];
 const FORM_SELECTORS = [[0xfe00, 0xfe0f]];
 const IDEOGRAPHS = [
+  [0x3007, 0x3007],
   [0x3400, 0x4dbf],
   [0x4e00, 0x9fff],
   [0xf900, 0xfaff],
@@ -28,9 +29,14 @@ const within = (ranges, c) => {
   return ranges.some(([lo, hi]) => code >= lo && code <= hi);
 };
 
+const takesNoForm = (c) =>
+  c === undefined ||
+  /^[A-Za-z\p{White_Space}]$/u.test(c) ||
+  within([...FORM_SELECTORS, ...IDEOGRAPH_SELECTORS], c);
+
 const isHidden = (c, before) => {
   if (within(IDEOGRAPH_SELECTORS, c)) return !within(IDEOGRAPHS, before);
-  if (within(FORM_SELECTORS, c)) return within([...FORM_SELECTORS, ...IDEOGRAPH_SELECTORS], before);
+  if (within(FORM_SELECTORS, c)) return takesNoForm(before);
   return within(INVISIBLE, c);
 };
 
