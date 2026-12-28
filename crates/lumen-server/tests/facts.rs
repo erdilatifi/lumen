@@ -122,6 +122,7 @@ async fn a_fact_is_remembered_confirmed_corrected_replaced_and_forgotten() {
         (&fact["level"], &fact["origin"]),
         (&json!(2), &json!("import"))
     );
+    assert_eq!(fact["local_only"], true);
 
     let change = json!({"statement": "Likes green tea", "project_id": DEFAULT_PROJECT, "expires_at": 9_000_000_000_000_i64});
     let fact = ok(&e, None, "PATCH", &uri, change).await;
@@ -202,6 +203,8 @@ async fn facts_are_narrowed_by_every_filter() {
         json!({"statement": "Everywhere", "kind": "instruction"}),
     )
     .await;
+    let listed = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(listed[0]["local_only"], false);
     remember(
         &e,
         None,
