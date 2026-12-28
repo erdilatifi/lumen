@@ -5,6 +5,7 @@ mod claim_feedback;
 mod connection;
 mod conversation;
 mod evidence;
+mod fact;
 mod forget;
 mod influence;
 mod keyword;
@@ -42,8 +43,12 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
-    VerdictState,
+    CheckResult, CheckedBy, EvidenceRole, OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent,
+    VerdictReason, VerdictState,
+};
+pub use fact::{
+    Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
+    FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;

@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::api::Api;
 use crate::logs::Logs;
@@ -13,6 +12,7 @@ use crate::notices::{Jobs, Notice};
 use crate::preferences::Preferences;
 use crate::presence::{Place, Presence};
 use crate::session::Session;
+use crate::toast;
 
 const BUSY: Duration = Duration::from_secs(5);
 const IDLE: Duration = Duration::from_secs(30);
@@ -118,16 +118,12 @@ impl Desk {
         if !notice.wanted(self.focused.load(Ordering::SeqCst), self.preferences()) {
             return;
         }
-        let shown = self
-            .app
-            .notification()
-            .builder()
-            .title("Lumen")
-            .body(notice.words())
-            .show();
-        if let Err(error) = shown {
-            self.logs.note(&format!("no notification: {error}"));
-        }
+        let (app, logs) = (self.app.clone(), self.logs.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = toast::show(&app.config().identifier, notice.words()) {
+                logs.note(&format!("no notification: {error}"));
+            }
+        });
     }
 
     pub fn watch(self, session: Session, woken: Receiver<()>) {

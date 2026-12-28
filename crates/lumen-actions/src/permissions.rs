@@ -39,6 +39,7 @@ pub enum Decision {
 pub struct Permissions {
     approvals: Vec<Approval>,
     read_outside_text: HashSet<Task>,
+    unknown: HashSet<(Task, String, String)>,
 }
 
 impl Permissions {
@@ -50,17 +51,39 @@ impl Permissions {
         self.read_outside_text.insert(task.clone());
     }
 
+    pub fn outcome_is_unknown(&mut self, task: &Task, tool: &str, target: &str) {
+        self.unknown
+            .insert((task.clone(), tool.to_owned(), target.to_owned()));
+    }
+
     pub fn decide(&mut self, task: &Task, action: Action, now: SystemTime) -> Decision {
         let exact = Scope::exact_action(task, &action);
         if self.use_up(&exact, now) {
             return allowed(action, AllowedBecause::ApprovedOnce);
         }
+        let unknown = self.unknown.contains(&(
+            task.clone(),
+            action.tool().name().to_owned(),
+            action.target().to_string(),
+        ));
         match action.class() {
             Class::ReadInside => allowed(action, AllowedBecause::ReadsInsideProject),
+            Class::ReadOutside if unknown => Decision::Ask(Question::OutsideRead(Request::new(
+                task,
+                action,
+                AskedBecause::OutcomeUnknown,
+            ))),
+            Class::Undoable if unknown => Decision::Ask(Question::PreviewChange(Request::new(
+                task,
+                action,
+                AskedBecause::OutcomeUnknown,
+            ))),
             Class::ReadOutside => self.decide_outside_read(task, action, &exact, now),
             Class::Undoable => self.decide_change(task, action, &exact, now),
             Class::Irreversible => {
-                let otherwise = if action.tool().is_classified() {
+                let otherwise = if unknown {
+                    AskedBecause::OutcomeUnknown
+                } else if action.tool().is_classified() {
                     AskedBecause::AlwaysAsked
                 } else {
                     AskedBecause::ToolHasNoClass
