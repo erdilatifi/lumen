@@ -400,6 +400,11 @@ async fn an_import_leaves_out_every_line_of_a_secret_that_spans_lines() {
         "Password:",
         "hunter2",
         "Drinks coffee",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+        "Comment: made up",
+        "=xy12",
+        "-----END PGP PRIVATE KEY BLOCK-----",
+        "Walks to work",
         "-----BEGIN PRIVATE KEY-----",
         "MadeUpCutOffLine",
         "this may still be the key",
@@ -407,14 +412,19 @@ async fn an_import_leaves_out_every_line_of_a_secret_that_spans_lines() {
     .join("\r\n");
     let body = json!({"text": text, "project_id": DEFAULT_PROJECT});
     let import = ok(&e, None, "POST", "/v1/facts/import", body).await;
-    let left_out: Vec<Value> = [2, 3, 4, 5, 7, 8, 10, 11, 12]
+    let left_out: Vec<Value> = [2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17]
         .iter()
         .map(|line| json!({"line": line, "reason": "secret"}))
         .collect();
     assert_eq!(import["left_out"], Value::Array(left_out));
     assert_eq!(
         statements(&e, None, "").await,
-        ["Drinks coffee", "Likes tea", "The team meets on Mondays."]
+        [
+            "Drinks coffee",
+            "Likes tea",
+            "The team meets on Mondays.",
+            "Walks to work"
+        ]
     );
 }
 
@@ -471,9 +481,9 @@ async fn an_import_without_text_with_too_much_or_by_a_reader_is_refused() {
         json!([{"line": 1, "reason": "too_long"}])
     );
 
-    let reader = key(&e, "reader", &[], Role::Reader);
+    let reader = key(&e, "reader", &["*"], Role::Reader);
     let body = json!({"text": "Likes tea"});
     let (status, _) = call(&e, Some(&reader), "POST", "/v1/facts/import", Some(body)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert!(statements(&e, None, "").await.is_empty());
+    assert!(statements(&e, Some(&reader), "").await.is_empty());
 }
