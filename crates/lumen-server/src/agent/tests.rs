@@ -7,11 +7,12 @@ use lumen_actions::{Class, ProjectId, ProjectPath, Target, Tool, WebAddress};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream, Usage,
 };
-use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE};
+use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, SecretRef};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
 use super::*;
+use crate::secrets::{MemorySecrets, Secret, SecretStore};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Behaviour {
@@ -273,6 +274,38 @@ fn calls(text: &str, wanted: &[(&str, &str)]) -> Turn {
     }
 }
 
+#[derive(Clone, Default)]
+pub(super) struct SharedKeychain {
+    keys: Arc<MemorySecrets>,
+    names: Arc<StdMutex<Vec<SecretRef>>>,
+}
+
+impl SharedKeychain {
+    pub(super) fn secrets(&self) -> Secrets {
+        Secrets::with_keychain(Box::new(self.clone()))
+    }
+
+    pub(super) fn names(&self) -> Vec<SecretRef> {
+        locked(&self.names).clone()
+    }
+}
+
+impl SecretStore for SharedKeychain {
+    fn save(&self, name: &SecretRef, secret: &Secret) -> Result<()> {
+        locked(&self.names).push(name.clone());
+        self.keys.save(name, secret)
+    }
+
+    fn read(&self, name: &SecretRef) -> Result<Option<Secret>> {
+        self.keys.read(name)
+    }
+
+    fn remove(&self, name: &SecretRef) -> Result<bool> {
+        locked(&self.names).retain(|kept| kept != name);
+        self.keys.remove(name)
+    }
+}
+
 struct OpenAgent {
     agent: Agent,
     dir: tempfile::TempDir,
@@ -288,8 +321,12 @@ impl std::ops::Deref for OpenAgent {
 
 impl OpenAgent {
     fn in_folder(dir: tempfile::TempDir) -> Self {
+        Self::with_secrets(dir, Secrets::in_memory())
+    }
+
+    fn with_secrets(dir: tempfile::TempDir, secrets: Secrets) -> Self {
         let store = Store::open(&dir.path().join("lumen.db")).unwrap();
-        let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE);
+        let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE, Arc::new(secrets));
         Self { agent, dir }
     }
 
@@ -409,6 +446,24 @@ async fn a_task_goes_from_plan_to_call_to_result_to_answer() {
             "done"
         ]
     );
+}
+
+#[tokio::test]
+async fn an_approved_action_is_recorded_with_a_keyed_hash_or_without_one() {
+    let computer = || SharedKeychain::default().secrets();
+    let mut hashes = Vec::new();
+    for secrets in [computer(), computer(), Secrets::in_memory()] {
+        let mail = Fake::mail(Behaviour::Works);
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("Sent.")]);
+        let agent = OpenAgent::with_secrets(tempfile::tempdir().unwrap(), secrets);
+        let (report, _) = run_with(&agent, &script, &[&mail], &[Answer::Once]).await;
+        assert_eq!(states(&report), [ActionState::Done]);
+        assert_eq!(mail.runs(), 1);
+        hashes.push(agent.records()[0].keyed_hash);
+    }
+    assert!(hashes[0].is_some() && hashes[1].is_some());
+    assert_ne!(hashes[0], hashes[1]);
+    assert_eq!(hashes[2], None);
 }
 
 #[tokio::test]
@@ -758,7 +813,7 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
         let proposal = write.propose(json!({"to": to, "text": "x"})).unwrap();
         let action = Action::new(write.tool(), proposal.target, proposal.content);
         let store = &agent.store;
-        let added = store.add_action(LOCAL_WORKSPACE, &task(), &action, true, "owner");
+        let added = store.add_action(LOCAL_WORKSPACE, &task(), &action, true, "owner", None);
         let id = added.unwrap().id;
         for next in states {
             store

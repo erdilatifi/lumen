@@ -1,5 +1,6 @@
 mod limits;
 mod model;
+mod record_key;
 mod run;
 mod stop;
 mod tool;
@@ -9,13 +10,15 @@ pub mod tools;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 
-use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Task};
+use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, RecordKey, Task};
 use lumen_core::{Error, Result, now_ms};
 use lumen_store::{ActionRecord, ActionState, Store};
 use tokio::sync::oneshot;
+
+use crate::secrets::Secrets;
 
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
@@ -54,6 +57,8 @@ pub struct Agent {
     permissions: Mutex<Permissions>,
     store: Arc<Store>,
     workspace: String,
+    secrets: Arc<Secrets>,
+    record_key: OnceLock<Option<RecordKey>>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -63,11 +68,13 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Agent {
-    pub fn new(store: Arc<Store>, workspace: impl Into<String>) -> Self {
+    pub fn new(store: Arc<Store>, workspace: impl Into<String>, secrets: Arc<Secrets>) -> Self {
         Self {
             permissions: Mutex::default(),
             store,
             workspace: workspace.into(),
+            secrets,
+            record_key: OnceLock::new(),
             waiting: Mutex::default(),
             running: Mutex::default(),
         }
@@ -112,6 +119,21 @@ impl Agent {
                 by: by.to_owned(),
             })
             .map_err(|_| gone())
+    }
+
+    fn record_key(&self) -> Option<&RecordKey> {
+        let find = || match record_key::record_key(&self.store, &self.secrets) {
+            Ok(Some(key)) => Some(key),
+            Ok(None) => {
+                tracing::warn!("actions are recorded without a hash: there is no keychain");
+                None
+            }
+            Err(e) => {
+                tracing::warn!("actions are recorded without a hash: {e}");
+                None
+            }
+        };
+        self.record_key.get_or_init(find).as_ref()
     }
 
     fn recall(&self, task: &Task) -> Result<()> {
