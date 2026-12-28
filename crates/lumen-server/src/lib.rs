@@ -25,6 +25,7 @@ pub mod provenance;
 pub mod proxy;
 pub mod redaction;
 mod repair;
+pub mod repo;
 pub mod rerank;
 pub mod restore;
 pub mod retrieve;

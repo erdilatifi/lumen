@@ -1,16 +1,52 @@
 use lumen_core::text::CharMap;
-use lumen_core::types::{Symbol, SymbolKind};
-use tree_sitter::{Node, Parser};
+use lumen_core::types::{DocKind, SourceDoc, Symbol, SymbolKind};
+use tree_sitter::{Language, Node, Parser};
+
+mod python;
+mod typescript;
 
 const NESTED: &[&str] = &["impl_item", "trait_item", "mod_item"];
 const MAX_DEPTH: usize = 64;
 
 pub fn rust_symbols(text: &str) -> Vec<Symbol> {
+    parsed(text, tree_sitter_rust::LANGUAGE.into(), walk)
+}
+
+pub fn python_symbols(text: &str) -> Vec<Symbol> {
+    parsed(text, tree_sitter_python::LANGUAGE.into(), python::walk)
+}
+
+pub fn typescript_symbols(text: &str, jsx: bool) -> Vec<Symbol> {
+    let language = if jsx {
+        tree_sitter_typescript::LANGUAGE_TSX
+    } else {
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT
+    };
+    parsed(text, language.into(), typescript::walk)
+}
+
+pub fn document_symbols(doc: &SourceDoc) -> Option<Vec<Symbol>> {
+    if doc.kind != DocKind::Code {
+        return None;
+    }
+    match doc.language.as_deref()? {
+        "rust" => Some(rust_symbols(&doc.text)),
+        "python" => Some(python_symbols(&doc.text)),
+        "typescript" => {
+            let jsx = doc.uri.to_ascii_lowercase().ends_with(".tsx");
+            Some(typescript_symbols(&doc.text, jsx))
+        }
+        _ => None,
+    }
+}
+
+fn parsed(
+    text: &str,
+    language: Language,
+    walk: fn(Node, &str, &mut Vec<Raw>, usize),
+) -> Vec<Symbol> {
     let mut parser = Parser::new();
-    if parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .is_err()
-    {
+    if parser.set_language(&language).is_err() {
         return Vec::new();
     }
     let Some(tree) = parser.parse(text, None) else {
@@ -33,9 +69,7 @@ pub fn rust_symbols(text: &str) -> Vec<Symbol> {
 type Raw = (String, SymbolKind, (usize, usize, usize));
 
 fn walk(node: Node, text: &str, out: &mut Vec<Raw>, depth: usize) {
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        let start = leading(child);
+    for (child, start) in documented(node, outer_doc) {
         let end = child.end_byte();
         if child.kind() == "use_declaration" {
             let mut names = Vec::new();
@@ -91,20 +125,28 @@ fn declared(node: Node, text: &str) -> Option<(String, SymbolKind, usize)> {
     }
 }
 
-fn leading(node: Node) -> usize {
-    let mut start = node.start_byte();
-    let mut prev = node.prev_sibling();
-    while let Some(p) = prev {
-        let doc = matches!(p.kind(), "attribute_item")
-            || (p.kind() == "line_comment" && p.child_by_field_name("outer").is_some())
-            || (p.kind() == "block_comment" && p.child_by_field_name("outer").is_some());
-        if !doc {
-            break;
+fn documented<'a>(node: Node<'a>, doc: impl Fn(Node<'a>) -> bool) -> Vec<(Node<'a>, usize)> {
+    let mut cursor = node.walk();
+    let mut lead = None;
+    let mut out = Vec::new();
+    for child in node.children(&mut cursor) {
+        let start = *lead.get_or_insert(child.start_byte());
+        if !doc(child) {
+            lead = None;
         }
-        start = p.start_byte();
-        prev = p.prev_sibling();
+        if child.is_named() {
+            out.push((child, start));
+        }
     }
-    start
+    out
+}
+
+fn outer_doc(node: Node) -> bool {
+    match node.kind() {
+        "attribute_item" => true,
+        "line_comment" | "block_comment" => node.child_by_field_name("outer").is_some(),
+        _ => false,
+    }
 }
 
 fn imported(node: Node, text: &str, out: &mut Vec<String>, depth: usize) {
