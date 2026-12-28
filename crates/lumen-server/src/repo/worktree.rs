@@ -285,7 +285,7 @@ impl Place {
     }
 }
 
-fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
+pub(super) fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
     let mut child = Command::new("git")
         .current_dir(dir)
         .env_clear()

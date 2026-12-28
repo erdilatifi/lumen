@@ -17,6 +17,7 @@ mod meta;
 mod output;
 mod qdrant;
 mod records;
+mod repository;
 mod rerank;
 mod review;
 mod sampling;
@@ -69,6 +70,7 @@ pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use repository::{ConfirmedCommand, NewRepository, Repository};
 pub use rerank::{
     COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,
     RerankCandidate, RerankShadow,
