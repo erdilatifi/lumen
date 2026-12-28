@@ -67,6 +67,7 @@ fn reply(status: &str, body: &str) -> String {
 
 struct Read {
     live: String,
+    unseen: usize,
     turn: Option<Turn>,
     failure: Option<String>,
 }
@@ -83,12 +84,14 @@ async fn read(client: &LlmClient) -> Read {
         .unwrap();
     let mut read = Read {
         live: String::new(),
+        unseen: 0,
         turn: None,
         failure: None,
     };
     while let Some(event) = generation.events.next().await {
         match event {
             Ok(TurnEvent::Text(text)) => read.live.push_str(&text),
+            Ok(TurnEvent::Unseen(size)) => read.unseen += size,
             Ok(TurnEvent::Done(turn)) => read.turn = Some(turn),
             Err(error) => read.failure = Some(error.to_string()),
         }
@@ -105,6 +108,7 @@ async fn every_kind_streams_text_and_ends_with_the_whole_turn() {
         assert!(body.contains(r#""tools""#), "{kind:?}: {body}");
         assert_eq!(read.failure, None, "{kind:?}");
         assert_eq!(read.live, "Looking.", "{kind:?}");
+        assert!(read.unseen > 0, "{kind:?}");
         let turn = read.turn.unwrap();
         let names: Vec<_> = turn.calls().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["read_file", "list_dir"], "{kind:?}");

@@ -519,6 +519,7 @@ pub async fn serve(
     crate::shadow::spawn(engine.clone());
     crate::connections::spawn(engine.clone());
     tokio::task::spawn_blocking(lumen_process::stop_leftovers);
+    crate::capture::link_older_answers(engine.store.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
