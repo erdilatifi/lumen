@@ -142,7 +142,11 @@ jobs:
           test "$("target/release/lumen${{ matrix.exe }}" --version)" = "lumen $VERSION"
           mkdir -p desktop/staged/crt packages
           cp "target/release/lumen${{ matrix.exe }}" "desktop/staged/lumen-${{ matrix.target }}${{ matrix.exe }}"
-          python -m lumen_lab.licence_texts desktop/staged/THIRD-PARTY-LICENSES.txt --target ${{ matrix.target }} --web --desktop
+          if [ "$RUNNER_OS" = macOS ]; then
+            : > desktop/staged/THIRD-PARTY-LICENSES.txt
+          else
+            python -m lumen_lab.licence_texts desktop/staged/THIRD-PARTY-LICENSES.txt --target ${{ matrix.target }} --web --desktop
+          fi
           : > desktop/staged/APPIMAGE-LIBRARY-LICENSES.txt
       - name: Visual C++ runtime next to the programs
         if: runner.os == 'Windows'
