@@ -16,10 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { set: sources-a, ref: ae496757f50fe06e173afc6d38b63eabb49b197b }
-          - { set: sources-b, ref: ae496757f50fe06e173afc6d38b63eabb49b197b }
-          - { set: rest, ref: ae496757f50fe06e173afc6d38b63eabb49b197b }
-          - { set: search, ref: 11cdd5eb14440fb14ac3d57078dee6510dff4dc7 }
+          - { set: review, ref: a25e81a292818fc841c9186fb2c50234eac5a5f9 }
     name: ${{ matrix.set }}
     runs-on: ubuntu-latest
     timeout-minutes: 100

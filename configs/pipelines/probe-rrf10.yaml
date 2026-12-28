@@ -1,4 +1,0 @@
-name: probe-rrf10
-retrieval:
-  rrf_k: 10
-  decompose: false

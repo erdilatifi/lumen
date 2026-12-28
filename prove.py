@@ -170,7 +170,34 @@ SEARCH = [
 ]
 
 HALF = [f for f in SOURCES if f[4] == "sources"]
+REVIEW = [
+    ("a reader that ends clears nothing", SRC + "sources.rs",
+     "            running.end().await;\n", "            drop(running);\n",
+     "sources", ["a_source_deleted_while_a_batch_fails_leaves_nothing_behind", "a_source_deleted_while_it_is_read_leaves_nothing_behind"]),
+    ("a compare that ends clears nothing", SRC + "watch.rs",
+     "            running.end().await;\n", "            drop(running);\n",
+     "watch", ["a_folder_removed_while_it_is_compared_leaves_nothing"]),
+    ("a start finishes no removal", SRC + "sources.rs",
+     "for source in removed {", "for source in removed.into_iter().take(0) {",
+     "sources", ["a_removal_that_was_cut_off_is_finished_at_the_next_start", "a_removal_that_cannot_be_finished_now_succeeds_and_is_finished_later"]),
+    ("an error in the clearing fails the request", SRC + "sources.rs",
+     "self.finish_removal_or_warn(&source.id).await;", "self.finish_removal(&source.id).await?;",
+     "sources", ["a_removal_that_cannot_be_finished_now_succeeds_and_is_finished_later"]),
+    ("the indexes are not cleared", SRC + "sources.rs",
+     "            self.forget_removed(&collection).await?;\n", "            let _ = &collection;\n",
+     "sources", ["a_deleted_source_leaves_search_and_its_files_stay_on_disk", "a_removal_that_was_cut_off_is_finished_at_the_next_start"]),
+    ("a link in place of the folder is followed", SRC + "sources.rs",
+     "if !same || refusal(&folder).is_some() {", "if !same && refusal(&folder).is_some() {",
+     "watch", ["a_folder_replaced_by_a_link_is_not_compared"]),
+    ("a folder that is refused now is read", SRC + "sources.rs",
+     "if !same || refusal(&folder).is_some() {", "if !same {",
+     "sources", ["a_folder_that_became_a_browser_profile_is_not_read_again"]),
+    ("everybody sees the text of an error", SRC + "api/sources.rs",
+     "Some(SyncState::Stopped(problem)) if admin =>", "Some(SyncState::Stopped(problem)) if admin || !admin =>",
+     "sources", ["only_an_admin_sees_the_text_of_an_error"]),
+]
 SETS = {
+    "review": REVIEW,
     "sources-a": HALF[: len(HALF) // 2],
     "sources-b": HALF[len(HALF) // 2 :],
     "rest": [f for f in SOURCES if f[4] != "sources"],
