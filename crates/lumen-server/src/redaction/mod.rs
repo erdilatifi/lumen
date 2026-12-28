@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 mod learned;
 mod merge;
@@ -124,17 +124,21 @@ fn pattern(source: &str) -> Regex {
         .expect("redaction pattern")
 }
 
-pub fn holds_a_secret(text: &str) -> bool {
-    Redactor.spans(&[text], &[]).iter().any(|found| {
-        found.as_ref().is_none_or(|found| {
-            found.iter().any(|f| {
+pub fn lines_with_a_secret(text: &str) -> Option<BTreeSet<usize>> {
+    let found = Redactor.spans(&[text], &[]).pop()??;
+    let line_at = |at: usize| 1 + text.bytes().take(at).filter(|b| *b == b'\n').count();
+    Some(
+        found
+            .iter()
+            .filter(|f| {
                 matches!(
                     f.kind,
                     Kind::Secret | Kind::Iban | Kind::Card | Kind::NationalId
                 )
             })
-        })
-    })
+            .flat_map(|f| line_at(f.start)..=line_at(f.end - 1))
+            .collect(),
+    )
 }
 
 fn detect(view: &View) -> Result<Vec<Found>, Unchecked> {

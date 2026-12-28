@@ -15,7 +15,7 @@ use super::error::{ApiError, ApiResult, Problem};
 use super::projects::present;
 use crate::access::Caller;
 use crate::engine::Engine;
-use crate::redaction::holds_a_secret;
+use crate::redaction::lines_with_a_secret;
 
 const EXPORT_VERSION: u32 = 1;
 const MAX_IMPORTED_LINES: usize = 500;
@@ -142,11 +142,15 @@ impl Engine {
             already_known: 0,
             left_out: Vec::new(),
         };
+        let secret = lines_with_a_secret(&new.text);
         for (line, statement) in lines {
             let reason = if statement.chars().count() > MAX_STATEMENT_CHARS {
                 Some(LeftOutReason::TooLong)
             } else {
-                holds_a_secret(statement).then_some(LeftOutReason::Secret)
+                secret
+                    .as_ref()
+                    .is_none_or(|secret| secret.contains(&line))
+                    .then_some(LeftOutReason::Secret)
             };
             if let Some(reason) = reason {
                 import.left_out.push(LeftOutLine { line, reason });

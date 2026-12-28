@@ -387,6 +387,38 @@ async fn a_fact_of_another_workspace_does_not_exist_for_the_routes() {
 }
 
 #[tokio::test]
+async fn an_import_leaves_out_every_line_of_a_secret_that_spans_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let text = [
+        "- Likes tea",
+        "-----BEGIN RSA PRIVATE KEY-----",
+        "MadeUpKeyLineOne",
+        "MadeUpKeyLineTwo",
+        "-----END RSA PRIVATE KEY-----",
+        "The team meets on Mondays.",
+        "Password:",
+        "hunter2",
+        "Drinks coffee",
+        "-----BEGIN PRIVATE KEY-----",
+        "MadeUpCutOffLine",
+        "this may still be the key",
+    ]
+    .join("\r\n");
+    let body = json!({"text": text, "project_id": DEFAULT_PROJECT});
+    let import = ok(&e, None, "POST", "/v1/facts/import", body).await;
+    let left_out: Vec<Value> = [2, 3, 4, 5, 7, 8, 10, 11, 12]
+        .iter()
+        .map(|line| json!({"line": line, "reason": "secret"}))
+        .collect();
+    assert_eq!(import["left_out"], Value::Array(left_out));
+    assert_eq!(
+        statements(&e, None, "").await,
+        ["Drinks coffee", "Likes tea", "The team meets on Mondays."]
+    );
+}
+
+#[tokio::test]
 async fn an_imported_memory_is_only_suggested_and_secrets_are_left_out() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
