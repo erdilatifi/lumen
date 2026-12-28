@@ -1,5 +1,6 @@
 pub mod access;
 pub mod admission;
+pub mod agent;
 pub mod answer;
 pub mod api;
 pub mod background;
@@ -24,6 +25,7 @@ pub mod projection;
 pub mod promote;
 pub mod provenance;
 pub mod proxy;
+pub mod recheck;
 pub mod redaction;
 mod repair;
 pub mod repo;

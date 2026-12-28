@@ -210,7 +210,7 @@ async fn is_right(walk: &mut Walk, lumen: &Lumen, source: &Source) {
 }
 
 async fn walk(seed: u64, rounds: usize) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = folder::new_dir();
     let mut walk = Walk::new(seed, dir.path().join("notes"));
     let data = dir.path().join("data");
     let mut server = Server::start(&data);

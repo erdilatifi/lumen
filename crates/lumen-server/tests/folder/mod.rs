@@ -28,6 +28,27 @@ impl Machine for PluggedIn {
     }
 }
 
+pub fn new_dir() -> tempfile::TempDir {
+    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+}
+
+fn location(folder: &Path) -> String {
+    let folder = folder.canonicalize().unwrap().display().to_string();
+    folder.trim_start_matches(r"\\?\").into()
+}
+
+#[cfg(unix)]
+pub fn link(to: &Path, at: &Path) {
+    std::os::unix::fs::symlink(to, at).unwrap();
+}
+
+#[cfg(windows)]
+pub fn link(to: &Path, at: &Path) {
+    let mut make = std::process::Command::new("cmd");
+    let made = make.args(["/C", "mklink", "/J"]).args([at, to]).output();
+    assert!(made.unwrap().status.success());
+}
+
 fn open(dir: &Path) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
@@ -153,7 +174,7 @@ impl Lumen {
         let new = NewSource {
             project_id: DEFAULT_PROJECT.into(),
             collection_id: self.collection.id.clone(),
-            location: folder.display().to_string(),
+            location: location(folder),
             ..NewSource::default()
         };
         let store = &self.engine.store;
@@ -234,7 +255,7 @@ impl Lumen {
     }
 
     pub async fn equals_a_fresh_import(&self, source: &Source) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = new_dir();
         let mut fresh = Lumen::start(dir.path());
         let same = fresh.connect(Path::new(&source.location));
         fresh.compare(&same).await;

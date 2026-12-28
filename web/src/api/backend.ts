@@ -7,6 +7,8 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  BackgroundWork,
+  ConnectedFolder,
   Conversation,
   DocumentDetail,
   Document,
@@ -14,6 +16,9 @@ import type {
   EvalSet,
   Experiment,
   ExperimentDetail,
+  FileState,
+  FolderEstimate,
+  FolderFile,
   FrontierPoint,
   GapReport,
   IndexInfo,
@@ -45,7 +50,12 @@ import type {
   TraceRecord,
   TraceSummary,
   UpdateProject,
+  AnswerChanges,
+  AnswerLineage,
+  AppEvent,
 } from "./types";
+
+export const FOLDER_FILES = 50;
 
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
 
@@ -84,6 +94,14 @@ export interface Backend {
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
+  folders(collection: string): Promise<ConnectedFolder[]>;
+  estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
+  addFolder(collection: string, location: string): Promise<ConnectedFolder>;
+  syncFolder(id: string, path?: string): Promise<ConnectedFolder>;
+  removeFolder(id: string): Promise<void>;
+  backgroundWork(): Promise<BackgroundWork>;
+  pauseBackgroundWork(paused: boolean): Promise<BackgroundWork>;
+  folderFiles(id: string, state: FileState, offset: number): Promise<FolderFile[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
   trace(id: string): Promise<TraceRecord & Partial<TraceDetail>>;
@@ -116,6 +134,9 @@ export interface Backend {
   certifyItems(reviewer: string): Promise<Assignment>;
   saveLabels(labels: Labels): Promise<void>;
   claimRefs(traceId: string): Promise<ClaimRef[]>;
+  lineage(answerId: string): Promise<AnswerLineage>;
+  answerChanges(): Promise<AnswerChanges[]>;
+  events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
@@ -216,6 +237,18 @@ export class LiveBackend implements Backend {
   upload = (c: string, files: UploadFile[], pipeline?: string) =>
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+  folders = (collection: string) => this.request<ConnectedFolder[]>("GET", `/v1/sources${qs({ collection })}`);
+  estimateFolder = (collection: string, location: string) =>
+    this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
+  addFolder = (collection: string, location: string) =>
+    this.request<ConnectedFolder>("POST", "/v1/sources", { collection, location });
+  syncFolder = (id: string, path?: string) =>
+    this.request<ConnectedFolder>("POST", `/v1/sources/${id}/sync${qs({ path })}`);
+  removeFolder = (id: string) => this.request<undefined>("DELETE", `/v1/sources/${id}`);
+  backgroundWork = () => this.request<BackgroundWork>("GET", "/v1/background");
+  pauseBackgroundWork = (paused: boolean) => this.request<BackgroundWork>("PUT", "/v1/background", { paused });
+  folderFiles = (id: string, state: FileState, offset: number) =>
+    this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const response = await fetch(`${this.base}/v1/query`, {
@@ -273,6 +306,15 @@ export class LiveBackend implements Backend {
   cancelRestore = () => this.request<undefined>("DELETE", "/v1/backup/restore");
   certifyItems = (reviewer: string) => this.request<Assignment>("GET", `/v1/certify/items${qs({ reviewer })}`);
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
+  lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
+  answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
+
+  async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
+    const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
+    if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
+    yield* readSse<AppEvent>(response.body, signal);
+  }
+
   judgeClaim = (claimId: string, body: InlineJudgementBody) =>
     this.request<InlineJudgementResult>("POST", `/v1/claims/${claimId}/judgements`, body);
   reviewNext = () => this.request<ReviewNext>("GET", "/v1/review/next");
@@ -475,6 +517,26 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];
+  folders = async () => [] as ConnectedFolder[];
+  estimateFolder = async (): Promise<FolderEstimate> => {
+    throw new ReadOnlyError();
+  };
+  addFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  syncFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  removeFolder = async () => {
+    throw new ReadOnlyError();
+  };
+  backgroundWork = async (): Promise<BackgroundWork> => {
+    throw new ReadOnlyError();
+  };
+  pauseBackgroundWork = async (): Promise<BackgroundWork> => {
+    throw new ReadOnlyError();
+  };
+  folderFiles = async () => [] as FolderFile[];
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const m = await this.manifest();
@@ -571,6 +633,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   claimRefs = async () => [] as ClaimRef[];
+  lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
+  answerChanges = async () => [] as AnswerChanges[];
+  async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {
     throw new ReadOnlyError();
   };
