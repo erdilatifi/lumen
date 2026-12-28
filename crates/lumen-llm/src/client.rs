@@ -211,12 +211,16 @@ impl Provider {
             || listening(&self.config.base_url).await
     }
 
+    fn reads_here(&self, model: Option<&str>) -> bool {
+        self.local && !runs_in_the_cloud(model.unwrap_or(&self.config.model))
+    }
+
     fn offer(&self) -> ModelOffer {
         ModelOffer {
             provider: self.id.clone(),
             name: self.config.name.clone(),
             model: self.config.model.clone(),
-            local: self.local,
+            local: self.reads_here(None),
         }
     }
 
@@ -237,14 +241,16 @@ impl Provider {
         })
     }
 
-    async fn route(&self, policy: LlmPolicy) -> Result<&reqwest::Client> {
+    async fn route(&self, policy: LlmPolicy, model: &str) -> Result<&reqwest::Client> {
         let Some(judge) = &self.judge else {
             return Ok(&self.http);
         };
-        if is_same_machine(&self.config.base_url, judge.lookup).await {
+        let same_machine = is_same_machine(&self.config.base_url, judge.lookup).await;
+        let may_leave = policy == LlmPolicy::RemoteAllowed;
+        if same_machine && (may_leave || !runs_in_the_cloud(model)) {
             return Ok(&judge.same_machine);
         }
-        if policy == LlmPolicy::RemoteAllowed {
+        if may_leave {
             return Ok(&self.http);
         }
         Err(Error::Policy(format!(
@@ -263,6 +269,11 @@ pub(crate) fn http_builder(local: bool) -> reqwest::ClientBuilder {
         } else {
             Duration::from_secs(5)
         })
+}
+
+fn runs_in_the_cloud(model: &str) -> bool {
+    let model = model.to_ascii_lowercase();
+    model.ends_with("-cloud") || model.ends_with(":cloud")
 }
 
 fn unknown_provider(name: &str) -> Error {
@@ -303,12 +314,27 @@ pub type TokenStream = BoxStream<'static, Result<String>>;
 
 pub struct Generation {
     pub tokens: TokenStream,
-    pub provider: String,
-    pub name: String,
-    pub model: String,
+    pub served: Served,
 }
 
-impl Generation {
+#[derive(Debug, Clone, Default)]
+pub struct Served {
+    id: String,
+    connection: bool,
+    name: String,
+    model: String,
+}
+
+impl Served {
+    fn by(provider: &Provider, model: &str) -> Self {
+        Self {
+            id: provider.id.clone(),
+            connection: provider.connection,
+            name: provider.config.name.clone(),
+            model: model.into(),
+        }
+    }
+
     pub fn label(&self) -> String {
         format!("{}/{}", self.name, self.model)
     }
@@ -440,7 +466,7 @@ impl LlmClient {
             ));
         }
         for provider in &self.providers {
-            provider.route(policy).await?;
+            provider.route(policy, &provider.config.model).await?;
         }
         Ok(())
     }
@@ -494,7 +520,7 @@ impl LlmClient {
                 name: p.config.name.clone(),
                 base_url: p.config.base_url.clone(),
                 model: p.config.model.clone(),
-                local: p.local,
+                local: p.reads_here(None),
                 named_only: p.config.named_only,
                 has_key: p.api_key.is_some(),
                 available: !p.lacks_key(),
@@ -514,7 +540,22 @@ impl LlmClient {
         )
     }
 
-    fn candidates(&self, name: &str, policy: LlmPolicy) -> Result<Vec<Arc<Provider>>> {
+    fn candidates(
+        &self,
+        name: &str,
+        policy: LlmPolicy,
+        model: Option<&str>,
+    ) -> Result<Vec<Arc<Provider>>> {
+        self.permitted(self.named(name), name, policy, model)
+    }
+
+    fn permitted(
+        &self,
+        mut candidates: Vec<Arc<Provider>>,
+        name: &str,
+        policy: LlmPolicy,
+        model: Option<&str>,
+    ) -> Result<Vec<Arc<Provider>>> {
         if self.no_llm {
             return Err(Error::Policy(
                 "LUMEN_NO_LLM is set, so no LLM may read document text".into(),
@@ -525,14 +566,15 @@ impl LlmClient {
                 "collection policy is no_llm, so no LLM may read its text".into(),
             ));
         }
-        let mut candidates = self.named(name);
         if candidates.is_empty() {
             return Err(match name {
                 "default" => Error::NoModel,
                 _ => unknown_provider(name),
             });
         }
-        candidates.retain(|p| p.local || p.judge.is_some() || policy == LlmPolicy::RemoteAllowed);
+        candidates.retain(|p| {
+            policy == LlmPolicy::RemoteAllowed || p.judge.is_some() || p.reads_here(model)
+        });
         if candidates.is_empty() {
             return Err(Error::Policy(format!(
                 "collection policy is {} and provider '{name}' is remote",
@@ -546,8 +588,13 @@ impl LlmClient {
         Ok(candidates)
     }
 
-    async fn choose(&self, name: &str, policy: LlmPolicy) -> Result<Arc<Provider>> {
-        let mut candidates = self.candidates(name, policy)?;
+    async fn choose(
+        &self,
+        name: &str,
+        policy: LlmPolicy,
+        model: Option<&str>,
+    ) -> Result<Arc<Provider>> {
+        let mut candidates = self.candidates(name, policy, model)?;
         let last = candidates.pop().ok_or(Error::NoModel)?;
         for p in candidates {
             if p.is_there().await {
@@ -558,7 +605,7 @@ impl LlmClient {
     }
 
     pub async fn offers(&self, policy: LlmPolicy) -> Vec<ModelOffer> {
-        let mut usable = self.candidates("default", policy).unwrap_or_default();
+        let mut usable = self.candidates("default", policy, None).unwrap_or_default();
         usable.retain(|p| p.breaker.state() != BreakerState::Open);
         let there = usable.iter().map(async |p| {
             (p.connected_unprobed() || listening(&p.config.base_url).await).then(|| p.offer())
@@ -571,10 +618,21 @@ impl LlmClient {
     }
 
     pub async fn next_after(&self, failed: &str, policy: LlmPolicy) -> Option<ModelOffer> {
-        let failed = self.choose(failed, policy).await.ok()?;
-        let mut offers = self.offers(policy).await;
-        offers.retain(|offer| offer.provider != failed.id);
-        offers.into_iter().next()
+        let failed = self.choose(failed, policy, None).await.ok()?;
+        self.offer_except(&failed.id, policy).await
+    }
+
+    pub async fn next_after_served(
+        &self,
+        failed: &Served,
+        policy: LlmPolicy,
+    ) -> Option<ModelOffer> {
+        self.offer_except(&failed.id, policy).await
+    }
+
+    async fn offer_except(&self, id: &str, policy: LlmPolicy) -> Option<ModelOffer> {
+        let offers = self.offers(policy).await;
+        offers.into_iter().find(|offer| offer.provider != id)
     }
 
     async fn open(
@@ -612,14 +670,24 @@ impl LlmClient {
         policy: LlmPolicy,
         request: ChatRequest,
     ) -> Result<Generation> {
-        let p = self.choose(provider, policy).await?;
+        let p = self
+            .choose(provider, policy, request.model.as_deref())
+            .await?;
         let model = request.model.as_ref().unwrap_or(&p.config.model);
-        let http = p.route(policy).await?;
+        self.generate(&p, model, policy, &request).await
+    }
+
+    async fn generate(
+        &self,
+        p: &Provider,
+        model: &str,
+        policy: LlmPolicy,
+        request: &ChatRequest,
+    ) -> Result<Generation> {
+        let http = p.route(policy, model).await?;
         Ok(Generation {
-            tokens: self.stream_from(&p, http, model, &request).await?,
-            provider: p.id.clone(),
-            name: p.config.name.clone(),
-            model: model.clone(),
+            tokens: self.stream_from(p, http, model, request).await?,
+            served: Served::by(p, model),
         })
     }
 
@@ -671,17 +739,11 @@ impl LlmClient {
         Ok(stream.boxed())
     }
 
-    pub fn remember(&self, provider: &str, policy: LlmPolicy, request: &ChatRequest, text: &str) {
-        if let Ok(candidates) = self.candidates(provider, policy)
-            && let [p, ..] = candidates.as_slice()
-        {
-            let model = request
-                .model
-                .clone()
-                .unwrap_or_else(|| p.config.model.clone());
-            self.cache
-                .put(cache_key(&p.id, &model, request), text.to_string());
-        }
+    pub fn remember(&self, served: &Served, request: &ChatRequest, text: &str) {
+        self.cache.put(
+            cache_key(&served.id, &served.model, request),
+            text.to_string(),
+        );
     }
 
     pub async fn complete(
@@ -690,12 +752,30 @@ impl LlmClient {
         policy: LlmPolicy,
         request: ChatRequest,
     ) -> Result<String> {
-        let mut generation = self.stream(provider, policy, request.clone()).await?;
+        let generation = self.stream(provider, policy, request.clone()).await?;
+        self.read_all(generation, &request).await
+    }
+
+    pub async fn complete_again(
+        &self,
+        served: &Served,
+        policy: LlmPolicy,
+        request: ChatRequest,
+    ) -> Result<String> {
+        let mut same = self.all();
+        same.retain(|p| p.id == served.id && p.connection == served.connection);
+        let permitted = self.permitted(same, &served.name, policy, Some(&served.model))?;
+        let p = permitted.first().ok_or(Error::NoModel)?;
+        let generation = self.generate(p, &served.model, policy, &request).await?;
+        self.read_all(generation, &request).await
+    }
+
+    async fn read_all(&self, mut generation: Generation, request: &ChatRequest) -> Result<String> {
         let mut out = String::new();
         while let Some(piece) = generation.tokens.next().await {
             out.push_str(&piece?);
         }
-        self.remember(&generation.provider, policy, &request, &out);
+        self.remember(&generation.served, request, &out);
         Ok(out)
     }
 
@@ -842,7 +922,7 @@ pub(super) mod tests {
     }
 
     fn pick(client: &LlmClient, name: &str, policy: LlmPolicy) -> Result<Arc<Provider>> {
-        client.candidates(name, policy).map(|c| c[0].clone())
+        client.candidates(name, policy, None).map(|c| c[0].clone())
     }
 
     #[test]
@@ -1127,7 +1207,7 @@ connection: close
             .stream("default", LlmPolicy::LocalOnly, request)
             .await
             .unwrap();
-        assert_eq!(generation.label(), "up/m");
+        assert_eq!(generation.served.label(), "up/m");
         assert_eq!(generation.tokens.next().await.unwrap().unwrap(), "hello");
     }
 

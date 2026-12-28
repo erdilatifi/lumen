@@ -2,7 +2,7 @@ mod key_leak;
 mod stub;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
 
 use axum::http::StatusCode;
 use lumen_core::types::LlmPolicy;
@@ -11,7 +11,7 @@ use lumen_server::api::guard::{StartSecret, hash_key};
 use lumen_store::{LOCAL_WORKSPACE, Role};
 use serde_json::{Value, json};
 use stub::{KEY, Keychain, Model, SENTENCE, ask, call, event, fill, open, provider, send};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 const ONLINE: &str = "https://api.example.com/v1";
 
@@ -118,15 +118,8 @@ async fn an_answer_ends_normally_when_its_connection_is_changed_or_removed() {
             let engine = engine.clone();
             async move { ask(&engine, None).await }
         });
-        let asked = async {
-            while model.count() == before {
-                tokio::task::yield_now().await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(10), asked)
-            .await
-            .unwrap();
-        let change = json!({"key": "another"});
+        model.asked_after(before).await;
+        let change = json!({"model": "m2"});
         let (status, _) = call(&engine, method, &path(&made), change).await;
         assert_eq!(status, StatusCode::OK);
         gate.notify_one();
@@ -519,4 +512,165 @@ async fn a_project_lists_the_connections_it_may_use_with_their_models() {
     let path = format!("/v1/projects/{}/connections", team.id);
     let (status, said) = send(&engine, "GET", &path, "", Some("lmn_team")).await;
     assert_eq!((status, said.as_str()), (StatusCode::OK, "[]"));
+}
+
+#[tokio::test]
+async fn a_change_that_does_not_work_leaves_everything_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = Keychain::default();
+    let model = Model::default();
+    let engine = open(dir.path(), vec![], &keychain, |_| {});
+    fill(&engine, LlmPolicy::LocalOnly).await;
+    let made = connect(&engine, &model.start().await, Some(KEY)).await;
+    let saved = engine.store.connections(LOCAL_WORKSPACE).unwrap();
+    let kept = || {
+        let kept = keychain.kept.lock().unwrap();
+        kept.iter()
+            .map(|(name, key)| (name.clone(), key.expose().to_string()))
+            .collect::<Vec<_>>()
+    };
+    let before = kept();
+    let long = "m".repeat(201);
+    for (change, reason) in [
+        (json!({"key": "wrong"}), "did not accept this key"),
+        (
+            json!({"key": "wrong", "model": "m2", "label": "x"}),
+            "did not accept this key",
+        ),
+        (json!({"model": long}), "model"),
+        (json!({"model": long, "key": KEY}), "model"),
+        (json!({"label": long, "key": KEY}), "name"),
+    ] {
+        let (status, said) = call(&engine, "PATCH", &path(&made), change).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{said}");
+        let detail = said["detail"].as_str().unwrap();
+        assert!(detail.contains(reason), "{detail}");
+        assert_eq!(engine.store.connections(LOCAL_WORKSPACE).unwrap(), saved);
+        assert_eq!(kept(), before);
+        assert_eq!(generator(&ask(&engine, None).await), "mine/m1");
+    }
+    model.out_of_order.store(true, Ordering::SeqCst);
+    let change = json!({"model": "m2"});
+    let (status, _) = call(&engine, "PATCH", &path(&made), change).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(engine.store.connections(LOCAL_WORKSPACE).unwrap(), saved);
+    model.out_of_order.store(false, Ordering::SeqCst);
+    drop(engine);
+
+    let engine = open(dir.path(), vec![], &keychain, |_| {});
+    engine.load_connections().await.unwrap();
+    assert_eq!(generator(&ask(&engine, None).await), "mine/m1");
+}
+
+#[tokio::test]
+async fn a_model_name_that_is_too_long_adds_no_connection_and_no_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = Keychain::default();
+    let engine = open(dir.path(), vec![], &keychain, |_| {});
+    let url = Model::default().start().await;
+    let body = json!({"provider": "mine", "base_url": url, "model": "m".repeat(201), "key": KEY});
+    let (status, _) = call(&engine, "POST", "/v1/connections", body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let saved = engine.store.connections(LOCAL_WORKSPACE).unwrap();
+    assert!(saved.is_empty(), "{saved:?}");
+    assert!(keychain.kept.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_connection_removed_or_changed_during_a_change_keeps_no_new_key() {
+    for (method, meanwhile, expected, keys) in [
+        ("DELETE", Value::Null, StatusCode::NOT_FOUND, 0),
+        ("PATCH", json!({"model": "m3"}), StatusCode::CONFLICT, 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let keychain = Keychain::default();
+        let model = Model::default();
+        let engine = open(dir.path(), vec![], &keychain, |_| {});
+        let made = connect(&engine, &model.start().await, Some(KEY)).await;
+        let gate = Arc::new(Semaphore::new(0));
+        *model.test_waits.lock().unwrap() = Some(gate.clone());
+        let before = model.count();
+        let running = tokio::spawn({
+            let (engine, path) = (engine.clone(), path(&made));
+            async move { call(&engine, "PATCH", &path, json!({"key": KEY, "model": "m2"})).await }
+        });
+        model.asked_after(before).await;
+        *model.test_waits.lock().unwrap() = None;
+        let (status, said) = call(&engine, method, &path(&made), meanwhile).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        gate.add_permits(1);
+        let (status, said) = running.await.unwrap();
+        assert_eq!(status, expected, "{said}");
+        assert_eq!(keychain.kept.lock().unwrap().len(), keys, "{method}");
+        let saved = engine.store.connections(LOCAL_WORKSPACE).unwrap();
+        let models: Vec<_> = saved.iter().filter_map(|c| c.model()).collect();
+        assert_eq!(models, vec!["m3"; keys], "{method}");
+    }
+}
+
+#[tokio::test]
+async fn a_short_outage_shows_its_problem_and_the_connection_stays_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let (configured, connected) = (Model::default(), Model::default());
+    let yaml = provider("yaml", &configured.start().await);
+    let engine = open(dir.path(), vec![yaml], &Keychain::default(), |_| {});
+    fill(&engine, LlmPolicy::LocalOnly).await;
+    let made = connect(&engine, &connected.start().await, Some(KEY)).await;
+    let test = format!("{}/test", path(&made));
+
+    connected.out_of_order.store(true, Ordering::SeqCst);
+    let (status, tested) = call(&engine, "POST", &test, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tested["status"], "working");
+    assert!(tested["problem"].is_string(), "{tested}");
+    assert_eq!(tested["capabilities"]["text"], "works");
+
+    connected.out_of_order.store(false, Ordering::SeqCst);
+    assert_eq!(generator(&ask(&engine, None).await), "mine/m1");
+    let (_, tested) = call(&engine, "POST", &test, Value::Null).await;
+    assert_eq!(tested["problem"], Value::Null);
+    assert_eq!(tested["capabilities"], made["capabilities"]);
+}
+
+#[tokio::test]
+async fn an_answer_is_kept_under_the_model_that_wrote_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Notify::new());
+    let model = Model {
+        waits: Some(gate.clone()),
+        ..Model::default()
+    };
+    let engine = open(dir.path(), vec![], &Keychain::default(), |_| {});
+    fill(&engine, LlmPolicy::LocalOnly).await;
+    let made = connect(&engine, &model.start().await, Some(KEY)).await;
+    let before = model.count();
+    let running = tokio::spawn({
+        let engine = engine.clone();
+        async move { ask(&engine, None).await }
+    });
+    model.asked_after(before).await;
+    let (status, _) = call(&engine, "PATCH", &path(&made), json!({"model": "m2"})).await;
+    assert_eq!(status, StatusCode::OK);
+    gate.notify_one();
+    assert_eq!(generator(&running.await.unwrap()), "mine/m1");
+
+    let before = model.count();
+    gate.notify_one();
+    assert_eq!(generator(&ask(&engine, None).await), "mine/m2");
+    assert_eq!(model.count(), before + 1);
+}
+
+#[tokio::test]
+async fn a_cloud_model_named_by_the_pipeline_is_not_asked_for_a_local_only_collection() {
+    for (policy, asked) in [(LlmPolicy::LocalOnly, 0), (LlmPolicy::RemoteAllowed, 1)] {
+        let dir = tempfile::tempdir().unwrap();
+        let model = Model::default();
+        let here = provider("here", &model.start().await);
+        let engine = open(dir.path(), vec![here], &Keychain::default(), |c| {
+            c.pipeline.generation.model = Some("big:cloud".into());
+        });
+        fill(&engine, policy).await;
+        ask(&engine, None).await;
+        assert_eq!(model.count(), asked, "{policy:?}");
+    }
 }

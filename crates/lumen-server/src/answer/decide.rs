@@ -192,11 +192,9 @@ impl Engine {
                     .served
                     .as_ref()
                     .filter(|_| self.llm.generation_allowed(generation.policy))
-                    .map(|provider| Rewriter {
-                        provider: provider.clone(),
+                    .map(|served| Rewriter {
+                        served: served.clone(),
                         policy: generation.policy,
-                        model: generation.request.model.clone(),
-                        label: generation.label.clone(),
                     });
                 let records = Repairing {
                     config,

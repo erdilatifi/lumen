@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::State;
@@ -17,7 +19,7 @@ use lumen_server::secrets::{Secret, SecretStore, Secrets};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::SecretRef;
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 use tower::ServiceExt;
 
 pub const KEY: &str = "Marked-Key-7F3a9C51e2D84b06";
@@ -27,12 +29,25 @@ pub const SENTENCE: &str = "When the owner goes out of scope, the value will be 
 pub struct Model {
     pub asked: Arc<Mutex<Vec<String>>>,
     pub waits: Option<Arc<Notify>>,
+    pub test_waits: Arc<Mutex<Option<Arc<Semaphore>>>>,
+    pub out_of_order: Arc<AtomicBool>,
     pub breaks: bool,
 }
 
 impl Model {
     pub fn count(&self) -> usize {
         self.asked.lock().unwrap().len()
+    }
+
+    pub async fn asked_after(&self, before: usize) {
+        let asked = async {
+            while self.count() == before {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), asked)
+            .await
+            .unwrap();
     }
 
     pub async fn start(&self) -> String {
@@ -66,7 +81,14 @@ async fn answer(
         let error = json!({"error": {"message": said}});
         return (StatusCode::UNAUTHORIZED, Json(error)).into_response();
     }
+    if model.out_of_order.load(Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let question = body.to_string().contains("<sources>");
+    let test_gate = model.test_waits.lock().unwrap().clone();
+    if let Some(gate) = test_gate.filter(|_| !question) {
+        let _ = gate.acquire().await.unwrap();
+    }
     if question && model.breaks {
         let error = json!({"error": {"message": format!("no answer for {sent}")}});
         return (StatusCode::FORBIDDEN, Json(error)).into_response();

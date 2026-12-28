@@ -13,7 +13,7 @@ pub use capability::{Ability, LimitSource, LongestInput, ModelAbilities, Problem
 pub use catalogue::{Catalogue, CatalogueEntry, Day, LongInputPrice, Price, PriceUnit};
 pub use client::{
     ChatRequest, Connection, Generation, LlmClient, Message, ProviderConfig, ProviderStatus, Reach,
-    TokenStream, TurnGeneration, TurnStream, is_local_url,
+    Served, TokenStream, TurnGeneration, TurnStream, is_local_url,
 };
 pub use content::{
     Content, Part, ToolCall, ToolChoice, ToolDef, ToolResult, Tools, Turn, TurnEvent, Usage,

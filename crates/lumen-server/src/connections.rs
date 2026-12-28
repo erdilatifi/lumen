@@ -2,9 +2,10 @@ use std::sync::{Arc, PoisonError};
 
 use lumen_core::{Error, Result};
 use lumen_ingest::net::is_public;
-use lumen_llm::{Ability, Catalogue, ModelAbilities, ProviderConfig, Reach};
+use lumen_llm::{Catalogue, ModelAbilities, Problem, ProviderConfig, Reach};
 use lumen_store::{
-    Connection, ConnectionMethod, ConnectionStatus, LOCAL_WORKSPACE, NewConnection, SecretRef,
+    Connection, ConnectionMethod, ConnectionStatus, ConnectionUpdate, LOCAL_WORKSPACE,
+    NewConnection, SecretRef,
 };
 use reqwest::Url;
 use zeroize::Zeroizing;
@@ -20,6 +21,8 @@ const KEY_LIKE_CHARS: usize = 20;
 const KEY_GONE: &str = "Lumen has no key for this connection any more. Enter it again.";
 const NOT_LIVE: &str =
     "Lumen cannot use this connection now. Enter its key again, or remove the connection.";
+const CHANGED_MEANWHILE: &str =
+    "this connection was changed by another request at the same time; look at it and try again";
 const KEY_KEPT: &str = "The connection is removed, but its key could not be deleted from the keychain of this computer.";
 
 pub struct ConnectionInput {
@@ -89,6 +92,27 @@ fn refuse_key_in(key: &Secret, texts: &[Option<&str>]) -> Result<()> {
         return Err(Error::Invalid(KEY_IN_TEXT.into()));
     }
     Ok(())
+}
+
+fn as_record(found: &ModelAbilities) -> Result<serde_json::Value> {
+    serde_json::to_value(found).map_err(|e| Error::Storage(e.to_string()))
+}
+
+fn check_result(
+    saved: &Connection,
+    found: &ModelAbilities,
+) -> Result<(ConnectionStatus, serde_json::Value)> {
+    let mut record = as_record(found)?;
+    if found.can_answer() {
+        return Ok((ConnectionStatus::Working, record));
+    }
+    let short_outage = found.problem.is_some_and(Problem::may_pass);
+    if saved.status == ConnectionStatus::Working && short_outage {
+        let mut kept = saved.capabilities.clone();
+        kept["problem"] = record["problem"].take();
+        return Ok((ConnectionStatus::Working, kept));
+    }
+    Ok((ConnectionStatus::Failed, record))
 }
 
 impl Engine {
@@ -195,12 +219,7 @@ impl Engine {
             return Ok(saved);
         }
         if let Some(found) = found {
-            let works = found.text == Ability::Works && found.streaming == Ability::Works;
-            let status = match works {
-                true => ConnectionStatus::Working,
-                false => ConnectionStatus::Failed,
-            };
-            let record = serde_json::to_value(found).map_err(|e| Error::Storage(e.to_string()))?;
+            let (status, record) = check_result(&saved, found)?;
             saved =
                 self.store
                     .record_connection_check(LOCAL_WORKSPACE, &seen.id, status, &record)?;
@@ -238,16 +257,43 @@ impl Engine {
         Ok(())
     }
 
-    pub async fn test_connection(self: &Arc<Self>, id: &str) -> Result<Connection> {
-        self.models_allowed()?;
-        let saved = self.saved_connection(id)?;
-        let key = self.key_of(&saved).await?;
-        let opened = self.opened(&saved, key.as_ref())?;
+    async fn tested(&self, opened: &lumen_llm::Connection) -> Result<ModelAbilities> {
         let catalogue = self.catalogue();
         let listed = catalogue
             .as_ref()
             .and_then(|c| c.find(&opened.config.name, &opened.config.model));
-        let found = opened.test(listed).await?;
+        opened.test(listed).await
+    }
+
+    fn replace(
+        &self,
+        seen: &Connection,
+        opened: &lumen_llm::Connection,
+        change: &ConnectionUpdate,
+    ) -> Result<(Connection, Option<SecretRef>)> {
+        let _alone = self
+            .connecting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let now = self.saved_connection(&seen.id)?;
+        if (&now.secret_ref, now.model()) != (&seen.secret_ref, seen.model()) {
+            return Err(Error::Conflict(CHANGED_MEANWHILE.into()));
+        }
+        let changed = self
+            .store
+            .change_connection(LOCAL_WORKSPACE, &seen.id, change)?;
+        if let Err(error) = self.llm.connect(opened) {
+            tracing::warn!(connection = %seen.id, %error, "a changed connection cannot be used");
+            self.llm.disconnect(&seen.id);
+        }
+        Ok(changed)
+    }
+
+    pub async fn test_connection(self: &Arc<Self>, id: &str) -> Result<Connection> {
+        self.models_allowed()?;
+        let saved = self.saved_connection(id)?;
+        let key = self.key_of(&saved).await?;
+        let found = self.tested(&self.opened(&saved, key.as_ref())?).await?;
         self.go_live(&saved, key.as_ref(), Some(&found))
     }
 
@@ -306,15 +352,12 @@ impl Engine {
             provider,
             method,
             base_url,
+            model: Some(config.model),
             secret_ref: secret_ref.clone(),
         };
         let made = self
             .store
-            .create_connection(LOCAL_WORKSPACE, &new, &caller.principal())
-            .and_then(|made| {
-                self.store
-                    .set_connection_model(LOCAL_WORKSPACE, &made.id, &config.model)
-            });
+            .create_connection(LOCAL_WORKSPACE, &new, &caller.principal());
         let made = match made {
             Ok(made) => made,
             Err(error) => {
@@ -331,51 +374,67 @@ impl Engine {
         id: &str,
         change: ConnectionChange,
     ) -> Result<Saved> {
-        let mut connection = self.saved_connection(id)?;
+        let saved = self.saved_connection(id)?;
         let ConnectionChange { label, model, key } = change;
         let texts = [label.as_deref(), model.as_deref()];
         refuse_key_like(&texts)?;
-        if let Ok(Some(old)) = self.key_of(&connection).await {
-            refuse_key_in(&old, &texts)?;
-        }
-        let retest = key.is_some() || model.is_some();
-        if retest {
-            self.models_allowed()?;
+        let current = self.key_of(&saved).await;
+        if let Ok(Some(old)) = &current {
+            refuse_key_in(old, &texts)?;
         }
         if let Some(key) = &key {
-            let saved = [
-                Some(connection.provider.as_str()),
-                connection.base_url.as_deref(),
-            ];
             refuse_key_in(key, &texts)?;
-            refuse_key_in(key, &saved)?;
+            refuse_key_in(
+                key,
+                &[Some(saved.provider.as_str()), saved.base_url.as_deref()],
+            )?;
         }
-        if let Some(label) = label {
-            connection = self.store.rename_connection(LOCAL_WORKSPACE, id, &label)?;
+        if let Some(label) = &label {
+            Connection::checked_label(label)?;
         }
-        if !retest {
+        if key.is_none() && model.is_none() {
+            let connection = match label {
+                Some(label) => self.store.rename_connection(LOCAL_WORKSPACE, id, &label)?,
+                None => saved,
+            };
             return Ok(Saved {
                 connection,
                 notice: None,
             });
         }
-        let model = model.or_else(|| connection.model().map(String::from));
-        let (config, _) = self.model_config(
-            &connection.provider,
-            connection.base_url.as_deref(),
-            model.as_deref(),
-        )?;
-        let (new_ref, notice) = self.keep_key(key).await?;
-        if let Some(new_ref) = new_ref {
-            let old = self
-                .store
-                .replace_connection_secret(LOCAL_WORKSPACE, id, Some(&new_ref))?;
-            self.drop_key(old).await;
+        self.models_allowed()?;
+        let mut wanted = saved.clone();
+        wanted.status = ConnectionStatus::Working;
+        if let Some(model) = &model {
+            wanted.capabilities = serde_json::json!({ "model": Connection::checked_model(model)? });
         }
-        self.store
-            .set_connection_model(LOCAL_WORKSPACE, id, &config.model)?;
-        let connection = self.test_connection(id).await?;
-        Ok(Saved { connection, notice })
+        let opened = match &key {
+            Some(key) => self.opened(&wanted, Some(key))?,
+            None => self.opened(&wanted, current?.as_ref())?,
+        };
+        let found = self.tested(&opened).await?;
+        if !found.can_answer() {
+            let problem = found.problem.unwrap_or(Problem::NoAnswer);
+            return Err(Error::Invalid(format!("Nothing was changed. {problem}")));
+        }
+        let capabilities = as_record(&found)?;
+        let (secret_ref, notice) = self.keep_key(key).await?;
+        let change = ConnectionUpdate {
+            label,
+            secret_ref,
+            status: ConnectionStatus::Working,
+            capabilities,
+        };
+        match self.replace(&saved, &opened, &change) {
+            Ok((connection, old)) => {
+                self.drop_key(old).await;
+                Ok(Saved { connection, notice })
+            }
+            Err(error) => {
+                self.drop_key(change.secret_ref).await;
+                Err(error)
+            }
+        }
     }
 
     pub async fn remove_connection(self: &Arc<Self>, id: &str) -> Result<Option<&'static str>> {

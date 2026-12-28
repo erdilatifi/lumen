@@ -116,13 +116,13 @@ async fn a_marked_key_is_in_no_reply_log_database_backup_or_crash_file() {
         talk("PATCH", &path, json!({"key": format!("{KEY}x")}))
             .await
             .0,
-        200
+        400
     );
     assert_eq!(
         talk("PATCH", &path, json!({"key": format!("{KEY}\nx")}))
             .await
             .0,
-        200
+        400
     );
     assert_eq!(talk("PATCH", &path, json!({"key": KEY})).await.0, 200);
     assert_eq!(

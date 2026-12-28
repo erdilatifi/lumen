@@ -147,7 +147,9 @@ curl http://127.0.0.1:7700/v1/connections \
 
 `provider` is a name from `configs/providers.yaml`, which then gives the address and the model, or a new name together with `base_url` and `model`. `label` is optional. An online provider also needs `key`. The key is kept in the keychain of the computer and no route returns it; `notice` says when it could only be kept in memory.
 
-The model is tested before the answer comes back. `status` is `working` or `failed`, `capabilities` holds what the test found, and `problem` says in one sentence what went wrong. `PATCH` changes `label`, `model` or `key` and tests again when the model or the key changed. To change the address, add a new connection. An answer that is running when its connection is changed or removed is finished with the old one.
+The model is tested before the answer comes back. `status` is `working` or `failed`, `capabilities` holds what the test found, and `problem` says in one sentence what went wrong. `POST /v1/connections/{id}/test` tests it again. When a working connection is only out of reach, too slow, rate limited or in trouble for the moment, it stays `working` and `problem` says so.
+
+`PATCH` changes `label`, `model` or `key`. A new model or key is tested first and saved only when it can answer. Otherwise the request is refused with `400`, the reason is in `detail`, and the connection keeps its old key and model. The answer is `409` when another request changed the connection during the test. To change the address, add a new connection. An answer that is running when its connection is changed or removed is finished with the old one.
 
 A connection is refused with `400` when its address is inside a private network or an online address does not start with `https://`, and with `403` when somebody other than the owner connects a server on this computer. Text that looks like a key is refused with `400` in every field but `key`.
 

@@ -193,7 +193,7 @@ providers:
 
 ### Connections added while Lumen runs
 
-The owner, or an admin key in group `*`, can add, change and remove connections through [`/v1/connections`](api.md#connections) without a restart. They come before the providers of this file, in the order they were added, and one that failed its test is used only when it is named by its id. The key is kept in the keychain of the computer ([ADR 0030](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0030-connection-keys-in-the-keychain.md)). `lumen serve` loads the saved connections at start; the other commands, such as `lumen ask`, use only this file and the environment.
+The owner, or an admin key in group `*`, can add, change and remove connections through [`/v1/connections`](api.md#connections) without a restart. They come before the providers of this file, in the order they were added, and one that failed its test is used only when it is named by its id. The key is kept in the keychain of the computer ([ADR 0030](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0030-connection-keys-in-the-keychain.md)). `lumen serve` loads the saved connections in the background right after it starts. Until a connection is loaded, and when its key cannot be read from the keychain, the default is the next provider that the policy allows, and `GET /v1/connections` shows the reason in `problem`. The other commands, such as `lumen ask`, use only this file and the environment.
 
 An address given for a connection must be a public `https` address, or a server on this computer, which only the owner may connect. A model server elsewhere in your own network has to be listed in this file.
 

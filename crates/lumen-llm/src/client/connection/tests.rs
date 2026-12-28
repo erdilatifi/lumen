@@ -4,7 +4,8 @@ use lumen_core::{Error, Result};
 
 use super::*;
 use crate::client::tests::{capturing_server, provider, recording_listener, streaming_server};
-use crate::client::{ChatRequest, Message};
+use crate::client::{ChatRequest, Message, cache_key};
+use crate::content::Tools;
 
 const HELLO: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n";
 const REMOTE: LlmPolicy = LlmPolicy::RemoteAllowed;
@@ -58,9 +59,9 @@ async fn a_connection_comes_before_a_configured_provider_of_the_same_name() {
         client.disconnect("c1");
     }
     assert_eq!(untouched.load(std::sync::atomic::Ordering::SeqCst), 0);
-    assert!(client.candidates("shared", REMOTE).is_ok());
+    assert!(client.candidates("shared", REMOTE, None).is_ok());
     assert!(matches!(
-        client.candidates("c1", REMOTE),
+        client.candidates("c1", REMOTE, None),
         Err(Error::Config(_))
     ));
 }
@@ -73,9 +74,9 @@ async fn a_connection_that_failed_its_test_is_used_only_by_its_id() {
     failed.config.named_only = true;
     client.connect(&failed).unwrap();
     for name in ["default", "shared"] {
-        assert!(!client.candidates(name, REMOTE).unwrap()[0].connection);
+        assert!(!client.candidates(name, REMOTE, None).unwrap()[0].connection);
     }
-    assert!(client.candidates("c1", REMOTE).unwrap()[0].connection);
+    assert!(client.candidates("c1", REMOTE, None).unwrap()[0].connection);
 }
 
 #[tokio::test]
@@ -182,12 +183,99 @@ async fn a_cloud_model_behind_a_server_on_this_computer_counts_as_online() {
             here.config.model = model.into();
             here.reach = reach;
             client.connect(&here).unwrap();
-            let allowed = client.candidates("c1", LlmPolicy::LocalOnly).is_ok();
+            let allowed = client.candidates("c1", LlmPolicy::LocalOnly, None).is_ok();
             assert_eq!(allowed, local, "{model}");
             let offered = client.offers(LlmPolicy::LocalOnly).await;
             assert_eq!(offered.len(), usize::from(local), "{model}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_request_for_a_cloud_model_needs_the_permission_for_online_models() {
+    let (url, seen) = recording_listener().await;
+    let client = LlmClient::new(vec![provider("here", &url, None)]).unwrap();
+    let judge = LlmClient::judge(provider("here", &url, None)).unwrap();
+    let cloud = ChatRequest {
+        model: Some("gpt-oss:120B-Cloud".into()),
+        ..request()
+    };
+    for policy in [LlmPolicy::LocalOnly, LlmPolicy::AskEachTime] {
+        for name in ["default", "here"] {
+            let asked = client.complete(name, policy, cloud.clone()).await;
+            assert!(matches!(asked, Err(Error::Policy(_))), "{asked:?}");
+            let turn = client
+                .turn(name, policy, cloud.clone(), &Tools::default())
+                .await;
+            assert!(matches!(turn, Err(Error::Policy(_))));
+        }
+        let judged = judge.complete("here", policy, cloud.clone()).await;
+        assert!(matches!(judged, Err(Error::Policy(_))), "{judged:?}");
+    }
+    assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn the_model_that_is_sent_decides_and_not_the_saved_one() {
+    let (url, server) = capturing_server(HELLO).await;
+    let mut cloud = connection("c1", &url);
+    cloud.config.model = "glm-5:cloud".into();
+    let client = LlmClient::new(vec![]).unwrap();
+    client.connect(&cloud).unwrap();
+    let small = ChatRequest {
+        model: Some("qwen3:8b".into()),
+        ..request()
+    };
+    let text = client.complete("c1", LlmPolicy::LocalOnly, small).await;
+    assert_eq!(text.unwrap(), "hello");
+    assert!(server.await.unwrap().1.contains("qwen3:8b"));
+}
+
+#[tokio::test]
+async fn a_second_question_goes_to_the_provider_that_answered_the_first() {
+    let (url, first) = capturing_server(HELLO).await;
+    let client = LlmClient::new(vec![provider("shared", &url, None)]).unwrap();
+    let answered = client.stream("default", REMOTE, request()).await;
+    let served = answered.unwrap().served;
+    first.await.unwrap();
+    let (added, untouched) = recording_listener().await;
+    client.connect(&connection("c1", &added)).unwrap();
+    let again = client.complete_again(&served, REMOTE, request()).await;
+    assert!(again.unwrap_err().to_string().contains("shared: "));
+    assert_eq!(untouched.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let next = client.next_after_served(&served, REMOTE).await.unwrap();
+    assert_eq!(next.provider, "c1");
+}
+
+#[tokio::test]
+async fn a_changed_connection_keeps_the_model_that_answered() {
+    let (url, first) = capturing_server(HELLO).await;
+    let client = LlmClient::new(vec![]).unwrap();
+    client.connect(&connection("c1", &url)).unwrap();
+    let served = client.stream("c1", REMOTE, request()).await.unwrap().served;
+    first.await.unwrap();
+    let (url, second) = capturing_server(HELLO).await;
+    let mut changed = connection("c1", &url);
+    changed.config.model = "another".into();
+    client.connect(&changed).unwrap();
+    client.remember(&served, &request(), "the first answer");
+    let kept = |model| client.cache.get(&cache_key("c1", model, &request()));
+    assert_eq!(kept("m"), Some("the first answer".into()));
+    assert_eq!(kept("another"), None);
+    let more = ChatRequest {
+        max_tokens: 9,
+        ..request()
+    };
+    let again = client.complete_again(&served, REMOTE, more.clone()).await;
+    assert_eq!(again.unwrap(), "hello");
+    let sent = second.await.unwrap().1;
+    assert!(
+        sent.contains("\"m\"") && !sent.contains("another"),
+        "{sent}"
+    );
+    client.disconnect("c1");
+    let gone = client.complete_again(&served, REMOTE, more).await;
+    assert!(matches!(gone, Err(Error::Config(_))), "{gone:?}");
 }
 
 #[tokio::test]

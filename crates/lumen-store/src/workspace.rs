@@ -857,6 +857,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

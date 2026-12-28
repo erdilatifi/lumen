@@ -48,6 +48,15 @@ pub enum Problem {
     NoAnswer,
 }
 
+impl Problem {
+    pub fn may_pass(self) -> bool {
+        matches!(
+            self,
+            Self::RateLimited | Self::NotReachable | Self::TooSlow | Self::ServerTrouble
+        )
+    }
+}
+
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -109,6 +118,12 @@ pub struct ModelAbilities {
     pub images: Ability,
     pub longest_input: Option<LongestInput>,
     pub problem: Option<Problem>,
+}
+
+impl ModelAbilities {
+    pub fn can_answer(&self) -> bool {
+        self.text == Ability::Works && self.streaming == Ability::Works
+    }
 }
 
 pub async fn test_abilities(

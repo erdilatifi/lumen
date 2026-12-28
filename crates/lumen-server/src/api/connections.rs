@@ -138,7 +138,8 @@ pub async fn add_connection(
 }
 
 #[utoipa::path(patch, path = "/v1/connections/{id}", params(("id" = String, Path)), request_body = ConnectionChangeBody,
-    responses((status = 200, body = ConnectionView), (status = 400, body = super::error::Problem), (status = 404, body = super::error::Problem)))]
+    responses((status = 200, body = ConnectionView), (status = 400, body = super::error::Problem), (status = 404, body = super::error::Problem),
+        (status = 409, body = super::error::Problem)))]
 pub async fn change_connection(
     State(e): S,
     Extension(caller): C,

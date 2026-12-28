@@ -119,12 +119,8 @@ impl Engine {
         timings.reader_ms = checked.reader_ms;
         draft.failed = draft.failed.or_else(|| checked.failed.take());
         if let (Some(served), None) = (&generation.served, &draft.failed) {
-            self.llm.remember(
-                served,
-                generation.policy,
-                &generation.request,
-                &draft.answer,
-            );
+            self.llm
+                .remember(served, &generation.request, &draft.answer);
         }
         let verdicts = self
             .decide_answer(

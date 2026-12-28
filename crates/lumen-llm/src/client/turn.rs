@@ -34,7 +34,9 @@ impl LlmClient {
         if self.providers.iter().any(|p| p.judge.is_some()) {
             return Err(Error::Policy("a judge may not take a tool turn".into()));
         }
-        let p = self.choose(provider, policy).await?;
+        let p = self
+            .choose(provider, policy, request.model.as_deref())
+            .await?;
         let model = request.model.as_ref().unwrap_or(&p.config.model);
         let kind = p.config.kind;
         let body = kind.turn_body(model, &request, tools)?;

@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::client::tests::{capturing_server, provider, raw_reply_server, recording_listener};
-use crate::client::{Message, cache_key};
+use crate::client::{Message, Served, cache_key};
 use crate::content::{ToolChoice, ToolDef, Turn, Usage};
 
 const OPENAI: &str = include_str!(concat!(
@@ -241,7 +241,8 @@ async fn a_turn_neither_reads_nor_writes_the_cache() {
     let answer = "data: {\"choices\":[{\"delta\":{\"content\":\"fresh\"}}]}\n\ndata: [DONE]\n\n";
     let url = raw_reply_server(reply("200 OK", answer)).await;
     let client = client(ProviderKind::Openai, &url);
-    client.remember("p", LlmPolicy::LocalOnly, &request(), "stored");
+    let served = Served::by(&client.providers[0], "m");
+    client.remember(&served, &request(), "stored");
     assert_eq!(read(&client).await.live, "fresh");
     assert_eq!(client.cache_stats(), (0, 0));
     assert_eq!(
