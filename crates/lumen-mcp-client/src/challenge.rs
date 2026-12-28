@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use reqwest::header::WWW_AUTHENTICATE;
 use reqwest::{Response, StatusCode};
 
+const BLANK: [char; 2] = [' ', '\t'];
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Challenge {
     pub metadata: Option<String>,
@@ -38,12 +40,12 @@ fn bearer(text: &str) -> HashMap<String, String> {
         }
         let end = rest.find([' ', '\t', ',', '=', '"']).unwrap_or(rest.len());
         let (word, after) = rest.split_at(end);
-        let Some(value) = after.strip_prefix('=') else {
+        let Some(value) = after.trim_start_matches(BLANK).strip_prefix('=') else {
             ours = word.eq_ignore_ascii_case("bearer");
             rest = after;
             continue;
         };
-        let (value, after) = field(value);
+        let (value, after) = field(value.trim_start_matches(BLANK));
         if ours {
             fields.entry(word.to_ascii_lowercase()).or_insert(value);
         }
@@ -83,10 +85,19 @@ mod tests {
     }
 
     #[test]
+    fn spaces_around_the_sign_are_accepted() {
+        let fields = bearer("Bearer scope = \"a b\" , error\t=\tinvalid_token, realm= x");
+        assert_eq!(fields["scope"], "a b");
+        assert_eq!(fields["error"], "invalid_token");
+        assert_eq!(fields["realm"], "x");
+    }
+
+    #[test]
     fn a_broken_challenge_ends() {
         for text in [
             "Bearer",
             "Bearer =",
+            "Bearer a = ",
             "Bearer a=\"",
             "Bearer a=\"\\",
             "=\"=,",

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::Router;
 use axum::extract::State;
@@ -16,6 +16,8 @@ use url::Url;
 use url::form_urlencoded::{Serializer, parse};
 
 const REDIRECT: &str = "http://127.0.0.1:7171/signed-in";
+
+const LIMIT: Duration = Duration::from_secs(30);
 
 type Seen = Arc<Mutex<Vec<(String, HeaderMap, String)>>>;
 
@@ -40,15 +42,33 @@ async fn handle(
         .lock()
         .unwrap()
         .push((path.clone(), headers, body));
+    if role == "slow" {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let reply = match path.as_str() {
+        "/.well-known/oauth-protected-resource/mcp" if role == "described elsewhere" => {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        "/described" => json!({
+            "resource": format!("{own}/mcp"),
+            "authorization_servers": [format!("{own}/tenant")],
+        }),
         "/.well-known/oauth-protected-resource/mcp" if role != "at the root" => json!({
             "resource": match role {
                 "other resource" => "https://bank.example/mcp".to_owned(),
                 "resource beside" => format!("{own}/mc"),
                 _ => format!("{own}/mcp"),
             },
-            "authorization_servers": [format!("{own}/tenant")],
+            "authorization_servers": [match role {
+                "borrowed name" => own.replace("//", "//accounts.example@") + "/tenant",
+                "borrowed name with a key" => own.replace("//", "//accounts.example:x@") + "/tenant",
+                "issuer with a query" => format!("{own}/tenant?a"),
+                "issuer with a fragment" => format!("{own}/tenant#a"),
+                _ => format!("{own}/tenant"),
+            }],
             "scopes_supported": ["files:read"],
+            "padding": if role == "very long" { " ".repeat(300 * 1024) } else { String::new() },
         }),
         "/.well-known/oauth-protected-resource" if role == "at the root" => json!({
             "resource": own,
@@ -91,14 +111,24 @@ async fn handle(
             let gone = json!({"error": "invalid_grant"}).to_string();
             return (StatusCode::BAD_REQUEST, gone).into_response();
         }
-        "/token" if form["grant_type"] == "refresh_token" => {
-            json!({"access_token": "key-2", "token_type": "bearer"})
+        "/token"
+            if role == "lost client"
+                || (role == "loses client" && form["grant_type"] == "refresh_token") =>
+        {
+            let unknown = json!({"error": "invalid_client"}).to_string();
+            return (StatusCode::UNAUTHORIZED, unknown).into_response();
         }
+        "/token" if form["grant_type"] == "refresh_token" => json!({
+            "access_token": "key-2",
+            "token_type": "bearer",
+            "refresh_token": (role == "replaces").then_some("refresh-2"),
+        }),
         "/token" => json!({
             "access_token": "key-1",
             "token_type": if role == "other key" { "mac" } else { "Bearer" },
             "expires_in": 3600,
             "refresh_token": "refresh-1",
+            "scope": (role == "gives less").then_some("offline_access"),
         }),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -132,7 +162,7 @@ impl Case {
     }
 
     async fn find(&self) -> Result<SignInServer, Fault> {
-        SignInServer::find(&self.address, &Challenge::default(), None).await
+        SignInServer::find(&self.address, &Challenge::default(), None, LIMIT).await
     }
 
     async fn begin(&self) -> SignIn {
@@ -275,7 +305,9 @@ async fn a_public_server_cannot_send_lumen_to_this_computer() {
             metadata: Some(metadata),
             scope: None,
         };
-        let found = SignInServer::find(&address, &challenge, None).await.err();
+        let found = SignInServer::find(&address, &challenge, None, LIMIT)
+            .await
+            .err();
         assert!(matches!(found, Some(Fault::NotSent(_))), "{found:?}");
     }
     assert!(case.seen.lock().unwrap().is_empty());
@@ -398,15 +430,85 @@ async fn a_key_that_cannot_be_renewed_asks_for_a_new_sign_in() {
 }
 
 #[tokio::test]
-async fn more_rights_are_asked_together_with_the_earlier_ones() {
+async fn a_replaced_refresh_key_is_used_the_next_time() {
+    let case = Case::new("replaces").await;
+    let renewed = case.grant().await.unwrap().renew().await.unwrap();
+    renewed.renew().await.unwrap();
+    assert_eq!(case.form(1)["refresh_token"], "refresh-1");
+    assert_eq!(case.form(2)["refresh_token"], "refresh-2");
+}
+
+#[tokio::test]
+async fn a_client_that_the_sign_in_server_forgot_must_be_registered_again() {
+    let fault = Case::new("lost client").await.grant().await.err();
+    assert_eq!(fault, Some(Fault::ClientUnknown));
+    let grant = Case::new("loses client").await.grant().await.unwrap();
+    assert_eq!(grant.renew().await.err(), Some(Fault::ClientUnknown));
+}
+
+#[tokio::test]
+async fn a_sign_in_server_cannot_borrow_the_name_of_another() {
+    for role in [
+        "borrowed name",
+        "borrowed name with a key",
+        "issuer with a query",
+        "issuer with a fragment",
+    ] {
+        let case = Case::new(role).await;
+        assert!(case.find().await.is_err(), "{role}");
+        let asked = case.seen.lock().unwrap();
+        assert!(asked.iter().all(|(path, _, _)| !path.contains("tenant")));
+    }
     let case = Case::new("honest").await;
-    let grant = case.grant().await.unwrap();
+    let server = case.find().await.unwrap();
+    assert_eq!(server.issuer(), format!("{}/tenant", case.own));
+    assert_eq!(format!("http://{}", server.host()), case.own);
+}
+
+#[tokio::test]
+async fn the_whole_search_has_one_time_limit() {
+    let case = Case::new("slow").await;
+    let clock = Instant::now();
+    let limit = Duration::from_millis(500);
+    let found = SignInServer::find(&case.address, &Challenge::default(), None, limit).await;
+    assert!(matches!(found.err(), Some(Fault::Unknown(_))));
+    assert!(clock.elapsed() < Duration::from_millis(750));
+}
+
+#[tokio::test]
+async fn a_very_long_description_is_refused() {
+    assert!(case_fault("very long").await.is_some());
+}
+
+#[tokio::test]
+async fn the_place_named_in_the_challenge_is_used() {
+    let case = Case::new("described elsewhere").await;
+    assert!(case.find().await.is_err());
     let challenge = Challenge {
-        metadata: None,
-        scope: Some("files:write".into()),
+        metadata: Some(format!("{}/described", case.own)),
+        scope: None,
     };
-    let server = SignInServer::find(&case.address, &challenge, Some(&grant));
-    let scope = server.await.unwrap().scope().clone();
-    let expected = ["files:read", "files:write", "offline_access"];
-    assert!(scope.iter().eq(expected.iter()), "{scope:?}");
+    let found = SignInServer::find(&case.address, &challenge, None, LIMIT).await;
+    assert_eq!(found.unwrap().issuer(), format!("{}/tenant", case.own));
+}
+
+#[tokio::test]
+async fn more_rights_are_asked_together_with_the_ones_that_were_given() {
+    for (role, expected) in [
+        (
+            "honest",
+            &["files:read", "files:write", "offline_access"][..],
+        ),
+        ("gives less", &["files:write", "offline_access"]),
+    ] {
+        let case = Case::new(role).await;
+        let grant = case.grant().await.unwrap();
+        let challenge = Challenge {
+            metadata: None,
+            scope: Some("files:write".into()),
+        };
+        let server = SignInServer::find(&case.address, &challenge, Some(&grant), LIMIT);
+        let scope = server.await.unwrap().scope().clone();
+        assert!(scope.iter().eq(expected.iter()), "{role} {scope:?}");
+    }
 }

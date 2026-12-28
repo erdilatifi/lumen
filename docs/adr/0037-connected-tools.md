@@ -20,10 +20,11 @@ The crate `lumen-mcp-client` connects to such servers, and `lumen-actions` (ADR 
 8. **The outcome is one of four faults or an answer.** `NotSent`, `SignInNeeded` and `Refused` mean that the call did not run. `Unknown` means that nobody can say: no answer in time, a broken connection, an internal error. The client never repeats a call by itself.
 9. **Answers are text from outside.** They lose hidden characters, are cut at a limit with a mark, and pictures and sounds are left out with a note. The caller marks the task as having read outside text.
 10. **Sign-in is OAuth in the user's browser.** Lumen never sees the password.
-    - The server says where to sign in. That description must be about this server, and the sign-in server must name itself exactly. Every address on the way gets the checks of point 2, so a server on the internet cannot send Lumen to this computer or the local network.
+    - The server says where to sign in. That description must be about this server, and the sign-in server must name itself exactly. Every address on the way gets the checks of point 2, so a server on the internet cannot send Lumen to this computer or the local network. The user is shown the host of the checked address, never the text the server wrote.
+    - Only the first sign-in server in the list is tried. The whole search has one time limit.
     - A sign-in without S256 protection of the code is refused.
     - The answer of the browser counts only with the right `state` and, where the sign-in server promises it, its own name. An error text from another server is not shown.
-    - A client registration belongs to the sign-in server that gave it and is refused anywhere else. A key belongs to the address it was asked for.
+    - A client registration belongs to the sign-in server that gave it and is refused anywhere else. When that server no longer knows it, the outcome is `ClientUnknown`, and Lumen registers again in place of using it once more. A key belongs to the address it was asked for.
     - If a server asks for more rights, they are asked for together with the earlier ones, in a new sign-in that the user sees. Nothing is repeated without the user.
 
 ## Alternatives

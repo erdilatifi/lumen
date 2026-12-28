@@ -66,6 +66,7 @@ pub struct SignInServer {
     resource: String,
     scope: BTreeSet<String>,
     issuer: String,
+    host: String,
     page: Url,
     token: String,
     register: Option<String>,
@@ -100,6 +101,17 @@ impl SignInServer {
         address: &Address,
         challenge: &Challenge,
         earlier: Option<&Grant>,
+        limit: Duration,
+    ) -> Result<Self, Fault> {
+        timeout(limit, Self::search(address, challenge, earlier))
+            .await
+            .unwrap_or_else(|_| Err(late()))
+    }
+
+    async fn search(
+        address: &Address,
+        challenge: &Challenge,
+        earlier: Option<&Grant>,
     ) -> Result<Self, Fault> {
         let url = web::checked(&address.url, address.reach)?;
         let reach = address.reach;
@@ -114,7 +126,8 @@ impl SignInServer {
         let issuer = about["authorization_servers"][0]
             .as_str()
             .ok_or_else(|| refused("it does not say where to sign in"))?;
-        let rules = first(&issuer_places(issuer)?, reach, |rules| {
+        let issuer_url = issuer_url(issuer, reach)?;
+        let rules = first(&issuer_places(&issuer_url), reach, |rules| {
             rules["issuer"] == issuer
         })
         .await?;
@@ -146,6 +159,7 @@ impl SignInServer {
             resource: about["resource"].as_str().unwrap_or_default().to_owned(),
             scope,
             issuer: issuer.to_owned(),
+            host: issuer_url.authority().to_owned(),
             page: open(&place("authorization_endpoint")?, reach).await?.1,
             token: place("token_endpoint")?,
             register: place("registration_endpoint").ok(),
@@ -156,6 +170,10 @@ impl SignInServer {
 
     pub fn issuer(&self) -> &str {
         &self.issuer
+    }
+
+    pub fn host(&self) -> &str {
+        &self.host
     }
 
     pub fn scope(&self) -> &BTreeSet<String> {
@@ -354,6 +372,9 @@ impl Grant {
 
     fn with(mut self, status: StatusCode, reply: &Value) -> Result<Self, Fault> {
         let text = |name: &str| reply[name].as_str().map(str::to_owned);
+        if !status.is_success() && reply["error"] == "invalid_client" {
+            return Err(Fault::ClientUnknown);
+        }
         if !status.is_success() {
             return Err(not_given(status, reply));
         }
@@ -383,11 +404,14 @@ fn resource_places(url: &Url) -> Vec<String> {
     }
 }
 
-fn issuer_places(issuer: &str) -> Result<Vec<String>, Fault> {
-    let url = Url::parse(issuer)
-        .ok()
-        .filter(|url| url.has_host() && url.query().is_none() && url.fragment().is_none());
-    let url = url.ok_or_else(|| refused("its sign-in server has no usable address"))?;
+fn issuer_url(issuer: &str, reach: Reach) -> Result<Url, Fault> {
+    if issuer.contains(['?', '#']) {
+        return Err(refused("its sign-in server has no usable address"));
+    }
+    web::checked(issuer, reach)
+}
+
+fn issuer_places(url: &Url) -> Vec<String> {
     let root = format!("{}/.well-known", url.origin().ascii_serialization());
     let path = url.path().trim_end_matches('/');
     let mut places = vec![
@@ -398,7 +422,7 @@ fn issuer_places(issuer: &str) -> Result<Vec<String>, Fault> {
         let own = url.origin().ascii_serialization();
         places.push(format!("{own}{path}/.well-known/openid-configuration"));
     }
-    Ok(places)
+    places
 }
 
 fn covers(resource: &str, url: &Url) -> bool {
@@ -454,9 +478,7 @@ async fn exchange(ask: reqwest::RequestBuilder) -> Result<(StatusCode, Value), F
         let body = web::body(response, MAX_BYTES).await?;
         Ok((status, serde_json::from_slice(&body).unwrap_or_default()))
     };
-    timeout(LIMIT, whole)
-        .await
-        .unwrap_or_else(|_| Err(Fault::Unknown("the sign-in did not answer in time".into())))
+    timeout(LIMIT, whole).await.unwrap_or_else(|_| Err(late()))
 }
 
 fn one(query: &str, name: &str) -> Result<Option<String>, Fault> {
@@ -495,6 +517,10 @@ fn not_given(status: StatusCode, reply: &Value) -> Fault {
         None if status.is_server_error() => Fault::Unknown(status.to_string()),
         None => Fault::Refused(status.to_string()),
     }
+}
+
+fn late() -> Fault {
+    Fault::Unknown("the sign-in did not answer in time".into())
 }
 
 fn refused(why: &str) -> Fault {

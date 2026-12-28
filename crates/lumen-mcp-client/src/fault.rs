@@ -11,6 +11,8 @@ pub enum Fault {
     NotSent(String),
     #[error("the server asks for a sign-in")]
     SignInNeeded(Challenge),
+    #[error("the sign-in server no longer knows this client, so Lumen must register again")]
+    ClientUnknown,
     #[error("the server refused: {0}")]
     Refused(String),
     #[error("it is not known what the server did: {0}")]
