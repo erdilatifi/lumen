@@ -15,18 +15,28 @@ from typing import Any
 from proof import FORCE, WINDOWS, App, healthy, servers, wait_until
 from update_server import Updates
 
-if WINDOWS:
-    from journey_windows import WindowsDesktop as Desktop
-else:
-    from journey_linux import LinuxDesktop as Desktop
-
 PIPELINE = "name: default\nembedder: hash-256\nrerank:\n  model: lexical\nverify:\n  model: lexical\n"
 OWN_SETTINGS = ("LUMEN_LLM_PROVIDER", "LUMEN_PIPELINE", "LUMEN_BACKUP_DIR")
+
+
+def desktop_for(folder: Path, package: Path) -> Any:
+    if package.suffix == ".exe":
+        from journey_windows import WindowsDesktop
+
+        return WindowsDesktop(folder, package)
+    if package.suffix == ".AppImage":
+        from journey_linux import LinuxDesktop
+
+        return LinuxDesktop(folder, package)
+    from journey_by_hand import HandInstalled
+
+    return HandInstalled(folder, package)
 
 
 class Computer:
     def __init__(self, folder: Path, old: Path, new: Path, versions: tuple[str, str], seed: str) -> None:
         self.folder = folder
+        self.old = old
         self.new = new
         self.old_version, self.new_version = versions
         self.data = folder / "data"
@@ -45,15 +55,15 @@ class Computer:
             LUMEN_NO_LLM="true",
             LUMEN_RATE_PER_MINUTE="100000",
         )
-        self.desktop = Desktop(folder, old)
+        self.desktop = desktop_for(folder, old)
         self.updates = Updates(folder / "served", seed, self.desktop.platform, self.desktop.kind)
         self.app: App | None = None
         self.key = self.desktop.lumen("key", "create", "journey", "--groups", "*").strip()
         self.collection = ""
 
-    def start(self) -> None:
+    def start(self, version: str = "") -> None:
         self.app = App(self.desktop.program, self.data)
-        self.serves(self.old_version)
+        self.serves(version or self.old_version)
 
     def stop(self) -> None:
         self.desktop.kill()
@@ -203,6 +213,30 @@ def update_and_return(computer: Computer, count: int, names: list[str]) -> None:
     computer.forget_the_return()
 
 
+def replace_by_hand(computer: Computer, count: int, names: list[str]) -> None:
+    computer.start()
+    names.append(f"old{count}")
+    computer.work(names[-1])
+    before = computer.everything()
+    computer.stop()
+    saved = computer.folder / f"saved{count}"
+    computer.desktop.lumen("backup", str(saved))
+    computer.desktop.install(computer.new)
+    computer.start(computer.new_version)
+    computer.unchanged(before, names, "after the new version was installed")
+    later = f"new{count}"
+    computer.work(later)
+    computer.stop()
+
+    newer = computer.data.rename(computer.folder / f"newer{count}")
+    computer.desktop.install(computer.old)
+    computer.desktop.lumen("restore", str(saved))
+    computer.start()
+    computer.unchanged(before, names, "after the backup was restored")
+    assert not computer.finds(later), "the old version holds work from after its backup"
+    assert f"conversation {later}" in titles(newer / "lumen.db"), "the newer data was not kept"
+
+
 def damaged(computer: Computer, content: bytes) -> Path:
     package = computer.folder / computer.new.name
     package.write_bytes(content)
@@ -258,6 +292,7 @@ def main() -> None:
     parser.add_argument("--seed", required=True)
     parser.add_argument("--updates", type=int, default=0)
     parser.add_argument("--failures", type=int, default=0)
+    parser.add_argument("--by-hand", type=int, default=0)
     options = parser.parse_args()
     assert servers() == 0, "a lumen process already runs on this computer"
     rounds: list[tuple[str, Callable[[Computer, list[str]], None]]] = [
@@ -267,6 +302,10 @@ def main() -> None:
     rounds += [
         (kind, lambda computer, names, kind=kind: failure(computer, kind, names))
         for kind in (FAILURES[count % len(FAILURES)] for count in range(options.failures))
+    ]
+    rounds += [
+        ("replace by hand", lambda computer, names, count=count: replace_by_hand(computer, count, names))
+        for count in range(1, options.by_hand + 1)
     ]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as created:
         folder = Path(created).resolve()
