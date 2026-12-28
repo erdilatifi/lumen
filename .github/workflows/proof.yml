@@ -1,0 +1,30 @@
+name: proof
+on:
+  push:
+    branches: [test/fault-238]
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Both rule tests pass without a fault
+        run: |
+          cargo test -p lumen-server --test starters no_model_reads_files_that_it_may_not_read -- --exact 2>&1 | tee clean1.log
+          cargo test -p lumen-server --test starters a_text_keeps_the_rule_of_the_files_it_was_made_from -- --exact 2>&1 | tee clean2.log
+          grep -q "1 passed" clean1.log && grep -q "1 passed" clean2.log
+      - name: The collection rule is left out of what is read
+        run: |
+          sed -i 's/material.policy = material.policy.strictest(collection.llm_policy);/let _ = collection;/' crates/lumen-server/src/starters.rs
+          ! cargo test -p lumen-server --test starters no_model_reads_files_that_it_may_not_read -- --exact 2>&1 | tee fault1.log
+          grep "test result: FAILED. 0 passed; 1 failed" fault1.log
+          git checkout -q crates/lumen-server/src/starters.rs
+      - name: The rule of the version is left out of a change
+        run: |
+          sed -i 's/let policy = around.strictest(self.rule_of(id, after)?);/let _ = self.rule_of(id, after)?;\n        let policy = around;/' crates/lumen-server/src/starters.rs
+          ! cargo test -p lumen-server --test starters a_text_keeps_the_rule_of_the_files_it_was_made_from -- --exact 2>&1 | tee fault2.log
+          grep "test result: FAILED. 0 passed; 1 failed" fault2.log
