@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
+import { FOLDER_FILES } from "./backend";
 import { backend } from "./backend-context";
-import type { Job, ProjectStatus } from "./types";
+import type { ConnectedFolder, FileState, Job, ProjectStatus } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -29,9 +30,14 @@ export const keys = {
   calibration: (c?: string) => ["calibration", c] as const,
   keys: ["keys"] as const,
   jobs: ["jobs"] as const,
+  folders: (c: string) => ["folders", c] as const,
+  backgroundWork: ["background-work"] as const,
+  folderFiles: (folder: ConnectedFolder, state: FileState) => ["folder-files", folder.id, state, folder.counts[state], folder.last_sync_at] as const,
   prompts: ["prompts"] as const,
   pipelines: ["pipelines"] as const,
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
+  lineage: (answer: string) => ["lineage", answer] as const,
+  answerChanges: ["answer-changes"] as const,
   reviewNext: ["review-next"] as const,
   shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
@@ -126,6 +132,28 @@ export const useJobs = (poll: boolean) =>
     refetchInterval: poll ? (query) => jobsDueIn(query.state.data) : false,
   });
 
+const READING_MS = 1000;
+
+export const useFolders = (c?: string) =>
+  useQuery({
+    queryKey: keys.folders(c ?? ""),
+    queryFn: () => backend().folders(c!),
+    enabled: !!c,
+    refetchInterval: (query) => (query.state.data?.some((f) => f.state === "reading") ? READING_MS : false),
+  });
+
+export const useBackgroundWork = () =>
+  useQuery({ queryKey: keys.backgroundWork, queryFn: () => backend().backgroundWork(), retry: false });
+
+export const useFolderFiles = (folder: ConnectedFolder, state: FileState) =>
+  useInfiniteQuery({
+    queryKey: keys.folderFiles(folder, state),
+    queryFn: ({ pageParam }) => backend().folderFiles(folder.id, state, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (page, pages) => (page.length < FOLDER_FILES ? undefined : pages.length * FOLDER_FILES),
+    placeholderData: keepPreviousData,
+  });
+
 export const usePrompts = () => useQuery({ queryKey: keys.prompts, queryFn: () => backend().prompts() });
 
 export const usePipelines = () => useQuery({ queryKey: keys.pipelines, queryFn: () => backend().pipelines() });
@@ -137,6 +165,17 @@ export const useClaimRefs = (traceId?: string | null) =>
     enabled: !!traceId && backend().mode === "live",
     refetchInterval: (query) => (query.state.data?.length ? false : 1500),
   });
+
+export const useLineage = (answerId?: string | null) =>
+  useQuery({
+    queryKey: keys.lineage(answerId ?? ""),
+    queryFn: () => backend().lineage(answerId!),
+    enabled: !!answerId && backend().mode === "live",
+    staleTime: 0,
+  });
+
+export const useAnswerChanges = () =>
+  useQuery({ queryKey: keys.answerChanges, queryFn: () => backend().answerChanges(), enabled: backend().mode === "live" });
 
 export const useReviewNext = () =>
   useQuery({ queryKey: keys.reviewNext, queryFn: () => backend().reviewNext(), staleTime: Infinity, retry: false });

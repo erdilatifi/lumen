@@ -162,7 +162,7 @@ fn shipped_rules() -> &'static [Shipped] {
             ),
             rule(
                 Kind::Secret,
-                r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)",
+                r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|[\s\S]*)",
                 always,
             ),
             rule(
