@@ -43,7 +43,6 @@ pub fn unseen(c: char) -> bool {
                 | '\u{FFF0}'..='\u{FFF8}'
                 | '\u{1BCA0}'..='\u{1BCA3}'
                 | '\u{1D173}'..='\u{1D17A}'
-                | '\u{E0080}'..='\u{E0FFF}'
         )
 }
 

@@ -10,20 +10,36 @@ const INVISIBLE = [
   [0x2060, 0x2064],
   [0x2066, 0x2069],
   [0xfeff, 0xfeff],
-  [0xe0000, 0xe007f],
+  [0xe0000, 0xe0fff],
+];
+const IDEOGRAPH_SELECTORS = [[0xe0100, 0xe01ef]];
+const FORM_SELECTORS = [[0xfe00, 0xfe0f]];
+const IDEOGRAPHS = [
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xf900, 0xfaff],
+  [0x20000, 0x3fffd],
 ];
 
 const points = (s) => Array.from(s);
 
-const isInvisible = (c) => {
-  const code = c.codePointAt(0);
-  return INVISIBLE.some(([lo, hi]) => code >= lo && code <= hi);
+const within = (ranges, c) => {
+  const code = c?.codePointAt(0) ?? -1;
+  return ranges.some(([lo, hi]) => code >= lo && code <= hi);
+};
+
+const isHidden = (c, before) => {
+  if (within(IDEOGRAPH_SELECTORS, c)) return !within(IDEOGRAPHS, before);
+  if (within(FORM_SELECTORS, c)) return within([...FORM_SELECTORS, ...IDEOGRAPH_SELECTORS], before);
+  return within(INVISIBLE, c);
 };
 
 export function normalize(raw) {
-  return points(raw.split("\r\n").join("\n"))
-    .filter((c) => !isInvisible(c))
-    .join("");
+  const kept = [];
+  for (const c of points(raw.split("\r\n").join("\n"))) {
+    if (!isHidden(c, kept.at(-1))) kept.push(c);
+  }
+  return kept.join("");
 }
 
 export function slice(text, start, end) {

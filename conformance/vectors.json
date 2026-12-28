@@ -50,6 +50,31 @@
    "output": "xy"
   },
   {
+   "name": "ideograph_selectors_in_names_are_kept",
+   "input": "\u845b\udb40\udd00\u57ce\u5e02\u306e\u8fbb\udb40\udd01\u3055\u3093",
+   "output": "\u845b\udb40\udd00\u57ce\u5e02\u306e\u8fbb\udb40\udd01\u3055\u3093"
+  },
+  {
+   "name": "emoji_selectors_are_kept",
+   "input": "\u2764\ufe0f\u200d\ud83d\udd25 1\ufe0f\u20e3 \u260e\ufe0e",
+   "output": "\u2764\ufe0f\u200d\ud83d\udd25 1\ufe0f\u20e3 \u260e\ufe0e"
+  },
+  {
+   "name": "ideograph_selectors_elsewhere_removed",
+   "input": "a\udb40\udd00b\udb40\uddef\ud83d\ude00\udb40\udd58!",
+   "output": "ab\ud83d\ude00!"
+  },
+  {
+   "name": "runs_of_selectors_keep_only_the_first",
+   "input": "\u845b\udb40\udd00\udb40\udd52\ufe01\u57ce\ud83d\ude00\ufe0f\ufe01!",
+   "output": "\u845b\udb40\udd00\u57ce\ud83d\ude00\ufe0f!"
+  },
+  {
+   "name": "other_characters_of_the_tag_plane_removed",
+   "input": "x\udb40\udc80\udb40\uddf0\udb43\udfffy",
+   "output": "xy"
+  },
+  {
    "name": "tabs_are_kept",
    "input": "a\tb",
    "output": "a\tb"
