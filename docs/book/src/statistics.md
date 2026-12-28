@@ -143,12 +143,12 @@ The last point is the hard one. On a large corpus a reviewer cannot establish th
 **Its three states.** A certificate is `valid`, `aged` or `withdrawn`. Every `status`, `check` and `watch` first compares it with the running setup and the collection.
 
 - *The setup changed.* A different checker, checker setting, calibration, search setting, prompt or answer model withdraws it. So does another version of Lumen, because the checker's rules ship with the program.
-- *The corpus changed.* The share of passages that were added, edited or removed since the certificate was issued is added to its bound, and the certificate is `aged`. The bound is the upper limit on the error rate at the certified threshold, and the target is α(1 − m_u). When the bound passes the target, the certificate is withdrawn. The share is taken of the smallest size the corpus was seen to have, and a passage counts as changed for good, even if the edit is taken back.
+- *The corpus changed.* The share of passages that were added, edited or removed since the certificate was issued is added to the bound it was issued with, and the certificate is `aged`. That bound was the upper limit on the error rate at the certified threshold, and the target is α(1 − m_u). When the sum passes the target, the certificate is withdrawn. The share is taken of the smallest size the corpus was seen to have, and a passage counts as changed for good, even if the edit is taken back.
 - *The stream drifted.* Judged claims from later use feed a drift alarm: the monitor with a design horizon at 400 labels, against twice the target. Its chance of a false alarm is at most 5% for either preset. An alarm withdraws the certificate.
 
 A withdrawn certificate stays withdrawn. It certifies nothing, and a new one needs a new name and new judgements. No state changes the threshold, α or the target. A change that is made and taken back between two uses is not seen.
 
-The changed share is a rule for ageing, not a theorem. One new passage can contradict many claims, so a small share does not prove a small rise in the error rate.
+The changed share is a rule for ageing, not a theorem. One new passage can contradict many claims, so a small share does not prove a small rise in the error rate. An `aged` certificate therefore has no proven bound for the corpus as it is now, and `status`, `check` and `watch` say so.
 
 **A judgement has one purpose.** A claim is judged for calibration (the pilot), for the certificate, for evaluation (the drift stream) or for training. A second use is refused, also by another certificate in the same data directory, and so is a claim that someone judged in the review queue. Claims are compared by their words, ignoring case, spacing and the last punctuation mark. A certificate that failed has used its judgements too. The record is kept in the certificate files under `certificates/` in the data directory, so deleting one also deletes that memory.
 
