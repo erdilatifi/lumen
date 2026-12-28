@@ -19,6 +19,7 @@ pub const SCANNED: &str =
 pub const NO_ACCESS: &str = "Lumen is not allowed to open this.";
 pub const SECRET: &str = "It may hold passwords or keys.";
 pub const LINK: &str = "It is a link to a place outside this folder.";
+pub const OTHER_DRIVE: &str = "It is another drive. Connect it as its own folder to read it.";
 pub const SYSTEM: &str = "It belongs to the system of this computer.";
 pub const BROWSER: &str = "It is a browser profile, which holds passwords and history.";
 const OCR_FAILED: &str =
@@ -222,6 +223,17 @@ fn folder_refusal(entry: &DirEntry) -> Option<&'static str> {
     }
 }
 
+#[cfg(unix)]
+fn drive_of(folder: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(folder).ok().map(|m| m.dev())
+}
+
+#[cfg(not(unix))]
+fn drive_of(_: &Path) -> Option<u64> {
+    None
+}
+
 pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
     let root = root.canonicalize()?;
     std::fs::read_dir(&root)?;
@@ -231,6 +243,7 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
     };
     let refused = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = refused.clone();
+    let drive = drive_of(&root);
     let walk = WalkBuilder::new(&root)
         .hidden(false)
         .ignore(false)
@@ -242,13 +255,18 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
             if entry.depth() == 0 || !entry.file_type().is_some_and(|t| t.is_dir()) {
                 return true;
             }
-            if let Some(reason) = folder_refusal(entry) {
-                let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
-                seen.push((entry.path().to_path_buf(), reason));
+            let name = entry.file_name().to_string_lossy();
+            let refusal = folder_refusal(entry);
+            if refusal.is_none() && (name.starts_with('.') || SKIP_DIRS.contains(&name.as_ref())) {
                 return false;
             }
-            let name = entry.file_name().to_string_lossy();
-            !name.starts_with('.') && !SKIP_DIRS.contains(&name.as_ref())
+            let elsewhere = drive_of(entry.path()).is_some_and(|d| Some(d) != drive);
+            let Some(reason) = refusal.or(elsewhere.then_some(OTHER_DRIVE)) else {
+                return true;
+            };
+            let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
+            seen.push((entry.path().to_path_buf(), reason));
+            false
         })
         .build();
     let mut scan = FolderScan::default();
@@ -310,11 +328,17 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         scan.left_out.push(LeftOut { path, reason });
     }
     let refused = std::mem::take(&mut *refused.lock().unwrap_or_else(|e| e.into_inner()));
-    scan.left_out
-        .extend(refused.iter().map(|(path, reason)| LeftOut {
+    for (path, reason) in &refused {
+        let left = LeftOut {
             path: relative(path),
             reason: (*reason).into(),
-        }));
+        };
+        if *reason == OTHER_DRIVE {
+            scan.unreadable_folders.push(left);
+        } else {
+            scan.left_out.push(left);
+        }
+    }
     Ok(scan)
 }
 
@@ -594,6 +618,15 @@ mod tests {
         assert_eq!(place.read("folder/private.md").unwrap_err(), skipped(LINK));
         let file = place.root().join("file.md");
         assert_eq!(hash_file(&place.root(), &file), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_drive_inside_the_folder_is_named_and_not_read() {
+        let scan = scan_folder(Path::new("/dev")).unwrap();
+        let named = |left: &LeftOut| left.path == "shm" && left.reason == OTHER_DRIVE;
+        assert!(scan.unreadable_folders.iter().any(named));
+        assert!(scan.files.iter().all(|f| !f.path.starts_with("shm/")));
     }
 
     #[test]
