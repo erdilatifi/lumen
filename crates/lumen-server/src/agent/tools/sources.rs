@@ -132,12 +132,7 @@ impl ReadSource {
             .document(id)?
             .filter(|document| collections.iter().any(|c| c.id == document.collection_id))
             .ok_or_else(missing)?;
-        let text = store.current_document_text(id)?.ok_or_else(|| {
-            Error::NotFound(
-                "this source: it was removed from the project and is not current".into(),
-            )
-        })?;
-        Ok(start.page(&text))
+        Ok(start.page(&store.document_text(id)?.ok_or_else(missing)?))
     }
 }
 

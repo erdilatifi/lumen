@@ -215,7 +215,7 @@ impl<'a> Run<'a> {
         while let Some(event) = events.next().await {
             let (size, text) = match event? {
                 TurnEvent::Text(text) => (text.len(), Some(text)),
-                TurnEvent::Unseen(size) => (size, None),
+                TurnEvent::Unseen(_) => (0, None),
                 TurnEvent::Done(turn) => return Ok(turn),
             };
             *heard += size;
