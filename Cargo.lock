@@ -2261,6 +2261,7 @@ dependencies = [
  "blake3",
  "fs4",
  "futures",
+ "lumen-actions",
  "lumen-core",
  "lumen-stats",
  "regex",
