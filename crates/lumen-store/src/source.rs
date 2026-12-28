@@ -1772,13 +1772,13 @@ mod tests {
             modified_at: Some(5),
         };
         let found = || f.store.document_sources(HERE, &ids).unwrap();
-        assert_eq!(found(), [known(Trust::Mine)]);
+        assert_eq!(found(), [known(Trust::Others)]);
         let change = SourceChange {
-            trust: Some(Trust::Others),
+            trust: Some(Trust::Mine),
             ..SourceChange::default()
         };
         f.store.update_source(HERE, &f.source.id, &change).unwrap();
-        assert_eq!(found(), [known(Trust::Others)]);
+        assert_eq!(found(), [known(Trust::Mine)]);
         assert_eq!(f.store.document_sources("far", &ids).unwrap(), []);
         f.sync(&[]);
         assert_eq!(found(), []);
