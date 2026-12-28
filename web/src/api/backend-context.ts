@@ -5,6 +5,7 @@ declare const __REPLAY__: boolean;
 declare global {
   interface Window {
     lumenStartSecret?: Promise<string>;
+    lumenChooseFolder?: () => Promise<string | null>;
   }
 }
 

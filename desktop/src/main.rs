@@ -9,6 +9,7 @@ mod instance;
 mod logs;
 mod notices;
 mod pages;
+mod picker;
 mod preferences;
 mod presence;
 mod restarts;
@@ -69,6 +70,7 @@ fn main() {
             let session = Session::default();
             let shown = session.clone();
             let handed = session.clone();
+            let dialogs = app.handle().clone();
             let (desk, woken) = Desk::new(app.handle().clone(), &data_dir, logs.clone());
             app.manage(desk.clone());
             let arguments: Vec<String> = std::env::args_os()
@@ -86,7 +88,12 @@ fn main() {
                 .visible(!in_background)
                 .disable_drag_drop_handler()
                 .initialization_script(session::WAIT_FOR_SECRET)
+                .initialization_script(picker::OFFER)
                 .on_navigation(move |url| {
+                    if picker::asks(url) {
+                        picker::choose(&dialogs, WINDOW, shown.clone());
+                        return false;
+                    }
                     let own = shown.holds(url.as_str());
                     if !own {
                         pages::open_in_browser(url.as_str());
