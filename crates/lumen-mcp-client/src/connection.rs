@@ -12,7 +12,7 @@ use crate::protocol::{
     self, HEADER_MISMATCH, LEGACY, MISSING_CAPABILITY, MODERN, Reply, Request, UNSUPPORTED_VERSION,
 };
 use crate::tool::{ApprovedTool, Listing, Origin, ServerName, header_value};
-use crate::web::{Address, Reach, Web};
+use crate::web::{Address, Web};
 use crate::{Limits, fault::shown};
 
 pub enum Route {
@@ -33,10 +33,7 @@ impl Route {
     fn identity(&self) -> String {
         match self {
             Route::Program(program) => json!({"program": program.argv}),
-            Route::Web(address) => json!({
-                "address": address.url,
-                "this_computer": address.reach == Reach::ThisComputer,
-            }),
+            Route::Web(address) => json!({"address": address.url}),
         }
         .to_string()
     }
