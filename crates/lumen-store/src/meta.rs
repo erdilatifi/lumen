@@ -144,7 +144,7 @@ pub struct Store {
     conns: Vec<Mutex<Connection>>,
     next: AtomicUsize,
     pub(crate) owner: String,
-    host: String,
+    pub(crate) host: String,
     owners: PathBuf,
     _alive: Option<Alive>,
     pub(crate) retention_days: AtomicU32,
@@ -922,6 +922,17 @@ impl Store {
             .query_row("SELECT text FROM documents WHERE id = ?1", [id], |r| {
                 r.get(0)
             })
+            .optional()
+            .map_err(db)
+    }
+
+    pub fn current_document_text(&self, id: &str) -> Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT text FROM documents WHERE id = ?1 AND removed_at IS NULL",
+                [id],
+                |r| r.get(0),
+            )
             .optional()
             .map_err(db)
     }

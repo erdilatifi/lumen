@@ -1,6 +1,7 @@
 mod adapter;
 mod alive;
 mod artefacts;
+mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
@@ -34,6 +35,7 @@ pub use artefacts::{
     LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS,
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
+pub use background::BackgroundJob;
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{
     Connection, ConnectionMethod, ConnectionStatus, ConnectionUpdate, NewConnection, SecretRef,
@@ -43,8 +45,9 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    CheckResult, CheckedBy, EvidenceRole, OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent,
-    VerdictReason, VerdictState,
+    AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
+    OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
+    WaitingClaim, WaitingDocument,
 };
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,

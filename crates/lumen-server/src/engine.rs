@@ -63,6 +63,7 @@ pub struct Engine {
     pub(crate) connecting: Mutex<()>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
+    pub background: crate::background::Signals,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -107,6 +108,7 @@ impl Engine {
             connecting: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
+            background: Default::default(),
         }))
     }
 

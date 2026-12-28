@@ -366,7 +366,19 @@ fn a_text_that_cannot_be_checked_is_hidden_whole() {
 }
 
 #[test]
+fn a_private_key_block_is_hidden_whole_even_when_cut_off() {
+    let complete = "-----BEGIN PGP PRIVATE KEY BLOCK-----\nComment: made up\n\nabc\n=xy12\n-----END PGP PRIVATE KEY BLOCK-----";
+    let cut_off = "-----BEGIN PGP PRIVATE KEY BLOCK-----\nComment: made up\nabc";
+    for key in [complete, cut_off] {
+        assert_eq!(
+            kinds(&format!("Kept. {key}")),
+            [(key.to_string(), Kind::Secret)]
+        );
+    }
+}
+
+#[test]
 fn the_version_names_the_rule_list() {
     assert_eq!(Redactor.version(), RULES_VERSION);
-    assert_eq!(RULES_VERSION, "rules-4");
+    assert_eq!(RULES_VERSION, "rules-5");
 }
