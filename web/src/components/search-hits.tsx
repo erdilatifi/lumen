@@ -22,7 +22,7 @@ function useSettled(value: string) {
 
 function Hit({ value, icon, name, place, text, onSelect }: { value: string; icon: ReactNode; name: string; place: string; text: string; onSelect: () => void }) {
   return (
-    <Command.Item forceMount value={value} onSelect={onSelect} className={item}>
+    <Command.Item value={value} onSelect={onSelect} className={item}>
       {icon}
       <span className="min-w-0 flex-1">
         <span className="flex gap-3">

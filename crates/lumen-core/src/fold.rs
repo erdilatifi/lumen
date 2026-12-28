@@ -103,6 +103,11 @@ pub fn mixes_scripts(text: &str) -> bool {
         .any(|word| word.chars().any(|c| c.is_ascii_alphabetic()) && word.chars().any(borrowed))
 }
 
+pub fn bare(letter: char) -> char {
+    let small = letter.to_lowercase().next().unwrap_or(letter);
+    small.nfd().next().unwrap_or(small)
+}
+
 pub fn plain(text: &str) -> String {
     let text = MARKUP.replace_all(text, |found: &regex::Captures| {
         let entity = found.name("decimal").map(|d| d.as_str().parse::<u32>());

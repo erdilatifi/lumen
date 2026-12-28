@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use futures::StreamExt;
+use lumen_core::fold::bare;
 use lumen_core::text::words;
 use lumen_core::types::Hit;
 use lumen_core::{Error, Result};
@@ -57,24 +58,15 @@ struct Passages {
 }
 
 pub fn excerpt(text: &str, query: &str) -> String {
-    let wanted: Vec<String> = words(query).collect();
+    let wanted: Vec<Vec<char>> = words(query)
+        .map(|word| word.chars().map(bare).collect())
+        .collect();
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let chars: Vec<char> = line.chars().collect();
-    let lower: Vec<char> = chars
-        .iter()
-        .map(|c| c.to_lowercase().next().unwrap_or(*c))
-        .collect();
-    let at = (0..lower.len())
-        .filter(|i| *i == 0 || !lower[i - 1].is_alphanumeric())
-        .find(|i| {
-            wanted.iter().any(|w| {
-                lower[*i..]
-                    .iter()
-                    .copied()
-                    .take(w.chars().count())
-                    .eq(w.chars())
-            })
-        })
+    let letters: Vec<char> = chars.iter().copied().map(bare).collect();
+    let at = (0..letters.len())
+        .filter(|i| *i == 0 || !letters[i - 1].is_alphanumeric())
+        .find(|i| wanted.iter().any(|word| letters[*i..].starts_with(word)))
         .unwrap_or(0);
     let start = match at.saturating_sub(LEAD_CHARS) {
         0 => 0,
@@ -261,5 +253,14 @@ mod tests {
         assert!(!excerpt("unfound found", "found").starts_with('…'));
         assert_eq!(excerpt("Über ÄPFEL 🍎", "äpfel"), "Über ÄPFEL 🍎");
         assert_eq!(excerpt("", "x"), "");
+    }
+
+    #[test]
+    fn an_excerpt_finds_a_word_written_with_or_without_accents() {
+        let filler = "filler ".repeat(40);
+        for (written, asked) in [("Über", "uber"), ("cafe", "Café"), ("kërkim", "kerkim")] {
+            let shown = excerpt(&format!("{filler}{written} here"), asked);
+            assert!(shown.ends_with(&format!("{written} here")), "{shown}");
+        }
     }
 }
