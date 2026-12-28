@@ -1035,9 +1035,13 @@ async fn a_collection_that_cannot_be_searched_is_named_and_the_others_answer() {
         ]
     );
 
+    rig.prompts.lock().unwrap().clear();
     let events = rig.ask("What is the capital of Mongolia?", None).await;
     assert_eq!(basis(&events), Some(AnswerBasis::Model), "{events:?}");
     assert_eq!(unsearched(&events), ["Old files"]);
+    let prompts = format!("{:?}", rig.prompts.lock().unwrap());
+    assert!(prompts.contains("regatta"), "{prompts}");
+    assert!(!prompts.contains("Old files"), "{prompts}");
     assert!(rig.messages().pop().unwrap().parts.contains(&named));
 
     rows.execute(no_search, [""]).unwrap();
