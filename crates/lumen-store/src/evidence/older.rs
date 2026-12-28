@@ -1,10 +1,11 @@
 use std::ops::ControlFlow;
 
 use lumen_core::Result;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 
 use super::links::{LinkedClaim, find_places, link_claims};
-use crate::meta::{Store, collect, db};
+use crate::learning::{CLAIM_SQL, ClaimRecord, claim_row};
+use crate::meta::{Store, collect, db, readable};
 
 pub const OLDER_ANSWERS: usize = 1_000;
 const IN_ONE_WRITE: usize = 20;
@@ -40,17 +41,16 @@ impl Store {
     }
 
     fn older_answer(&self, id: &str) -> Result<Vec<LinkedClaim>> {
-        let claims = self.claims_for_trace(id)?;
+        let claims = self.readable_claims(id)?;
         if claims.is_empty() {
             return Ok(Vec::new());
         }
         let conn = self.read();
-        let shown: Option<String> = conn
-            .query_row("SELECT claims FROM traces WHERE id = ?1", [id], |r| {
-                r.get(0)
-            })
-            .optional()
-            .map_err(db)?;
+        let shown: Option<String> = readable(conn.query_row(
+            "SELECT claims FROM traces WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        ))?;
         let Some(shown) = shown else {
             return Ok(Vec::new());
         };
@@ -61,6 +61,19 @@ impl Store {
                 Ok(Vec::new())
             }
         }
+    }
+
+    fn readable_claims(&self, answer: &str) -> Result<Vec<ClaimRecord>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{CLAIM_SQL} WHERE trace_id = ?1 ORDER BY sentence_index"
+            ))
+            .map_err(db)?;
+        stmt.query_map([answer], claim_row)
+            .map_err(db)?
+            .filter_map(|row| readable(row).transpose())
+            .collect()
     }
 
     fn link_group(&self, claims: &[LinkedClaim], last: &str) -> Result<()> {
