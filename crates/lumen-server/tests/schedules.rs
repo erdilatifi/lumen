@@ -7,7 +7,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::config::ConsolidationConfig;
 use lumen_server::{Engine, ServerConfig};
-use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewSchedule, Repeats, Role};
+use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewSchedule, Repeats, Role, Schedule};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -62,15 +62,39 @@ fn engine(dir: &Path) -> Arc<Engine> {
     .unwrap()
 }
 
-fn key(engine: &Engine) -> String {
+fn key_for(engine: &Engine, group: &str, role: Role) -> String {
     let key = lumen_server::api::guard::generate_key();
     let hash = lumen_server::api::guard::hash_key(&key);
-    let groups = ["*".to_string()];
+    let groups = [group.to_string()];
     engine
         .store
-        .insert_api_key("editor", &key[..12], &hash, &groups, Some(Role::Editor))
+        .insert_api_key(group, &key[..12], &hash, &groups, Some(role))
         .unwrap();
     key
+}
+
+fn key(engine: &Engine) -> String {
+    key_for(engine, "*", Role::Editor)
+}
+
+fn saved(engine: &Engine) -> Schedule {
+    let task = NewSchedule {
+        instruction: "Sum up the week".into(),
+        provider: "local".into(),
+        repeats: Repeats::Daily,
+        time_zone: "UTC".into(),
+        starts_at: 0,
+        max_minutes: 5,
+        max_steps: 10,
+    };
+    let added = engine
+        .store
+        .add_schedule(LOCAL_WORKSPACE, DEFAULT_PROJECT, &task, "owner")
+        .unwrap();
+    engine
+        .store
+        .enable_schedule(LOCAL_WORKSPACE, &added.id, i64::MAX)
+        .unwrap()
 }
 
 async fn call(
@@ -79,8 +103,18 @@ async fn call(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, String) {
+    send(engine, "POST", key, uri, body).await
+}
+
+async fn send(
+    engine: &Arc<Engine>,
+    method: &str,
+    key: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, String) {
     let mut request = Request::builder()
-        .method("POST")
+        .method(method)
         .uri(uri)
         .header("content-type", "application/json");
     if !key.is_empty() {
@@ -170,4 +204,58 @@ async fn a_hosted_model_is_refused_when_a_task_is_switched_on() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{told}");
     let after = engine.store.schedule(LOCAL_WORKSPACE, &added.id).unwrap();
     assert!(!after.enabled);
+}
+
+fn changes(id: &str) -> [(&'static str, String, Option<Value>); 4] {
+    [
+        ("POST", collection(), Some(asked_for("local"))),
+        ("POST", format!("/v1/schedules/{id}/enable"), None),
+        ("POST", format!("/v1/schedules/{id}/disable"), None),
+        ("DELETE", format!("/v1/schedules/{id}"), None),
+    ]
+}
+
+async fn refused_everywhere(engine: &Arc<Engine>, key: &str, expected: StatusCode) {
+    let task = saved(engine);
+    for (method, uri, body) in changes(&task.id) {
+        let (status, told) = send(engine, method, key, &uri, body).await;
+        assert_eq!(status, expected, "{method} {uri}: {told}");
+    }
+    let schedules = engine
+        .store
+        .schedules(LOCAL_WORKSPACE, DEFAULT_PROJECT)
+        .unwrap();
+    assert_eq!(schedules, vec![task]);
+}
+
+#[tokio::test]
+async fn a_reader_changes_no_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let reader = key_for(&engine, "*", Role::Reader);
+    refused_everywhere(&engine, &reader, StatusCode::FORBIDDEN).await;
+}
+
+#[tokio::test]
+async fn a_key_of_someone_else_finds_no_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let other = key_for(&engine, "other", Role::Editor);
+    refused_everywhere(&engine, &other, StatusCode::NOT_FOUND).await;
+}
+
+#[tokio::test]
+async fn a_caller_without_proof_switches_off_and_deletes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let task = saved(&engine);
+    for (method, uri) in [
+        ("POST", format!("/v1/schedules/{}/disable", task.id)),
+        ("DELETE", format!("/v1/schedules/{}", task.id)),
+    ] {
+        let (status, told) = send(&engine, method, "", &uri, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}: {told}");
+    }
+    let after = engine.store.schedule(LOCAL_WORKSPACE, &task.id).unwrap();
+    assert_eq!(after, task);
 }

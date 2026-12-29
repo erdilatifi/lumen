@@ -8,8 +8,8 @@ use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use lumen_llm::Message;
 use lumen_store::{
-    LOCAL_WORKSPACE, MadeBy, NewOutput, NewSchedule, NewVersion, OutputKind, Repeats, Role,
-    Schedule,
+    LOCAL_WORKSPACE, MadeBy, NewOutput, NewSchedule, NewVersion, OutputCheck, OutputKind, Repeats,
+    Role, Schedule,
 };
 use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
@@ -104,7 +104,7 @@ pub fn spawn(engine: Arc<Engine>) {
         ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             ticks.tick().await;
-            let looked = run_due(&engine, now_ms(), |due| Connected {
+            let looked = run_due(&engine, now_ms, |due| Connected {
                 client: &engine.llm,
                 provider: due.task.provider.clone(),
                 model: None,
@@ -119,26 +119,47 @@ pub fn spawn(engine: Arc<Engine>) {
 
 async fn run_due<M: Model>(
     engine: &Arc<Engine>,
-    now: i64,
+    clock: impl Fn() -> i64,
     model: impl Fn(&Schedule) -> M,
 ) -> Result<()> {
-    for due in engine.store.due_schedules(LOCAL_WORKSPACE, now)? {
-        let next = following(&due.task, now)?;
-        if !engine
-            .store
-            .claim_schedule(LOCAL_WORKSPACE, &due, next, now)?
-        {
-            continue;
+    for due in engine.store.due_schedules(LOCAL_WORKSPACE, clock())? {
+        if let Err(error) = run_one(engine, &due, clock(), &model).await {
+            tracing::warn!(%error, schedule = %due.id, "a scheduled task was not run");
         }
-        let note = match run(engine, &model(&due), &due, now).await {
-            Ok(note) => note,
-            Err(error) => error.to_string(),
-        };
-        engine
-            .store
-            .finish_schedule(LOCAL_WORKSPACE, &due.id, &note)?;
     }
     Ok(())
+}
+
+async fn run_one<M: Model>(
+    engine: &Arc<Engine>,
+    due: &Schedule,
+    now: i64,
+    model: &impl Fn(&Schedule) -> M,
+) -> Result<()> {
+    let next = match following(&due.task, now) {
+        Ok(next) => next,
+        Err(error) => return switch_off(engine, due, &error),
+    };
+    if !engine
+        .store
+        .claim_schedule(LOCAL_WORKSPACE, due, next, now)?
+    {
+        return Ok(());
+    }
+    let note = match run(engine, &model(due), due, now).await {
+        Ok(note) => note,
+        Err(error) => error.to_string(),
+    };
+    engine
+        .store
+        .finish_schedule(LOCAL_WORKSPACE, &due.id, &note)
+}
+
+fn switch_off(engine: &Engine, due: &Schedule, why: &Error) -> Result<()> {
+    engine.store.disable_schedule(LOCAL_WORKSPACE, &due.id)?;
+    engine
+        .store
+        .finish_schedule(LOCAL_WORKSPACE, &due.id, &why.to_string())
 }
 
 fn maker(engine: &Engine, created_by: &str) -> Result<Caller> {
@@ -148,7 +169,8 @@ fn maker(engine: &Engine, created_by: &str) -> Result<Caller> {
             groups: Vec::new(),
             role: Role::Reader,
         },
-        None => Caller::Owner,
+        None if created_by == Caller::Owner.principal() => Caller::Owner,
+        None => return Err(Error::Forbidden("nobody known made this task".into())),
     };
     let caller = engine
         .current(&caller)
@@ -157,9 +179,15 @@ fn maker(engine: &Engine, created_by: &str) -> Result<Caller> {
     Ok(caller)
 }
 
-async fn run(engine: &Arc<Engine>, model: &dyn Model, due: &Schedule, now: i64) -> Result<String> {
+fn allowed(engine: &Engine, due: &Schedule) -> Result<Caller> {
     let caller = maker(engine, &due.created_by)?;
-    engine.readable_project(&caller, &due.project_id)?;
+    engine.writable_project(&caller, &due.project_id)?;
+    engine.store.schedule(LOCAL_WORKSPACE, &due.id)?;
+    Ok(caller)
+}
+
+async fn run(engine: &Arc<Engine>, model: &dyn Model, due: &Schedule, now: i64) -> Result<String> {
+    let caller = allowed(engine, due)?;
     on_this_computer(engine, &due.task.provider)?;
     let scope = Scope {
         engine: engine.clone(),
@@ -212,9 +240,12 @@ async fn run(engine: &Arc<Engine>, model: &dyn Model, due: &Schedule, now: i64) 
             content: text.to_owned(),
             made_by: MadeBy::Model,
             message_id: None,
+            checked: OutputCheck::NotChecked,
+            llm_policy: Some(LlmPolicy::LocalOnly),
             after: None,
         },
     };
+    allowed(engine, due)?;
     engine
         .store
         .create_output(LOCAL_WORKSPACE, &output, &due.created_by)?;

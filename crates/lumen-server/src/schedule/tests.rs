@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
 use futures::StreamExt;
 use futures::future::BoxFuture;
@@ -7,7 +7,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_llm::{
     ChatRequest, Content, ProviderConfig, ProviderKind, Tools, Turn, TurnEvent, TurnStream, Usage,
 };
-use lumen_store::{NewProject, ProjectChange, ProjectStatus};
+use lumen_store::{NewProject, Output, ProjectChange, ProjectStatus};
 
 use super::*;
 use crate::config::{ConsolidationConfig, ServerConfig};
@@ -15,11 +15,13 @@ use crate::config::{ConsolidationConfig, ServerConfig};
 struct Says<'a> {
     text: &'a str,
     asked: &'a AtomicUsize,
+    meanwhile: &'a (dyn Fn() + Send + Sync),
 }
 
 impl Model for Says<'_> {
     fn turn<'a>(&'a self, _: ChatRequest, _: &'a Tools) -> BoxFuture<'a, Result<TurnStream>> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        (self.meanwhile)();
         let turn = Turn {
             message: Message {
                 role: "assistant".into(),
@@ -177,10 +179,15 @@ async fn a_due_task_saves_one_draft_and_is_not_run_twice() {
     let (project, due) = scheduled(&engine, now - 5 * DAY_MS);
     let asked = AtomicUsize::new(0);
     for _ in 0..2 {
-        run_due(&engine, now, |_| Says {
-            text: "Nothing changed.",
-            asked: &asked,
-        })
+        run_due(
+            &engine,
+            || now,
+            |_| Says {
+                text: "Nothing changed.",
+                asked: &asked,
+                meanwhile: &|| {},
+            },
+        )
         .await
         .unwrap();
     }
@@ -191,6 +198,11 @@ async fn a_due_task_saves_one_draft_and_is_not_run_twice() {
         .unwrap();
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].title, "Sum up the week");
+    let versions = engine
+        .store
+        .output_versions(LOCAL_WORKSPACE, &drafts[0].id)
+        .unwrap();
+    assert_eq!(versions[0].llm_policy, LlmPolicy::LocalOnly);
     let after = engine.store.schedule(LOCAL_WORKSPACE, &due.id).unwrap();
     assert_eq!(after.last_note, "a draft is saved");
     assert!(after.next_run_at.unwrap() > now);
@@ -211,10 +223,15 @@ async fn a_task_of_an_archived_project_does_not_run() {
         .update_project(LOCAL_WORKSPACE, &project, &archived)
         .unwrap();
     let asked = AtomicUsize::new(0);
-    run_due(&engine, now, |_| Says {
-        text: "x",
-        asked: &asked,
-    })
+    run_due(
+        &engine,
+        || now,
+        |_| Says {
+            text: "x",
+            asked: &asked,
+            meanwhile: &|| {},
+        },
+    )
     .await
     .unwrap();
     assert_eq!(asked.load(Ordering::SeqCst), 0);
@@ -239,13 +256,158 @@ async fn a_due_task_for_a_model_elsewhere_asks_nothing() {
         .enable_schedule(LOCAL_WORKSPACE, &added.id, now)
         .unwrap();
     let asked = AtomicUsize::new(0);
-    run_due(&engine, now, |_| Says {
-        text: "x",
-        asked: &asked,
-    })
+    run_due(
+        &engine,
+        || now,
+        |_| Says {
+            text: "x",
+            asked: &asked,
+            meanwhile: &|| {},
+        },
+    )
     .await
     .unwrap();
     assert_eq!(asked.load(Ordering::SeqCst), 1);
     let after = engine.store.schedule(LOCAL_WORKSPACE, &added.id).unwrap();
     assert!(after.last_note.contains("on this computer"));
+}
+
+const HOUR_MS: i64 = 60 * 60 * 1_000;
+
+fn added(engine: &Engine, project: &str, task: &NewSchedule, by: &str, next: i64) -> Schedule {
+    let added = engine
+        .store
+        .add_schedule(LOCAL_WORKSPACE, project, task, by)
+        .unwrap();
+    engine
+        .store
+        .enable_schedule(LOCAL_WORKSPACE, &added.id, next)
+        .unwrap()
+}
+
+fn drafts(engine: &Engine, project: &str) -> Vec<Output> {
+    engine
+        .store
+        .outputs(LOCAL_WORKSPACE, project, None)
+        .unwrap()
+}
+
+async fn run_now(engine: &Arc<Engine>, meanwhile: &(dyn Fn() + Send + Sync)) -> usize {
+    let asked = AtomicUsize::new(0);
+    run_due(engine, now_ms, |_| Says {
+        text: "x",
+        asked: &asked,
+        meanwhile,
+    })
+    .await
+    .unwrap();
+    asked.load(Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn a_task_claimed_after_a_long_one_is_claimed_at_the_later_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let start = now_ms();
+    let (project, _) = scheduled(&engine, start - DAY_MS);
+    let second = added(&engine, &project, &daily("UTC", start), "owner", start);
+    let clock = AtomicI64::new(start);
+    let asked = AtomicUsize::new(0);
+    run_due(
+        &engine,
+        || clock.load(Ordering::SeqCst),
+        |_| Says {
+            text: "x",
+            asked: &asked,
+            meanwhile: &|| {
+                clock.fetch_add(HOUR_MS, Ordering::SeqCst);
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let after = engine.store.schedule(LOCAL_WORKSPACE, &second.id).unwrap();
+    assert_eq!(after.last_run_at, Some(start + HOUR_MS));
+}
+
+#[tokio::test]
+async fn a_task_made_by_nobody_known_does_not_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let now = now_ms();
+    let (project, first) = scheduled(&engine, now - DAY_MS);
+    engine
+        .store
+        .disable_schedule(LOCAL_WORKSPACE, &first.id)
+        .unwrap();
+    let task = added(&engine, &project, &daily("UTC", now), "ann", now);
+    assert_eq!(run_now(&engine, &|| {}).await, 0);
+    assert!(drafts(&engine, &project).is_empty());
+    let after = engine.store.schedule(LOCAL_WORKSPACE, &task.id).unwrap();
+    assert!(after.last_note.contains("nobody known"));
+}
+
+#[tokio::test]
+async fn a_key_revoked_during_the_run_leaves_no_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let now = now_ms();
+    let (project, first) = scheduled(&engine, now - DAY_MS);
+    engine
+        .store
+        .disable_schedule(LOCAL_WORKSPACE, &first.id)
+        .unwrap();
+    let everything = ["*".to_string()];
+    engine
+        .store
+        .insert_api_key("k", "lk_test", "hash", &everything, Some(Role::Editor))
+        .unwrap();
+    let key = engine.store.api_keys().unwrap()[0].id.clone();
+    added(
+        &engine,
+        &project,
+        &daily("UTC", now),
+        &format!("key:{key}"),
+        now,
+    );
+    let revoke = || {
+        engine.store.revoke_api_key(&key).unwrap();
+    };
+    assert_eq!(run_now(&engine, &revoke).await, 1);
+    assert!(drafts(&engine, &project).is_empty());
+}
+
+#[tokio::test]
+async fn a_task_deleted_during_the_run_leaves_no_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let (project, due) = scheduled(&engine, now_ms() - DAY_MS);
+    let delete = || {
+        engine
+            .store
+            .delete_schedule(LOCAL_WORKSPACE, &due.id)
+            .unwrap();
+    };
+    assert_eq!(run_now(&engine, &delete).await, 1);
+    assert!(drafts(&engine, &project).is_empty());
+}
+
+#[tokio::test]
+async fn a_task_without_a_next_time_is_switched_off_and_the_others_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let now = now_ms();
+    let (project, _) = scheduled(&engine, now - DAY_MS);
+    let lost = added(
+        &engine,
+        &project,
+        &daily("Nowhere/Town", now),
+        "owner",
+        now - 2 * DAY_MS,
+    );
+    assert_eq!(run_now(&engine, &|| {}).await, 1);
+    assert_eq!(drafts(&engine, &project).len(), 1);
+    let after = engine.store.schedule(LOCAL_WORKSPACE, &lost.id).unwrap();
+    assert!(!after.enabled);
+    assert!(after.last_note.contains("unknown time zone"));
 }
