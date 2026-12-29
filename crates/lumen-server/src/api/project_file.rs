@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_core::config::PipelineConfig;
 use lumen_store::{LOCAL_WORKSPACE, ProjectFile};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -63,18 +64,10 @@ pub async fn import_project(
             .map_err(blocking_failed)??;
     let mut jobs = Vec::new();
     for collection_id in imported.collections {
-        let collection = e.readable(&caller, &collection_id)?;
-        let loaded = e.stored_documents(&collection_id)?;
-        if loaded.total == 0 {
-            continue;
-        }
-        let started = e.start_ingest(collection, pipeline.clone(), None, |_| {
-            std::future::ready(Ok(loaded))
-        });
-        match started {
-            Ok((job, _)) => jobs.push(job.id),
+        match index_import(&e, &collection_id, &pipeline) {
+            Ok(job) => jobs.extend(job),
             Err(error) => {
-                tracing::warn!(%collection_id, %error, "indexing of an import did not start")
+                tracing::warn!(%collection_id, %error, "an import is indexed at the next start")
             }
         }
     }
@@ -85,4 +78,22 @@ pub async fn import_project(
             jobs,
         }),
     ))
+}
+
+fn index_import(
+    e: &Arc<Engine>,
+    collection_id: &str,
+    pipeline: &PipelineConfig,
+) -> lumen_core::Result<Option<String>> {
+    let Some(collection) = e.store.collection(collection_id)? else {
+        return Ok(None);
+    };
+    let loaded = e.stored_documents(collection_id)?;
+    if loaded.total == 0 {
+        return Ok(None);
+    }
+    let (job, _) = e.start_ingest(collection, pipeline.clone(), None, |_| {
+        std::future::ready(Ok(loaded))
+    })?;
+    Ok(Some(job.id))
 }
