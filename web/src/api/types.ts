@@ -47,6 +47,7 @@ export type AppEvent = Schemas["AppEvent"];
 export type AnswerChanges = Schemas["AnswerChanges"];
 export type ActionView = Schemas["ActionView"];
 export type QuestionView = Schemas["QuestionView"];
+export type Shown = Schemas["Shown"];
 export type AnswerChoice = Schemas["AnswerChoice"];
 export type UndoOutcome = Schemas["UndoOutcome"];
 export type AnswerLineage = Schemas["AnswerLineage"];

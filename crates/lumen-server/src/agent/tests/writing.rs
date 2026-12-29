@@ -391,8 +391,8 @@ async fn an_undo_shows_what_the_person_changed_since_and_asks() {
             else {
                 panic!("the change of the person was not shown");
             };
-            assert_eq!(now.as_deref(), Some(theirs));
-            assert_eq!(saved.as_deref(), change.before);
+            assert_eq!(now.as_deref(), Some(theirs.as_bytes()));
+            assert_eq!(saved.as_deref(), change.before.map(str::as_bytes));
             assert_eq!(desk.text(change.path).as_deref(), Some(theirs));
             seen = Some(state);
         }

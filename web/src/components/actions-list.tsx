@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useActions, useAnswerAction, useUndoAction } from "@/api/queries";
-import type { ActionView, AnswerChoice, QuestionView } from "@/api/types";
+import type { ActionView, AnswerChoice, QuestionView, Shown } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { timeAgo } from "@/lib/utils";
-import { visible } from "@/lib/visible";
+import { lineEndings, visible } from "@/lib/visible";
 
 const ANSWER_LABEL: Record<AnswerChoice, string> = {
   no: "No",
@@ -35,14 +35,34 @@ function Exact({ text }: { text: string }) {
   );
 }
 
-function Content({ label, text }: { label: string; text: string }) {
+function Content({ label, text }: { label: string; text: string | Shown }) {
+  const shown: Shown = typeof text === "string" ? { kind: "text", text } : text;
   return (
     <figure className="min-w-0 flex-1 basis-60">
       <figcaption className="label-mono mb-1 text-muted">{label}</figcaption>
-      <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto whitespace-pre-wrap break-all border border-line p-2 text-xs">
-        <Exact text={text} />
-      </pre>
+      {shown.kind === "text" ? (
+        <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto whitespace-pre-wrap break-all border border-line p-2 text-xs">
+          <Exact text={shown.text} />
+        </pre>
+      ) : (
+        <p aria-label={label} className="break-all border border-unsupported p-2 text-xs">
+          Not text: {shown.size} bytes, SHA-256 {shown.sha256}
+        </p>
+      )}
     </figure>
+  );
+}
+
+const textOf = (shown: Shown | null | undefined) => (shown?.kind === "text" ? shown.text : null);
+
+function EndingsNote({ labels, before, after }: { labels: [string, string]; before: string | null; after: string | null }) {
+  const was = lineEndings(before ?? "");
+  const will = lineEndings(after ?? "");
+  if (!was || !will || was === will) return null;
+  return (
+    <p className="text-xs text-unsupported">
+      Line endings differ. {labels[0]}: {was}. {labels[1]}: {will}.
+    </p>
   );
 }
 
@@ -62,6 +82,7 @@ function Question({ id, question }: { id: string; question: QuestionView }) {
           <Content label="Exact content" text={question.content} />
         )}
       </div>
+      <EndingsNote labels={["Now", "After"]} before={question.before ?? null} after={question.after ?? null} />
       {question.expired && <p className="text-xs text-unsupported">This question has expired. Only No can be given.</p>}
       <div className="flex flex-wrap gap-2">
         {question.answers.map((choice) => (
@@ -100,6 +121,7 @@ function UndoControls({ id }: { id: string }) {
             <Content label="There now" text={told.now ?? "(no file)"} />
             <Content label="Would be restored" text={told.saved ?? "(no file)"} />
           </div>
+          <EndingsNote labels={["There now", "Would be restored"]} before={textOf(told.now)} after={textOf(told.saved)} />
           <div className="flex gap-2">
             <Button size="sm" variant="danger" disabled={undo.isPending} onClick={() => run(told.state)}>
               Undo anyway
@@ -134,7 +156,11 @@ function Item({ action }: { action: ActionView }) {
         <Badge tone={action.state === "waiting" ? "partial" : action.state === "done" ? "supported" : "neutral"}>{action.state}</Badge>
         <span className="font-mono text-[11px] text-faint">{timeAgo(action.created_at)}</span>
       </div>
-      {action.note && <p className="text-xs text-muted">{action.note}</p>}
+      {action.note && (
+        <p className="whitespace-pre-wrap break-all text-xs text-muted">
+          <Exact text={action.note} />
+        </p>
+      )}
       {action.question && <Question id={action.id} question={action.question} />}
       {action.can_undo && <UndoControls id={action.id} />}
     </li>

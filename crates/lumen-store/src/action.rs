@@ -347,7 +347,10 @@ impl Store {
         let mut stmt = conn
             .prepare(&format!(
                 "{ACTION_SQL} AND project_id = ?2 AND (?3 IS NULL OR created_by = ?3)
-                 ORDER BY rowid DESC LIMIT ?4"
+                 AND (state = 'waiting' OR rowid IN (SELECT rowid FROM actions
+                     WHERE workspace_id = ?1 AND project_id = ?2 AND (?3 IS NULL OR created_by = ?3)
+                     AND state <> 'waiting' ORDER BY rowid DESC LIMIT ?4))
+                 ORDER BY state <> 'waiting', rowid DESC"
             ))
             .map_err(db)?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
@@ -743,8 +746,15 @@ mod tests {
                 .map(|record| record.id)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(None, 10), [other.clone(), second.clone(), first]);
-        assert_eq!(ids(None, 2), [other.clone(), second]);
+        assert_eq!(
+            ids(None, 10),
+            [other.clone(), second.clone(), first.clone()]
+        );
+        assert_eq!(ids(None, 2), [other.clone(), second.clone()]);
+        assert_eq!(ids(Some("key:1"), 10), [other.clone()]);
+        s.advance_action(HERE, &first, Waiting, None, "").unwrap();
+        assert_eq!(ids(None, 1), [first.clone(), other.clone()]);
+        assert_eq!(ids(None, 0), [first]);
         assert_eq!(ids(Some("key:1"), 10), [other]);
         let unknown = s.actions_of_project(HERE, "none", None, 10);
         assert!(matches!(unknown, Err(Error::NotFound(_))));

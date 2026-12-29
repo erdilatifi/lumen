@@ -7,6 +7,7 @@ use lumen_actions::AskedBecause;
 use lumen_core::{Error, now_ms};
 use lumen_store::{ActionRecord, ActionState, LOCAL_WORKSPACE};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
@@ -79,9 +80,28 @@ impl From<AskedBecause> for WhyAsked {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Shown {
+    Text { text: String },
+    Bytes { size: usize, sha256: String },
+}
+
+impl From<&[u8]> for Shown {
+    fn from(bytes: &[u8]) -> Self {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => Self::Text { text: text.into() },
+            Err(_) => Self::Bytes {
+                size: bytes.len(),
+                sha256: hex::encode(Sha256::digest(bytes)),
+            },
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct QuestionView {
-    pub content: String,
+    pub content: Shown,
     pub before: Option<String>,
     pub after: Option<String>,
     pub reason: WhyAsked,
@@ -96,7 +116,7 @@ impl From<Pending> for QuestionView {
             .preview
             .map_or((None, None), |preview| (preview.before, preview.after));
         Self {
-            content: String::from_utf8_lossy(pending.action.content()).into_owned(),
+            content: pending.action.content().into(),
             before,
             after,
             reason: pending.reason.into(),
@@ -141,8 +161,8 @@ pub enum UndoOutcome {
     },
     ChangedSince {
         state: String,
-        now: Option<String>,
-        saved: Option<String>,
+        now: Option<Shown>,
+        saved: Option<Shown>,
     },
 }
 
@@ -188,7 +208,7 @@ fn writable_action(e: &Engine, caller: &Caller, id: &str) -> ApiResult<ActionRec
 
 #[utoipa::path(get, path = "/v1/actions",
     params(("project_id" = Option<String>, Query, description = "every project this caller may use when left out")),
-    responses((status = 200, description = "the newest actions this caller may see, newest first", body = Vec<ActionView>),
+    responses((status = 200, description = "every open question this caller may see, then the newest other actions", body = Vec<ActionView>),
         (status = 404, description = "no project this caller may use", body = Problem)))]
 pub async fn list_actions(
     State(e): S,
@@ -209,8 +229,10 @@ pub async fn list_actions(
             LISTED_ACTIONS,
         )?);
     }
-    records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
-    records.truncate(LISTED_ACTIONS);
+    let waiting = |record: &ActionRecord| record.state == ActionState::Waiting;
+    records.sort_by_key(|record| (!waiting(record), std::cmp::Reverse(record.created_at)));
+    let open = records.iter().filter(|record| waiting(record)).count();
+    records.truncate(open + LISTED_ACTIONS);
     let views = records
         .into_iter()
         .map(|record| view(&e, &caller, record))
@@ -261,6 +283,30 @@ pub async fn undo_action(
         Undo::Ended(record) => UndoOutcome::Ended {
             action: Box::new(view(&e, &caller, *record)?),
         },
-        Undo::ChangedSince { state, now, saved } => UndoOutcome::ChangedSince { state, now, saved },
+        Undo::ChangedSince { state, now, saved } => UndoOutcome::ChangedSince {
+            state,
+            now: now.as_deref().map(Shown::from),
+            saved: saved.as_deref().map(Shown::from),
+        },
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_that_is_not_text_is_never_shown_as_text() {
+        let text = Shown::from("caf\u{e9}".as_bytes());
+        assert_eq!(
+            text,
+            Shown::Text {
+                text: "caf\u{e9}".into()
+            }
+        );
+        let Shown::Bytes { size, sha256 } = Shown::from(&[b'a', 0xff][..]) else {
+            panic!("bytes were shown as text");
+        };
+        assert_eq!((size, sha256.len()), (2, 64));
+    }
 }

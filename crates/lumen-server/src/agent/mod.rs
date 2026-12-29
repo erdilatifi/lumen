@@ -59,8 +59,8 @@ pub enum Undo {
     Ended(Box<ActionRecord>),
     ChangedSince {
         state: String,
-        now: Option<String>,
-        saved: Option<String>,
+        now: Option<Vec<u8>>,
+        saved: Option<Vec<u8>>,
     },
 }
 
@@ -191,8 +191,8 @@ impl Agent {
         if now_hash != change.after && seen != Some(state) {
             return Ok(Undo::ChangedSince {
                 state: state.to_owned(),
-                now: now.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-                saved: saved.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                now,
+                saved,
             });
         }
         let action = Action::new(

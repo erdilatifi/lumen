@@ -9,7 +9,13 @@ describe("visible", () => {
   });
 
   it("leaves ordinary text whole", () => {
-    expect(visible("a\tb c\nΔοκιμή 🙂")).toEqual([{ text: "a\tb c\nΔοκιμή 🙂", hidden: false }]);
+    expect(visible("a\tb c\nÎ”Î¿ÎºÎ¹Î¼Î® ðŸ™‚")).toEqual([{ text: "a\tb c\nÎ”Î¿ÎºÎ¹Î¼Î® ðŸ™‚", hidden: false }]);
     expect(visible("")).toEqual([]);
+  });
+
+  it("treats a Windows line end as a line end and marks a lone return", () => {
+    expect(visible("a\r\nb")).toEqual([{ text: "a\r\nb", hidden: false }]);
+    expect(visible("a\rb\r\n").filter((piece) => piece.hidden)).toEqual([{ text: "U+000D", hidden: true }]);
+    expect(visible("a\r\nb\n").filter((piece) => piece.hidden)).toHaveLength(1);
   });
 });

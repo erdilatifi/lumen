@@ -6,7 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
-use lumen_actions::{ProjectId, Task};
+use lumen_actions::{Action, Class, ProjectId, ProjectPath, Target, Task, Tool};
 use lumen_core::Result;
 use lumen_core::config::PipelineConfig;
 use lumen_llm::{
@@ -235,8 +235,14 @@ async fn a_question_is_shown_answered_once_and_undone() {
     let (status, told) = call(engine, admin, "POST", &undo, Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(told["outcome"], "changed_since");
-    assert_eq!(told["now"], "mine");
+    assert_eq!(told["now"], json!({"kind": "text", "text": "mine"}));
     assert_eq!(std::fs::read_to_string(&run.file).unwrap(), "mine");
+
+    std::fs::write(&run.file, [b'a', 0xff]).unwrap();
+    let (_, told) = call(engine, admin, "POST", &undo, Some(json!({}))).await;
+    assert_eq!(told["now"]["kind"], "bytes");
+    assert_eq!(told["now"]["size"], 2);
+    assert_eq!(told["saved"], json!({"kind": "text", "text": "old"}));
 
     let seen = Some(json!({"seen": told["state"]}));
     let (status, told) = call(engine, admin, "POST", &undo, seen).await;
@@ -288,4 +294,27 @@ async fn a_late_yes_for_an_archived_project_is_a_conflict() {
     assert_eq!(std::fs::read_to_string(&run.file).unwrap(), "old");
     let (_, listed) = call(engine, admin, "GET", &run.listing, None).await;
     assert_eq!(listed[0]["state"], "refused");
+}
+
+#[tokio::test]
+async fn an_open_question_is_listed_however_many_actions_follow_it() {
+    let run = asked().await;
+    let (engine, admin, id) = (&run.engine, run.admin.as_str(), run.action.as_str());
+    let task = Task::new(ProjectId::new(&run.project), "later");
+    let action = Action::new(
+        Tool::classified("write_note", Class::Undoable),
+        Target::Project(ProjectPath::new("a.md").unwrap()),
+        "x",
+    );
+    for _ in 0..101 {
+        engine
+            .store
+            .add_action(LOCAL_WORKSPACE, &task, &action, false, "owner", None)
+            .unwrap();
+    }
+    let (_, listed) = call(engine, admin, "GET", &run.listing, None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 101);
+    assert_eq!(listed[0]["id"], id);
+    assert_eq!(listed[0]["state"], "waiting");
+    run.ended.abort();
 }

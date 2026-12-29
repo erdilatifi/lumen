@@ -6,7 +6,7 @@ import type { ActionView, QuestionView } from "@/api/types";
 import { ActionsList } from "./actions-list";
 
 const question = (more: Partial<QuestionView> = {}): QuestionView => ({
-  content: "pay",
+  content: { kind: "text", text: "pay" },
   before: "old",
   after: "pay\u202Eexe",
   reason: "not_allowed_yet",
@@ -40,7 +40,8 @@ async function answer(url: string, init?: RequestInit) {
   const body = JSON.parse(String(init?.body));
   sent.push([url, body]);
   if (url.endsWith("/answer")) return new Response(null, { status: 204 });
-  return json(body.seen ? { outcome: "ended", action: listed[0] } : { outcome: "changed_since", state: "h1", now: "mine", saved: "old" });
+  const text = (text: string) => ({ kind: "text", text });
+  return json(body.seen ? { outcome: "ended", action: listed[0] } : { outcome: "changed_since", state: "h1", now: text("mine"), saved: text("old") });
 }
 
 const show = () =>
@@ -85,5 +86,24 @@ describe("Actions", () => {
     expect((await screen.findByLabelText("There now")).textContent).toBe("mine");
     fireEvent.click(screen.getByRole("button", { name: "Undo anyway" }));
     await waitFor(() => expect(sent.at(-1)).toEqual(["/v1/actions/a1/undo", { seen: "h1" }]));
+  });
+
+  it("says content is not text and shows its size and digest", async () => {
+    listed = [action({ question: question({ content: { kind: "bytes", size: 2, sha256: "ab12" }, before: null, after: null }) })];
+    show();
+    expect((await screen.findByLabelText("Exact content")).textContent).toBe("Not text: 2 bytes, SHA-256 ab12");
+  });
+
+  it("says once that the line endings differ", async () => {
+    listed = [action({ question: question({ before: "a\r\nb\r\n", after: "a\nb\n" }) })];
+    show();
+    expect(await screen.findByText("Line endings differ. Now: Windows (CRLF). After: Unix (LF).")).toBeTruthy();
+    expect(screen.getByLabelText("Now").textContent).not.toContain("U+000D");
+  });
+
+  it("names hidden characters in the note", async () => {
+    listed = [action({ note: "read a\u202Eb", question: null })];
+    show();
+    expect(await screen.findByText("U+202E")).toBeTruthy();
   });
 });
