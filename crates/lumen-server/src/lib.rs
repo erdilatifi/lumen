@@ -43,8 +43,10 @@ pub mod share;
 pub mod sign_in;
 pub mod skills;
 pub mod sources;
+pub mod starters;
 pub mod symbols;
 pub mod tools;
+mod usage;
 pub mod watch;
 
 pub use config::ServerConfig;

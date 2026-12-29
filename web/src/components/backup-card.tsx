@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,7 @@ export function BackupCard() {
       </CardHeader>
       <CardBody className="space-y-4 text-sm">
         <p className="text-muted">
-          Keys are not in the backup: the signing key, the proxy token and the keys for AI services stay on the computer they are on. Access keys made here are part of your data and come with it.
+          Keys are not in the backup: the signing key, the proxy token and the keys for AI services stay on the computer they are on. Access keys made here are part of your data and come with it. <HelpTopicLink topic="backup">How backups work</HelpTopicLink>
         </p>
         <form onSubmit={submitExport} className="flex gap-2">
           <Input aria-label="Folder to export into" placeholder="Full path of a folder" value={exportTo ?? data.daily_folder ?? ""} onChange={(e) => setExportTo(e.target.value)} />

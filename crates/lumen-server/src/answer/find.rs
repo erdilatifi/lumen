@@ -30,7 +30,11 @@ pub(super) struct Run {
 fn ends_the_question(error: &Error) -> bool {
     matches!(
         error,
-        Error::Invalid(_) | Error::Conflict(_) | Error::Policy(_) | Error::Forbidden(_)
+        Error::Invalid(_)
+            | Error::Conflict(_)
+            | Error::Policy(_)
+            | Error::SpendingLimit(_)
+            | Error::Forbidden(_)
     )
 }
 

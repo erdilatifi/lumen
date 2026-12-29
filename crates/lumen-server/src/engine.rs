@@ -31,6 +31,7 @@ use crate::metrics::Metrics;
 use crate::secrets::Secrets;
 use crate::sign_in::SignIns;
 use crate::sources::SyncState;
+use crate::usage::Ledger;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -104,7 +105,10 @@ impl Engine {
         let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: match LlmClient::new(config.providers.clone())? {
+            llm: match LlmClient::new(config.providers.clone())?.with_meter(Arc::new(Ledger::new(
+                store.clone(),
+                config.configs_dir.join("model-catalogue.yaml"),
+            ))) {
                 llm if config.no_llm => llm.without_generation(),
                 llm => llm,
             },
