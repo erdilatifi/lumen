@@ -13,7 +13,7 @@ Rows about single answers, your feedback on them and the stored checks of the `/
 | When | What is sent | Where to |
 | --- | --- | --- |
 | A model is downloaded | a request for the model's files | huggingface.co |
-| A collection is set to `remote_allowed` and a hosted model is connected | your question and the passages found for it, and, where Lumen uses them in an answer, earlier messages of the conversation and what it remembers about you | the provider you connected |
+| A project is set to `remote_allowed`, or a collection you ask outside a project is, and a hosted model is connected | your question, the passages found for it in collections that are also `remote_allowed`, and, where Lumen uses them in an answer, the project's instructions and goal, earlier messages of the conversation and what it remembers about you | the provider you connected |
 | You add or check a model connection | short test requests, with your key | the address you gave |
 | You send requests through `lumen proxy` | what your program sends | the provider set as its upstream |
 | You set up an LLM as the checker | the sentence to check and its passages | the address you gave |
@@ -24,7 +24,7 @@ Rows about single answers, your feedback on them and the stored checks of the `/
 | You use Qdrant for the vectors | the vectors | the Qdrant address you gave |
 | A build with an update key looks for updates | a request for the update file | the update address of the build |
 
-A new collection is `local_only`: no hosted model reads it. See the [security model](security.md) for the other policies, and `LUMEN_NO_LLM` to keep every language model away.
+A new project and a new collection are `local_only`: no hosted model reads them. See the [security model](security.md) for the other policies, and `LUMEN_NO_LLM` to keep every language model away.
 
 Two things are outside what Lumen controls. A tool server that Lumen starts as a program on your computer is that program, and it can send what it likes. The desktop app draws its screen with the system's web view (WebView2 on Windows); we cannot rule out that this component sends its own data to its maker.
 
