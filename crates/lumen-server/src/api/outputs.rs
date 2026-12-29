@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, LazyLock};
 
 use axum::extract::{Path, Query, State};
@@ -19,7 +19,7 @@ use crate::access::Caller;
 use crate::engine::Engine;
 use crate::output_docx::to_docx;
 use crate::output_text::{
-    ComparedLine, OutputSource, compare, file_name, notice, to_csv, to_markdown,
+    ComparedLine, OutputSource, compare, csv_file, file_name, markdown_file, notice, word_text,
 };
 
 pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
@@ -115,21 +115,16 @@ fn text_of(e: &Engine, output: &Output, version: &str) -> ApiResult<(OutputVersi
     Ok((found, content))
 }
 
-fn shown(
-    e: &Engine,
-    caller: &Caller,
-    output: Output,
-    version: &str,
-) -> ApiResult<Json<OutputText>> {
+pub fn shown(e: &Engine, caller: &Caller, output: Output, version: &str) -> ApiResult<OutputText> {
     let (version, content) = text_of(e, &output, version)?;
     let sources = sources_of(e, caller, &output, &version, &content)?;
-    Ok(Json(OutputText {
+    Ok(OutputText {
         output,
-        notice: notice(version.checked).map(str::to_owned),
+        notice: notice(&version).map(str::to_owned),
         version,
         content,
         sources,
-    }))
+    })
 }
 
 fn sources_of(
@@ -142,25 +137,31 @@ fn sources_of(
     if !MARKER.is_match(content) {
         return Ok(Vec::new());
     }
-    let mut written = Vec::new();
+    let mut written = HashMap::new();
+    let mut newest = None;
     for earlier in e.store.output_versions(LOCAL_WORKSPACE, &output.id)? {
         if earlier.made_by == MadeBy::Model && earlier.number <= version.number {
             let text = e
                 .store
-                .output_text(LOCAL_WORKSPACE, &output.id, &earlier.id)?;
-            written.push((earlier.message_id, text.unwrap_or_default()));
+                .output_text(LOCAL_WORKSPACE, &output.id, &earlier.id)?
+                .unwrap_or_default();
+            for line in text.lines().map(str::trim) {
+                if MARKER.is_match(line) {
+                    written.insert(line.to_owned(), earlier.message_id.clone());
+                }
+            }
+            newest = Some(earlier.message_id);
         }
     }
-    let Some((newest, _)) = written.last() else {
+    let Some(newest) = newest else {
         return Ok(Vec::new());
     };
     let mut cited = BTreeSet::new();
     for line in content.lines().map(str::trim) {
-        let message = written
-            .iter()
-            .rev()
-            .find(|(_, text)| text.lines().any(|l| l.trim() == line))
-            .map_or(newest, |(message, _)| message);
+        if !MARKER.is_match(line) {
+            continue;
+        }
+        let message = written.get(line).unwrap_or(&newest);
         for marker in MARKER.find_iter(line) {
             cited.insert((marker.as_str().to_owned(), message.clone()));
         }
@@ -205,15 +206,23 @@ struct Answer {
 }
 
 fn code_of(text: &str) -> String {
+    let ticks = |line: &str| line.chars().take_while(|c| *c == '`').count();
     let mut lines = text.lines();
-    let Some(fence) = lines.find_map(|line| {
-        let ticks = line.trim().chars().take_while(|c| *c == '`').count();
-        (ticks >= 3).then(|| "`".repeat(ticks))
-    }) else {
-        return text.to_owned();
-    };
-    let inside: Vec<&str> = lines.take_while(|line| line.trim() != fence).collect();
-    inside.join("\n")
+    let mut blocks = Vec::new();
+    while let Some(open) = lines.find_map(|line| Some(ticks(line.trim())).filter(|n| *n >= 3)) {
+        let inside: Vec<&str> = lines
+            .by_ref()
+            .take_while(|line| {
+                let line = line.trim();
+                ticks(line) < open || ticks(line) != line.len()
+            })
+            .collect();
+        blocks.push(inside.join("\n"));
+    }
+    match blocks.is_empty() {
+        true => text.to_owned(),
+        false => blocks.join("\n\n"),
+    }
 }
 
 fn answer(e: &Engine, caller: &Caller, id: &str, kind: OutputKind) -> ApiResult<Answer> {
@@ -324,7 +333,10 @@ pub async fn create_output(
         .store
         .create_output(LOCAL_WORKSPACE, &new, &caller.principal())?;
     let current = made.current_version_id.clone();
-    Ok((StatusCode::CREATED, shown(&e, &caller, made, &current)?))
+    Ok((
+        StatusCode::CREATED,
+        Json(shown(&e, &caller, made, &current)?),
+    ))
 }
 
 #[utoipa::path(post, path = "/v1/outputs/{id}/preview", params(("id" = String, Path)), request_body = PreviewAnswer,
@@ -388,7 +400,7 @@ pub async fn get_output(
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
     let current = output.current_version_id.clone();
-    shown(&e, &caller, output, &current)
+    Ok(Json(shown(&e, &caller, output, &current)?))
 }
 
 #[utoipa::path(delete, path = "/v1/outputs/{id}", params(("id" = String, Path)),
@@ -459,7 +471,10 @@ pub async fn add_version(
         e.store
             .add_output_version(LOCAL_WORKSPACE, &output.id, &new, &caller.principal())?;
     let current = changed.current_version_id.clone();
-    Ok((StatusCode::CREATED, shown(&e, &caller, changed, &current)?))
+    Ok((
+        StatusCode::CREATED,
+        Json(shown(&e, &caller, changed, &current)?),
+    ))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/versions/{version}",
@@ -472,7 +487,7 @@ pub async fn get_version(
     Path((id, version)): Path<(String, String)>,
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
-    shown(&e, &caller, output, &version)
+    Ok(Json(shown(&e, &caller, output, &version)?))
 }
 
 #[utoipa::path(post, path = "/v1/outputs/{id}/versions/{version}/restore",
@@ -494,7 +509,7 @@ pub async fn restore_version(
         &caller.principal(),
     )?;
     let current = changed.current_version_id.clone();
-    shown(&e, &caller, changed, &current)
+    Ok(Json(shown(&e, &caller, changed, &current)?))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/compare",
@@ -536,25 +551,23 @@ pub async fn export_output(
         .unwrap_or(&output.current_version_id);
     let (version, content) = text_of(&e, &output, version)?;
     let sources = sources_of(&e, &caller, &output, &version, &content)?;
-    let said = notice(version.checked);
-    let markdown = || to_markdown(&output, &content, said, &sources);
     let (ending, kind, file) = match query.format {
         ExportFormat::Markdown => (
             "md",
             "text/markdown; charset=utf-8",
-            markdown().into_bytes(),
+            markdown_file(&output, &version, &content, &sources).into_bytes(),
         ),
         ExportFormat::Csv => (
             "csv",
             "text/csv; charset=utf-8",
-            to_csv(output.kind, &content, said, &sources)
+            csv_file(&output, &version, &content, &sources)
                 .ok_or_else(|| ApiError::bad_request("only a table or a checklist has a CSV form"))?
                 .into_bytes(),
         ),
         ExportFormat::Word => (
             "docx",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            to_docx(&markdown()),
+            to_docx(&word_text(&output, &version, &content, &sources)),
         ),
     };
     let name = file_name(&output.title, ending);

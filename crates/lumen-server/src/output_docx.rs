@@ -1,4 +1,4 @@
-use crate::output_text::table_cells;
+use crate::output_text::rows_of;
 
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#;
 const RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
@@ -68,17 +68,24 @@ fn table(rows: &[Vec<String>]) -> String {
         .iter()
         .map(|side| format!(r#"<w:{side} w:val="single" w:sz="4"/>"#))
         .collect();
+    let width = rows.iter().map(Vec::len).max().unwrap_or_default();
+    if width == 0 {
+        return String::new();
+    }
+    let grid = "<w:gridCol/>".repeat(width);
     let rows: String = rows
         .iter()
         .map(|row| {
-            let cells: String = row
-                .iter()
+            let cells: String = (0..width)
+                .map(|i| row.get(i).map_or("", String::as_str))
                 .map(|cell| format!("<w:tc>{}</w:tc>", paragraph(cell, None)))
                 .collect();
             format!("<w:tr>{cells}</w:tr>")
         })
         .collect();
-    format!("<w:tbl><w:tblPr><w:tblBorders>{border}</w:tblBorders></w:tblPr>{rows}</w:tbl>")
+    format!(
+        "<w:tbl><w:tblPr><w:tblBorders>{border}</w:tblBorders></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{rows}</w:tbl>"
+    )
 }
 
 fn item(line: &str) -> Option<String> {
@@ -112,14 +119,11 @@ fn body(markdown: &str) -> String {
         } else if ticks >= 3 {
             fence = Some(ticks);
         } else if trimmed.starts_with('|') {
-            let mut rows = vec![table_cells(trimmed)];
+            let mut found = vec![trimmed];
             while let Some(next) = lines.next_if(|l| l.trim().starts_with('|')) {
-                rows.push(table_cells(next));
+                found.push(next.trim());
             }
-            rows.retain(|row| {
-                !row.iter()
-                    .all(|c| c.contains('-') && c.chars().all(|c| matches!(c, '-' | ':')))
-            });
+            let rows = rows_of(found.into_iter());
             out.push_str(&table(&rows));
         } else if !trimmed.is_empty() {
             let level = trimmed.chars().take_while(|c| *c == '#').count();
@@ -198,4 +202,25 @@ pub fn to_docx(markdown: &str) -> Vec<u8> {
         ("word/styles.xml", &styles()),
         ("word/document.xml", &document),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_of_dashes_below_the_divider_stays_a_row() {
+        let made = body("| a | b |\n|---|---|\n| - | - |");
+        assert_eq!(made.matches("<w:tr>").count(), 2, "{made}");
+    }
+
+    #[test]
+    fn a_table_has_a_grid_as_wide_as_its_widest_row() {
+        let made = body("| a |\n|---|\n| 1 | 2 | 3 |");
+        assert!(made.contains(&format!(
+            "<w:tblGrid>{}</w:tblGrid>",
+            "<w:gridCol/>".repeat(3)
+        )));
+        assert_eq!(made.matches("<w:tc>").count(), 6, "{made}");
+    }
 }

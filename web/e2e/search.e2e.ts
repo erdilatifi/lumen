@@ -89,7 +89,7 @@ test("nothing found and a broken search are said plainly", async ({ page, app })
   await look(page, "zebra");
   await expect(page.getByRole("status")).toHaveText("Nothing found in your files, conversations and results.");
   await box(page).fill("broken");
-  await expect(page.getByRole("status")).toHaveText("The search did not work: the disk is full");
+  await expect(page.getByRole("status")).toHaveText("The search did not work. The disk is full");
   await box(page).fill("projects");
   await expect(page.getByRole("option", { name: /^Projects/ })).toBeVisible();
 });

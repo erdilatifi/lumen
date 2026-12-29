@@ -205,12 +205,15 @@ async fn a_result_is_exported_as_a_file() {
     let (status, file, text) = send(&e, None, "GET", &export(&id, "csv"), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(file, "attachment; filename=\"Trip-plan.csv\"");
-    assert_eq!(text, "a,b\r\n1,2\r\nNot checked against sources.\r\n");
+    assert_eq!(
+        text,
+        "a,b\r\n1,2\r\nWritten by the AI model and not checked.\r\n"
+    );
     let (_, file, text) = send(&e, None, "GET", &export(&id, "markdown"), None).await;
     assert_eq!(file, "attachment; filename=\"Trip-plan.md\"");
     assert_eq!(
         text,
-        format!("# Trip plan\n\nNot checked against sources.\n\n{table}\n")
+        format!("# Trip plan\n\n{table}\n\n*Written by the AI model and not checked.*\n")
     );
     let (id, _) = saved(&e, "default", OutputKind::Document, "text", "owner");
     for format in ["csv", "pdf"] {
@@ -264,7 +267,7 @@ async fn a_key_without_rights_sees_and_changes_no_result() {
     let (foreign, _) = saved(&e, project, OutputKind::Table, "| b |", "owner");
     let second = e
         .store
-        .add_output_version(LOCAL_WORKSPACE, &id, &NewVersion::default(), "owner")
+        .add_output_version(LOCAL_WORKSPACE, &id, &NewVersion::default(), &hers)
         .unwrap()
         .current_version_id;
 
@@ -566,7 +569,10 @@ async fn a_result_made_from_an_answer_takes_its_state_rule_and_sources_from_the_
         assert_eq!(changed["version"]["number"], 2);
         assert_eq!(changed["version"]["checked"], "not_checked");
         assert_eq!(changed["version"]["llm_policy"], "local_only");
-        assert_eq!(changed["notice"], "Not checked against sources.");
+        assert_eq!(
+            changed["notice"],
+            "Written by the AI model and not checked."
+        );
     }
 
     e.store
@@ -658,14 +664,16 @@ async fn every_export_says_that_the_text_is_only_partly_checked_and_names_its_so
             made["output"]["id"].as_str().unwrap()
         )
     };
-    let said = "Only partly checked against sources.";
+    let said = "Only some sentences were checked against your files.";
 
     let (_, _, markdown) = send(&e, None, "GET", &export("markdown"), None).await;
-    assert!(markdown.starts_with(&format!("# Seats\n\n{said}\n\n| Plan |")));
-    assert!(markdown.ends_with("## Sources\n\n- [S1] Plans & prices\n"));
+    assert!(markdown.starts_with("# Seats\n\n| Plan |"));
+    assert!(markdown.ends_with(&format!(
+        "## Sources\n\n- [S1] Plans & prices\n\n*{said}*\n"
+    )));
 
     let (_, _, csv) = send(&e, None, "GET", &export("csv"), None).await;
-    assert!(csv.ends_with(&format!("{said}\r\nSources\r\n[S1],Plans & prices\r\n")));
+    assert!(csv.ends_with(&format!("Sources\r\n[S1],Plans & prices\r\n{said}\r\n")));
 
     let (status, file, bytes) = raw(&e, None, "GET", &export("word"), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -681,4 +689,49 @@ async fn every_export_says_that_the_text_is_only_partly_checked_and_names_its_so
     ] {
         assert!(read.contains(wanted), "{wanted} {read}");
     }
+}
+
+#[tokio::test]
+async fn each_line_keeps_the_source_of_the_answer_it_came_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let first = answered(&e, &chat, "Two seats [S1].");
+    cited(&e, &first, "Plans");
+    let save = Some(json!({"message_id": first, "kind": "document", "title": "Seats"}));
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let uri = format!(
+        "/v1/outputs/{}/versions",
+        made["output"]["id"].as_str().unwrap()
+    );
+
+    let second = answered(&e, &chat, "Nine euros [S1].");
+    cited(&e, &second, "Prices");
+    let next = Some(json!({"after": made["version"]["id"], "message_id": second}));
+    let (status, made) = call(&e, None, "POST", &uri, next).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["sources"], json!([{"tag": "[S1]", "name": "Prices"}]));
+
+    let both = "Two seats [S1].\nNine euros [S1].";
+    let next = Some(json!({"after": made["version"]["id"], "content": both}));
+    let (status, made) = call(&e, None, "POST", &uri, next).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(
+        made["sources"],
+        json!([{"tag": "[S1]", "name": "Plans"}, {"tag": "[S1]", "name": "Prices"}])
+    );
+}
+
+#[tokio::test]
+async fn code_from_an_answer_keeps_every_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let words = "First:\n```sh\nls\n`````\nThen:\n````\n```\nb\n```\n````\nDone.";
+    let message = answered(&e, &chat, words);
+    let save = Some(json!({"message_id": message, "kind": "code", "title": "Steps"}));
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["content"], "ls\n\n```\nb\n```");
 }
