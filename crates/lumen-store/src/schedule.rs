@@ -7,7 +7,7 @@ use crate::workspace::{need_open_project, need_project};
 
 const SCHEDULE_SQL: &str =
     "SELECT id, project_id, created_by, instruction, provider, repeats, time_zone,
-    starts_at, next_run_at, max_seconds, max_tokens, enabled, running_until, last_run_at, last_note
+    starts_at, next_run_at, max_minutes, max_steps, enabled, running_until, last_run_at, last_note
     FROM scheduled_tasks WHERE workspace_id = ?1";
 const ACTIVE_PROJECT: &str =
     "EXISTS (SELECT 1 FROM projects WHERE projects.id = scheduled_tasks.project_id
@@ -44,8 +44,8 @@ pub struct NewSchedule {
     pub repeats: Repeats,
     pub time_zone: String,
     pub starts_at: i64,
-    pub max_seconds: u32,
-    pub max_tokens: u32,
+    pub max_minutes: u32,
+    pub max_steps: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,8 +80,8 @@ fn schedule_row(r: &Row) -> rusqlite::Result<Schedule> {
             repeats,
             time_zone: r.get(6)?,
             starts_at: r.get(7)?,
-            max_seconds: r.get(9)?,
-            max_tokens: r.get(10)?,
+            max_minutes: r.get(9)?,
+            max_steps: r.get(10)?,
         },
         next_run_at: r.get(8)?,
         enabled: r.get(11)?,
@@ -115,7 +115,7 @@ impl Store {
         need_open_project(&conn, workspace, project)?;
         conn.execute(
             "INSERT INTO scheduled_tasks (id, workspace_id, project_id, owner_id, created_by, instruction,
-             provider, repeats, time_zone, starts_at, max_seconds, max_tokens, created_at, updated_at)
+             provider, repeats, time_zone, starts_at, max_minutes, max_steps, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
             params![
                 id,
@@ -128,8 +128,8 @@ impl Store {
                 task.repeats.as_str(),
                 task.time_zone,
                 task.starts_at,
-                task.max_seconds,
-                task.max_tokens,
+                task.max_minutes,
+                task.max_steps,
                 now_ms()
             ],
         )
@@ -211,7 +211,7 @@ impl Store {
         following: Option<i64>,
         now: i64,
     ) -> Result<bool> {
-        let until = now + i64::from(due.task.max_seconds) * 1_000 + SETTLING_MS;
+        let until = now + i64::from(due.task.max_minutes) * 60_000 + SETTLING_MS;
         let claimed = self
             .write()
             .execute(
@@ -253,8 +253,8 @@ mod tests {
             repeats: Repeats::Weekly,
             time_zone: "Europe/Belgrade".into(),
             starts_at: 1_000,
-            max_seconds: 60,
-            max_tokens: 1_000,
+            max_minutes: 1,
+            max_steps: 10,
         }
     }
 
@@ -342,10 +342,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("lumen.db")).unwrap();
         let project = project(&store);
-        for (max_seconds, max_tokens) in [(0, 1), (1, 0)] {
+        for (max_minutes, max_steps) in [(0, 1), (1, 0)] {
             let task = NewSchedule {
-                max_seconds,
-                max_tokens,
+                max_minutes,
+                max_steps,
                 ..weekly()
             };
             assert!(store.add_schedule(HERE, &project, &task, "ann").is_err());
