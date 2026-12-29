@@ -1,5 +1,5 @@
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use futures::future::BoxFuture;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -11,11 +11,17 @@ pub fn system_lookup(host: String, port: u16) -> BoxFuture<'static, io::Result<V
     Box::pin(async move { Ok(tokio::net::lookup_host((host, port)).await?.collect()) })
 }
 
-fn only_loopback(host: &str, addresses: Vec<SocketAddr>) -> io::Result<Vec<SocketAddr>> {
-    if addresses.is_empty() || addresses.iter().any(|a| !a.ip().is_loopback()) {
+pub type Allowed = fn(IpAddr) -> bool;
+
+pub fn loopback(ip: IpAddr) -> bool {
+    ip.is_loopback()
+}
+
+fn only(allowed: Allowed, host: &str, addresses: Vec<SocketAddr>) -> io::Result<Vec<SocketAddr>> {
+    if addresses.is_empty() || addresses.iter().any(|a| !allowed(a.ip())) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("{host} is not an address of this machine only"),
+            format!("{host} has an address that is not allowed here"),
         ));
     }
     Ok(addresses)
@@ -30,20 +36,24 @@ pub async fn is_same_machine(url: &str, lookup: Lookup) -> bool {
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         Some(Host::Domain(host)) => lookup(host.to_string(), 0)
             .await
-            .and_then(|found| only_loopback(host, found))
+            .and_then(|found| only(loopback, host, found))
             .is_ok(),
         None => false,
     }
 }
 
-pub struct LoopbackOnly(pub Lookup);
+pub struct Only {
+    pub allowed: Allowed,
+    pub lookup: Lookup,
+}
 
-impl Resolve for LoopbackOnly {
+impl Resolve for Only {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_string();
-        let found = (self.0)(host.clone(), 0);
+        let found = (self.lookup)(host.clone(), 0);
+        let allowed = self.allowed;
         Box::pin(async move {
-            let addresses = only_loopback(&host, found.await?)?;
+            let addresses = only(allowed, &host, found.await?)?;
             Ok(Box::new(addresses.into_iter()) as Addrs)
         })
     }

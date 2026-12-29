@@ -41,7 +41,9 @@ pub use artefacts::{
 };
 pub use background::BackgroundJob;
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
-pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
+pub use connection::{
+    Connection, ConnectionMethod, ConnectionStatus, ConnectionUpdate, NewConnection, SecretRef,
+};
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
@@ -83,8 +85,8 @@ pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use source::{
-    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
-    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
+    DocumentSource, ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange,
+    SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
