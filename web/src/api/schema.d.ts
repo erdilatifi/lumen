@@ -1617,6 +1617,10 @@ export interface components {
             /** Format: float */
             threshold: number;
         };
+        Disagreement: {
+            first: components["schemas"]["Statement"];
+            second: components["schemas"]["Statement"];
+        };
         DiskPart: {
             /** Format: int64 */
             bytes: number;
@@ -2133,6 +2137,7 @@ export interface components {
             signals?: boolean | null;
         };
         Order: {
+            disagreements: components["schemas"]["Disagreement"][];
             near_copies: string[][];
             topics: components["schemas"]["Topic"][];
         };
@@ -2942,6 +2947,10 @@ export interface components {
         Stance: "confirm" | "dispute";
         /** @enum {string} */
         StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
+        Statement: {
+            document: string;
+            text: string;
+        };
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */

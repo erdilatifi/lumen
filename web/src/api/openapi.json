@@ -5841,6 +5841,21 @@
           }
         }
       },
+      "Disagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/Statement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/Statement"
+          }
+        }
+      },
       "DiskPart": {
         "type": "object",
         "required": [
@@ -7899,9 +7914,16 @@
         "type": "object",
         "required": [
           "near_copies",
-          "topics"
+          "topics",
+          "disagreements"
         ],
         "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Disagreement"
+            }
+          },
           "near_copies": {
             "type": "array",
             "items": {
@@ -10983,6 +11005,21 @@
           "document_removed",
           "document_not_valid"
         ]
+      },
+      "Statement": {
+        "type": "object",
+        "required": [
+          "document",
+          "text"
+        ],
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "StoredArtefact": {
         "type": "object",

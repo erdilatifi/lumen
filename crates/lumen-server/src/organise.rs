@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
-use lumen_core::types::Collection;
+use lumen_core::pack::Source;
+use lumen_core::types::{Chunk, Collection};
 use lumen_core::{Error, Result};
+use lumen_verify::claims::{answer_sentences, contradiction_cited};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -11,6 +13,10 @@ use crate::projection::{MAX_POINTS, cluster_count, kmeans, label_clusters};
 const NEAR_COPY: f32 = 0.97;
 const FEWEST_FOR_TOPICS: usize = 4;
 const ROUNDS: usize = 20;
+const RELATED: f32 = 0.8;
+const MOST_PAIRS: usize = 200;
+const MOST_CHUNKS: usize = 40;
+const MOST_DISAGREEMENTS: usize = 20;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Topic {
@@ -19,15 +25,28 @@ pub struct Topic {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct Statement {
+    pub document: String,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Disagreement {
+    pub first: Statement,
+    pub second: Statement,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Order {
     pub near_copies: Vec<Vec<String>>,
     pub topics: Vec<Topic>,
+    pub disagreements: Vec<Disagreement>,
 }
 
 #[derive(Debug, Default)]
 struct Read {
     vector: Vec<f32>,
-    words: String,
+    chunks: Vec<Chunk>,
 }
 
 impl Engine {
@@ -50,12 +69,12 @@ impl Engine {
                 .iter_mut()
                 .zip(&vector)
                 .for_each(|(a, b)| *a += b);
-            read.words.push_str(&chunk.text);
-            read.words.push(' ');
+            read.chunks.push(chunk);
         }
         let mut named = Vec::with_capacity(documents.len());
         for document in self.store.documents(&collection.id)? {
-            if let Some(read) = documents.remove(&document.id) {
+            if let Some(mut read) = documents.remove(&document.id) {
+                read.chunks.sort_by_key(|chunk| chunk.ordinal);
                 named.push((document.uri, read));
             }
         }
@@ -67,8 +86,8 @@ impl Engine {
 
 fn order(documents: Vec<(String, Read)>) -> Order {
     let (uris, read): (Vec<String>, Vec<Read>) = documents.into_iter().unzip();
-    let (mut vectors, words): (Vec<Vec<f32>>, Vec<String>) =
-        read.into_iter().map(|r| (r.vector, r.words)).unzip();
+    let (mut vectors, chunks): (Vec<Vec<f32>>, Vec<Vec<Chunk>>) =
+        read.into_iter().map(|r| (r.vector, r.chunks)).unzip();
     for vector in &mut vectors {
         let length = vector
             .iter()
@@ -87,7 +106,7 @@ fn order(documents: Vec<(String, Read)>) -> Order {
     let mut topics = Vec::new();
     if groups.len() >= FEWEST_FOR_TOPICS {
         let first: Vec<Vec<f32>> = groups.iter().map(|g| vectors[g[0]].clone()).collect();
-        let texts: Vec<String> = groups.iter().map(|g| words[g[0]].clone()).collect();
+        let texts: Vec<String> = groups.iter().map(|g| words(&chunks[g[0]])).collect();
         let assignment = kmeans(&first, cluster_count(first.len()), ROUNDS);
         let positions = vec![[0.0; 3]; first.len()];
         for cluster in label_clusters(&texts, &assignment, &positions) {
@@ -106,7 +125,85 @@ fn order(documents: Vec<(String, Read)>) -> Order {
     Order {
         near_copies,
         topics,
+        disagreements: disagreements(&uris, &vectors, &chunks),
     }
+}
+
+fn words(chunks: &[Chunk]) -> String {
+    chunks
+        .iter()
+        .map(|chunk| chunk.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn alike(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+fn disagreements(
+    uris: &[String],
+    vectors: &[Vec<f32>],
+    chunks: &[Vec<Chunk>],
+) -> Vec<Disagreement> {
+    let mut related: Vec<(f32, usize, usize)> = (0..vectors.len())
+        .flat_map(|i| (i + 1..vectors.len()).map(move |j| (i, j)))
+        .map(|(i, j)| (alike(&vectors[i], &vectors[j]), i, j))
+        .filter(|(score, ..)| *score >= RELATED)
+        .collect();
+    related.sort_by(|a, b| b.0.total_cmp(&a.0));
+    related
+        .into_iter()
+        .take(MOST_PAIRS)
+        .filter_map(|(_, i, j)| {
+            let (said, found) = conflict(&chunks[i], &chunks[j])?;
+            Some(Disagreement {
+                first: Statement {
+                    document: uris[i].clone(),
+                    text: said,
+                },
+                second: Statement {
+                    document: uris[j].clone(),
+                    text: found,
+                },
+            })
+        })
+        .take(MOST_DISAGREEMENTS)
+        .collect()
+}
+
+fn conflict(first: &[Chunk], second: &[Chunk]) -> Option<(String, String)> {
+    let known: HashMap<String, Chunk> = second
+        .iter()
+        .take(MOST_CHUNKS)
+        .map(|chunk| (chunk.id.clone(), chunk.clone()))
+        .collect();
+    let source = Source {
+        tag: "S1".into(),
+        document_id: second.first()?.document_id.clone(),
+        revision: second.first()?.revision,
+        chunk_ids: second
+            .iter()
+            .take(MOST_CHUNKS)
+            .map(|chunk| chunk.id.clone())
+            .collect(),
+        start: 0,
+        end: 0,
+        text: String::new(),
+        tokens: 0,
+        score: 0.0,
+    };
+    let sources = [source];
+    first.iter().take(MOST_CHUNKS).find_map(|chunk| {
+        answer_sentences(&chunk.text)
+            .into_iter()
+            .find_map(|(start, end)| {
+                let said = chunk.text[start..end].trim();
+                let check =
+                    contradiction_cited(0, said, (start, end), &sources, &known, Vec::new())?;
+                Some((said.to_string(), check.evidence.into_iter().next()?.text))
+            })
+    })
 }
 
 fn copies(vectors: &[Vec<f32>]) -> Vec<Vec<usize>> {
@@ -118,8 +215,7 @@ fn copies(vectors: &[Vec<f32>]) -> Vec<Vec<usize>> {
         }
         let mut group = vec![i];
         for j in i + 1..vectors.len() {
-            let alike: f32 = vectors[i].iter().zip(&vectors[j]).map(|(a, b)| a * b).sum();
-            if !taken[j] && alike >= NEAR_COPY {
+            if !taken[j] && alike(&vectors[i], &vectors[j]) >= NEAR_COPY {
                 taken[j] = true;
                 group.push(j);
             }
@@ -136,7 +232,18 @@ mod tests {
     fn document(uri: &str, vector: [f32; 3], words: &str) -> (String, Read) {
         let read = Read {
             vector: vector.to_vec(),
-            words: words.into(),
+            chunks: vec![Chunk {
+                id: uri.into(),
+                index_id: "index".into(),
+                document_id: uri.into(),
+                revision: 1,
+                ordinal: 0,
+                start: 0,
+                end: words.len(),
+                heading_path: Vec::new(),
+                text: words.into(),
+                tokens: 0,
+            }],
         };
         (uri.into(), read)
     }
@@ -161,5 +268,26 @@ mod tests {
         assert!(!topic.documents.iter().any(|d| d == "c.md"));
         let all: usize = order.topics.iter().map(|t| t.documents.len()).sum();
         assert_eq!(all, 5);
+    }
+
+    #[test]
+    fn two_files_that_state_different_numbers_are_named_with_both_sentences() {
+        let order = order(vec![
+            document("old.md", [1.0, 0.0, 0.0], "The ferry ticket costs 4 euros."),
+            document(
+                "new.md",
+                [0.9, 0.44, 0.0],
+                "The ferry ticket costs 6 euros.",
+            ),
+            document("far.md", [0.0, 0.0, 1.0], "The ferry ticket costs 9 euros."),
+        ]);
+
+        let [found] = order.disagreements.as_slice() else {
+            panic!("{:?}", order.disagreements);
+        };
+        assert_eq!(found.first.document, "old.md");
+        assert_eq!(found.second.document, "new.md");
+        assert!(found.first.text.contains('4'));
+        assert!(found.second.text.contains('6'));
     }
 }
