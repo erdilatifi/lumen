@@ -611,10 +611,6 @@ async fn a_result_from_an_answer_stays_in_the_project_of_its_conversation() {
         json!([])
     );
 
-    let bob = key(&e, "bob", &["team"], Role::Editor);
-    let (status, _) = call(&e, Some(&bob), "POST", "/v1/outputs", save(json!({}))).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
     let (elsewhere, first) = saved(&e, "default", OutputKind::Document, "a", "owner");
     for (uri, body) in [
         ("preview", json!({"message_id": message})),
@@ -624,6 +620,10 @@ async fn a_result_from_an_answer_stays_in_the_project_of_its_conversation() {
         let (status, body) = call(&e, None, "POST", &uri, Some(body)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     }
+
+    let bob = key(&e, "bob", &["team"], Role::Editor);
+    let (status, _) = call(&e, Some(&bob), "POST", "/v1/outputs", save(json!({}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
