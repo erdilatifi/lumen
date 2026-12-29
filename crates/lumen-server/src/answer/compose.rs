@@ -83,7 +83,7 @@ async fn report_failed_model(
     next: impl Future<Output = Option<ModelOffer>>,
     tx: &mpsc::Sender<QueryEvent>,
 ) {
-    let Error::Upstream(message) = error else {
+    let (Error::Upstream(message) | Error::SpendingLimit(message)) = error else {
         return;
     };
     let message = message.clone();
@@ -136,6 +136,7 @@ impl Engine {
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
+                        Error::SpendingLimit(_) => "spending_limit",
                         _ => "provider unavailable",
                     };
                     self.metrics

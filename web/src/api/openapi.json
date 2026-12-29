@@ -1221,6 +1221,99 @@
         }
       }
     },
+    "/v1/connections/{id}/limits/{period}": {
+      "put": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "set_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "remove_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/connections/{id}/test": {
       "post": {
         "tags": [
@@ -5077,6 +5170,62 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage/summary": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage_summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -9061,6 +9210,59 @@
           "too_long"
         ]
       },
+      "LimitAction": {
+        "type": "string",
+        "enum": [
+          "stop",
+          "warn"
+        ]
+      },
+      "LimitBody": {
+        "type": "object",
+        "required": [
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpendingLimit"
+          },
+          {
+            "type": "object",
+            "required": [
+              "spent_usd",
+              "calls_without_cost",
+              "reached"
+            ],
+            "properties": {
+              "calls_without_cost": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "reached": {
+                "type": "boolean"
+              },
+              "spent_usd": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        ]
+      },
       "LineChange": {
         "type": "string",
         "enum": [
@@ -9930,6 +10132,13 @@
           {
             "$ref": "#/components/schemas/VerifyPassage"
           }
+        ]
+      },
+      "Period": {
+        "type": "string",
+        "enum": [
+          "day",
+          "month"
         ]
       },
       "PipelineConfig": {
@@ -12959,6 +13168,30 @@
           }
         }
       },
+      "SpendingLimit": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "period",
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          }
+        }
+      },
       "StageTimings": {
         "type": "object",
         "required": [
@@ -13756,6 +13989,112 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UsageSummary": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageTotal": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "calls",
+          "calls_without_tokens",
+          "calls_without_cost",
+          "estimated_usd"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_cost": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "estimated_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageView": {
+        "type": "object",
+        "required": [
+          "today",
+          "month",
+          "limits"
+        ],
+        "properties": {
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitView"
+            }
+          },
+          "month": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
+          },
+          "today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
           }
         }
       },

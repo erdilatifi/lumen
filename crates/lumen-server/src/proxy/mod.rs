@@ -1,3 +1,4 @@
+mod counted;
 pub mod error;
 pub mod evidence;
 pub mod feedback;
@@ -90,6 +91,7 @@ pub struct ProxyConfig {
     pub enforcer: Option<Enforcer>,
     pub on_model_mismatch: OnModelMismatch,
     pub capture: Option<Capture>,
+    pub usage: Option<Arc<lumen_store::Store>>,
     pub engine: Option<Arc<Engine>>,
     pub retrieval: retrieval::Retrieval,
     pub on_not_found: retrieval::NotFound,
@@ -121,6 +123,7 @@ impl ProxyConfig {
             enforcer: None,
             on_model_mismatch: OnModelMismatch::Provisional,
             capture: None,
+            usage: None,
             engine: None,
             retrieval: retrieval::Retrieval::default(),
             on_not_found: retrieval::NotFound::Pass,

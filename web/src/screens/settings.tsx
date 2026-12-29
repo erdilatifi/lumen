@@ -8,6 +8,7 @@ import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
 import { OtherPrograms } from "@/components/other-programs";
 import { KeyForm } from "@/components/key-prompt";
+import { UsageCard } from "@/components/usage-card";
 import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -385,6 +386,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>}
             <CollectionPolicy />
+            {backend().mode === "live" && <UsageCard />}
             {developerTools && <ReviewBudget />}
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> When Lumen declines to answer</CardTitle></CardHeader>

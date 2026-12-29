@@ -51,6 +51,11 @@ import type {
   ReviewLabelled,
   ReviewNext,
   ReviewSettings,
+  Connection,
+  LimitBody,
+  Period,
+  UsageSummary,
+  UsageView,
   ShareConsentBody,
   ShareItem,
   ShareList,
@@ -184,6 +189,11 @@ export interface Backend {
   reviewSettings(): Promise<ReviewSettings>;
   learnStatus(): Promise<LearnStatus>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
+  connections(): Promise<Connection[]>;
+  usage(): Promise<UsageView>;
+  usageSummary(): Promise<UsageSummary>;
+  setLimit(connectionId: string, period: Period, limit: LimitBody): Promise<void>;
+  removeLimit(connectionId: string, period: Period): Promise<void>;
   shareClaims(): Promise<ShareList>;
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
@@ -404,6 +414,15 @@ export class LiveBackend implements Backend {
     this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
   reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
   learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
+  connections = () => this.request<Connection[]>("GET", "/v1/connections");
+  usage = () => this.request<UsageView>("GET", "/v1/usage");
+  usageSummary = () => this.request<UsageSummary>("GET", "/v1/usage/summary");
+  setLimit = async (connectionId: string, period: Period, limit: LimitBody) => {
+    await this.request<undefined>("PUT", `/v1/connections/${connectionId}/limits/${period}`, limit);
+  };
+  removeLimit = async (connectionId: string, period: Period) => {
+    await this.request<undefined>("DELETE", `/v1/connections/${connectionId}/limits/${period}`);
+  };
   setReviewBudget = (daily_budget: number) =>
     this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
   shareClaims = () => this.request<ShareList>("GET", "/v1/share/claims");
@@ -804,6 +823,21 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   setReviewBudget = async (): Promise<ReviewSettings> => {
+    throw new ReadOnlyError();
+  };
+  connections = async (): Promise<Connection[]> => {
+    throw new ReadOnlyError();
+  };
+  usage = async (): Promise<UsageView> => {
+    throw new ReadOnlyError();
+  };
+  usageSummary = async (): Promise<UsageSummary> => {
+    throw new ReadOnlyError();
+  };
+  setLimit = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  removeLimit = async (): Promise<void> => {
     throw new ReadOnlyError();
   };
   shareClaims = async (): Promise<ShareList> => {

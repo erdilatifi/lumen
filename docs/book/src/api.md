@@ -83,6 +83,8 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `/v1/keys` | Create, list and revoke API keys. Needs the owner or an admin key in group `*`. |
 | `/v1/audit` | Latest changes, newest first: `id`, `at` (ms), `actor` (key id or `owner`), `method`, `path`, `status`. `?limit=` (default 100, at most 1000) and `?before=<id>` page back. Needs the owner or an admin key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
+| `GET /v1/usage`, `GET /v1/usage/summary` | Calls, tokens and cost per model, today and this month (UTC), and the spending limits. Owner only. |
+| `PUT, DELETE /v1/connections/{id}/limits/{period}` | Set or remove the spending limit of a connection per `day` or `month`; `action` is `stop` or `warn`. Owner only. |
 | `GET /v1/system` | Hardware, the active profile, runtime threads and the quality settings it picked. |
 | `GET, POST /v1/connections`, `PATCH, DELETE /v1/connections/{id}`, `POST /v1/connections/{id}/test` | Connections to model providers ([below](#connections)). Owner or an admin key in group `*`. |
 | `GET /v1/skills`, `GET /v1/skills/{name}/file`, `PUT, DELETE /v1/skills/{name}/approval` | Skill folders: list them, read a file, approve what was shown, take an approval back. Approving needs a proven caller. Owner or an admin key in group `*`. |
@@ -268,6 +270,12 @@ The model is tested before the answer comes back. `status` is `working` or `fail
 `PATCH` changes `label`, `model` or `key`. A new model or key is tested first and saved only when it can answer. Otherwise the request is refused with `400`, the reason is in `detail`, and the connection keeps its old key and model. The answer is `409` when another request changed the connection during the test. To change the address, add a new connection. An answer that is running when its connection is changed or removed is finished with the old one.
 
 A connection is refused with `400` when its address is inside a private network or an online address does not start with `https://`, and with `403` when somebody other than the owner connects a server on this computer. Text that looks like a key is refused with `400` in every field but `key`.
+
+### Spending limits
+
+A call is written down with an upper bound, the estimated input plus `max_tokens`, before it is sent. When the model reports its counts, they replace the bound. A call that was stopped, failed or sent no counts keeps an estimate, and `estimated_usd` and `calls_without_tokens` say how much of a sum that is. A request the server refused with a 4xx status costs nothing. Tokens a provider writes to its cache are priced at twice the input price, the highest rate for a cache write, so such a sum may be higher than the bill.
+
+A `stop` limit refuses the next call when the recorded sum, open calls included, has reached it, so at most one call passes it. The answer is then `extractive (spending_limit)`. A limit belongs to a connection. Requests through `lumen proxy` are counted but have no connection, so no limit stops them.
 
 ### No model connected
 
