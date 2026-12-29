@@ -65,9 +65,10 @@ fn engine(dir: &Path) -> Arc<Engine> {
 fn key(engine: &Engine) -> String {
     let key = lumen_server::api::guard::generate_key();
     let hash = lumen_server::api::guard::hash_key(&key);
+    let groups = ["*".to_string()];
     engine
         .store
-        .insert_api_key("editor", &key[..12], &hash, &[], Some(Role::Editor))
+        .insert_api_key("editor", &key[..12], &hash, &groups, Some(Role::Editor))
         .unwrap();
     key
 }
