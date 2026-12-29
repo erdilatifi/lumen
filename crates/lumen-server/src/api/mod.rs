@@ -105,6 +105,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         sources::estimate_source,
         sources::get_source,
         sources::delete_source,
+        sources::erase_removed_text,
         sources::list_source_files,
         sources::sync_source,
         projects::list_projects,
@@ -291,6 +292,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/collections/{id}",
             get(get_collection).patch(update_collection),
+        )
+        .route(
+            "/v1/collections/{id}/erase-removed",
+            post(sources::erase_removed_text),
         )
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))

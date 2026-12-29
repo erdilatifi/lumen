@@ -12,8 +12,8 @@ use lumen_ingest::folder::{
 use lumen_ingest::load::classify;
 use lumen_ingest::{Loaded, build_chunker};
 use lumen_store::{
-    DEFAULT_PROJECT, FlatIndex, ItemState, KeywordIndex, LOCAL_WORKSPACE, NewSource, SeenFile,
-    Source, SourceChanges, SourceItem, SourceListing, SourceStatus, Store, VectorIndex,
+    DEFAULT_PROJECT, ErasedText, FlatIndex, ItemState, KeywordIndex, LOCAL_WORKSPACE, NewSource,
+    SeenFile, Source, SourceChanges, SourceItem, SourceListing, SourceStatus, Store, VectorIndex,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -557,6 +557,21 @@ impl Engine {
             self.finish_removal_or_warn(&source.id).await;
         }
         Ok(())
+    }
+
+    pub async fn erase_removed_text(&self, collection: &Collection) -> Result<ErasedText> {
+        self.forget_removed(collection).await?;
+        for info in self.store.indexes(&collection.id)? {
+            let _lock = self.lock_index(&info.id, &|_, _| {}).await?;
+            let index = self.index(&info.id).await?;
+            index.keyword.compact()?;
+            index.keyword.release();
+        }
+        let store = self.store.clone();
+        let id = collection.id.clone();
+        tokio::task::spawn_blocking(move || store.erase_removed_text(LOCAL_WORKSPACE, &id))
+            .await
+            .map_err(|_| Error::Storage("erasing stopped before it was done".into()))?
     }
 
     async fn finish_removal(&self, source: &str) -> Result<()> {

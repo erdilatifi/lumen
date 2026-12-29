@@ -6,6 +6,7 @@ mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod erase;
 mod evidence;
 mod fact;
 mod forget;
@@ -46,6 +47,7 @@ pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
+pub use erase::ErasedText;
 pub use evidence::{
     AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,

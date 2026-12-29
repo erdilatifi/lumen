@@ -1,0 +1,252 @@
+use std::path::Path;
+
+use lumen_core::{Error, Result};
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::meta::{Store, collect, db, now_ms, to_json};
+use crate::upgrade::backups;
+
+const REMOVED_HERE: &str = "SELECT id FROM documents
+     WHERE collection_id = ?1 AND removed_at IS NOT NULL AND uri <> 'removed:' || id";
+
+const EMPTY_TEXT: [&str; 6] = [
+    "DELETE FROM symbols WHERE document_id IN (SELECT value FROM json_each(?1))",
+    "DELETE FROM source_items WHERE document_id IN (SELECT value FROM json_each(?1))",
+    "DELETE FROM retrieval_exposures WHERE document_id IN (SELECT value FROM json_each(?1))",
+    "UPDATE chunk_revisions SET heading_path = '[]', text = ''
+     WHERE document_id IN (SELECT value FROM json_each(?1))",
+    "UPDATE document_revisions SET content_hash = '', text = '', char_len = 0
+     WHERE document_id IN (SELECT value FROM json_each(?1))",
+    "UPDATE documents SET uri = 'removed:' || id, title = '', language = NULL, content_hash = '',
+     text = '', char_len = 0 WHERE id IN (SELECT value FROM json_each(?1))",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ErasedText {
+    pub documents: usize,
+    pub log_cleaned: bool,
+    pub copies: Vec<String>,
+}
+
+struct Holders {
+    documents: Vec<String>,
+    traces: Vec<String>,
+    facts: Vec<String>,
+}
+
+impl Store {
+    pub fn erase_removed_text(&self, workspace: &str, collection: &str) -> Result<ErasedText> {
+        let holders = holders(&self.read(), workspace, collection)?;
+        for trace in &holders.traces {
+            self.forget_trace(trace, now_ms())?;
+        }
+        for fact in &holders.facts {
+            self.forget_fact(workspace, fact)?;
+        }
+        self.empty_text(collection, &holders.documents)?;
+        let log_cleaned = self
+            .write()
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .is_ok_and(|busy| busy == 0);
+        Ok(ErasedText {
+            documents: holders.documents.len(),
+            log_cleaned,
+            copies: self.database_copies()?,
+        })
+    }
+
+    fn database_copies(&self) -> Result<Vec<String>> {
+        let Some(path) = self.read().path().map(str::to_owned) else {
+            return Ok(Vec::new());
+        };
+        let Ok(entries) = std::fs::read_dir(backups(Path::new(&path))) else {
+            return Ok(Vec::new());
+        };
+        let mut copies = Vec::new();
+        for entry in entries {
+            let copy = entry?.path();
+            if copy.extension().is_some_and(|e| e == "db") {
+                copies.push(copy.display().to_string());
+            }
+        }
+        copies.sort();
+        Ok(copies)
+    }
+
+    fn empty_text(&self, collection: &str, documents: &[String]) -> Result<()> {
+        if documents.is_empty() {
+            return Ok(());
+        }
+        let ids = to_json(&documents)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(
+            "DELETE FROM eval_cases WHERE EXISTS (SELECT 1 FROM documents d
+             WHERE d.id IN (SELECT value FROM json_each(?1))
+             AND (instr(eval_cases.gold_spans, d.id) OR instr(eval_cases.anchors, d.id)
+             OR instr(eval_cases.gold_spans, d.uri) OR instr(eval_cases.anchors, d.uri)))",
+            [&ids],
+        )
+        .map_err(db)?;
+        for statement in EMPTY_TEXT {
+            tx.execute(statement, [&ids]).map_err(db)?;
+        }
+        tx.execute(
+            "DELETE FROM projections WHERE index_id IN (SELECT id FROM indexes WHERE collection_id = ?1)",
+            [collection],
+        )
+        .map_err(db)?;
+        tx.execute("DELETE FROM embedding_cache", []).map_err(db)?;
+        tx.commit().map_err(db)
+    }
+}
+
+fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holders> {
+    let known: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM collections WHERE id = ?1 AND workspace_id = ?2)",
+            params![collection, workspace],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    if !known {
+        return Err(Error::NotFound(format!("collection {collection}")));
+    }
+    let documents = ids(conn, REMOVED_HERE, collection)?;
+    let removed = to_json(&documents)?;
+    let traces = ids(
+        conn,
+        "SELECT DISTINCT t.id FROM traces t JOIN json_each(?1) d
+         ON instr(t.hits, d.value) OR instr(t.sources, d.value) OR instr(t.claims, d.value)",
+        &removed,
+    )?;
+    let facts = ids(
+        conn,
+        "SELECT f.id FROM facts f WHERE EXISTS (SELECT 1 FROM fact_sources l JOIN spans s ON s.id = l.span_id
+         WHERE l.fact_id = f.id AND s.document_id IN (SELECT value FROM json_each(?1)))
+         AND NOT EXISTS (SELECT 1 FROM fact_sources l LEFT JOIN spans s ON s.id = l.span_id
+         WHERE l.fact_id = f.id AND (l.message_id IS NOT NULL
+         OR s.document_id NOT IN (SELECT value FROM json_each(?1))))",
+        &removed,
+    )?;
+    Ok(Holders {
+        documents,
+        traces,
+        facts,
+    })
+}
+
+fn ids(conn: &Connection, query: &str, given: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(query).map_err(db)?;
+    collect(stmt.query_map([given], |r| r.get(0)).map_err(db)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use lumen_core::types::DocKind;
+    use lumen_core::{ChunkDraft, LlmPolicy, SourceDoc};
+    use serde_json::json;
+
+    use super::*;
+    use crate::records::TraceRecord;
+    use crate::source::remove_document;
+
+    const MARKER: &str = "zanzibarquokka";
+
+    fn marked(word: &str) -> SourceDoc {
+        SourceDoc {
+            uri: format!("notes/{word}.md"),
+            title: format!("{word} title"),
+            kind: DocKind::Markdown,
+            language: None,
+            text: format!("The {word} is kept here."),
+        }
+    }
+
+    fn holding_marker(folder: &Path) -> Vec<String> {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                bytes
+                    .windows(MARKER.len())
+                    .any(|window| window == MARKER.as_bytes())
+                    .then(|| path.display().to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_text_of_a_removed_document_is_gone_from_the_data_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let collection = store.create_collection("notes", LlmPolicy::NoLlm).unwrap();
+        let (index, _) = store
+            .find_or_create_index(&collection.id, "fixed", "hash-384", "flat", 384, &json!({}))
+            .unwrap();
+        let (kept, _) = store
+            .upsert_document(&collection.id, &marked("heron"))
+            .unwrap();
+        let (document, _) = store
+            .upsert_document(&collection.id, &marked(MARKER))
+            .unwrap();
+        let chunk = ChunkDraft {
+            start: 0,
+            end: document.char_len,
+            heading_path: vec![MARKER.to_uppercase()],
+            text: marked(MARKER).text,
+        };
+        store
+            .replace_chunks(&index.id, &document.id, &[chunk])
+            .unwrap();
+        let trace: TraceRecord = serde_json::from_value(json!({
+            "id": "t", "collection_id": collection.id, "index_id": index.id, "kind": "ask",
+            "origin": "api", "query": "where", "answer": MARKER, "abstained": false, "claims": [],
+            "abstain": null, "hits": [], "confidence": null, "coverage": null, "top_score": null,
+            "generator": null, "timings": lumen_core::events::StageTimings::default(),
+            "status": null, "shown_answer": null, "created_at": 0,
+            "sources": [{"tag": "S1", "document_id": document.id, "chunk_ids": [], "tokens": 8,
+                "score": 1.0, "start": 0, "end": 10, "text": marked(MARKER).text}]
+        }))
+        .unwrap();
+        store.insert_trace(&trace).unwrap();
+        remove_document(&store.write(), &document.id, now_ms()).unwrap();
+        let workspace: String = store
+            .read()
+            .query_row(
+                "SELECT workspace_id FROM collections WHERE id = ?1",
+                [&collection.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+
+        let erased = store
+            .erase_removed_text(&workspace, &collection.id)
+            .unwrap();
+
+        assert_eq!(erased.documents, 1);
+        assert!(erased.log_cleaned);
+        assert!(store.trace("t").unwrap().is_none());
+        assert_eq!(
+            store.document(&kept.id).unwrap().unwrap().title,
+            "heron title"
+        );
+        assert_eq!(
+            store
+                .erase_removed_text(&workspace, &collection.id)
+                .unwrap()
+                .documents,
+            0
+        );
+        assert!(store.erase_removed_text("other", &collection.id).is_err());
+        store.close().unwrap();
+        assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+}

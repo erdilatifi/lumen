@@ -358,7 +358,7 @@ fn expect_file(conn: &Connection, run: &OpenRun, file: &SeenFile) -> Result<()> 
     Ok(())
 }
 
-fn remove_document(conn: &Connection, document: &str, now: i64) -> Result<()> {
+pub(crate) fn remove_document(conn: &Connection, document: &str, now: i64) -> Result<()> {
     conn.execute(
         "INSERT OR IGNORE INTO chunk_revisions (pk, index_id, document_id, revision, ordinal, start, \"end\", heading_path, text, tokens)
          SELECT pk, index_id, document_id, revision, ordinal, start, \"end\", heading_path, text, tokens FROM chunks

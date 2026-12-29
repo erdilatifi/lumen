@@ -189,6 +189,19 @@ impl KeywordIndex {
         self.reader.reload().map_err(err)
     }
 
+    pub fn compact(&self) -> Result<()> {
+        self.commit()?;
+        self.with_writer(|w| {
+            let segments = self.index.searchable_segment_ids().map_err(err)?;
+            if !segments.is_empty() {
+                w.merge(&segments).wait().map_err(err)?;
+            }
+            w.garbage_collect_files().wait().map_err(err)?;
+            Ok(())
+        })?;
+        self.commit()
+    }
+
     pub fn release(&self) {
         if let Ok(mut guard) = self.writer.lock() {
             guard.take();
@@ -305,6 +318,36 @@ mod tests {
         let folder = format!("cannot read the files in {}", dir.path().display());
         assert!(error.contains(&folder), "{error}");
         assert_eq!(std::fs::read(&meta).unwrap(), b"damaged");
+    }
+
+    #[test]
+    fn compacting_leaves_no_word_of_a_replaced_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = KeywordIndex::open(dir.path()).unwrap();
+        index
+            .replace_document("kept", &[(1, "heron".into())])
+            .unwrap();
+        index
+            .replace_document("gone", &[(2, "zanzibarquokka".into())])
+            .unwrap();
+        index.commit().unwrap();
+        index.replace_document("gone", &[]).unwrap();
+
+        index.compact().unwrap();
+
+        let searcher = index.reader.searcher();
+        for segment in searcher.segment_readers() {
+            let words = segment.inverted_index(index.text).unwrap();
+            let term = Term::from_field_text(index.text, "zanzibarquokka");
+            assert!(
+                words
+                    .terms()
+                    .get(term.serialized_value_bytes())
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert_eq!(index.len(), 1);
     }
 
     #[test]
