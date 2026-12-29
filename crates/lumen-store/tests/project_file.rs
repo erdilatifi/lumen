@@ -1,12 +1,22 @@
+use lumen_core::Error;
+use lumen_core::events::SectionLabel;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_store::{
-    AnswerKind, ConversationChange, ConversationStatus, LEFT_OUT, MAX_PROJECT_TEXT_BYTES, MadeBy,
-    MessageRole, NOT_IN_THE_FILE, NewMessage, NewOutput, NewProject, NewProjectCollection,
-    NewVersion, OutputKind, Part, PartContent, ProjectFile, Store,
+    AnswerKind, ConversationChange, ConversationStatus, LEFT_OUT, MAX_PROJECT_ENTRIES,
+    MAX_PROJECT_TEXT_BYTES, MadeBy, MessageRole, NOT_IN_THE_FILE, NewMessage, NewOutput,
+    NewProject, NewProjectCollection, NewVersion, OutputKind, Part, PartContent, ProjectFile,
+    Store,
 };
 
 fn store(dir: &tempfile::TempDir) -> Store {
     Store::open(&dir.path().join("lumen.db")).unwrap()
+}
+
+fn section(label: SectionLabel) -> Part {
+    Part::Known(PartContent::Section {
+        label,
+        text: "High water is at noon.".into(),
+    })
 }
 
 fn filled(store: &Store) -> String {
@@ -48,16 +58,14 @@ fn filled(store: &Store) -> String {
         first: NewVersion {
             content: "first".into(),
             made_by: MadeBy::Model,
-            message_id: None,
-            after: None,
+            ..NewVersion::default()
         },
     };
     let output = store.create_output("local", &output, "owner").unwrap().id;
     let second = NewVersion {
         content: "second".into(),
         made_by: MadeBy::User,
-        message_id: None,
-        after: None,
+        ..NewVersion::default()
     };
     store
         .add_output_version("local", &output, &second, "owner")
@@ -77,6 +85,7 @@ fn filled(store: &Store) -> String {
         parts: vec![
             Part::text("At noon."),
             Part::Known(PartContent::Output { id: output }),
+            section(SectionLabel::Checked),
         ],
         ..Default::default()
     };
@@ -106,12 +115,7 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     let read: ProjectFile = serde_json::from_str(&written).unwrap();
 
     let imported = to.import_project("local", &read, "owner").unwrap();
-    for collection in &imported.documents {
-        for (doc, validity) in &collection.documents {
-            to.upsert_dated(&collection.collection_id, doc, validity)
-                .unwrap();
-        }
-    }
+    assert_eq!(to.unindexed_imports().unwrap(), imported.collections);
     let mut moved = to.export_project("local", &imported.project_id).unwrap();
 
     assert_ne!(output_of(&moved), output_of(&file));
@@ -121,7 +125,7 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     moved.conversations[0].messages[1].parts[1] = Part::Known(PartContent::Output { id: old });
     assert_eq!(file.instructions, "Be short");
     let mut expected = file.clone();
-    expected.instructions = String::new();
+    expected.conversations[0].messages[1].parts[2] = section(SectionLabel::Unchecked);
     expected.outputs[0].versions[1].made_by = MadeBy::Model;
     assert_eq!(moved, expected);
     assert_eq!(file.left_out, LEFT_OUT);
@@ -129,6 +133,7 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     assert_eq!(file.outputs[0].versions.len(), 2);
     let made = to.project("local", &imported.project_id).unwrap().unwrap();
     assert_eq!(made.llm_policy, LlmPolicy::LocalOnly);
+    assert!(made.instructions_held && made.goal_held);
 }
 
 #[test]
@@ -244,4 +249,61 @@ fn a_file_with_too_much_text_is_refused() {
     let refused = store.import_project("local", &file, "owner").err().unwrap();
 
     assert!(refused.to_string().contains("64 MB"), "{refused}");
+}
+
+#[test]
+fn an_import_keeps_its_documents_until_they_are_indexed() {
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (from, to) = (store(&first), store(&second));
+    let file = from.export_project("local", &filled(&from)).unwrap();
+
+    let imported = to.import_project("local", &file, "owner").unwrap();
+
+    let collection = &imported.collections[0];
+    assert_eq!(to.documents(collection).unwrap().len(), 1);
+    assert_eq!(to.unindexed_imports().unwrap(), imported.collections);
+    to.import_indexed(collection).unwrap();
+    assert!(to.unindexed_imports().unwrap().is_empty());
+}
+
+#[test]
+fn a_file_an_import_would_refuse_is_not_made_or_taken() {
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (from, to) = (store(&first), store(&second));
+    let project = filled(&from);
+    let file = from.export_project("local", &project).unwrap();
+
+    let mut wide = file.clone();
+    wide.collections[0].documents[0].text = "\u{1}".repeat(14 * 1024 * 1024);
+    assert!(matches!(
+        to.import_project("local", &wide, "owner"),
+        Err(Error::Invalid(_))
+    ));
+    let collection = from.project_collections("local", &project).unwrap()[0]
+        .collection
+        .id
+        .clone();
+    from.upsert_document(
+        &collection,
+        &SourceDoc {
+            uri: "wide.txt".into(),
+            title: "Wide".into(),
+            kind: DocKind::Text,
+            language: None,
+            text: "\u{1}".repeat(14 * 1024 * 1024),
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        from.export_project("local", &project),
+        Err(Error::Invalid(_))
+    ));
+
+    let mut many = file.clone();
+    let message = many.conversations[0].messages[0].clone();
+    many.conversations[0].messages = vec![message; MAX_PROJECT_ENTRIES];
+    assert!(matches!(
+        to.import_project("local", &many, "owner"),
+        Err(Error::Invalid(_))
+    ));
 }

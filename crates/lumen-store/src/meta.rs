@@ -260,6 +260,104 @@ pub(crate) const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.de
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id AND d.removed_at IS NULL), c.read_groups FROM collections c";
 const KEY_SQL: &str =
     "SELECT id, name, prefix, revoked, last_used_at, created_at, groups, role FROM api_keys";
+pub(crate) fn upsert_document_in(
+    tx: &Connection,
+    collection_id: &str,
+    doc: &SourceDoc,
+    overrides: &Validity,
+) -> Result<(String, DocumentChange)> {
+    let hash = content_hash(&doc.text);
+    let char_len = doc.text.chars().count() as i64;
+    let validity = overrides.clone().or(front_matter(&doc.text));
+    let now = now_ms();
+    let existing: Option<(String, String, u32)> = tx
+                .query_row(
+                    "SELECT id, content_hash, revision FROM documents WHERE collection_id = ?1 AND uri = ?2",
+                    params![collection_id, doc.uri],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(db)?;
+    if let Some((id, _, _)) = &existing {
+        tx.execute(
+            "UPDATE documents SET removed_at = NULL WHERE id = ?1 AND removed_at IS NOT NULL",
+            [id],
+        )
+        .map_err(db)?;
+    }
+    let (id, revision, change) = match existing {
+        Some((id, h, revision)) if h == hash => {
+            tx.execute(
+                        "UPDATE documents SET valid_from = ?2, valid_until = ?3, supersedes = ?4 WHERE id = ?1",
+                        params![id, validity.valid_from, validity.valid_until, validity.supersedes],
+                    )
+                    .map_err(db)?;
+            (id, revision, DocumentChange::Unchanged)
+        }
+        Some((id, _, revision)) => {
+            tx.execute(
+                        "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
+                         char_len = ?7, updated_at = ?8, revision = ?9, valid_from = ?10, valid_until = ?11,
+                         supersedes = ?12 WHERE id = ?1",
+                        params![
+                            id,
+                            doc.title,
+                            doc.kind.as_str(),
+                            doc.language,
+                            hash,
+                            doc.text,
+                            char_len,
+                            now,
+                            revision + 1,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
+                        ],
+                    )
+                    .map_err(db)?;
+            (id, revision + 1, DocumentChange::Updated)
+        }
+        None => {
+            let id = new_id();
+            tx.execute(
+                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at,
+                         revision, valid_from, valid_until, supersedes)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13)",
+                        params![
+                            id,
+                            collection_id,
+                            doc.uri,
+                            doc.title,
+                            doc.kind.as_str(),
+                            doc.language,
+                            hash,
+                            doc.text,
+                            char_len,
+                            now,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
+                        ],
+                    )
+                    .map_err(db)?;
+            (id, 1, DocumentChange::Inserted)
+        }
+    };
+    if change != DocumentChange::Unchanged {
+        tx.execute(
+                    "INSERT OR REPLACE INTO document_revisions (document_id, revision, content_hash, text, char_len, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![id, revision, hash, doc.text, char_len, now],
+                )
+                .map_err(db)?;
+    }
+    if change == DocumentChange::Updated {
+        crate::evidence::follow_revision(tx, &id, revision, &doc.text, now)?;
+        crate::fact::follow_revision(tx, &id, revision, &doc.text, now)?;
+    }
+    Ok((id, change))
+}
+
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
     valid_from, valid_until, supersedes FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
@@ -822,100 +920,12 @@ impl Store {
         doc: &SourceDoc,
         overrides: &Validity,
     ) -> Result<(Document, DocumentChange)> {
-        let hash = content_hash(&doc.text);
-        let char_len = doc.text.chars().count() as i64;
-        let validity = overrides.clone().or(front_matter(&doc.text));
-        let now = now_ms();
         let (id, change) = {
             let mut conn = self.write();
             let tx = conn.transaction().map_err(db)?;
-            let existing: Option<(String, String, u32)> = tx
-                .query_row(
-                    "SELECT id, content_hash, revision FROM documents WHERE collection_id = ?1 AND uri = ?2",
-                    params![collection_id, doc.uri],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()
-                .map_err(db)?;
-            if let Some((id, _, _)) = &existing {
-                tx.execute(
-                    "UPDATE documents SET removed_at = NULL WHERE id = ?1 AND removed_at IS NOT NULL",
-                    [id],
-                )
-                .map_err(db)?;
-            }
-            let (id, revision, change) = match existing {
-                Some((id, h, revision)) if h == hash => {
-                    tx.execute(
-                        "UPDATE documents SET valid_from = ?2, valid_until = ?3, supersedes = ?4 WHERE id = ?1",
-                        params![id, validity.valid_from, validity.valid_until, validity.supersedes],
-                    )
-                    .map_err(db)?;
-                    (id, revision, DocumentChange::Unchanged)
-                }
-                Some((id, _, revision)) => {
-                    tx.execute(
-                        "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
-                         char_len = ?7, updated_at = ?8, revision = ?9, valid_from = ?10, valid_until = ?11,
-                         supersedes = ?12 WHERE id = ?1",
-                        params![
-                            id,
-                            doc.title,
-                            doc.kind.as_str(),
-                            doc.language,
-                            hash,
-                            doc.text,
-                            char_len,
-                            now,
-                            revision + 1,
-                            validity.valid_from,
-                            validity.valid_until,
-                            validity.supersedes
-                        ],
-                    )
-                    .map_err(db)?;
-                    (id, revision + 1, DocumentChange::Updated)
-                }
-                None => {
-                    let id = new_id();
-                    tx.execute(
-                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at,
-                         revision, valid_from, valid_until, supersedes)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13)",
-                        params![
-                            id,
-                            collection_id,
-                            doc.uri,
-                            doc.title,
-                            doc.kind.as_str(),
-                            doc.language,
-                            hash,
-                            doc.text,
-                            char_len,
-                            now,
-                            validity.valid_from,
-                            validity.valid_until,
-                            validity.supersedes
-                        ],
-                    )
-                    .map_err(db)?;
-                    (id, 1, DocumentChange::Inserted)
-                }
-            };
-            if change != DocumentChange::Unchanged {
-                tx.execute(
-                    "INSERT OR REPLACE INTO document_revisions (document_id, revision, content_hash, text, char_len, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![id, revision, hash, doc.text, char_len, now],
-                )
-                .map_err(db)?;
-            }
-            if change == DocumentChange::Updated {
-                crate::evidence::follow_revision(&tx, &id, revision, &doc.text, now)?;
-                crate::fact::follow_revision(&tx, &id, revision, &doc.text, now)?;
-            }
+            let written = upsert_document_in(&tx, collection_id, doc, overrides)?;
             tx.commit().map_err(db)?;
-            (id, change)
+            written
         };
         let document = self
             .document(&id)?

@@ -3,10 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use lumen_core::temporal::Validity;
-use lumen_core::types::SourceDoc;
-use lumen_ingest::Loaded;
-use lumen_store::{ImportedCollection, LOCAL_WORKSPACE, MAX_PROJECT_TEXT_BYTES, ProjectFile};
+use lumen_store::{LOCAL_WORKSPACE, ProjectFile};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -17,8 +14,6 @@ use crate::sources::blocking_failed;
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
-
-pub(super) const IMPORT_LIMIT_BYTES: usize = MAX_PROJECT_TEXT_BYTES + MAX_PROJECT_TEXT_BYTES / 4;
 
 #[derive(Serialize, ToSchema)]
 pub struct ImportedProjectFile {
@@ -47,7 +42,7 @@ pub async fn export_project(
 }
 
 #[utoipa::path(post, path = "/v1/projects/import", tag = "projects", request_body = Object,
-    responses((status = 201, description = "a new project on this computer only, with one indexing job for each set of documents", body = ImportedProjectFile),
+    responses((status = 201, description = "a new project on this computer only, with its documents stored and one indexing job for each set of them; what a job does not index is indexed when Lumen next starts", body = ImportedProjectFile),
         (status = 400, description = "the file is damaged, of another format, or too large", body = Problem),
         (status = 403, description = "not the owner or an admin key in group '*'", body = Problem),
         (status = 413, description = "the body is too large", body = Problem),
@@ -67,21 +62,20 @@ pub async fn import_project(
             .await
             .map_err(blocking_failed)??;
     let mut jobs = Vec::new();
-    for ImportedCollection {
-        collection_id,
-        documents,
-    } in imported.documents
-    {
-        for (validity, documents) in by_validity(documents) {
-            let collection = e.readable(&caller, &collection_id)?;
-            let loaded = Loaded {
-                validity,
-                ..documents.into()
-            };
-            let (job, _) = e.start_ingest(collection, pipeline.clone(), None, |_| {
-                std::future::ready(Ok(loaded))
-            })?;
-            jobs.push(job.id);
+    for collection_id in imported.collections {
+        let collection = e.readable(&caller, &collection_id)?;
+        let loaded = e.stored_documents(&collection_id)?;
+        if loaded.total == 0 {
+            continue;
+        }
+        let started = e.start_ingest(collection, pipeline.clone(), None, |_| {
+            std::future::ready(Ok(loaded))
+        });
+        match started {
+            Ok((job, _)) => jobs.push(job.id),
+            Err(error) => {
+                tracing::warn!(%collection_id, %error, "indexing of an import did not start")
+            }
         }
     }
     Ok((
@@ -91,15 +85,4 @@ pub async fn import_project(
             jobs,
         }),
     ))
-}
-
-fn by_validity(documents: Vec<(SourceDoc, Validity)>) -> Vec<(Validity, Vec<SourceDoc>)> {
-    let mut groups: Vec<(Validity, Vec<SourceDoc>)> = Vec::new();
-    for (document, validity) in documents {
-        match groups.iter_mut().find(|(known, _)| *known == validity) {
-            Some((_, group)) => group.push(document),
-            None => groups.push((validity, vec![document])),
-        }
-    }
-    groups
 }
