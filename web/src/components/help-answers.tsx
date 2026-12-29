@@ -24,14 +24,13 @@ const ANSWERS: { topic: HelpTopic; question: string; answer: ReactNode }[] = [
           <li>Supported: the passages say this.</li>
           <li>Partly supported: the passages say only part of it.</li>
           <li>Unsupported: the passages do not say this.</li>
-          <li>Contradicted: the cited source says something different.</li>
-          <li>The small word “contradicted”: the same, also shown in words.</li>
+          <li>Contradicted, also shown as the small word “contradicted”: the cited source says something different.</li>
           <li>Two turning arrows, “To be checked again”: the source changed after this answer.</li>
           <li>A crossed-out circle, “No longer supported”: the source changed after this answer and the sentence lost its support.</li>
           <li>A grey line and a clock, “Supported when written”: it was supported then, and Lumen has no later check of it.</li>
           <li>The small word “stale”: the supporting document has been replaced or is past its validity date.</li>
         </ul>
-        <p>Hold the pointer over a marked sentence to read why. The check can be wrong, and it does not tell you that your document is right. Open the source when it matters.</p>
+        <p>Hold the pointer over a sentence with one of the last five marks to read what the mark means. The check can be wrong, and it does not tell you that your document is right. Open the source when it matters.</p>
       </>
     ),
   },
