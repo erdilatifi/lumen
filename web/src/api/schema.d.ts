@@ -1188,6 +1188,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_skills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{name}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["approve_skill"];
+        post?: never;
+        delete: operations["forget_skill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{name}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["skill_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources": {
         parameters: {
             query?: never;
@@ -1483,6 +1531,9 @@ export interface components {
             sentences: components["schemas"]["ChangedSentence"][];
             /** @enum {string} */
             type: "answer";
+        };
+        ApproveSkill: {
+            digest: string;
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -2806,6 +2857,10 @@ export interface components {
         };
         /** @enum {string} */
         Reason: "not_checkable" | "unsupported_language" | "low_margin" | "weakest_clause" | "no_entailing_passage" | "number_mismatch" | "entity_mismatch" | "negation_mismatch" | "unit_mismatch" | "date_mismatch" | "version_mismatch" | "identifier_mismatch" | "not_verbatim" | "context_partial" | "context_entity" | "context_attribution" | "context_condition" | "context_negation" | "context_scope" | "context_repeated";
+        RefusedSkill: {
+            folder: string;
+            reason: string;
+        };
         ReliabilityBin: {
             /** Format: double */
             from: number;
@@ -3230,6 +3285,28 @@ export interface components {
             reader_margin?: number | null;
             /** Format: float */
             top_score: number;
+        };
+        SkillFile: {
+            text: string;
+        };
+        /** @enum {string} */
+        SkillStanding: "new" | "changed" | "approved";
+        SkillView: {
+            asks_for?: string | null;
+            compatibility?: string | null;
+            description: string;
+            digest: string;
+            files: string[];
+            instructions: string;
+            leaves_out_git: boolean;
+            license?: string | null;
+            name: string;
+            standing: components["schemas"]["SkillStanding"];
+        };
+        SkillsView: {
+            folder: string;
+            refused: components["schemas"]["RefusedSkill"][];
+            skills: components["schemas"]["SkillView"][];
         };
         Slot: {
             attribute: string;
@@ -6776,6 +6853,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareList"];
+                };
+            };
+        };
+    };
+    list_skills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsView"];
+                };
+            };
+        };
+    };
+    approve_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveSkill"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skill_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFile"];
                 };
             };
         };
