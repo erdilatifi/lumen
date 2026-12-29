@@ -766,6 +766,9 @@ async fn text_is_found_in_names_and_lines_but_not_in_hidden_or_ignored_files() {
     assert_eq!(found(&folder, "plan").await, "notes/plan.md");
     assert_eq!(found(&folder, "url").await, "nothing found");
     assert_eq!(found(&folder, "KEY").await, "nothing found");
+
+    std::fs::remove_dir_all(folder.path("project/.git")).unwrap();
+    assert_eq!(found(&folder, "url").await, "nothing found");
 }
 
 #[tokio::test]
