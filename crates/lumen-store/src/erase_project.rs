@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::artefacts::scope_of;
 use crate::erase::{forget_quotes, ids};
 use crate::meta::{Store, collect, db, to_json};
+use crate::search_index::drop_deleted_words;
 use crate::workspace::DEFAULT_PROJECT;
 
 const UNFINISHED: &str = "unfinished_project_erasures";
@@ -300,13 +301,9 @@ impl Store {
         tx.commit().map_err(db)
     }
 
-    pub fn drop_deleted_words(&self) -> Result<bool> {
+    pub fn drop_deleted_words(&self, workspace: &str) -> Result<bool> {
         let conn = self.write();
-        conn.execute(
-            "INSERT INTO search_words (search_words) VALUES ('optimize')",
-            [],
-        )
-        .map_err(db)?;
+        drop_deleted_words(&conn, workspace)?;
         Ok(conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
                 r.get::<_, i64>(0)
@@ -741,7 +738,7 @@ mod tests {
     fn run(store: &Store, project: &str) {
         let erasure = store.unfinished_project_erasures().unwrap()[project].clone();
         store.erase_project_rows(project, &erasure).unwrap();
-        assert!(store.drop_deleted_words().unwrap());
+        assert!(store.drop_deleted_words(LOCAL_WORKSPACE).unwrap());
         store.end_project_erasure(project).unwrap();
     }
 

@@ -117,7 +117,7 @@ impl Engine {
         let (shared, words_gone) = tokio::task::spawn_blocking(move || {
             let shared = store.erase_project_rows(&id, &erasure)?;
             changes.clean_up();
-            Ok::<_, Error>((shared, store.drop_deleted_words()?))
+            Ok::<_, Error>((shared, store.drop_deleted_words(&erasure.workspace)?))
         })
         .await
         .map_err(|_| Error::Storage("erasing stopped before it was done".into()))??;
