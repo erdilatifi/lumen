@@ -1090,3 +1090,62 @@ fn one_place_can_support_a_fact_and_a_sentence() {
     d.store.forget_fact(HERE, &fact.id).unwrap();
     assert_eq!(d.store.claim_places(HERE, &claim.id).unwrap().len(), 1);
 }
+
+#[test]
+fn forgetting_takes_the_words_out_of_every_chat_and_stored_answer() {
+    let d = desk();
+    let words = "the \"Blue Heron\" ships on 3 May";
+    let (chat, asked) = d.message(&format!("Remember that {words}."));
+    let (other, _) = d.message("THE \"BLUE HERON\" SHIPS ON 3 MAY, and the Blue Heron is late.");
+    let kept = NewFact {
+        source: Some(FactSource::Message(asked)),
+        ..said(words, FactOrigin::User)
+    };
+    let fact = d.store.remember_fact(HERE, &kept, ME).unwrap().0;
+    d.store
+        .write()
+        .execute(
+            "INSERT INTO traces (id, kind, origin, query, answer, timings, hits, sources, claims, created_at)
+             VALUES ('t', 'chat', 'api', 'when?', ?1, '{}', '[]', '[]', '[]', 0)",
+            [format!("Because {words}.")],
+        )
+        .unwrap();
+    d.store.forget_fact(HERE, &fact.id).unwrap();
+    let parts = |conversation: &str| {
+        format!(
+            "{:?}",
+            d.store.messages(HERE, conversation).unwrap()[0].parts
+        )
+    };
+    assert!(parts(&chat).contains("Remember that [forgotten]."));
+    assert!(parts(&other).contains("[forgotten], and the Blue Heron is late."));
+    assert_eq!(
+        files_with(d.dir.path(), "ships on 3 May"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        files_with(d.dir.path(), "SHIPS ON 3 MAY"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_very_short_fact_is_wiped_only_from_the_message_it_came_from() {
+    let d = desk();
+    let (chat, asked) = d.message("Remember that I use vim.");
+    let (other, _) = d.message("I use vim at work.");
+    let kept = NewFact {
+        source: Some(FactSource::Message(asked)),
+        ..said("use vim", FactOrigin::User)
+    };
+    let fact = d.store.remember_fact(HERE, &kept, ME).unwrap().0;
+    d.store.forget_fact(HERE, &fact.id).unwrap();
+    let parts = |conversation: &str| {
+        format!(
+            "{:?}",
+            d.store.messages(HERE, conversation).unwrap()[0].parts
+        )
+    };
+    assert!(parts(&chat).contains("Remember that I [forgotten]."));
+    assert!(parts(&other).contains("I use vim at work."));
+}

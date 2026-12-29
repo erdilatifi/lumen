@@ -1331,3 +1331,81 @@ async fn a_disagreement_no_model_may_read_stays_out_of_later_requests() {
         assert!(!rig.last_prompt().contains(held), "{held}");
     }
 }
+
+fn said(events: &[QueryEvent]) -> String {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            QueryEvent::Token { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn facts(engine: &Engine) -> Vec<String> {
+    engine
+        .store
+        .facts(HERE, &lumen_store::FactFilter::default())
+        .unwrap()
+        .into_iter()
+        .map(|fact| fact.statement)
+        .collect()
+}
+
+fn texts(messages: &[Message]) -> Vec<String> {
+    messages
+        .iter()
+        .map(|m| serde_json::to_string(&m.parts).unwrap())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_is_told_to_remember_and_to_forget_without_a_model_call() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let events = rig
+        .ask("Remember that the oven runs hot on Fridays.", None)
+        .await;
+    assert!(said(&events).starts_with("Remembered"), "{events:?}");
+    assert!(matches!(events.last(), Some(QueryEvent::Done { .. })));
+    assert_eq!(facts(&rig.engine), ["the oven runs hot on Fridays"]);
+    let messages = rig.messages();
+    assert_eq!(messages[1].status, MessageStatus::Done);
+    assert_eq!(messages[1].answer_kind, None);
+
+    let events = rig
+        .ask("Forget that the oven runs hot on Fridays.", None)
+        .await;
+    assert!(said(&events).starts_with("Forgotten"), "{events:?}");
+    assert!(facts(&rig.engine).is_empty());
+    let kept = texts(&rig.messages()).join("\n");
+    assert!(!kept.contains("oven runs hot"), "{kept}");
+    assert!(rig.prompts.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn remember_this_takes_the_message_before_and_forget_this_takes_it_back() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let events = rig.ask("remember this", None).await;
+    assert!(said(&events).contains("no earlier message"), "{events:?}");
+    rig.ask(QUESTION, None).await;
+    let events = rig.ask("Please remember this.", None).await;
+    assert!(said(&events).starts_with("Remembered"), "{events:?}");
+    assert_eq!(facts(&rig.engine), [QUESTION]);
+    let events = rig.ask("forget this", None).await;
+    assert!(said(&events).starts_with("Forgotten"), "{events:?}");
+    assert!(facts(&rig.engine).is_empty());
+    let kept = texts(&rig.messages()).join("\n");
+    assert!(!kept.contains("can a customer return"), "{kept}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_is_not_remembered_and_an_unknown_thing_to_forget_is_answered() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let events = rig.ask("Remember that my password: hunter2", None).await;
+    assert!(said(&events).starts_with("Not remembered"), "{events:?}");
+    assert!(facts(&rig.engine).is_empty());
+    let events = rig
+        .ask("Forget that customers can return cakes", None)
+        .await;
+    assert!(searched(&events), "{events:?}");
+}
