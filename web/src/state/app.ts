@@ -3,6 +3,11 @@ import { persist } from "zustand/middleware";
 
 type Theme = "dark" | "light";
 
+interface Question {
+  collection: string;
+  query: string;
+}
+
 interface AppState {
   collection: string;
   theme: Theme;
@@ -10,6 +15,9 @@ interface AppState {
   traceId: string | null;
   paletteOpen: boolean;
   needsKey: boolean;
+  question: Question | null;
+  askAgain: (question: Question) => void;
+  takeQuestion: () => Question | null;
   setCollection: (collection: string) => void;
   toggleTheme: () => void;
   setDeveloperTools: (developerTools: boolean) => void;
@@ -44,13 +52,20 @@ export function migrateApp(persisted: unknown, version: number): Persisted {
 
 export const useApp = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       collection: "rust",
       theme: DEFAULT_THEME,
       developerTools: inDesktopApp(),
       traceId: null,
       paletteOpen: false,
       needsKey: false,
+      question: null,
+      askAgain: (question) => set({ question, collection: question.collection }),
+      takeQuestion: () => {
+        const { question } = get();
+        if (question) set({ question: null });
+        return question;
+      },
       setCollection: (collection) => set({ collection }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
       setDeveloperTools: (developerTools) => set({ developerTools }),

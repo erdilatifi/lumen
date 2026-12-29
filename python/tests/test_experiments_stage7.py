@@ -841,6 +841,7 @@ EXEMPT_WORKFLOWS = {
     "desktop.yml": "desktop window build and process checks, scores nothing",
     "desktop-packages.yml": "desktop installer and package build and install checks, scores nothing",
     "docs.yml": "documentation build",
+    "folder-random.yml": "random folder change checks, scores nothing",
     "image.yml": "container image build",
     "langchain.yml": "integration tests",
     "pypi.yml": "package release",

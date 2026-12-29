@@ -4,6 +4,8 @@ mod api;
 #[path = "../../crates/lumen-core/src/crash.rs"]
 mod crash;
 mod desk;
+mod earlier;
+mod guard;
 mod handover;
 mod instance;
 mod logs;
@@ -12,6 +14,7 @@ mod pages;
 mod preferences;
 mod presence;
 mod restarts;
+mod rollback;
 mod server;
 mod session;
 mod supervisor;
@@ -28,7 +31,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use desk::Desk;
-use instance::{Claim, Instance, Start};
+use guard::{Start, Trial};
+use instance::{Claim, Instance};
 use logs::Logs;
 use server::Folders;
 use session::Session;
@@ -43,6 +47,11 @@ const WINDOW: &str = "main";
 struct OpensAgain(AtomicBool);
 
 fn main() {
+    let mut given = std::env::args_os().skip(1);
+    if given.next().is_some_and(|first| first == guard::ARGUMENT) {
+        let ended = given.next().map(|data| guard::run(Path::new(&data)));
+        std::process::exit(i32::from(!matches!(ended, Some(Ok(())))));
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpensAgain::default())
@@ -63,6 +72,24 @@ fn main() {
             let instance = only_instance(app.handle())?;
             let data_dir = data_dir(app.handle())?;
             crash::record_panics(&data_dir, "lumen-desktop");
+            std::fs::create_dir_all(&data_dir)?;
+            app.manage(guard::hold_window(&data_dir));
+            let first_start = std::env::args_os().any(|argument| argument == guard::FIRST_START);
+            let (returned, trial) = match guard::at_start(&data_dir, first_start, guard::spawn) {
+                Start::Normal(returned) => (returned, None),
+                Start::Trial(trial) => (None, Some(trial)),
+                Start::Leave => {
+                    app.handle().cleanup_before_exit();
+                    std::process::exit(0);
+                }
+                Start::Stuck(problem) => {
+                    if let Ok(instance) = &instance {
+                        listen(app.handle(), instance);
+                    }
+                    earlier::stuck(app.handle(), data_dir, &problem);
+                    return Ok(());
+                }
+            };
             let logs = Logs::start(&data_dir)?;
             let loads = logs.clone();
             let noted = logs.clone();
@@ -80,13 +107,27 @@ fn main() {
             }
             desk.tray_seen(tray.is_ok() && tray::is_seen(&desk));
             let in_background = arguments.iter().any(|a| a == IN_BACKGROUND);
+            let folders = Folders {
+                program: program_dir()?,
+                shipped: app.path().resource_dir()?,
+                data: data_dir.clone(),
+            };
+            let (asking, asked_for) = (app.handle().clone(), folders.clone());
+            let known = [
+                Some(session::WAIT_FOR_SECRET.to_string()),
+                earlier::script(&data_dir),
+            ];
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
                 .title("Lumen")
                 .inner_size(1200.0, 800.0)
                 .visible(!in_background)
                 .disable_drag_drop_handler()
-                .initialization_script(session::WAIT_FOR_SECRET)
+                .initialization_script(known.into_iter().flatten().collect::<Vec<_>>().join("\n"))
                 .on_navigation(move |url| {
+                    if url.as_str() == earlier::GO_BACK {
+                        earlier::ask(&asking, &asked_for);
+                        return false;
+                    }
                     let own = shown.holds(url.as_str());
                     if !own {
                         pages::open_in_browser(url.as_str());
@@ -120,20 +161,25 @@ fn main() {
             }
             desk.open(desk::files(&arguments, &std::env::current_dir()?));
             desk.clone().watch(session.clone(), woken);
-            let folders = Folders {
-                program: program_dir()?,
-                shipped: app.path().resource_dir()?,
-                data: data_dir,
-            };
-            let supervisor =
-                Supervisor::start(app.handle().clone(), folders.clone(), logs, session, desk);
+            let supervisor = Supervisor::start(
+                app.handle().clone(),
+                folders.clone(),
+                logs.clone(),
+                session.clone(),
+                desk,
+                trial.clone(),
+            );
             app.manage(supervisor);
-            update::set_up(app.handle(), folders)?;
+            if let Some(trial) = trial {
+                app.manage(trial.clone());
+                earlier::follow(app.handle(), trial, session, logs);
+            }
+            if let Some(state) = &returned {
+                earlier::tell(app.handle(), &folders, state);
+            }
+            update::set_up(app.handle(), folders, returned.is_none())?;
             match instance {
-                Ok(instance) => {
-                    let app = app.handle().clone();
-                    instance.listen(move |start| started_again(&app, &start));
-                }
+                Ok(instance) => listen(app.handle(), &instance),
                 Err(error) => noted.note(&format!("another start is not noticed: {error}")),
             }
             Ok(())
@@ -146,6 +192,9 @@ fn main() {
             if let Some(instance) = &instance {
                 instance.refuse();
             }
+            if let Some(trial) = app.try_state::<Trial>() {
+                trial.paused();
+            }
             if let Some(supervisor) = app.try_state::<Supervisor>() {
                 supervisor.stop();
             }
@@ -154,8 +203,7 @@ fn main() {
             }
             if app.state::<OpensAgain>().0.load(Ordering::SeqCst) {
                 app.cleanup_before_exit();
-                let _ = tauri::process::current_binary(&app.env())
-                    .and_then(|program| Command::new(program).spawn());
+                let _ = system::program().and_then(|program| Command::new(program).spawn());
             }
         }
         #[cfg(target_os = "macos")]
@@ -166,7 +214,11 @@ fn main() {
 
 fn only_instance(app: &AppHandle) -> tauri::Result<io::Result<Instance>> {
     let folder = app.path().app_local_data_dir()?;
-    let code = match instance::claim(&folder, &Start::of_this_process(), instance::PATIENCE) {
+    let code = match instance::claim(
+        &folder,
+        &instance::Start::of_this_process(),
+        instance::PATIENCE,
+    ) {
         Ok(Claim::First(instance)) => {
             app.manage(instance.clone());
             return Ok(Ok(instance));
@@ -182,7 +234,12 @@ fn only_instance(app: &AppHandle) -> tauri::Result<io::Result<Instance>> {
     std::process::exit(code)
 }
 
-fn started_again(app: &AppHandle, start: &Start) {
+fn listen(app: &AppHandle, instance: &Instance) {
+    let app = app.clone();
+    instance.listen(move |start| started_again(&app, &start));
+}
+
+fn started_again(app: &AppHandle, start: &instance::Start) {
     if !start.arguments.iter().any(|a| a == IN_BACKGROUND) {
         bring_forward(app);
     }

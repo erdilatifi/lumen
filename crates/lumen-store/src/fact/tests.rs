@@ -23,6 +23,7 @@ struct Desk {
     dir: tempfile::TempDir,
     store: Store,
     collection: String,
+    readable: Vec<String>,
 }
 
 fn desk() -> Desk {
@@ -35,6 +36,7 @@ fn desk() -> Desk {
     Desk {
         dir,
         store,
+        readable: vec![collection.clone()],
         collection,
     }
 }
@@ -86,11 +88,27 @@ impl Desk {
         let fact = self.remember("Refunds need a month", FactOrigin::User);
         let fact = self
             .store
-            .verify_fact(HERE, &fact.id, &place(&document, TEXT, RULE), ME)
+            .verify_fact(
+                HERE,
+                &fact.id,
+                &place(&document, TEXT, RULE),
+                &self.readable,
+                ME,
+            )
             .unwrap();
         assert_eq!(fact.level, VERIFIED);
         assert!(fact.verified_at.is_some());
         (fact, document)
+    }
+
+    fn set_project_policy(&self, policy: LlmPolicy) {
+        self.store
+            .write()
+            .execute(
+                "UPDATE projects SET llm_policy = ?1 WHERE id = ?2",
+                [policy.as_str(), DEFAULT_PROJECT],
+            )
+            .unwrap();
     }
 
     fn get(&self, id: &str) -> Fact {
@@ -231,7 +249,10 @@ fn only_the_user_confirms_and_only_a_confirmed_fact_can_be_supported() {
     let rule = place(&document, TEXT, RULE);
     for origin in FROM_OTHERS {
         let fact = d.remember(origin.as_str(), origin);
-        let refused = d.store.verify_fact(HERE, &fact.id, &rule, ME).unwrap_err();
+        let refused = d
+            .store
+            .verify_fact(HERE, &fact.id, &rule, &d.readable, ME)
+            .unwrap_err();
         assert!(matches!(refused, Error::Invalid(_)), "{refused}");
         assert_eq!(d.get(&fact.id).level, SUGGESTED);
         let fact = d.store.confirm_fact(HERE, &fact.id, ME).unwrap();
@@ -284,7 +305,11 @@ fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let fact = d.remember("Refunds need a month", FactOrigin::User);
     let good = place(&document, TEXT, RULE);
     let refused = |place: &FactPlace| {
-        assert!(d.store.verify_fact(HERE, &fact.id, place, ME).is_err());
+        assert!(
+            d.store
+                .verify_fact(HERE, &fact.id, place, &d.readable, ME)
+                .is_err()
+        );
         assert_eq!(d.get(&fact.id).level, CONFIRMED);
         assert!(d.store.fact_links(HERE, &fact.id).unwrap().is_empty());
     };
@@ -616,6 +641,162 @@ fn a_fact_keeps_the_message_it_came_from() {
 }
 
 #[test]
+fn a_place_counts_only_in_a_collection_the_person_may_read() {
+    let d = desk();
+    let document = d.write(TEXT);
+    let rule = place(&document, TEXT, RULE);
+    let fact = d.remember("Refunds need a month", FactOrigin::User);
+    let source = |readable: &[String]| NewFact {
+        source: Some(FactSource::Place(rule.clone())),
+        readable_collections: readable.to_vec(),
+        ..said("Refunds take 30 days", FactOrigin::Document)
+    };
+    for readable in [vec![], vec!["another".to_string()]] {
+        let refused = [
+            d.store
+                .verify_fact(HERE, &fact.id, &rule, &readable, ME)
+                .err(),
+            d.store.remember_fact(HERE, &source(&readable), ME).err(),
+            d.store
+                .replace_fact(
+                    HERE,
+                    &fact.id,
+                    &NewFact {
+                        origin: FactOrigin::User,
+                        ..source(&readable)
+                    },
+                    ME,
+                )
+                .err(),
+        ];
+        for refused in refused {
+            let unknown = format!("document '{}'", document.id);
+            assert!(matches!(refused, Some(Error::NotFound(what)) if what == unknown));
+        }
+    }
+    assert_eq!(d.get(&fact.id), fact);
+    assert!(d.store.fact_links(HERE, &fact.id).unwrap().is_empty());
+    assert!(
+        d.store
+            .remember_fact(HERE, &source(&d.readable), ME)
+            .is_ok()
+    );
+}
+
+#[test]
+fn only_the_words_of_the_user_may_leave_the_computer() {
+    let d = desk();
+    let mine = d.remember("Likes brief answers", FactOrigin::User);
+    assert!(!mine.local_only);
+    for origin in FROM_OTHERS {
+        let fact = d.remember(origin.as_str(), origin);
+        assert!(fact.local_only, "{origin:?}");
+        let confirmed = d.store.confirm_fact(HERE, &fact.id, ME).unwrap();
+        assert!(confirmed.local_only, "{origin:?}");
+        let change = FactChange {
+            statement: Some(format!("{} reworded", origin.as_str())),
+            ..FactChange::default()
+        };
+        let reworded = d.store.correct_fact(HERE, &fact.id, &change, ME).unwrap();
+        assert!(reworded.local_only, "{origin:?}");
+    }
+    let listed = d.store.facts(HERE, &FactFilter::default()).unwrap();
+    let free: Vec<_> = listed.iter().filter(|f| !f.local_only).collect();
+    assert_eq!(free, [&mine]);
+}
+
+#[test]
+fn a_fact_linked_to_a_collection_or_project_that_stays_local_stays_local() {
+    let d = desk();
+    let (fact, _) = d.verified();
+    let policy = |policy| {
+        d.store.set_policy(&d.collection, policy).unwrap();
+        d.get(&fact.id).local_only
+    };
+    assert!(policy(LlmPolicy::LocalOnly));
+    assert!(policy(LlmPolicy::AskEachTime));
+    assert!(policy(LlmPolicy::NoLlm));
+    assert!(!policy(LlmPolicy::RemoteAllowed));
+    d.write("Something else.");
+    assert_eq!(d.get(&fact.id).level, CONFIRMED);
+    assert!(!d.get(&fact.id).local_only);
+    assert!(policy(LlmPolicy::LocalOnly));
+
+    let inside = NewFact {
+        project_id: Some(DEFAULT_PROJECT.into()),
+        ..said("In a project", FactOrigin::User)
+    };
+    let (inside, _) = d.store.remember_fact(HERE, &inside, ME).unwrap();
+    for (policy, local) in [
+        (LlmPolicy::LocalOnly, true),
+        (LlmPolicy::RemoteAllowed, false),
+    ] {
+        d.set_project_policy(policy);
+        assert_eq!(d.get(&inside.id).local_only, local);
+    }
+}
+
+#[test]
+fn moving_a_fact_never_lets_it_leave_the_computer() {
+    let d = desk();
+    let inside = NewFact {
+        project_id: Some(DEFAULT_PROJECT.into()),
+        ..said("In a project", FactOrigin::User)
+    };
+    let (inside, _) = d.store.remember_fact(HERE, &inside, ME).unwrap();
+    d.set_project_policy(LlmPolicy::LocalOnly);
+    let kept = d.get(&inside.id);
+    let everywhere = |statement: Option<&str>| {
+        let change = FactChange {
+            statement: statement.map(String::from),
+            project_id: Some(None),
+            ..FactChange::default()
+        };
+        d.store.correct_fact(HERE, &inside.id, &change, ME)
+    };
+    for statement in [None, Some("In other words")] {
+        let moved = everywhere(statement);
+        assert!(matches!(moved, Err(Error::Conflict(_))), "{moved:?}");
+        assert_eq!(d.get(&inside.id), kept);
+    }
+    d.set_project_policy(LlmPolicy::RemoteAllowed);
+    assert_eq!(everywhere(None).unwrap().project_id, None);
+}
+
+#[test]
+fn a_fact_that_stays_local_is_not_replaced_by_its_own_words() {
+    let d = desk();
+    let expire = |id: &str| {
+        d.store
+            .write()
+            .execute("UPDATE facts SET expires_at = 1 WHERE id = ?1", [id])
+            .unwrap();
+    };
+    for origin in FROM_OTHERS {
+        let words = format!("From {}", origin.as_str());
+        let fact = d.remember(&words, origin);
+        expire(&fact.id);
+        let same = said(&format!("  {} ", words.to_uppercase()), FactOrigin::User);
+        let elsewhere = NewFact {
+            project_id: Some(DEFAULT_PROJECT.into()),
+            ..same.clone()
+        };
+        for new in [same, elsewhere] {
+            let replaced = d.store.replace_fact(HERE, &fact.id, &new, ME);
+            assert!(matches!(replaced, Err(Error::Conflict(_))), "{replaced:?}");
+        }
+        assert_eq!(d.get(&fact.id).status, FactStatus::Expired);
+        let new = said(&format!("{words}, said by me"), FactOrigin::User);
+        let next = d.store.replace_fact(HERE, &fact.id, &new, ME).unwrap();
+        assert!(!next.local_only);
+    }
+    let mine = d.remember("Mine", FactOrigin::User);
+    expire(&mine.id);
+    let again = said("Mine", FactOrigin::User);
+    assert!(d.store.replace_fact(HERE, &mine.id, &again, ME).is_ok());
+}
+
+#[test]
 fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
     let d = desk();
     d.store
@@ -632,14 +813,18 @@ fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
     let change = FactChange::default();
     for refused in [
         d.store.confirm_fact(HERE, &theirs.id, ME).err(),
-        d.store.verify_fact(HERE, &theirs.id, &rule, ME).err(),
+        d.store
+            .verify_fact(HERE, &theirs.id, &rule, &d.readable, ME)
+            .err(),
         d.store.correct_fact(HERE, &theirs.id, &change, ME).err(),
         d.store.replace_fact(HERE, &theirs.id, &new, ME).err(),
         d.store.revoke_fact(HERE, &theirs.id, ME).err(),
         d.store.forget_fact(HERE, &theirs.id).err(),
         d.store.fact_links(HERE, &theirs.id).err(),
         d.store.fact_events(HERE, &theirs.id).err(),
-        d.store.verify_fact("other", &theirs.id, &rule, ME).err(),
+        d.store
+            .verify_fact("other", &theirs.id, &rule, &d.readable, ME)
+            .err(),
         d.store
             .remember_fact(
                 "other",
@@ -707,6 +892,19 @@ fn forgetting_takes_the_earlier_wordings_along_and_leaves_the_rest() {
         .store
         .write()
         .query_row("PRAGMA foreign_keys", [], |r| r.get::<_, i64>(0));
+    assert_eq!(on.unwrap(), 1);
+}
+
+#[test]
+fn a_crash_while_forgetting_leaves_the_foreign_keys_on() {
+    let d = desk();
+    let mut conn = d.store.write();
+    let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _off = ForeignKeysOff::on(&mut conn).unwrap();
+        panic!("a crash while forgetting");
+    }));
+    assert!(crash.is_err());
+    let on = conn.query_row("PRAGMA foreign_keys", [], |r| r.get::<_, i64>(0));
     assert_eq!(on.unwrap(), 1);
 }
 

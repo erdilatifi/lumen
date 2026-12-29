@@ -43,8 +43,11 @@ pub fn unseen(c: char) -> bool {
                 | '\u{FFF0}'..='\u{FFF8}'
                 | '\u{1BCA0}'..='\u{1BCA3}'
                 | '\u{1D173}'..='\u{1D17A}'
-                | '\u{E0080}'..='\u{E0FFF}'
         )
+}
+
+pub fn composed(text: &str) -> String {
+    text.nfc().collect()
 }
 
 pub fn latin(c: char) -> char {
@@ -101,6 +104,11 @@ pub fn mixes_scripts(text: &str) -> bool {
         .collect::<String>()
         .split(|c: char| !c.is_alphabetic())
         .any(|word| word.chars().any(|c| c.is_ascii_alphabetic()) && word.chars().any(borrowed))
+}
+
+pub fn bare(letter: char) -> char {
+    let small = letter.to_lowercase().next().unwrap_or(letter);
+    small.nfd().next().unwrap_or(small)
 }
 
 pub fn plain(text: &str) -> String {

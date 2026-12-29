@@ -17,8 +17,12 @@ pub struct ProjectPath(String);
 impl ProjectPath {
     pub fn new(path: &str) -> Result<Self, TargetError> {
         let unsafe_char = |c: char| matches!(c, '\\' | ':') || c.is_control();
-        let unsafe_part =
-            |part: &str| part.is_empty() || part.ends_with(['.', ' ']) || is_windows_device(part);
+        let unsafe_part = |part: &str| {
+            part.is_empty()
+                || part.ends_with(['.', ' '])
+                || is_windows_device(part)
+                || is_windows_short_name(part)
+        };
         if path.contains(unsafe_char) || path.split('/').any(unsafe_part) {
             return Err(TargetError::NotAProjectPath);
         }
@@ -44,6 +48,14 @@ fn is_windows_device(part: &str) -> bool {
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
     ) || is_port("COM")
         || is_port("LPT")
+}
+
+fn is_windows_short_name(part: &str) -> bool {
+    let (stem, extension) = part.split_once('.').unwrap_or((part, ""));
+    let numbered = stem.rsplit_once('~').is_some_and(|(_, number)| {
+        !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+    });
+    numbered && stem.chars().count() <= 8 && extension.chars().count() <= 3
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +92,7 @@ impl WebAddress {
 pub enum Target {
     Project(ProjectPath),
     ProjectMove { from: ProjectPath, to: ProjectPath },
+    ProjectItem { kind: String, id: String },
     Web(WebAddress),
     OutsideFile(String),
     Service { name: String, address: String },
@@ -92,6 +105,7 @@ impl fmt::Display for Target {
             Target::ProjectMove { from, to } => {
                 write!(f, "project file {} to {}", from.as_str(), to.as_str())
             }
+            Target::ProjectItem { kind, id } => write!(f, "{kind} {id} of the project"),
             Target::Web(address) => f.write_str(&address.without_login()),
             Target::OutsideFile(path) => write!(f, "file outside the project {path}"),
             Target::Service { name, address } => write!(f, "{name}: {address}"),
@@ -110,7 +124,9 @@ pub enum Place {
 impl Target {
     pub fn place(&self) -> Place {
         match self {
-            Target::Project(_) | Target::ProjectMove { .. } => Place::Project,
+            Target::Project(_) | Target::ProjectMove { .. } | Target::ProjectItem { .. } => {
+                Place::Project
+            }
             Target::Web(address) => Place::Site(address.site()),
             Target::OutsideFile(path) => Place::OutsideFile(path.clone()),
             Target::Service { name, .. } => Place::Service(name.clone()),
@@ -119,7 +135,7 @@ impl Target {
 
     pub(crate) fn least_class(&self) -> Class {
         match self {
-            Target::Project(_) => Class::ReadInside,
+            Target::Project(_) | Target::ProjectItem { .. } => Class::ReadInside,
             Target::ProjectMove { .. } => Class::Undoable,
             Target::Web(_) | Target::OutsideFile(_) | Target::Service { .. } => Class::ReadOutside,
         }
@@ -146,6 +162,11 @@ mod tests {
             "com⁴",
             "nullable.md",
             "a.nul",
+            "a~b",
+            "notes.txt~",
+            "~1x",
+            "longname~1",
+            "a~1.html",
         ] {
             assert_eq!(ProjectPath::new(path).unwrap().as_str(), path);
         }
@@ -174,6 +195,10 @@ mod tests {
             "NUL",
             "aux",
             "notes/COM1.txt",
+            "GIT~1",
+            "git~1/config",
+            "notes/PROGRA~1.TXT",
+            "a~12.b",
         ] {
             assert_eq!(
                 ProjectPath::new(path),

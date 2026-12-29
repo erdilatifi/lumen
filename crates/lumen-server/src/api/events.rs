@@ -136,7 +136,9 @@ fn follow(
 fn shows(engine: &Engine, caller: &Caller, event: &AppEvent) -> bool {
     match event {
         AppEvent::Resync => true,
-        AppEvent::Job { collection_id, .. } => engine.sees(caller, collection_id.as_deref()),
+        AppEvent::Job { collection_id, .. } | AppEvent::Answer { collection_id, .. } => {
+            engine.sees(caller, collection_id.as_deref())
+        }
     }
 }
 
