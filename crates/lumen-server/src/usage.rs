@@ -86,7 +86,7 @@ impl Meter for Ledger {
             Outcome::Estimated(usage) => self.priced(call, usage, false),
             Outcome::Refused => self.refused(call),
         };
-        if let Err(error) = self.store.settle_usage(row, &record) {
+        if let Err(error) = self.store.settle_usage(LOCAL_WORKSPACE, row, &record) {
             tracing::warn!(%error, "the use of a model could not be recorded");
         }
     }

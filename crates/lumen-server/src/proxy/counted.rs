@@ -100,7 +100,7 @@ impl Drop for Counted {
                 ..self.record.clone()
             }
         };
-        if let Err(error) = store.settle_usage(row, &settled) {
+        if let Err(error) = store.settle_usage(LOCAL_WORKSPACE, row, &settled) {
             tracing::warn!(%error, "the use of a model could not be recorded");
         }
     }
