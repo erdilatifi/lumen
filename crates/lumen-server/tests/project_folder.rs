@@ -221,3 +221,21 @@ async fn an_archived_project_keeps_its_folder_as_it_is() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(s.stored(), None);
 }
+
+#[tokio::test]
+async fn an_archived_project_can_lose_its_folder() {
+    let s = setup();
+    let (status, _) = s.call(&s.admin, "PUT", Some(s.folder())).await;
+    assert_eq!(status, StatusCode::OK);
+    let archived = ProjectChange {
+        status: Some(ProjectStatus::Archived),
+        ..Default::default()
+    };
+    s.engine
+        .store
+        .update_project(LOCAL_WORKSPACE, &s.project, &archived)
+        .unwrap();
+    let (status, _) = s.call(&s.admin, "DELETE", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(s.stored(), None);
+}

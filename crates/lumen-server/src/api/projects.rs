@@ -172,8 +172,7 @@ pub async fn set_project_folder(
 #[utoipa::path(delete, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
     responses((status = 204, description = "tasks of this project no longer get file tools"),
         (status = 403, description = "not an admin in group '*', or no key or start secret", body = Problem),
-        (status = 404, description = "no project this caller may use", body = Problem),
-        (status = 409, description = "the project is archived", body = Problem)))]
+        (status = 404, description = "no project this caller may use", body = Problem)))]
 pub async fn clear_project_folder(
     State(e): S,
     Extension(caller): C,

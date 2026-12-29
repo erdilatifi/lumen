@@ -384,19 +384,21 @@ impl Store {
     }
 
     pub fn delete_conversation(&self, workspace: &str, id: &str) -> Result<()> {
-        let conn = self.write();
-        need_conversation(&conn, workspace, id)?;
-        conn.execute(
-            "UPDATE agent_tasks SET stop_requested = 1 WHERE conversation_id = ?1 AND state = 'running'",
-            [id],
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_conversation(&tx, workspace, id)?;
+        tx.execute(
+            "UPDATE agent_tasks SET stop_requested = 1
+             WHERE workspace_id = ?1 AND conversation_id = ?2 AND state = 'running'",
+            [workspace, id],
         )
         .map_err(db)?;
-        conn.execute(
+        tx.execute(
             "UPDATE conversations SET deleted_at = ?3, updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
             params![workspace, id, now_ms()],
         )
         .map_err(db)?;
-        Ok(())
+        tx.commit().map_err(db)
     }
 
     pub fn add_message(
