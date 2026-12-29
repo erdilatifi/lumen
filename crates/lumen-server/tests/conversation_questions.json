@@ -1,0 +1,274 @@
+{
+  "files": {
+    "opening-hours.md": "# Opening hours\n\nThe bakery opens at 7 in the morning from Monday to Friday. On Saturday the bakery opens at 8 and closes at 14. The bakery is closed on Sunday and on public holidays. The last coffee is served 15 minutes before closing.",
+    "returns.md": "# Returns and refunds\n\nA customer can return a cake within 24 hours of pickup. The refund is paid to the original payment card within 5 working days. Custom wedding cakes cannot be returned. A receipt is required for every refund above 20 euros.",
+    "staff.md": "# Staff handbook\n\nNew employees have a trial period of three months. Every employee has 26 days of paid vacation per year. Sick leave must be reported to the shift lead before 6 in the morning. Employees get a discount of 30 percent on bread. Overtime is paid at 125 percent of the hourly wage.",
+    "kitchen.md": "# Kitchen rules\n\nThe large oven runs at 230 degrees for sourdough bread. The freezer must stay below minus 18 degrees. The sourdough starter is fed every 12 hours with rye flour. Aprons are washed every evening. The fire extinguisher hangs beside the back door.",
+    "delivery.md": "# Delivery\n\nDelivery is free for orders above 50 euros. Orders must be placed before noon for delivery on the same day. The delivery van covers a radius of 15 kilometres around the bakery. A late delivery is credited with 10 percent of the order value.",
+    "supplier.md": "# Flour supplier\n\nThe flour contract with Mill Hansen ends on 31 March 2027. The contract has a notice period of 60 days. Mill Hansen delivers flour every Tuesday. The price of wheat flour is 0.62 euros per kilogram."
+  },
+  "routed": [
+    {
+      "question": "When does the bakery open on Monday?",
+      "expected": "sources"
+    },
+    {
+      "question": "What time does the bakery open on Saturday?",
+      "expected": "sources"
+    },
+    {
+      "question": "Is the bakery closed on public holidays?",
+      "expected": "sources"
+    },
+    {
+      "question": "When is the last coffee served?",
+      "expected": "sources"
+    },
+    {
+      "question": "Within how many hours can a customer return a cake?",
+      "expected": "sources"
+    },
+    {
+      "question": "How is the refund paid?",
+      "expected": "sources"
+    },
+    {
+      "question": "Can custom wedding cakes be returned?",
+      "expected": "sources"
+    },
+    {
+      "question": "When is a receipt required for a refund?",
+      "expected": "sources"
+    },
+    {
+      "question": "How long is the trial period for new employees?",
+      "expected": "sources"
+    },
+    {
+      "question": "How many days of paid vacation does an employee have?",
+      "expected": "sources"
+    },
+    {
+      "question": "Before what time must sick leave be reported?",
+      "expected": "sources"
+    },
+    {
+      "question": "What discount do employees get on bread?",
+      "expected": "sources"
+    },
+    {
+      "question": "How is overtime paid?",
+      "expected": "sources"
+    },
+    {
+      "question": "At how many degrees does the large oven run?",
+      "expected": "sources"
+    },
+    {
+      "question": "How cold must the freezer stay?",
+      "expected": "sources"
+    },
+    {
+      "question": "How often is the sourdough starter fed?",
+      "expected": "sources"
+    },
+    {
+      "question": "When are the aprons washed?",
+      "expected": "sources"
+    },
+    {
+      "question": "Where does the fire extinguisher hang?",
+      "expected": "sources"
+    },
+    {
+      "question": "From which order value is delivery free?",
+      "expected": "sources"
+    },
+    {
+      "question": "When must orders be placed for delivery on the same day?",
+      "expected": "sources"
+    },
+    {
+      "question": "What radius does the delivery van cover?",
+      "expected": "sources"
+    },
+    {
+      "question": "What is credited for a late delivery?",
+      "expected": "sources"
+    },
+    {
+      "question": "When does the flour contract with Mill Hansen end?",
+      "expected": "sources"
+    },
+    {
+      "question": "What is the notice period of the contract?",
+      "expected": "sources"
+    },
+    {
+      "question": "On which day does Mill Hansen deliver flour?",
+      "expected": "sources"
+    },
+    {
+      "question": "What is the price of wheat flour?",
+      "expected": "sources"
+    },
+    {
+      "question": "According to the handbook, who gets a report about sick leave?",
+      "expected": "sources"
+    },
+    {
+      "question": "What do our documents say about Sunday?",
+      "expected": "sources"
+    },
+    {
+      "question": "What do my files say about rye flour?",
+      "expected": "sources"
+    },
+    {
+      "question": "Which cakes cannot be returned?",
+      "expected": "sources"
+    },
+    {
+      "question": "Write a haiku about winter.",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the capital of Mongolia?",
+      "expected": "chat"
+    },
+    {
+      "question": "How do I reverse a list in Python?",
+      "expected": "chat"
+    },
+    {
+      "question": "Explain photosynthesis to a child.",
+      "expected": "chat"
+    },
+    {
+      "question": "Give me three names for a cat.",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the square root of 144?",
+      "expected": "chat"
+    },
+    {
+      "question": "Translate good evening into French.",
+      "expected": "chat"
+    },
+    {
+      "question": "Who wrote Pride and Prejudice?",
+      "expected": "chat"
+    },
+    {
+      "question": "How far is the Moon from the Earth?",
+      "expected": "chat"
+    },
+    {
+      "question": "Suggest a polite way to decline a meeting.",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the difference between TCP and UDP?",
+      "expected": "chat"
+    },
+    {
+      "question": "Tell me a joke about programmers.",
+      "expected": "chat"
+    },
+    {
+      "question": "How does a vaccine work?",
+      "expected": "chat"
+    },
+    {
+      "question": "What year did the Berlin Wall fall?",
+      "expected": "chat"
+    },
+    {
+      "question": "Help me write a birthday message for my sister.",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the boiling point of water in Fahrenheit?",
+      "expected": "chat"
+    },
+    {
+      "question": "Recommend a stretching routine for runners.",
+      "expected": "chat"
+    },
+    {
+      "question": "What does the word serendipity mean?",
+      "expected": "chat"
+    },
+    {
+      "question": "How do I center a div with CSS?",
+      "expected": "chat"
+    },
+    {
+      "question": "Who painted the Starry Night?",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the largest ocean on Earth?",
+      "expected": "chat"
+    },
+    {
+      "question": "Summarize the plot of Hamlet.",
+      "expected": "chat"
+    },
+    {
+      "question": "How do I tie a bow tie?",
+      "expected": "chat"
+    },
+    {
+      "question": "What are the rules of chess castling?",
+      "expected": "chat"
+    },
+    {
+      "question": "Explain what inflation is.",
+      "expected": "chat"
+    },
+    {
+      "question": "How many bones does an adult human have?",
+      "expected": "chat"
+    },
+    {
+      "question": "What is the source of the Nile?",
+      "expected": "chat"
+    },
+    {
+      "question": "Which image file format supports transparency?",
+      "expected": "chat"
+    },
+    {
+      "question": "Hello, how are you today?",
+      "expected": "chat"
+    },
+    {
+      "question": "Give me tips to sleep better.",
+      "expected": "chat"
+    }
+  ],
+  "unanswerable": [
+    "What is the phone number of the bakery?",
+    "Who is the owner of the bakery?",
+    "How many employees does the bakery have?",
+    "What is the hourly wage of new employees?",
+    "Is parking free for customers of the bakery?",
+    "What is the price of a wedding cake?",
+    "Does the bakery sell gluten free bread?",
+    "What do my files say about pets in the kitchen?",
+    "What is the password of the delivery van tracker?",
+    "Which bank account do our documents give for refunds?",
+    "What is the price of rye flour per kilogram?",
+    "What insurance does the delivery van have?",
+    "How much is the delivery fee for orders below 50 euros?",
+    "What brand is the large oven?",
+    "Who signed the flour contract with Mill Hansen?",
+    "How many days of parental leave do employees get?",
+    "Which shift lead works on Saturday?",
+    "What do these documents say about the dress code?",
+    "In which year was the bakery founded?",
+    "What temperature does the coffee machine use?"
+  ]
+}

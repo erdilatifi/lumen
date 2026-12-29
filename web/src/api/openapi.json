@@ -4342,6 +4342,16 @@
           }
         }
       },
+      "AnswerBasis": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "mixed",
+          "model",
+          "not_found",
+          "incomplete"
+        ]
+      },
       "AnswerChanges": {
         "type": "object",
         "required": [
@@ -4410,6 +4420,14 @@
           }
         }
       },
+      "AnswerMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "sources",
+          "chat"
+        ]
+      },
       "AnswerRequest": {
         "allOf": [
           {
@@ -4424,6 +4442,12 @@
                   "null"
                 ]
               },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "evidence": {
                 "oneOf": [
                   {
@@ -4434,9 +4458,31 @@
                   }
                 ]
               },
+              "mode": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AnswerMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parent_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "partial": {
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -4491,6 +4537,27 @@
             }
           }
         ]
+      },
+      "AnswerSection": {
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/SectionLabel"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "AnswerStatus": {
         "type": "string",
@@ -8296,6 +8363,67 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/components/schemas/SectionLabel"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "section"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "collections",
+              "type"
+            ],
+            "properties": {
+              "collections": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unsearched"
+                ]
+              }
+            }
           }
         ]
       },
@@ -8697,6 +8825,115 @@
       },
       "QueryEvent": {
         "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "type"
+            ],
+            "properties": {
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "$ref": "#/components/schemas/AnswerMode"
+              },
+              "project_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "question_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages",
+              "withheld",
+              "type"
+            ],
+            "properties": {
+              "messages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shortened": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              "withheld": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "basis",
+              "sections",
+              "type"
+            ],
+            "properties": {
+              "basis": {
+                "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnswerSection"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sections"
+                ]
+              },
+              "unsearched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           {
             "type": "object",
             "required": [
@@ -10411,6 +10648,13 @@
             }
           }
         }
+      },
+      "SectionLabel": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "unchecked"
+        ]
       },
       "SentenceLineage": {
         "type": "object",
