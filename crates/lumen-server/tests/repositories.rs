@@ -6,7 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_server::{Engine, ServerConfig};
-use lumen_store::{DEFAULT_PROJECT, Role};
+use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewRepository, Role};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -260,24 +260,44 @@ async fn an_admin_key_of_someone_else_finds_no_repository() {
 }
 
 #[tokio::test]
-async fn adding_and_confirming_need_the_caller_to_show_who_it_is() {
+async fn adding_needs_the_caller_to_show_who_it_is() {
     let data = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     checkout(work.path(), &[]);
     let engine = engine(data.path());
-    let admin = key(&engine, "admin", Role::Admin);
     let all = format!("/v1/projects/{DEFAULT_PROJECT}/repositories");
     let folder = json!({ "path": work.path().to_string_lossy() });
     let (status, said) = send(&engine, None, "POST", &all, Some(folder)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    let admin = key(&engine, "admin", Role::Admin);
     let (status, added) = add(&engine, &admin, work.path()).await;
     assert_eq!(status, StatusCode::CREATED, "{added}");
-    let one = format!("/v1/repositories/{}", added["id"].as_str().unwrap());
-    let commands = format!("{one}/commands");
+}
+
+#[tokio::test]
+async fn confirming_needs_the_caller_to_show_who_it_is() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    checkout(work.path(), &[]);
+    let engine = engine(data.path());
+    let new = NewRepository {
+        project_id: DEFAULT_PROJECT.into(),
+        path: work.path().to_string_lossy().into_owned(),
+        main_branch: "main".into(),
+    };
+    let repository = engine
+        .store
+        .add_repository(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap();
+    let commands = format!("/v1/repositories/{}/commands", repository.id);
     let argv = json!({ "argv": ["cargo", "test"] });
-    let (status, said) = send(&engine, None, "POST", &commands, Some(argv)).await;
+    let (status, said) = send(&engine, None, "POST", &commands, Some(argv.clone())).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
-    let (status, detail) = call(&engine, &admin, "GET", &one, None).await;
-    assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["confirmed"], json!([]));
+    let confirmed = engine
+        .store
+        .confirmed_commands(LOCAL_WORKSPACE, &repository.id);
+    assert!(confirmed.unwrap().is_empty());
+    let admin = key(&engine, "admin", Role::Admin);
+    let (status, said) = call(&engine, &admin, "POST", &commands, Some(argv)).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
 }
