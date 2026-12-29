@@ -41,6 +41,7 @@ pub mod serving;
 pub mod shadow;
 pub mod share;
 pub mod sign_in;
+pub mod skills;
 pub mod sources;
 pub mod symbols;
 pub mod tools;
