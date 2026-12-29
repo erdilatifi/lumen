@@ -1,7 +1,8 @@
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use lumen_core::{Error, Result};
@@ -60,19 +61,44 @@ fn around_the_locks_of_sqlite(shm: &Path) -> Vec<u8> {
     bytes
 }
 
-fn hits(dir: &Path) -> Vec<String> {
+const LOCK_VIOLATION: i32 = 33;
+const PATIENCE: Duration = Duration::from_secs(10);
+const PAUSE: Duration = Duration::from_millis(20);
+
+fn search(dir: &Path) -> Result<Vec<String>, (PathBuf, io::Error)> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            found.extend(hits(&path));
+            found.extend(search(&path)?);
             continue;
         }
-        if shows_the_key(&fs::read(&path).unwrap()) {
+        let bytes = fs::read(&path).map_err(|error| (path.clone(), error))?;
+        if shows_the_key(&bytes) {
             found.push(path.display().to_string());
         }
     }
-    found
+    Ok(found)
+}
+
+fn wait_only_for_a_lock(deadline: Instant, (path, error): (PathBuf, io::Error)) {
+    let locked = cfg!(windows) && error.raw_os_error() == Some(LOCK_VIOLATION);
+    assert!(
+        locked && Instant::now() < deadline,
+        "{}: {error}",
+        path.display()
+    );
+}
+
+fn hits(dir: &Path) -> Vec<String> {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        match search(dir) {
+            Ok(found) => return found,
+            Err(failed) => wait_only_for_a_lock(deadline, failed),
+        }
+        std::thread::sleep(PAUSE);
+    }
 }
 
 #[test]
@@ -249,4 +275,20 @@ fn the_keychain_of_this_computer_keeps_reads_and_removes_a_key() {
     assert!(removed.unwrap());
     assert!(reopened.read(&name).unwrap().is_none());
     assert!(!reopened.remove(&name).unwrap());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_locked_file_is_searched_once_its_lock_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("held");
+    fs::write(&path, MARKED).unwrap();
+    let held = File::open(&path).unwrap();
+    held.lock().unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(held);
+    });
+    assert_eq!(hits(dir.path()), vec![path.display().to_string()]);
+    release.join().unwrap();
 }
