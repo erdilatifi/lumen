@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
+import { OtherPrograms } from "@/components/other-programs";
 import { KeyForm } from "@/components/key-prompt";
 import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
@@ -364,6 +365,7 @@ export default function SettingsScreen() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
+            <OtherPrograms />
             {developerTools && <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>
               <CardBody>
