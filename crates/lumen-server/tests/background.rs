@@ -345,6 +345,23 @@ async fn little_memory_or_a_battery_holds_work_back() {
 }
 
 #[tokio::test]
+async fn work_asked_for_while_it_runs_runs_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, counting, machine) = (open(dir.path()), Arc::<Counting>::default(), laptop());
+    counting.held.store(true, Ordering::SeqCst);
+    let _running = start(&engine, &counting, &machine);
+    let ask = || engine.queue_background(KIND, "a", None).unwrap().id;
+    let id = ask();
+    until("started", || counting.starts().len() == 1).await;
+    assert_eq!((ask(), ask()), (id.clone(), id.clone()));
+    counting.held.store(false, Ordering::SeqCst);
+    until("a second run", || counting.starts().len() == 2).await;
+    until("done", || status(&engine, &id) == "succeeded").await;
+    a_while().await;
+    assert_eq!(counting.starts(), ["a", "a"]);
+}
+
+#[tokio::test]
 async fn failed_work_says_why_and_does_not_hold_up_the_rest() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, counting, machine) = (open(dir.path()), Arc::<Counting>::default(), laptop());

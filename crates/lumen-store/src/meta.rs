@@ -930,6 +930,17 @@ impl Store {
             .map_err(db)
     }
 
+    pub fn current_document_text(&self, id: &str) -> Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT text FROM documents WHERE id = ?1 AND removed_at IS NULL",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)
+    }
+
     pub fn document_text_at(&self, id: &str, revision: u32) -> Result<Option<String>> {
         self.read()
             .query_row(

@@ -20,6 +20,7 @@ mod records;
 mod rerank;
 mod review;
 mod sampling;
+mod search;
 mod shadow;
 mod share;
 mod skill_approval;
@@ -45,8 +46,9 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    CheckResult, CheckedBy, EvidenceRole, OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent,
-    VerdictReason, VerdictState,
+    AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
+    OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
+    WaitingClaim, WaitingDocument,
 };
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
@@ -76,12 +78,13 @@ pub use rerank::{
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use skill_approval::SkillApproval;
 pub use source::{
-    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
-    SourceListing, SourceStatus, SyncRun, Trust,
+    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
+    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};

@@ -36,7 +36,7 @@ macro_rules! stored_names {
                 }
             }
 
-            fn parse(s: &str) -> rusqlite::Result<Self> {
+            pub(crate) fn parse(s: &str) -> rusqlite::Result<Self> {
                 match s {
                     $($text => Ok(Self::$variant),)+
                     _ => Err(rusqlite::Error::InvalidParameterName(format!(
@@ -1023,9 +1023,12 @@ mod tests {
             Err(Error::NotFound(_))
         ));
         s.insert_trace(&answer_trace("t1", false)).unwrap();
+        assert!(!s.answer_is_in_chat(HERE, "t1").unwrap());
         for _ in 0..2 {
             s.link_trace(HERE, &answer.id, "t1").unwrap();
         }
+        assert!(s.answer_is_in_chat(HERE, "t1").unwrap());
+        assert!(!s.answer_is_in_chat("far", "t1").unwrap());
         assert_eq!(s.message_traces(HERE, &answer.id).unwrap(), ["t1"]);
         assert_eq!(
             s.conversation_traces(HERE, &c.id).unwrap(),
