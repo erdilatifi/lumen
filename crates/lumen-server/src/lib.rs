@@ -8,6 +8,7 @@ pub mod backup;
 pub mod capture;
 pub mod certify;
 pub mod config;
+pub mod connections;
 pub mod consolidate;
 pub mod discover;
 pub mod doctor;

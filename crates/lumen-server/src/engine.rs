@@ -58,7 +58,6 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
     pub verify_permits: Arc<tokio::sync::Semaphore>,
-    pub text_search: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
@@ -67,6 +66,8 @@ pub struct Engine {
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub start_secret: std::sync::OnceLock<StartSecret>,
+    pub secrets: std::sync::OnceLock<Secrets>,
+    pub(crate) connecting: Mutex<()>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
     pub background: crate::background::Signals,
@@ -91,6 +92,7 @@ impl Engine {
         store.set_retention_days(config.retention_days);
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
+        Store::fill_search_index(&store);
         store.save_prompt("answer", &config.prompt("answer"))?;
         let changes = Arc::new(Changes::open(
             &config.data_dir,
@@ -116,7 +118,6 @@ impl Engine {
             verifiers: Default::default(),
             verifier_hashes: Default::default(),
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
-            text_search: Arc::new(tokio::sync::Semaphore::new(1)),
             readers: Default::default(),
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
@@ -125,6 +126,8 @@ impl Engine {
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             start_secret: std::sync::OnceLock::new(),
+            secrets: std::sync::OnceLock::new(),
+            connecting: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
             background: Default::default(),
@@ -335,7 +338,7 @@ impl Engine {
         trace: TraceRecord,
         claims: Vec<ClaimRecord>,
         exposures: Vec<lumen_store::Exposure>,
-    ) {
+    ) -> tokio::task::JoinHandle<()> {
         let store = self.store.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
@@ -343,7 +346,7 @@ impl Engine {
             } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
                 tracing::warn!(error = %e, "failed to write retrieval features");
             }
-        });
+        })
     }
 
     pub async fn strict_verifier(
