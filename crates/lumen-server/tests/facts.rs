@@ -11,11 +11,15 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn engine(dir: &Path) -> Arc<Engine> {
+    engine_checking_with(dir, "lexical")
+}
+
+fn engine_checking_with(dir: &Path, verifier: &str) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
     };
-    pipeline.verify.model = "lexical".into();
+    pipeline.verify.model = verifier.into();
     pipeline.rerank.model = "lexical".into();
     Engine::new(ServerConfig {
         data_dir: dir.to_path_buf(),
@@ -555,6 +559,32 @@ async fn a_source_that_does_not_support_or_contradicts_a_fact_leaves_it_confirme
     for fact in found.as_array().unwrap() {
         assert_eq!(fact["level"], 2);
     }
+}
+
+#[tokio::test]
+async fn without_a_checker_a_fact_stays_confirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_checking_with(dir.path(), "not-installed");
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    let id = remember(&e, None, json!({ "statement": RULE })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+
+    let (status, body) = call(&e, None, "POST", &verify, Some(place)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let reason = body["detail"].as_str().unwrap();
+    assert!(
+        reason.contains("no checker could check this place"),
+        "{reason}"
+    );
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+    let history = format!("/v1/facts/{id}/history");
+    let events = ok(&e, None, "GET", &history, Value::Null).await;
+    assert_eq!(events.as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
