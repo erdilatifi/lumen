@@ -316,13 +316,14 @@ async fn run(
     let project = [&basis.project.goal, &basis.project.instructions]
         .into_iter()
         .filter(|part| !part.trim().is_empty())
-        .map(Message::system);
+        .map(Message::system)
+        .collect::<Vec<_>>();
     let (events, received) = mpsc::unbounded_channel();
     let job = Job {
         task: of_task(task),
         asked_by: basis.caller.principal(),
-        messages: project.chain([Message::user(text)]).collect(),
-        messages_hold_outside_text: false,
+        messages_hold_outside_text: !project.is_empty(),
+        messages: project.into_iter().chain([Message::user(text)]).collect(),
         kit: Kit::new(tools)?,
         limits: Limits {
             steps: task.limits.steps,

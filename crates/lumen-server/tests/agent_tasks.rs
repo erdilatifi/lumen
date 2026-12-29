@@ -258,6 +258,26 @@ async fn a_changed_folder_ends_the_task_with_the_reason() {
 }
 
 #[tokio::test]
+async fn deleting_the_conversation_ends_the_task_and_nothing_is_written() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let waiting = server.waiting(&task).await;
+    let path = format!("/v1/conversations/{}", server.conversation);
+    let (status, answer) = server.call("DELETE", &path, Value::Null).await;
+    assert!(status.is_success(), "{answer}");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let action = waiting["waiting"][0]["action_id"].as_str().unwrap();
+    let path = format!("/v1/actions/{action}/answer");
+    let (status, answer) = server.call("POST", &path, json!({"answer": "once"})).await;
+    assert!(!status.is_success(), "{answer}");
+    let path = format!("/v1/agent-tasks/{}", task["id"].as_str().unwrap());
+    let (status, answer) = server.call("GET", &path, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{answer}");
+    assert!(!server.written());
+}
+
+#[tokio::test]
 async fn switching_off_ends_a_task() {
     let server = server(WRITE).await;
     server.switch(true).await;
