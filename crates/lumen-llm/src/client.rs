@@ -894,7 +894,10 @@ impl LlmClient {
                 .await;
             let outcome = match outcome {
                 Ok(r) if r.status().is_success() => return Ok(r),
-                Ok(r) if r.status().as_u16() == 400 && body.get("stream_options").is_some() => {
+                Ok(r)
+                    if matches!(r.status().as_u16(), 400 | 422)
+                        && body.get("stream_options").is_some() =>
+                {
                     let status = r.status();
                     let told = read_body(r).await.unwrap_or_default();
                     if !String::from_utf8_lossy(&told).contains("stream_options") {

@@ -406,30 +406,32 @@ async fn answering(replies: Vec<String>) -> (String, tokio::task::JoinHandle<Vec
 
 #[tokio::test]
 async fn a_server_that_refuses_stream_options_is_asked_again_without_them() {
-    let refused = reply(
-        "400 Bad Request",
-        r#"{"error":{"message":"unknown field stream_options"}}"#,
-    );
-    let answer = reply(
-        "200 OK",
-        &said(&[json!({"choices": [{"delta": {"content": "Hi"}}]})]),
-    );
-    let (url, server) = answering(vec![refused, answer.clone(), answer]).await;
-    let meter = Arc::new(Counting::default());
-    let client = counted(&url, &meter);
-    let first = client.complete("p", LlmPolicy::LocalOnly, request()).await;
-    assert_eq!(first.unwrap(), "Hi");
-    let other = ChatRequest {
-        max_tokens: request().max_tokens + 1,
-        ..request()
-    };
-    client
-        .complete("p", LlmPolicy::LocalOnly, other)
-        .await
-        .unwrap();
-    let asked = server.await.unwrap();
-    let with: Vec<bool> = asked.iter().map(|a| a.contains("stream_options")).collect();
-    assert_eq!(with, [true, false, false]);
+    for status in ["400 Bad Request", "422 Unprocessable Entity"] {
+        let refused = reply(
+            status,
+            r#"{"error":{"message":"unknown field stream_options"}}"#,
+        );
+        let answer = reply(
+            "200 OK",
+            &said(&[json!({"choices": [{"delta": {"content": "Hi"}}]})]),
+        );
+        let (url, server) = answering(vec![refused, answer.clone(), answer]).await;
+        let meter = Arc::new(Counting::default());
+        let client = counted(&url, &meter);
+        let first = client.complete("p", LlmPolicy::LocalOnly, request()).await;
+        assert_eq!(first.unwrap(), "Hi");
+        let other = ChatRequest {
+            max_tokens: request().max_tokens + 1,
+            ..request()
+        };
+        client
+            .complete("p", LlmPolicy::LocalOnly, other)
+            .await
+            .unwrap();
+        let asked = server.await.unwrap();
+        let with: Vec<bool> = asked.iter().map(|a| a.contains("stream_options")).collect();
+        assert_eq!(with, [true, false, false]);
+    }
 }
 
 #[tokio::test]
