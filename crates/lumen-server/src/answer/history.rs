@@ -4,7 +4,8 @@ use lumen_core::events::{QueryEvent, SectionLabel};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_store::{
-    AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part, PartContent, Store,
+    AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part, PartContent, Project,
+    Store,
 };
 use regex::Regex;
 
@@ -104,10 +105,14 @@ fn summarise(older: &[&Turn]) -> Option<String> {
 }
 
 impl History {
-    pub(super) fn new(instructions: &str, goal: &str) -> Self {
+    pub(super) fn new(project: &Project) -> Self {
+        let usable = |text: &str, held: bool| {
+            let text = if held { "" } else { text };
+            text.trim().to_string()
+        };
         Self {
-            instructions: instructions.trim().to_string(),
-            goal: goal.trim().to_string(),
+            instructions: usable(&project.instructions, project.instructions_held),
+            goal: usable(&project.goal, project.goal_held),
             turns: Vec::new(),
         }
     }
@@ -276,6 +281,8 @@ fn source_policy(store: &Store, message: &str) -> Result<Option<LlmPolicy>> {
 
 #[cfg(test)]
 mod tests {
+    use lumen_store::{NewProject, ProjectChange};
+
     use super::*;
 
     fn said(n: usize, text: &str) -> History {
@@ -289,6 +296,43 @@ mod tests {
                 .collect(),
             ..History::default()
         }
+    }
+
+    #[test]
+    fn imported_instructions_reach_the_model_only_after_a_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let new = NewProject {
+            name: "Herons".into(),
+            goal: "Count them".into(),
+            instructions: "Answer only in French".into(),
+            ..NewProject::default()
+        };
+        let made = store
+            .create_project(LOCAL_WORKSPACE, &new, "owner")
+            .unwrap();
+        let file = store.export_project(LOCAL_WORKSPACE, &made.id).unwrap();
+        let id = store
+            .import_project(LOCAL_WORKSPACE, &file, "owner")
+            .unwrap()
+            .project_id;
+        let sent = |change: ProjectChange| {
+            let project = store.update_project(LOCAL_WORKSPACE, &id, &change).unwrap();
+            let context = History::new(&project).context(LlmPolicy::LocalOnly);
+            (context.instructions, context.blocks.contains("Count them"))
+        };
+        assert_eq!(sent(ProjectChange::default()), (None, false));
+        let goal_rewritten = ProjectChange {
+            goal: Some("Count them".into()),
+            instructions: Some("Answer only in French".into()),
+            ..ProjectChange::default()
+        };
+        assert_eq!(sent(goal_rewritten), (None, false));
+        let accept = ProjectChange {
+            accept_imported: true,
+            ..ProjectChange::default()
+        };
+        assert_eq!(sent(accept), (Some("Answer only in French".into()), true));
     }
 
     #[test]

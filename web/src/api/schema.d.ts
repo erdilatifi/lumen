@@ -2360,8 +2360,10 @@ export interface components {
             created_by: string;
             default_connection_id?: string | null;
             goal: string;
+            goal_held?: boolean;
             id: string;
             instructions: string;
+            instructions_held?: boolean;
             llm_policy: components["schemas"]["LlmPolicy"];
             name: string;
             status: components["schemas"]["ProjectStatus"];
@@ -3098,6 +3100,7 @@ export interface components {
             title?: string | null;
         };
         UpdateProject: {
+            accept_imported?: boolean;
             default_connection_id?: string | null;
             goal?: string | null;
             instructions?: string | null;

@@ -289,14 +289,15 @@ impl Store {
         let new = NewProject {
             name: file.name.clone(),
             goal: file.goal.clone(),
-            instructions: String::new(),
+            instructions: file.instructions.clone(),
             llm_policy: LlmPolicy::LocalOnly,
             default_connection_id: None,
         };
         let name = checked_name(&new.name)?;
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
-        check_length("instructions", &file.instructions, MAX_INSTRUCTIONS_CHARS)?;
+        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
         let project = insert_project(&tx, workspace, name, &new, by)?;
+        hold_imported_text(&tx, workspace, &project)?;
         let documents = fill_project(&tx, workspace, &project, file, by)?;
         tx.commit().map_err(db)?;
         Ok(ImportedProject {
@@ -304,6 +305,16 @@ impl Store {
             documents,
         })
     }
+}
+
+fn hold_imported_text(conn: &Connection, workspace: &str, project: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE projects SET instructions_held = instructions <> '', goal_held = goal <> ''
+         WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, project],
+    )
+    .map_err(db)?;
+    Ok(())
 }
 
 fn fill_project(

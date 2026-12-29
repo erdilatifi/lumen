@@ -49,6 +49,8 @@ pub struct UpdateProject {
     #[schema(value_type = Option<String>)]
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    #[serde(default)]
+    pub accept_imported: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -140,6 +142,7 @@ pub async fn update_project(
         llm_policy: body.llm_policy,
         default_connection_id: body.default_connection_id,
         status: body.status,
+        accept_imported: body.accept_imported,
     };
     Ok(Json(e.store.update_project(
         LOCAL_WORKSPACE,
