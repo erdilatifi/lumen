@@ -190,40 +190,33 @@ fn pairs_to_compare(
     chunks: &[Vec<Chunk>],
     groups: &[Vec<usize>],
 ) -> Vec<(usize, usize)> {
-    let firsts: Vec<usize> = groups.iter().map(|group| group[0]).collect();
-    let mut apart = pairs_of(&firsts);
-    apart.retain(|&(i, j)| alike(&vectors[i], &vectors[j]) >= RELATED);
-    let mut within: Vec<(usize, usize)> = groups
+    let mut seen = HashSet::new();
+    let files: Vec<(usize, usize)> = groups
         .iter()
-        .flat_map(|group| {
-            let mut seen = HashSet::new();
-            let distinct: Vec<usize> = group
-                .iter()
-                .copied()
-                .filter(|&i| seen.insert(words(&chunks[i])))
-                .collect();
-            pairs_of(&distinct)
-        })
+        .enumerate()
+        .flat_map(|(group, members)| members.iter().map(move |&file| (group, file)))
+        .filter(|&(group, file)| seen.insert((group, words(&chunks[file]))))
         .collect();
-    for pairs in [&mut apart, &mut within] {
-        pairs.sort_by(|a, b| {
-            let score = |&(i, j): &(usize, usize)| alike(&vectors[i], &vectors[j]);
-            score(b).total_cmp(&score(a))
-        });
+    let (mut within, mut apart) = (Vec::new(), Vec::new());
+    for (at, &(group, i)) in files.iter().enumerate() {
+        for &(other, j) in &files[at + 1..] {
+            let score = alike(&vectors[i], &vectors[j]);
+            let pair = (score, i.min(j), i.max(j));
+            if group == other {
+                within.push(pair);
+            } else if score >= RELATED {
+                apart.push(pair);
+            }
+        }
+    }
+    for pairs in [&mut within, &mut apart] {
+        pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
     }
     let longest = apart.len().max(within.len());
     (0..longest)
         .flat_map(|at| [within.get(at), apart.get(at)])
         .flatten()
-        .copied()
-        .collect()
-}
-
-fn pairs_of(files: &[usize]) -> Vec<(usize, usize)> {
-    files
-        .iter()
-        .enumerate()
-        .flat_map(|(at, &i)| files[at + 1..].iter().map(move |&j| (i, j)))
+        .map(|&(_, i, j)| (i, j))
         .collect()
 }
 
@@ -379,6 +372,28 @@ mod tests {
         assert_eq!(found.first.document, "old.md");
         assert_eq!(found.second.document, "new.md");
         assert!(!order.partial);
+    }
+
+    #[test]
+    fn a_disagreement_of_a_near_copy_alone_is_found() {
+        let order = order(vec![
+            document("a.md", [1.0, 0.0, 0.0], "The ferry ticket costs 4 euros."),
+            document(
+                "a copy.md",
+                [1.0, 0.01, 0.0],
+                "The ferry ticket costs 6 euros.",
+            ),
+            document("c.md", [0.9, 0.44, 0.0], "The ferry ticket costs 4 euros."),
+        ]);
+
+        assert!(
+            order
+                .disagreements
+                .iter()
+                .any(|d| d.first.document == "a copy.md" && d.second.document == "c.md"),
+            "{:?}",
+            order.disagreements
+        );
     }
 
     #[test]
