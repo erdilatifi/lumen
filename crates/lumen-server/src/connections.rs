@@ -186,6 +186,12 @@ impl Engine {
         Ok((config, reach_of(url)?))
     }
 
+    pub(crate) fn address_of(&self, saved: &Connection) -> Result<String> {
+        let (config, _) =
+            self.model_config(&saved.provider, saved.base_url.as_deref(), saved.model())?;
+        Ok(config.base_url)
+    }
+
     fn opened(&self, saved: &Connection, key: Option<&Secret>) -> Result<lumen_llm::Connection> {
         let (mut config, reach) =
             self.model_config(&saved.provider, saved.base_url.as_deref(), saved.model())?;

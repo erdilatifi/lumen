@@ -163,10 +163,14 @@ fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
         .actions_of_task(LOCAL_WORKSPACE, &of_task)?
         .into_iter()
         .map(|record| AgentAction {
+            state: if e.changes.is_undone(&record.id) {
+                "undone".into()
+            } else {
+                record.state.as_str().into()
+            },
             id: record.id,
             tool: record.tool,
             target: record.target,
-            state: record.state.as_str().into(),
             note: record.note,
         })
         .collect();

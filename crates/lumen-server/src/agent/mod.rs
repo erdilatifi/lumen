@@ -222,7 +222,10 @@ impl Agent {
         };
         let done = self.changes.apply(&folder, edit, || true);
         let ended = match done {
-            Ok(()) => step(ActionState::Done, ""),
+            Ok(()) => {
+                self.changes.mark_undone(id)?;
+                step(ActionState::Done, "")
+            }
             Err(NotChanged::Failed(error)) => step(ActionState::Failed, &error.to_string()),
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };

@@ -121,8 +121,10 @@ impl Basis {
             project,
             folder,
             host: (!offer.local)
-                .then(|| saved.base_url.as_deref().and_then(host_of))
-                .flatten(),
+                .then(|| engine.address_of(&saved))
+                .transpose()?
+                .as_deref()
+                .and_then(host_of),
             connection: saved.id,
             model: offer.model,
             provider: saved.provider,

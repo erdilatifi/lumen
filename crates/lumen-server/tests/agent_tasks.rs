@@ -253,7 +253,7 @@ async fn switched_off_there_is_no_offer_and_no_start() {
 
     let on = json!({"enabled": true});
     let (status, _) = call(&server.engine, "", "PUT", "/v1/agent/settings", on).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     server.switch(true).await;
     let (status, offer) = server.call("GET", &server.offer(), Value::Null).await;
     assert_eq!(status, StatusCode::OK, "{offer}");
@@ -328,6 +328,7 @@ async fn an_interrupted_task_keeps_what_it_used() {
     server.switch(true).await;
     let task = server.start("a").await;
     server.waiting(&task).await;
+    std::fs::remove_dir_all(server.data.path().join("owners")).unwrap();
     server
         .engine
         .store
@@ -593,7 +594,7 @@ async fn others_cannot_see_or_start_and_bad_requests_are_refused() {
     }
     let body = json!({"request_id": "b", "text": "write the note"});
     let (status, answer) = call(&server.engine, "", "POST", &server.tasks(), body).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{answer}");
 
     let body = json!({"request_id": "c", "text": "go", "limits": {"steps": 101}});
     let (status, answer) = server.call("POST", &server.tasks(), body).await;
@@ -606,7 +607,7 @@ async fn others_cannot_see_or_start_and_bad_requests_are_refused() {
         .unwrap()
         .unwrap();
     let saved = json!({"id": saved.id, "capabilities": saved.capabilities});
-    can_use_tools(&server.engine, &saved, "does_not_work");
+    can_use_tools(&server.engine, &saved, "does_not_work").await;
     let (status, answer) = server.call("GET", &server.offer(), Value::Null).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
 }

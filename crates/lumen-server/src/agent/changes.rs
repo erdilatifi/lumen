@@ -14,6 +14,7 @@ use super::tools::ProjectFolder;
 
 const FOLDER: &str = "changes";
 const MANIFEST: &str = "change.json";
+const UNDONE: &str = "undone";
 const BEFORE: &str = "before";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +110,14 @@ impl Changes {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
+    }
+
+    pub fn mark_undone(&self, id: &str) -> Result<()> {
+        Ok(fs::write(self.dir.join(id).join(UNDONE), [])?)
+    }
+
+    pub fn is_undone(&self, id: &str) -> bool {
+        self.dir.join(id).join(UNDONE).exists()
     }
 
     pub fn saved_copy(&self, id: &str, change: &Change) -> Result<Option<Vec<u8>>> {
