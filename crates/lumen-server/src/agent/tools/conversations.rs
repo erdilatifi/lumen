@@ -102,7 +102,18 @@ struct ConversationInput {
     from_line: usize,
 }
 
+fn names_unsearched(message: &Message) -> bool {
+    message.answer_kind.is_none()
+        && message
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::Known(PartContent::Unsearched { .. })))
+}
+
 fn written(message: &Message) -> Option<String> {
+    if names_unsearched(message) {
+        return None;
+    }
     let text: Vec<&str> = message
         .parts
         .iter()
