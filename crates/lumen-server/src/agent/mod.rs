@@ -219,13 +219,11 @@ impl Agent {
             before: now_hash.as_deref(),
             after: saved.as_deref(),
             access: change.access.as_ref(),
+            undoes: Some(id),
         };
         let done = self.changes.apply(&folder, edit, || true);
         let ended = match done {
-            Ok(()) => {
-                self.changes.mark_undone(id)?;
-                step(ActionState::Done, "")
-            }
+            Ok(()) => step(ActionState::Done, ""),
             Err(NotChanged::Failed(error)) => step(ActionState::Failed, &error.to_string()),
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };

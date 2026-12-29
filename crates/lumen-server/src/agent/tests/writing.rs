@@ -152,6 +152,16 @@ impl OpenAgent {
         }
     }
 
+    fn shown_undone(&self, of: &ActionRecord) -> Vec<String> {
+        let records = self
+            .store
+            .actions_of_task(LOCAL_WORKSPACE, &of.task)
+            .unwrap();
+        let mut undone: Vec<_> = self.changes.undone(&records).into_iter().collect();
+        undone.sort();
+        undone
+    }
+
     fn nothing_is_left_over(&self) {
         let names = std::fs::read_dir(self.at("notes")).unwrap();
         let hidden: Vec<_> = names
@@ -376,6 +386,30 @@ async fn a_change_is_undone_after_a_restart_and_the_undo_can_be_undone() {
         assert_eq!(desk.text(change.path).as_deref(), change.after);
         desk.nothing_is_left_over();
     }
+}
+
+#[tokio::test]
+async fn what_shows_as_undone_follows_every_undo_of_an_undo() {
+    let desk = desk();
+    let made = desk.change(&CHANGES[0]).await;
+    assert!(desk.shown_undone(&made).is_empty());
+    let first = desk.undone(&made.id, None);
+    assert_eq!(desk.shown_undone(&made), [made.id.clone()]);
+    let second = desk.undone(&first.id, None);
+    assert_eq!(desk.shown_undone(&made), [first.id.clone()]);
+    desk.undone(&second.id, None);
+    let mut both = [made.id.clone(), second.id];
+    both.sort();
+    assert_eq!(desk.shown_undone(&made), both);
+}
+
+#[tokio::test]
+async fn an_undo_is_settled_when_nothing_more_can_be_noted_beside_the_change() {
+    let desk = desk();
+    let made = desk.change(&CHANGES[0]).await;
+    std::fs::create_dir(desk.copy(&made.id).join("undone")).unwrap();
+    assert_eq!(desk.undone(&made.id, None).state, ActionState::Done);
+    assert_eq!(desk.shown_undone(&made), [made.id.clone()]);
 }
 
 #[tokio::test]

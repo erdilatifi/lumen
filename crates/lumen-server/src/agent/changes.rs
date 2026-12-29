@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -5,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use lumen_actions::ProjectPath;
 use lumen_core::{Error, Result};
-use lumen_store::{ActionState, Store};
+use lumen_store::{ActionRecord, ActionState, Store};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -14,7 +15,6 @@ use super::tools::ProjectFolder;
 
 const FOLDER: &str = "changes";
 const MANIFEST: &str = "change.json";
-const UNDONE: &str = "undone";
 const BEFORE: &str = "before";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub struct Change {
     pub before: Option<String>,
     pub after: Option<String>,
     pub access: Option<Access>,
+    #[serde(default)]
+    pub undoes: Option<String>,
 }
 
 pub struct Edit<'a> {
@@ -52,6 +54,7 @@ pub struct Edit<'a> {
     pub before: Option<&'a str>,
     pub after: Option<&'a [u8]>,
     pub access: Option<&'a Access>,
+    pub undoes: Option<&'a str>,
 }
 
 #[derive(Debug)]
@@ -112,12 +115,17 @@ impl Changes {
         }
     }
 
-    pub fn mark_undone(&self, id: &str) -> Result<()> {
-        Ok(fs::write(self.dir.join(id).join(UNDONE), [])?)
-    }
-
-    pub fn is_undone(&self, id: &str) -> bool {
-        self.dir.join(id).join(UNDONE).exists()
+    pub fn undone(&self, records: &[ActionRecord]) -> HashSet<String> {
+        let mut undone = HashSet::new();
+        for record in records.iter().rev() {
+            if record.state != ActionState::Done || undone.contains(&record.id) {
+                continue;
+            }
+            if let Ok(Some(change)) = self.find(&record.id) {
+                undone.extend(change.undoes);
+            }
+        }
+        undone
     }
 
     pub fn saved_copy(&self, id: &str, change: &Change) -> Result<Option<Vec<u8>>> {
@@ -226,6 +234,7 @@ impl Changes {
             before: old.map(hash_of),
             after: edit.after.map(hash_of),
             access: access.cloned(),
+            undoes: edit.undoes.map(str::to_owned),
         };
         let manifest =
             serde_json::to_vec(&change).map_err(|error| Error::Invalid(error.to_string()))?;

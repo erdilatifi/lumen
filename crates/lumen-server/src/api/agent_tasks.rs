@@ -158,12 +158,12 @@ pub struct AgentWaiting {
 fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
     let of_task =
         lumen_actions::Task::new(lumen_actions::ProjectId::new(&task.project_id), &task.id);
-    let actions = e
-        .store
-        .actions_of_task(LOCAL_WORKSPACE, &of_task)?
+    let records = e.store.actions_of_task(LOCAL_WORKSPACE, &of_task)?;
+    let undone = e.changes.undone(&records);
+    let actions = records
         .into_iter()
         .map(|record| AgentAction {
-            state: if e.changes.is_undone(&record.id) {
+            state: if undone.contains(&record.id) {
                 "undone".into()
             } else {
                 record.state.as_str().into()

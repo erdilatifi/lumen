@@ -305,12 +305,19 @@ async fn an_approved_write_happens_once_and_the_task_lists_it_as_it_now_stands()
     assert_eq!(ended["actions"][0]["state"], "done", "{ended}");
 
     let path = format!("/v1/actions/{action}/undo");
+    let (status, undo) = server.call("POST", &path, json!({})).await;
+    assert!(status.is_success(), "{undo}");
+    assert!(!server.written());
+    let seen = format!("/v1/agent-tasks/{}", task["id"].as_str().unwrap());
+    let (_, after) = server.call("GET", &seen, Value::Null).await;
+    assert_eq!(after["actions"][0]["state"], "undone", "{after}");
+
+    let path = format!("/v1/actions/{}/undo", undo["action"]["id"].as_str().unwrap());
     let (status, answer) = server.call("POST", &path, json!({})).await;
     assert!(status.is_success(), "{answer}");
-    assert!(!server.written());
-    let path = format!("/v1/agent-tasks/{}", task["id"].as_str().unwrap());
-    let (_, after) = server.call("GET", &path, Value::Null).await;
-    assert_eq!(after["actions"][0]["state"], "undone", "{after}");
+    let (_, after) = server.call("GET", &seen, Value::Null).await;
+    assert_eq!(after["actions"][0]["state"], "done", "{after}");
+    assert_eq!(after["actions"][1]["state"], "undone", "{after}");
 }
 
 #[tokio::test]

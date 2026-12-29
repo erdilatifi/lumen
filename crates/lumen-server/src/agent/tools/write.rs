@@ -70,6 +70,7 @@ impl Writer {
                     before: before.as_deref(),
                     after: after.as_deref().map(str::as_bytes),
                     access: None,
+                    undoes: None,
                 };
                 self.changes.apply(&self.folder, edit, still_wanted)
             });
