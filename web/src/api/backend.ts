@@ -7,6 +7,8 @@ import type {
   Calibration,
   ClaimRef,
   Collection,
+  BackgroundWork,
+  ConnectedFolder,
   Conversation,
   ConversationMessage,
   ConversationStatus,
@@ -20,6 +22,9 @@ import type {
   Fact,
   FactExport,
   ForgottenFacts,
+  FileState,
+  FolderEstimate,
+  FolderFile,
   FrontierPoint,
   GapReport,
   IndexInfo,
@@ -32,6 +37,7 @@ import type {
   Project,
   ProjectCollection,
   ProjectCollections,
+  SearchResults,
   ProjectStatus,
   ProjectionMeta,
   Prompt,
@@ -57,6 +63,8 @@ import type {
   AnswerLineage,
   AppEvent,
 } from "./types";
+
+export const FOLDER_FILES = 50;
 
 type UploadFile = { name: string; text: string } | { name: string; base64: string };
 
@@ -95,6 +103,7 @@ export interface Backend {
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
   projectCollections(id: string): Promise<ProjectCollections>;
   projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
+  search(query: string, project?: string): Promise<SearchResults>;
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
@@ -112,6 +121,14 @@ export interface Backend {
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
   job(id: string): Promise<Job>;
+  folders(collection: string): Promise<ConnectedFolder[]>;
+  estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
+  addFolder(collection: string, location: string): Promise<ConnectedFolder>;
+  syncFolder(id: string, path?: string): Promise<ConnectedFolder>;
+  removeFolder(id: string): Promise<void>;
+  backgroundWork(): Promise<BackgroundWork>;
+  pauseBackgroundWork(paused: boolean): Promise<BackgroundWork>;
+  folderFiles(id: string, state: FileState, offset: number): Promise<FolderFile[]>;
   ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent>;
   traces(collection?: string): Promise<TraceSummary[]>;
   trace(id: string): Promise<TraceRecord & Partial<TraceDetail>>;
@@ -242,6 +259,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
   projectConversations = (id: string, status: ProjectStatus) =>
     this.request<Conversation[]>("GET", `/v1/conversations${qs({ project_id: id, status })}`);
+  search = (q: string, project_id?: string) => this.request<SearchResults>("GET", `/v1/search${qs({ q, project_id })}`);
   linkCollection = (project: string, collection: string) =>
     this.request<undefined>("PUT", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`, { access: "read" });
   unlinkCollection = (project: string, collection: string) =>
@@ -269,6 +287,18 @@ export class LiveBackend implements Backend {
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
   job = (id: string) => this.request<Job>("GET", `/v1/jobs/${id}`);
+  folders = (collection: string) => this.request<ConnectedFolder[]>("GET", `/v1/sources${qs({ collection })}`);
+  estimateFolder = (collection: string, location: string) =>
+    this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
+  addFolder = (collection: string, location: string) =>
+    this.request<ConnectedFolder>("POST", "/v1/sources", { collection, location });
+  syncFolder = (id: string, path?: string) =>
+    this.request<ConnectedFolder>("POST", `/v1/sources/${id}/sync${qs({ path })}`);
+  removeFolder = (id: string) => this.request<undefined>("DELETE", `/v1/sources/${id}`);
+  backgroundWork = () => this.request<BackgroundWork>("GET", "/v1/background");
+  pauseBackgroundWork = (paused: boolean) => this.request<BackgroundWork>("PUT", "/v1/background", { paused });
+  folderFiles = (id: string, state: FileState, offset: number) =>
+    this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const response = await fetch(`${this.base}/v1/query`, {
@@ -511,6 +541,7 @@ export class ReplayBackend implements Backend {
   updateProject = async (): Promise<Project> => {
     throw new ReadOnlyError();
   };
+  search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
   facts = async () => [] as Fact[];
@@ -569,6 +600,26 @@ export class ReplayBackend implements Backend {
   job = async (): Promise<Job> => {
     throw new ReadOnlyError();
   };
+  folders = async () => [] as ConnectedFolder[];
+  estimateFolder = async (): Promise<FolderEstimate> => {
+    throw new ReadOnlyError();
+  };
+  addFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  syncFolder = async (): Promise<ConnectedFolder> => {
+    throw new ReadOnlyError();
+  };
+  removeFolder = async () => {
+    throw new ReadOnlyError();
+  };
+  backgroundWork = async (): Promise<BackgroundWork> => {
+    throw new ReadOnlyError();
+  };
+  pauseBackgroundWork = async (): Promise<BackgroundWork> => {
+    throw new ReadOnlyError();
+  };
+  folderFiles = async () => [] as FolderFile[];
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
     const m = await this.manifest();
