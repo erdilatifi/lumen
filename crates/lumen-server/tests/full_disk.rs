@@ -6,7 +6,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::LlmPolicy;
 use lumen_ingest::load::load_dir;
 use lumen_server::{Engine, ServerConfig, backup};
-use lumen_store::{LOCAL_WORKSPACE, MessageRole, NewMessage, Part};
+use lumen_store::{KeywordIndex, LOCAL_WORKSPACE, MessageRole, NewMessage, Part};
 
 const PLAIN: &str = "the disk is full: free some space";
 
@@ -112,6 +112,17 @@ async fn a_full_disk_is_said_plainly_loses_nothing_and_work_goes_on_after_space_
     let long = "a long answer ".repeat(200_000);
     let filler = Filler::fill(&disk);
 
+    let new_index = KeywordIndex::open(&root.path().join("new-index"))
+        .map(drop)
+        .unwrap_err()
+        .to_string();
+    assert!(new_index.contains(PLAIN), "new index: {new_index}");
+    let kept = engine.config.data_dir.join("indexes");
+    for index in std::fs::read_dir(kept).unwrap() {
+        if let Err(error) = KeywordIndex::open(&index.unwrap().path().join("keyword")) {
+            assert!(error.to_string().contains(PLAIN), "kept index: {error}");
+        }
+    }
     let indexing = engine
         .ingest(
             &collection,

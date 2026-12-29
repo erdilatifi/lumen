@@ -39,9 +39,29 @@ const FULL_DISK: [&str; 4] = [
     "Disk quota exceeded",
 ];
 
+const WINDOWS_FULL_DISK: [&str; 2] = ["(os error 112)", "(os error 39)"];
+
+impl Error {
+    pub fn is_full_disk(&self) -> bool {
+        names_full_disk(&self.to_string())
+    }
+}
+
+fn names_full_disk(cause: &str) -> bool {
+    let windows: &[&str] = if cfg!(windows) {
+        &WINDOWS_FULL_DISK
+    } else {
+        &[]
+    };
+    FULL_DISK
+        .iter()
+        .chain(windows)
+        .any(|sign| cause.contains(sign))
+}
+
 fn told(label: &str, cause: &dyn std::fmt::Display) -> String {
     let cause = cause.to_string();
-    if FULL_DISK.iter().any(|sign| cause.contains(sign)) && !cause.contains("the disk is full") {
+    if names_full_disk(&cause) && !cause.contains("the disk is full") {
         format!(
             "the disk is full: free some space on it and try again; what was stored before is kept ({cause})"
         )
@@ -73,6 +93,25 @@ mod tests {
             Error::Storage("no such table".into()).to_string(),
             "storage: no such table"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_full_disk_is_known_by_its_number_when_windows_speaks_another_language() {
+        for number in [112, 39] {
+            let error = Error::from(std::io::Error::other(format!(
+                "Es steht nicht genug Speicherplatz zur Verfügung. (os error {number})"
+            )));
+            assert!(error.is_full_disk(), "{error}");
+            assert!(error.to_string().starts_with("the disk is full"), "{error}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_number_of_a_full_windows_disk_means_something_else_here() {
+        let error = Error::from(std::io::Error::other("Host is down (os error 112)"));
+        assert!(!error.is_full_disk(), "{error}");
     }
 
     #[test]

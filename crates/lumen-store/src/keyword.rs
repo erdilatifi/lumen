@@ -131,9 +131,14 @@ impl KeywordIndex {
         };
         let index = match Index::open_in_dir(dir) {
             Ok(index) => index,
-            Err(_) => Index::create_in_dir(dir, schema)
-                .or_else(|_| Index::open_in_dir(dir))
-                .map_err(unreadable)?,
+            Err(_) => match Index::create_in_dir(dir, schema) {
+                Ok(index) => index,
+                Err(created) => Index::open_in_dir(dir).map_err(|opened| {
+                    Some(unreadable(created))
+                        .filter(Error::is_full_disk)
+                        .unwrap_or_else(|| unreadable(opened))
+                })?,
+            },
         };
         index
             .tokenizers()
