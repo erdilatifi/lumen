@@ -50,6 +50,11 @@ describe("a run of one answer", () => {
     );
   });
 
+  it("puts no model label on a reply that was not searched or written by a model", () => {
+    const run = play(start, { type: "token", text: "Remembered." }, done({ trace_id: "", status: "provisional" }));
+    expect(run.answer).toMatchObject({ status: "done", answer_kind: null, trace_ids: [], parts: [{ type: "text", text: "Remembered." }] });
+  });
+
   it("never calls an answer checked that was not verified", () => {
     expect(play(start, { type: "token", text: "x" }, done({ status: "provisional" })).answer.answer_kind).toBe("model");
   });

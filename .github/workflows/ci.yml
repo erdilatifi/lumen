@@ -83,6 +83,13 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"
+      - name: A full disk is said plainly
+        run: |
+          sudo mkdir -p /mnt/small
+          sudo mount -t tmpfs -o size=96m,mode=1777 tmpfs /mnt/small
+          LUMEN_SMALL_DISK=/mnt/small cargo test -p lumen-server --test full_disk -- --nocapture
+          LUMEN_SMALL_DISK=/mnt/small cargo test -p lumen-models --lib a_download_onto_a_full_disk -- --nocapture
+          sudo umount /mnt/small
       - name: OpenAI SDK through the proxy
         working-directory: python
         run: |

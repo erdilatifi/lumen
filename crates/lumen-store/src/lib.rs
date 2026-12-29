@@ -18,6 +18,7 @@ mod learning;
 mod memory;
 mod meta;
 mod output;
+mod project_file;
 mod qdrant;
 mod records;
 mod rerank;
@@ -59,6 +60,7 @@ pub use evidence::{
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
     WaitingClaim, WaitingDocument,
 };
+pub use fact::SHORTEST_WORDING_WIPED_EVERYWHERE;
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
     FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
@@ -79,6 +81,12 @@ pub use memory::{
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputCheck, OutputKind, OutputVersion};
+pub use project_file::{
+    FileCollection, FileConversation, FileDocument, FileMessage, FileOutput, FileVersion,
+    ImportedProject, LEFT_OUT, MAX_PROJECT_COLLECTIONS, MAX_PROJECT_ENTRIES,
+    MAX_PROJECT_FILE_BYTES, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE, PROJECT_FILE_FORMAT,
+    ProjectFile,
+};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
