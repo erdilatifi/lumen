@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use lumen_core::{Error, Result};
+use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::meta::{Store, collect, db, now_ms, to_json};
+use crate::meta::{Store, collect, db, to_json};
 use crate::upgrade::backups;
 
 const REMOVED_HERE: &str = "SELECT id FROM documents
@@ -81,7 +81,7 @@ impl Store {
         if documents.is_empty() {
             return Ok(());
         }
-        let ids = to_json(&documents)?;
+        let ids = to_json(&documents);
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         tx.execute(
@@ -117,7 +117,7 @@ fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holde
         return Err(Error::NotFound(format!("collection {collection}")));
     }
     let documents = ids(conn, REMOVED_HERE, collection)?;
-    let removed = to_json(&documents)?;
+    let removed = to_json(&documents);
     let traces = ids(
         conn,
         "SELECT DISTINCT t.id FROM traces t JOIN json_each(?1) d
