@@ -601,6 +601,8 @@ def main():
         },
     }
 
+    print(f"runner: {results['runner']}", flush=True)
+
     def measured():
         llm = mock()
         try:
