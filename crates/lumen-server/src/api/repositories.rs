@@ -45,6 +45,14 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| Error::Storage(e.to_string()).into())
 }
 
+fn owned_repository(e: &Engine, caller: &Caller, id: &str) -> Result<Repository, ApiError> {
+    caller.require(Role::Admin)?;
+    let repository = e.store.repository(LOCAL_WORKSPACE, id)?;
+    e.readable_project(caller, &repository.project_id)
+        .map_err(|_| Error::NotFound(format!("repository '{id}'")))?;
+    Ok(repository)
+}
+
 #[utoipa::path(get, path = "/v1/projects/{id}/repositories", params(("id" = String, Path)),
     responses((status = 200, body = Vec<Repository>),
         (status = 403, description = "the key is not an admin", body = Problem),
@@ -99,8 +107,7 @@ pub async fn get_repository(
     Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<Json<RepositoryDetail>> {
-    caller.require(Role::Admin)?;
-    let repository = e.store.repository(LOCAL_WORKSPACE, &id)?;
+    let repository = owned_repository(&e, &caller, &id)?;
     let confirmed = e.store.confirmed_commands(LOCAL_WORKSPACE, &id)?;
     let root = PathBuf::from(&repository.path);
     let suggested = blocking(move || discover::suggested(&root)).await?;
@@ -120,7 +127,7 @@ pub async fn remove_repository(
     Extension(caller): C,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    caller.require(Role::Admin)?;
+    owned_repository(&e, &caller, &id)?;
     e.store.remove_repository(LOCAL_WORKSPACE, &id)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -139,7 +146,7 @@ pub async fn confirm_command(
     Path(id): Path<String>,
     Json(body): Json<ConfirmCommand>,
 ) -> ApiResult<(StatusCode, Json<ConfirmedCommand>)> {
-    caller.require(Role::Admin)?;
+    owned_repository(&e, &caller, &id)?;
     let confirmed =
         e.store
             .confirm_command(LOCAL_WORKSPACE, &id, &body.argv, &caller.principal())?;
@@ -156,7 +163,7 @@ pub async fn withdraw_command(
     Extension(caller): C,
     Path((id, command)): Path<(String, String)>,
 ) -> ApiResult<StatusCode> {
-    caller.require(Role::Admin)?;
+    owned_repository(&e, &caller, &id)?;
     e.store.withdraw_command(LOCAL_WORKSPACE, &id, &command)?;
     Ok(StatusCode::NO_CONTENT)
 }

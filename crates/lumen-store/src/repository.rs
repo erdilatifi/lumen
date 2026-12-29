@@ -380,9 +380,20 @@ mod tests {
                 .add_repository(HERE, &at(&project, "/x"), "x")
                 .is_err()
         );
+        let restored = ProjectChange {
+            status: Some(ProjectStatus::Active),
+            ..ProjectChange::default()
+        };
+        store.update_project(HERE, &project, &restored).unwrap();
+        store.confirm_command(HERE, &repo, &run, "owner").unwrap();
         store.delete_project(HERE, &project).unwrap();
         assert!(store.repository(HERE, &repo).is_err());
         assert!(store.repositories(HERE, &project).unwrap().is_empty());
         assert!(store.confirmed_commands(HERE, &repo).is_err());
+        for table in ["repositories", "repository_commands"] {
+            let count = format!("SELECT count(*) FROM {table}");
+            let rows: i64 = store.read().query_row(&count, [], |r| r.get(0)).unwrap();
+            assert_eq!(rows, 0, "{table}");
+        }
     }
 }

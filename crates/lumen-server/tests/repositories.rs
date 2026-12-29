@@ -43,11 +43,15 @@ fn engine(dir: &Path) -> Arc<Engine> {
 }
 
 fn key(engine: &Engine, name: &str, role: Role) -> String {
+    key_of(engine, name, role, "*")
+}
+
+fn key_of(engine: &Engine, name: &str, role: Role, group: &str) -> String {
     let key = lumen_server::api::guard::generate_key();
     let hash = lumen_server::api::guard::hash_key(&key);
     engine
         .store
-        .insert_api_key(name, &key[..12], &hash, &["*".into()], Some(role))
+        .insert_api_key(name, &key[..12], &hash, &[group.into()], Some(role))
         .unwrap();
     key
 }
@@ -210,4 +214,35 @@ async fn only_an_admin_adds_sees_or_confirms() {
         StatusCode::NO_CONTENT
     );
     assert!(work.path().join(".git").is_dir());
+}
+
+#[tokio::test]
+async fn an_admin_key_of_someone_else_finds_no_repository() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    checkout(work.path(), &[]);
+    let engine = engine(data.path());
+    let admin = key(&engine, "admin", Role::Admin);
+    let foreign = key_of(&engine, "foreign", Role::Admin, "other");
+    let (status, added) = add(&engine, &admin, work.path()).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let one = format!("/v1/repositories/{}", added["id"].as_str().unwrap());
+    let commands = format!("{one}/commands");
+    let argv = json!({ "argv": ["cargo", "test"] });
+    let (status, confirmed) = call(&engine, &admin, "POST", &commands, Some(argv)).await;
+    assert_eq!(status, StatusCode::CREATED, "{confirmed}");
+    let withdraw = format!("{commands}/{}", confirmed["id"].as_str().unwrap());
+    let other = json!({ "argv": ["cargo", "run"] });
+    for (method, uri, body) in [
+        ("GET", &one, None),
+        ("POST", &commands, Some(other)),
+        ("DELETE", &withdraw, None),
+        ("DELETE", &one, None),
+    ] {
+        let (status, said) = call(&engine, &foreign, method, uri, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri} {said}");
+    }
+    let (status, detail) = call(&engine, &admin, "GET", &one, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["confirmed"], json!([confirmed]));
 }
