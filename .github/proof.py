@@ -33,5 +33,11 @@ elif name == "stop":
     sub(j, "() = guard.stop.pressed() => {", "() = std::future::pending::<()>() => {")
 elif name == "error":
     sub(c, "            Vec::new()\n        }", "            return Vec::new();\n        }")
+elif name == "source":
+    q = "crates/lumen-server/src/agent/tools/sources.rs"
+    head = "impl AgentTool for ReadSource {\n    fn backs(&self) -> Backs {\n        Backs::"
+    sub(q, head + "Several", head + "OneItem")
+elif name == "kind":
+    sub(r, ".all(|change| matches!(change, Target::Project(_)))", ".all(|_| true)")
 else:
     sys.exit(name)

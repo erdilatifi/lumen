@@ -87,3 +87,15 @@ jobs:
           git checkout -q crates
           python3 .github/proof.py error
           cargo test -p lumen-server --test agent_tasks checker_that_fails
+      - name: source
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py source
+          cargo test -p lumen-server --test agent_tasks source_read_backs
+      - name: kind
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py kind
+          cargo test -p lumen-server --lib -- anything_but_a_project_file
