@@ -11,6 +11,13 @@ use serde_json::Value;
 pub struct Proposal {
     pub target: Target,
     pub content: Vec<u8>,
+    pub preview: Option<Preview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub before: Option<String>,
+    pub after: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +32,7 @@ pub trait AgentTool: Send + Sync {
     fn description(&self) -> &str;
     fn parameters(&self) -> Value;
     fn propose(&self, input: Value) -> std::result::Result<Proposal, String>;
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome>;
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome>;
 
     fn brings_outside_text(&self) -> bool {
         true

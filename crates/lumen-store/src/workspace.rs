@@ -199,7 +199,7 @@ fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<P
     .map_err(db)
 }
 
-fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
+pub(crate) fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
 }
 
@@ -601,7 +601,8 @@ pub(crate) mod tests {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
         .into_iter()
         .map(|table| {

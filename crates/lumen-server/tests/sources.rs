@@ -887,6 +887,7 @@ async fn an_estimate_counts_the_files_and_adds_nothing() {
     shelf.write("notes/.env", "TOKEN=1");
     shelf.write("notes/a.heic", "x");
     shelf.write("notes/b.heic", "x");
+    shelf.write("notes/.drafts.md", NOTE);
     let ask = |folder: &str| {
         let body = shelf.body(folder);
         async { shelf.send(None, "POST", "/v1/sources/estimate", body).await }
@@ -900,6 +901,7 @@ async fn an_estimate_counts_the_files_and_adds_nothing() {
         estimate["left_out"],
         json!([
             { "reason": folder::UNKNOWN_FORMAT, "count": 2, "examples": ["a.heic", "b.heic"] },
+            { "reason": folder::HIDDEN, "count": 1, "examples": [".drafts.md"] },
             { "reason": folder::SECRET, "count": 1, "examples": [".env"] },
         ])
     );

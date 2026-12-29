@@ -24,7 +24,7 @@ impl SecretRef {
         &self.0
     }
 
-    fn stored(name: String) -> Option<Self> {
+    pub fn stored(name: String) -> Option<Self> {
         let id = name.strip_prefix(SECRET_PREFIX)?;
         (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(Self(name))
     }
