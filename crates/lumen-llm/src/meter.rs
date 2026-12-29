@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use lumen_core::Result;
 
-use crate::content::{ChatRequest, Content, Part, Usage};
+use crate::client::ChatRequest;
+use crate::content::{Content, Part, Usage};
 use crate::wire::ProviderKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
