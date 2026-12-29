@@ -9,7 +9,7 @@ describe("visible", () => {
   });
 
   it("leaves ordinary text whole", () => {
-    expect(visible("a\tb c\nÎ”Î¿ÎºÎ¹Î¼Î® ðŸ™‚")).toEqual([{ text: "a\tb c\nÎ”Î¿ÎºÎ¹Î¼Î® ðŸ™‚", hidden: false }]);
+    expect(visible("a\tb c\nΔοκιμή 🙂")).toEqual([{ text: "a\tb c\nΔοκιμή 🙂", hidden: false }]);
     expect(visible("")).toEqual([]);
   });
 
