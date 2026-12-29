@@ -63,6 +63,7 @@ async fn engine(reply: &str, dir: &std::path::Path) -> Arc<Engine> {
             api_version: None,
             named_only: false,
             openai_effort: None,
+            openai_address: None,
         }],
         vector_backend: "flat".into(),
         qdrant_url: None,

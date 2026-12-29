@@ -114,3 +114,24 @@ describe("ReviewBudget", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });
+
+describe("SettingsScreen with OpenAI", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("says the real service is not yet tried, and not for a person's own address", async () => {
+    const openai = { name: "openai", base_url: "https://api.openai.com/v1", model: "m", local: false, has_key: true, available: true, breaker: "closed", named_only: false };
+    const own = { ...openai, name: "mine", base_url: "http://127.0.0.1:8000/v1", local: true };
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(path === "/v1/settings" ? { ...settings, providers: [openai, own] } : answer(path, init?.method ?? "GET")))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("mine", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.getAllByText("Not yet tried with the real service")).toHaveLength(1);
+  });
+});

@@ -240,11 +240,21 @@ fn error_message(error: &Value) -> String {
         .unwrap_or_else(|| error.to_string())
 }
 
+const OPENAI_ADDRESS: &str = "https://api.openai.com/v1";
+
 impl ProviderConfig {
+    fn is_at_openai(&self) -> bool {
+        let openai = self.openai_address.as_deref().unwrap_or(OPENAI_ADDRESS);
+        self.base_url.trim_end_matches('/') == openai.trim_end_matches('/')
+    }
+
     pub(crate) fn fitted(&self, mut body: Value) -> Value {
         let (Some(effort), Some(fields)) = (&self.openai_effort, body.as_object_mut()) else {
             return body;
         };
+        if !self.is_at_openai() {
+            return body;
+        }
         if let Some(limit) = fields.remove("max_tokens") {
             fields.insert("max_completion_tokens".into(), limit);
         }
@@ -264,6 +274,27 @@ pub fn parse_sse_line(line: &str) -> StreamLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openai_fields_go_only_to_openai_at_its_own_address() {
+        let at = |url: &str| {
+            let config = ProviderConfig {
+                openai_effort: Some("none".into()),
+                ..ProviderConfig::openai("openai".into(), url.into(), "m".into())
+            };
+            config.fitted(json!({"max_tokens": 1}))
+        };
+        for hosted in ["https://api.openai.com/v1", "https://api.openai.com/v1/"] {
+            assert_eq!(at(hosted)["max_completion_tokens"], 1, "{hosted}");
+            assert_eq!(at(hosted)["store"], false, "{hosted}");
+        }
+        for own in [
+            "http://127.0.0.1:8000/v1",
+            "https://api.openai.com.example/v1",
+        ] {
+            assert_eq!(at(own), json!({"max_tokens": 1}), "{own}");
+        }
+    }
 
     fn request() -> ChatRequest {
         ChatRequest {

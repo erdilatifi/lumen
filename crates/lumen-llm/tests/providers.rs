@@ -68,10 +68,35 @@ fn shipped(name: &str) -> ProviderConfig {
 
 fn pointed(name: &str, url: String) -> ProviderConfig {
     ProviderConfig {
-        base_url: url,
+        base_url: url.clone(),
+        openai_address: Some(url),
         api_key_env: Some(KEY_VARIABLE.into()),
         ..shipped(name)
     }
+}
+
+#[tokio::test]
+async fn a_persons_own_address_gets_no_field_only_openai_knows() {
+    let (url, seen) = answering(OPENAI_STYLE).await;
+    let config = ProviderConfig {
+        openai_address: None,
+        ..pointed("openai", url)
+    };
+    LlmClient::new(vec![config])
+        .unwrap()
+        .complete("openai", LlmPolicy::RemoteAllowed, request())
+        .await
+        .unwrap();
+    assert_eq!(
+        seen.await.unwrap().body,
+        json!({
+            "model": "gpt-6-luna",
+            "messages": [{"role": "user", "content": "q"}],
+            "max_tokens": 64,
+            "temperature": 0.5,
+            "stream": true,
+        })
+    );
 }
 
 fn request() -> ChatRequest {

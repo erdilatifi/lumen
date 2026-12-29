@@ -203,7 +203,7 @@ An address given for a connection must be a public `https` address, or a server 
 
 ### Provider kinds
 
-`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file. `openai_effort` is for OpenAI's own reasoning models: it sends that `reasoning_effort`, sends the token limit as `max_completion_tokens`, asks OpenAI not to store the completion (`store: false`) and leaves the temperature out unless the effort is `none`.
+`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file. `openai_effort` is for OpenAI's own reasoning models: it sends that `reasoning_effort`, sends the token limit as `max_completion_tokens`, asks OpenAI not to store the completion (`store: false`) and leaves the temperature out unless the effort is `none`. All of this is sent only when `base_url` is `https://api.openai.com/v1`: your own server or proxy gets the plain form. For another address of OpenAI itself, such as a regional one, put the same address in `openai_address`. This route has not yet been tried with the real service.
 
 | `kind` | Request | Key header | Notes |
 | --- | --- | --- | --- |

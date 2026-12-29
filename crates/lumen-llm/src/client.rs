@@ -48,6 +48,8 @@ pub struct ProviderConfig {
     pub named_only: bool,
     #[serde(default)]
     pub openai_effort: Option<String>,
+    #[serde(default)]
+    pub openai_address: Option<String>,
 }
 
 impl ProviderConfig {
@@ -64,6 +66,7 @@ impl ProviderConfig {
             api_version: None,
             named_only: false,
             openai_effort: None,
+            openai_address: None,
         }
     }
 
@@ -927,6 +930,7 @@ pub(super) mod tests {
             api_version: None,
             named_only: false,
             openai_effort: None,
+            openai_address: None,
         }
     }
 
