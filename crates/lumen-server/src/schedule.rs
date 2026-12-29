@@ -146,7 +146,7 @@ fn maker(engine: &Engine, created_by: &str) -> Result<Caller> {
         Some(id) => Caller::Key {
             id: id.to_owned(),
             groups: Vec::new(),
-            role: Role::Viewer,
+            role: Role::Reader,
         },
         None => Caller::Owner,
     };
