@@ -143,8 +143,8 @@ impl History {
             .iter()
             .filter(|fact| !fact.local_only || run == LlmPolicy::LocalOnly)
             .map(|fact| {
-                let words = fact
-                    .statement
+                let words = SOURCE_TAG
+                    .replace_all(&fact.statement, "")
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ");
@@ -478,6 +478,15 @@ mod tests {
         assert_eq!(used, ["0", "1", "5"]);
         assert_eq!(memory.matches("fact: ").count(), used.len());
         assert!(memory.contains("fact: Vera holds the key"));
+    }
+
+    #[test]
+    fn a_remembered_line_carries_no_citation_mark() {
+        let (memory, _) = given(&[(FactKind::Fact, "The oven runs hot [S1] on Fridays [S12].")]);
+        assert!(
+            memory.contains("fact: The oven runs hot on Fridays."),
+            "{memory}"
+        );
     }
 
     #[test]
