@@ -114,6 +114,12 @@ impl Agent {
         pending
     }
 
+    pub fn question(&self, id: &str) -> Option<Pending> {
+        locked(&self.waiting)
+            .get(id)
+            .map(|waiting| waiting.pending.clone())
+    }
+
     pub fn answer(&self, id: &str, answer: Answer, by: &str) -> Result<()> {
         self.answer_at(id, answer, by, now_ms())
     }

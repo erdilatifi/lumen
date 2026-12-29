@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod background;
 pub mod backup;
 pub mod certify;
@@ -123,6 +124,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::update_conversation,
         conversations::delete_conversation,
         conversations::list_messages,
+        actions::list_actions,
+        actions::answer_action,
+        actions::undo_action,
         outputs::list_outputs,
         outputs::get_output,
         outputs::delete_output,
@@ -239,6 +243,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         Settings,
         SystemInfo,
         crate::discover::LocalServer,
+        actions::ActionView,
+        actions::QuestionView,
+        actions::AnswerChoice,
+        actions::WhyAsked,
+        actions::AnswerAction,
+        actions::UndoAction,
+        actions::UndoOutcome,
         outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
@@ -379,6 +390,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/actions", get(actions::list_actions))
+        .route("/v1/actions/{id}/answer", post(actions::answer_action))
+        .route("/v1/actions/{id}/undo", post(actions::undo_action))
         .route("/v1/outputs", get(outputs::list_outputs))
         .route(
             "/v1/outputs/{id}",

@@ -18,7 +18,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
-use crate::agent::Changes;
+use crate::agent::{Agent, Changes};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -26,6 +26,7 @@ use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
+use crate::secrets::Secrets;
 use crate::sources::SyncState;
 
 pub struct IndexHandle {
@@ -45,6 +46,7 @@ pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
     pub changes: Arc<Changes>,
+    pub agent: Arc<Agent>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -83,7 +85,12 @@ impl Engine {
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
         store.save_prompt("answer", &config.prompt("answer"))?;
-        let changes = Changes::open(&config.data_dir, Arc::clone(&store), LOCAL_WORKSPACE);
+        let changes = Arc::new(Changes::open(
+            &config.data_dir,
+            Arc::clone(&store),
+            LOCAL_WORKSPACE,
+        ));
+        let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: match LlmClient::new(config.providers.clone())? {
@@ -91,7 +98,8 @@ impl Engine {
                 llm => llm,
             },
             store,
-            changes: Arc::new(changes),
+            changes,
+            agent,
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
