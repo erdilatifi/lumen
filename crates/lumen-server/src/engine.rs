@@ -11,13 +11,14 @@ use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
-    VectorIndex,
+    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
+    TraceRecord, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::agent::Changes;
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -44,6 +45,7 @@ pub(crate) const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
 pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
+    pub changes: Arc<Changes>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -53,7 +55,6 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
     pub verify_permits: Arc<tokio::sync::Semaphore>,
-    pub text_search: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
@@ -83,7 +84,9 @@ impl Engine {
         store.set_retention_days(config.retention_days);
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
+        Store::fill_search_index(&store);
         store.save_prompt("answer", &config.prompt("answer"))?;
+        let changes = Changes::open(&config.data_dir, Arc::clone(&store), LOCAL_WORKSPACE);
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: match LlmClient::new(config.providers.clone())? {
@@ -91,6 +94,7 @@ impl Engine {
                 llm => llm,
             },
             store,
+            changes: Arc::new(changes),
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
@@ -100,7 +104,6 @@ impl Engine {
             verifiers: Default::default(),
             verifier_hashes: Default::default(),
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
-            text_search: Arc::new(tokio::sync::Semaphore::new(1)),
             readers: Default::default(),
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),

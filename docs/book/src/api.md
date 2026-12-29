@@ -50,7 +50,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
-| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why. Adds nothing. |
+| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why, also hidden files, folders of built or downloaded files and what a `.gitignore` file leaves out. Adds nothing. |
 | `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
 | `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
 | `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
@@ -115,9 +115,10 @@ Only what you may read is found, and only in active projects. An archived or del
 
 Known limits:
 
-- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- Conversations and results are found through a stored index that follows every change. The first start after an upgrade from a version without it fills it in the background. A search made before that is ready waits for the rest, which can take several seconds with thousands of long conversations.
 - In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
 - The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- The order of the results counts how common a word is across the whole server, also in other workspaces and in archived conversations and results.
 - `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
 
 ## Facts
@@ -126,7 +127,7 @@ A fact is something Lumen remembers about you: a `fact`, `preference`, `decision
 
 An answer uses facts only when the request says `"memory": true`, which is off by default. Only facts at level 2 or higher that are valid now and hold no secret are used: every instruction, preference and way of working, and any other fact that shares a word with the question, at most 10, the project's own first. A fact that stays on this computer is given only to a model that runs here. The model gets them as data in their own block, and the stream has a `memory` event with their ids, which is also kept on the message.
 
-In a conversation, a message such as `Remember that ...`, `Remember this`, `Forget that ...` or `Forget this` is carried out instead of answered, and no model is called. `this` means your message before it when remembering, and the newest fact from that chat when forgetting. Only these English forms are read, and a message with a question mark is always answered. When no fact matches what you ask to forget, the message is answered like any other.
+In a conversation, a message such as `Remember that ...`, `Remember this`, `Forget that ...` or `Forget this` is carried out instead of answered, and no model is called. `this` means your message before it when remembering, and the newest fact from that chat when forgetting. Only these English forms are read, and a message with a question mark is always answered. Only the exact words of a fact forget it: a part of a longer fact makes Lumen name that fact and forget nothing, and when nothing matches Lumen says so itself.
 
 The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confirmed by you, 3 confirmed and supported by a document. A request cannot set it. A fact with the origin `user`, the default, starts at 2. Every other origin (`conversation`, `document`, `tool`, `import`) starts at 1, and sending it again does not raise it. Only `confirm`, a new `statement` in `PATCH`, and `replace` lead to 2. No route leads to 3 yet.
 
@@ -134,7 +135,7 @@ A key uses the facts it made, and a key in group `*` uses all of them. A fact in
 
 `local_only` says that a fact must not be sent to a remote model. It is `false` only for a fact with the origin `user`, when its project (if it has one) and the collection of every document it is linked to allow a remote model. Confirming or correcting a fact does not lift this. A `PATCH` that moves the fact to a place where it could be sent answers `409`, and so does `replace` with the same words.
 
-Forgetting overwrites the text in the database files. It also replaces the words of the fact with `[forgotten]` in the messages of your chats, their titles and the stored answers; a fact shorter than 8 characters is removed only from the message it came from. It does not change documents, saved results, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
+Forgetting overwrites the text in the database files. It also replaces the words of the fact with `[forgotten]` in the chats started by whoever made the fact, only in its project when it has one: in messages, titles, and the stored answers of those chats with their checks. A fact shorter than 8 characters is removed only from the message it came from. It does not change other people's chats, answers asked outside a chat, documents, saved results, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
 
 ## Is an old answer still true
 

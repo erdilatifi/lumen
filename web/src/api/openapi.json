@@ -8575,6 +8575,14 @@
           }
         }
       },
+      "OutputCheck": {
+        "type": "string",
+        "enum": [
+          "not_checked",
+          "partly_checked",
+          "checked"
+        ]
+      },
       "OutputKind": {
         "type": "string",
         "enum": [
@@ -8610,10 +8618,15 @@
           "output_id",
           "number",
           "made_by",
+          "checked",
+          "llm_policy",
           "created_by",
           "created_at"
         ],
         "properties": {
+          "checked": {
+            "$ref": "#/components/schemas/OutputCheck"
+          },
           "created_at": {
             "type": "integer",
             "format": "int64"
@@ -8623,6 +8636,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
           },
           "made_by": {
             "$ref": "#/components/schemas/MadeBy"
@@ -9357,6 +9373,139 @@
           {
             "type": "object",
             "required": [
+              "mode",
+              "type"
+            ],
+            "properties": {
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "$ref": "#/components/schemas/AnswerMode"
+              },
+              "project_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "question_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages",
+              "withheld",
+              "type"
+            ],
+            "properties": {
+              "messages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shortened": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              "withheld": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "basis",
+              "sections",
+              "type"
+            ],
+            "properties": {
+              "basis": {
+                "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnswerSection"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sections"
+                ]
+              },
+              "unsearched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "trace_id",
               "query",
               "index_id",
@@ -9664,139 +9813,6 @@
                 "enum": [
                   "error"
                 ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "mode",
-              "type"
-            ],
-            "properties": {
-              "conversation_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "message_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "mode": {
-                "$ref": "#/components/schemas/AnswerMode"
-              },
-              "project_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "question_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "started"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "messages",
-              "withheld",
-              "type"
-            ],
-            "properties": {
-              "messages": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "shortened": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "summary": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "context"
-                ]
-              },
-              "withheld": {
-                "type": "integer",
-                "minimum": 0
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "facts",
-              "type"
-            ],
-            "properties": {
-              "facts": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "memory"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "basis",
-              "sections",
-              "type"
-            ],
-            "properties": {
-              "basis": {
-                "$ref": "#/components/schemas/AnswerBasis"
-              },
-              "provenance": {
-                "$ref": "#/components/schemas/Provenance"
-              },
-              "sections": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/AnswerSection"
-                }
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "sections"
-                ]
-              },
-              "unsearched": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
               }
             }
           }
