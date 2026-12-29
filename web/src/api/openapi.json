@@ -7908,6 +7908,14 @@
           }
         }
       },
+      "OutputCheck": {
+        "type": "string",
+        "enum": [
+          "not_checked",
+          "partly_checked",
+          "checked"
+        ]
+      },
       "OutputKind": {
         "type": "string",
         "enum": [
@@ -7943,10 +7951,15 @@
           "output_id",
           "number",
           "made_by",
+          "checked",
+          "llm_policy",
           "created_by",
           "created_at"
         ],
         "properties": {
+          "checked": {
+            "$ref": "#/components/schemas/OutputCheck"
+          },
           "created_at": {
             "type": "integer",
             "format": "int64"
@@ -7956,6 +7969,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
           },
           "made_by": {
             "$ref": "#/components/schemas/MadeBy"
