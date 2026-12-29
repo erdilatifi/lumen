@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { useActions, useAnswerAction, useUndoAction } from "@/api/queries";
 import type { ActionView, AnswerChoice, QuestionView, Shown } from "@/api/types";
+import { KeyForm } from "@/components/key-prompt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
@@ -66,7 +68,7 @@ function EndingsNote({ labels, before, after }: { labels: [string, string]; befo
   );
 }
 
-function Question({ id, question }: { id: string; question: QuestionView }) {
+function Question({ id, question, unproven }: { id: string; question: QuestionView; unproven: boolean }) {
   const answer = useAnswerAction();
   const changes = question.before != null || question.after != null;
   return (
@@ -90,7 +92,7 @@ function Question({ id, question }: { id: string; question: QuestionView }) {
             key={choice}
             size="sm"
             variant={choice === "no" ? "outline" : "subtle"}
-            disabled={answer.isPending || (question.expired && choice !== "no")}
+            disabled={answer.isPending || ((question.expired || unproven) && choice !== "no")}
             onClick={() => answer.mutate({ id, answer: choice })}
           >
             {ANSWER_LABEL[choice]}
@@ -102,7 +104,7 @@ function Question({ id, question }: { id: string; question: QuestionView }) {
   );
 }
 
-function UndoControls({ id }: { id: string }) {
+function UndoControls({ id, unproven }: { id: string; unproven: boolean }) {
   const undo = useUndoAction();
   const [dismissed, setDismissed] = useState(false);
   const told = !dismissed && undo.data?.outcome === "changed_since" ? undo.data : null;
@@ -123,7 +125,7 @@ function UndoControls({ id }: { id: string }) {
           </div>
           <EndingsNote labels={["There now", "Would be restored"]} before={textOf(told.now)} after={textOf(told.saved)} />
           <div className="flex gap-2">
-            <Button size="sm" variant="danger" disabled={undo.isPending} onClick={() => run(told.state)}>
+            <Button size="sm" variant="danger" disabled={undo.isPending || unproven} onClick={() => run(told.state)}>
               Undo anyway
             </Button>
             <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>
@@ -132,7 +134,7 @@ function UndoControls({ id }: { id: string }) {
           </div>
         </div>
       ) : (
-        <Button size="sm" variant="outline" disabled={undo.isPending} onClick={() => run()}>
+        <Button size="sm" variant="outline" disabled={undo.isPending || unproven} onClick={() => run()}>
           Undo
         </Button>
       )}
@@ -141,7 +143,7 @@ function UndoControls({ id }: { id: string }) {
   );
 }
 
-function Item({ action }: { action: ActionView }) {
+function Item({ action, unproven }: { action: ActionView; unproven: boolean }) {
   return (
     <li className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -161,8 +163,8 @@ function Item({ action }: { action: ActionView }) {
           <Exact text={action.note} />
         </p>
       )}
-      {action.question && <Question id={action.id} question={action.question} />}
-      {action.can_undo && <UndoControls id={action.id} />}
+      {action.question && <Question id={action.id} question={action.question} unproven={unproven} />}
+      {action.can_undo && <UndoControls id={action.id} unproven={unproven} />}
     </li>
   );
 }
@@ -171,13 +173,23 @@ export function ActionsList() {
   const actions = useActions();
   if (!actions.data?.length) return <ErrorNote error={actions.error} />;
   const waitingFirst = [...actions.data].sort((a, b) => Number(!a.question) - Number(!b.question));
+  const unproven = backend().mode !== "replay" && !signedInByApp() && !storedApiKey();
+  const needsProof = unproven && actions.data.some((action) => action.question || action.can_undo);
   return (
     <section aria-label="Actions">
       <SectionTitle>Actions</SectionTitle>
       <ErrorNote error={actions.error} />
+      {needsProof && (
+        <div className="mb-3 space-y-2">
+          <p className="text-xs text-muted">
+            To say yes or to undo, this browser needs a key. Run <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on and enter the key here. No needs none.
+          </p>
+          <KeyForm />
+        </div>
+      )}
       <ul className="brackets panel divide-y divide-line">
         {waitingFirst.map((action) => (
-          <Item key={action.id} action={action} />
+          <Item key={action.id} action={action} unproven={unproven} />
         ))}
       </ul>
     </section>

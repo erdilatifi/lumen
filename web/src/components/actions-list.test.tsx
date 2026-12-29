@@ -55,10 +55,12 @@ describe("Actions", () => {
   beforeEach(() => {
     sent = [];
     listed = [action()];
+    localStorage.setItem("lumen.apiKey", "lmn_saved");
     vi.stubGlobal("fetch", vi.fn(answer));
   });
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -70,6 +72,19 @@ describe("Actions", () => {
     expect(screen.getByLabelText("After").textContent).toBe("payU+202Eexe");
     fireEvent.click(screen.getByRole("button", { name: "Yes, once" }));
     await waitFor(() => expect(sent).toEqual([["/v1/actions/a1/answer", { answer: "once" }]]));
+  });
+
+  it("takes only a no from a browser without a key until one is entered", async () => {
+    localStorage.clear();
+    show();
+    expect(await screen.findByText("lumen key create <name>")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Yes, once" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "No" })).toHaveProperty("disabled", false);
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "lmn_typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use key" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Yes, once" })).toHaveProperty("disabled", false));
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(localStorage.getItem("lumen.apiKey")).toBe("lmn_typed");
   });
 
   it("takes only a no for an expired question", async () => {
