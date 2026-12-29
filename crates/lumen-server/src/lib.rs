@@ -21,6 +21,7 @@ pub mod mcp;
 pub mod metrics;
 pub mod mock;
 pub mod mutate;
+pub mod organise;
 pub mod output_text;
 pub mod plan;
 pub mod projection;
@@ -41,7 +42,9 @@ pub mod shadow;
 pub mod share;
 pub mod skills;
 pub mod sources;
+pub mod starters;
 pub mod symbols;
+mod usage;
 pub mod watch;
 
 pub use config::ServerConfig;

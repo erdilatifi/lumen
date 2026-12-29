@@ -33,7 +33,7 @@ describe("TraceDrawer provenance", () => {
         <TraceDrawer />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: /Provenance/ }, { timeout: 8000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /Save source record/ }, { timeout: 8000 }));
     expect(await screen.findByText(/no such trace/, {}, { timeout: 8000 })).toBeInTheDocument();
   });
 });

@@ -21,6 +21,8 @@ export function Composer({
   onDraft,
   mode,
   onMode,
+  memory,
+  onMemory,
   writing,
   onAsk,
   onStop,
@@ -32,6 +34,8 @@ export function Composer({
   onDraft: (text: string) => void;
   mode: AnswerMode;
   onMode: (mode: AnswerMode) => void;
+  memory: boolean;
+  onMemory: (memory: boolean) => void;
   writing: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
@@ -125,6 +129,10 @@ export function Composer({
         <Select aria-label="Answer from" className="h-7 w-auto text-xs" value={mode} onChange={(e) => onMode(e.target.value as AnswerMode)}>
           {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </Select>
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          <input type="checkbox" checked={memory} onChange={(e) => onMemory(e.target.checked)} className="accent-fg" />
+          Use memory
+        </label>
         <span className="hidden text-[11px] text-faint md:inline">
           {writing ? <><Kbd>Esc</Kbd> to stop</> : <><Kbd>Enter</Kbd> to ask</>}
         </span>

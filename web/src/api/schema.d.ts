@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/organise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/upload": {
         parameters: {
             query?: never;
@@ -402,6 +418,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["change_connection"];
+        trace?: never;
+    };
+    "/v1/connections/{id}/limits/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_limit"];
+        post?: never;
+        delete: operations["remove_limit"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/connections/{id}/test": {
@@ -868,6 +900,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/outputs/{id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revise_output"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/outputs/{id}/versions": {
         parameters: {
             query?: never;
@@ -932,6 +980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["import_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}": {
         parameters: {
             query?: never;
@@ -988,6 +1052,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_project"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1300,6 +1380,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_starters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/starters/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run_starter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/system": {
         parameters: {
             query?: never;
@@ -1372,6 +1484,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["trace_provenance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1464,6 +1608,7 @@ export interface components {
             complete?: boolean | null;
             conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            memory?: boolean | null;
             mode?: components["schemas"]["AnswerMode"] | null;
             parent_id?: string | null;
             partial?: boolean | null;
@@ -1883,6 +2028,10 @@ export interface components {
         };
         /** @enum {string} */
         DateKind: "dated" | "changed" | "added";
+        Disagreement: {
+            first: components["schemas"]["Statement"];
+            second: components["schemas"]["Statement"];
+        };
         DiskPart: {
             /** Format: int64 */
             bytes: number;
@@ -2098,6 +2247,8 @@ export interface components {
             name: string;
             text: string;
         };
+        /** @enum {string} */
+        FileUse: "required" | "optional" | "several" | "links";
         FolderBody: {
             collection: string;
             location: string;
@@ -2118,6 +2269,7 @@ export interface components {
         /** @enum {string} */
         FolderState: "reading" | "ready" | "stopped" | "not_reachable";
         ForgottenFacts: {
+            answers: number;
             ids: string[];
             log_cleaned: boolean;
         };
@@ -2240,6 +2392,10 @@ export interface components {
             project_id?: string | null;
             text: string;
         };
+        ImportedProjectFile: {
+            jobs: string[];
+            project_id: string;
+        };
         IndexInfo: {
             backend: string;
             /** Format: int64 */
@@ -2352,6 +2508,20 @@ export interface components {
         /** @enum {string} */
         LeftOutReason: "secret" | "too_long";
         /** @enum {string} */
+        LimitAction: "stop" | "warn";
+        LimitBody: {
+            action: components["schemas"]["LimitAction"];
+            /** Format: double */
+            amount_usd: number;
+        };
+        LimitView: components["schemas"]["SpendingLimit"] & {
+            /** Format: int64 */
+            calls_without_cost: number;
+            reached: boolean;
+            /** Format: double */
+            spent_usd: number;
+        };
+        /** @enum {string} */
         LineChange: "same" | "added" | "removed";
         LinkCollection: {
             access: components["schemas"]["ProjectAccess"];
@@ -2443,6 +2613,12 @@ export interface components {
             language?: string | null;
             mode?: string | null;
             signals?: boolean | null;
+        };
+        Order: {
+            disagreements: components["schemas"]["Disagreement"][];
+            near_copies: string[][];
+            partial: boolean;
+            topics: components["schemas"]["Topic"][];
         };
         Output: {
             conversation_id?: string | null;
@@ -2537,6 +2713,10 @@ export interface components {
             /** @enum {string} */
             type: "unsearched";
         } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
+        } | {
             provenance: components["schemas"]["Provenance"];
             /** @enum {string} */
             type: "provenance";
@@ -2555,6 +2735,8 @@ export interface components {
             uri: string;
         };
         PassageInput: string | components["schemas"]["VerifyPassage"];
+        /** @enum {string} */
+        Period: "day" | "month";
         PipelineConfig: {
             /**
              * @default {
@@ -2715,6 +2897,10 @@ export interface components {
             /** @enum {string} */
             type: "context";
             withheld: number;
+        } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
         } | {
             basis: components["schemas"]["AnswerBasis"];
             provenance?: components["schemas"]["Provenance"];
@@ -3065,6 +3251,10 @@ export interface components {
             source: string;
             start: number;
         };
+        ReviseOutput: {
+            after: string;
+            request: string;
+        };
         RiskContract: {
             assumption: string;
             /** Format: float */
@@ -3315,6 +3505,13 @@ export interface components {
             revision?: number | null;
             start: number;
         };
+        SpendingLimit: {
+            action: components["schemas"]["LimitAction"];
+            /** Format: double */
+            amount_usd: number;
+            connection_id: string;
+            period: components["schemas"]["Period"];
+        };
         StageTimings: {
             /** Format: double */
             dense_ms: number;
@@ -3351,8 +3548,37 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        Starter: {
+            fields: components["schemas"]["StarterField"][];
+            files: components["schemas"]["FileUse"];
+            id: string;
+            kind: components["schemas"]["OutputKind"];
+            summary: string;
+            title: string;
+        };
+        StarterField: {
+            example?: string;
+            label: string;
+            long?: boolean;
+            name: string;
+            required?: boolean;
+        };
+        StarterResult: components["schemas"]["OutputText"] & {
+            notes: string[];
+        };
+        StarterRun: {
+            document_ids?: string[];
+            fields?: {
+                [key: string]: string;
+            };
+            project_id?: string | null;
+        };
         /** @enum {string} */
         StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
+        Statement: {
+            document: string;
+            text: string;
+        };
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -3386,6 +3612,10 @@ export interface components {
         TextEdit: {
             find: string;
             replace: string;
+        };
+        Topic: {
+            documents: string[];
+            label: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
             claim_rows: components["schemas"]["ClaimRow"][];
@@ -3473,6 +3703,33 @@ export interface components {
             base64?: string | null;
             name: string;
             text?: string | null;
+        };
+        UsageSummary: {
+            text: string;
+        };
+        UsageTotal: {
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            calls_without_cost: number;
+            /** Format: int64 */
+            calls_without_tokens: number;
+            connection_id?: string | null;
+            /** Format: double */
+            cost_usd?: number | null;
+            /** Format: double */
+            estimated_usd: number;
+            /** Format: int64 */
+            input_tokens?: number | null;
+            model: string;
+            /** Format: int64 */
+            output_tokens?: number | null;
+            provider: string;
+        };
+        UsageView: {
+            limits: components["schemas"]["LimitView"][];
+            month: components["schemas"]["UsageTotal"][];
+            today: components["schemas"]["UsageTotal"][];
         };
         Validity: {
             supersedes?: string | null;
@@ -4320,6 +4577,37 @@ export interface operations {
             };
         };
     };
+    organise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description suggestions only; no file is moved or changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description no collection this caller may read, or organising is switched off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     upload: {
         parameters: {
             query?: never;
@@ -4472,6 +4760,74 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5767,6 +6123,86 @@ export interface operations {
             };
         };
     };
+    revise_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseOutput"];
+            };
+        };
+        responses: {
+            /** @description the AI model wrote the newest version from version `after`, and every earlier version is kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the request is empty, or the text is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `after` is not the newest version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent text of another form; nothing was changed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_versions: {
         parameters: {
             query?: never;
@@ -6009,6 +6445,66 @@ export interface operations {
                 };
             };
             /** @description a field is missing, unknown, or has a value it cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description a new project on this computer only, with its documents stored and one indexing job for each set of them; what a job does not index is indexed when Lumen next starts */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedProjectFile"];
+                };
+            };
+            /** @description the file is damaged, of another format, or too large */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not the owner or an admin key in group '*' */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the body is not a project file */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6388,6 +6884,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectConnection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the project as one file, which names what it leaves out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description the project holds more text than a project file may */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not the owner or an admin key in group '*' */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description no project this caller may use */
@@ -7143,6 +7688,97 @@ export interface operations {
             };
         };
     };
+    list_starters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the tasks of the start screen, in their order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Starter"][];
+                };
+            };
+        };
+    };
+    run_starter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterRun"];
+            };
+        };
+        responses: {
+            /** @description the result is saved in the project; `notes` say how it was made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterResult"];
+                };
+            };
+            /** @description a field or a file is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such starter, no project or file this caller may use, or no answer in the files */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent no text; nothing was saved */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     system: {
         parameters: {
             query?: never;
@@ -7251,6 +7887,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    usage_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

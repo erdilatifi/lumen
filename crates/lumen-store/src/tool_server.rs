@@ -757,11 +757,11 @@ mod tests {
             )
             .unwrap();
         drop(s);
-        let before = MIGRATIONS[MIGRATIONS.len() - 2].0;
+        let before = 31;
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute_batch(&format!(
-                "DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
+                "DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
                  DROP TABLE tool_servers; PRAGMA user_version = {before};"
             ))
             .unwrap();
