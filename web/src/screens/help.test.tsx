@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import HelpScreen from "./help";
 
+const location = { hash: "" };
+vi.mock("@tanstack/react-router", () => ({ useLocation: ({ select }: { select: (at: typeof location) => string }) => select(location) }));
+
 const help = {
   version: "1.2.3",
   channel: "stable",
@@ -15,6 +18,7 @@ const help = {
 
 describe("HelpScreen", () => {
   afterEach(() => {
+    location.hash = "";
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -38,5 +42,18 @@ describe("HelpScreen", () => {
     fireEvent.click(screen.getByText("Save a copy"));
     expect(click).toHaveBeenCalledOnce();
     expect(saved.map((blob) => blob.size)).toEqual(["what: panic at src/a.rs:1".length]);
+  });
+
+  it("answers common questions without a server and opens the one a screen asked for", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    location.hash = "not-found";
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HelpScreen />
+      </QueryClientProvider>,
+    );
+    const questions = [...container.querySelectorAll("details")];
+    expect(questions.map((question) => question.id)).toEqual(["connect", "marks", "not-found", "models", "data", "backup"]);
+    expect(questions.filter((question) => question.open).map((question) => question.id)).toEqual(["not-found"]);
   });
 });
