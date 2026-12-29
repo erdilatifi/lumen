@@ -228,6 +228,20 @@ export class ApiError extends Error {
   }
 }
 
+export class Unreachable extends Error {
+  constructor() {
+    super("Lumen is not answering. Check that it is still running, then try again.");
+  }
+}
+
+async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw error instanceof TypeError ? new Unreachable() : error;
+  }
+}
+
 class ReadOnlyError extends Error {
   constructor() {
     super("Replay mode is read-only. Run the server to make changes.");
@@ -254,7 +268,7 @@ export class LiveBackend implements Backend {
   }
 
   private async send(method: string, path: string, body?: unknown, signal?: AbortSignal) {
-    const response = await fetch(`${this.base}${path}`, {
+    const response = await reach(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -276,7 +290,7 @@ export class LiveBackend implements Backend {
 
   async health() {
     try {
-      return (await fetch(`${this.base}/health`)).ok;
+      return (await reach(`${this.base}/health`)).ok;
     } catch {
       return false;
     }
@@ -338,7 +352,7 @@ export class LiveBackend implements Backend {
     this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
-    const response = await fetch(`${this.base}/v1/query`, {
+    const response = await reach(`${this.base}/v1/query`, {
       method: "POST",
       headers: await this.headers({ accept: "text/event-stream" }),
       body: JSON.stringify({ ...req, stream: true }),
@@ -365,7 +379,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
 
   async projection(id: string, method?: string) {
-    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
+    const response = await reach(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "projection unavailable" });
     return response.arrayBuffer();
   }
@@ -402,7 +416,7 @@ export class LiveBackend implements Backend {
   undoAction = (id: string, seen?: string) => this.request<UndoOutcome>("POST", `/v1/actions/${encodeURIComponent(id)}/undo`, { seen });
 
   async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
-    const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
+    const response = await reach(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
     if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
     yield* readSse<AppEvent>(response.body, signal);
   }
@@ -579,7 +593,7 @@ export class ReplayBackend implements Backend {
 
   private file<T>(path: string): Promise<T> {
     if (!this.cache.has(path)) {
-      const request = fetch(`${this.root}/${path}`).then((r) => {
+      const request = reach(`${this.root}/${path}`).then((r) => {
         if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
         return r.json();
       });
@@ -745,7 +759,7 @@ export class ReplayBackend implements Backend {
 
   async projection(id: string, method?: string) {
     const methods = (await this.manifest()).projections[id] ?? [];
-    const r = await fetch(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
+    const r = await reach(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
     if (!r.ok) throw new ApiError(r.status, { title: "projection not in the recording" });
     return r.arrayBuffer();
   }

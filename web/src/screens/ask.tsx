@@ -25,6 +25,7 @@ import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
 import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
+import { plainError, PROBLEMS } from "@/text/errors";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
@@ -38,10 +39,6 @@ const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
   no_evidence: "Lumen found no answer to this in your documents.",
   weak_retrieval: "Your documents do not say enough to answer this.",
   unsupported_answer: "Your documents do not support this answer well enough to show it.",
-};
-
-const PLAIN_PROBLEM: Partial<Record<string, string>> = {
-  "/problems/no-model-connected": "No AI model is set up yet. Start one on this computer, or set up an online AI service, then try again.",
 };
 
 const PRINCIPLES = [
@@ -158,7 +155,7 @@ function Feedback({ traceId }: { traceId: string }) {
       <Button size="sm" variant="ghost" onClick={() => send.mutate("helpful")} aria-label="Helpful"><ThumbsUp /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong")} aria-label="Wrong"><ThumbsDown /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong_source")} aria-label="Wrong source"><FileX /></Button>
-      {send.error && <span className="text-xs text-unsupported">{send.error.message}</span>}
+      {send.error && <span className="text-xs text-unsupported">{plainError(send.error)}</span>}
     </div>
   );
 }
@@ -268,7 +265,7 @@ export function AnswerPanel({
       standing={standing}
     />
   );
-  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PLAIN_PROBLEM[state.problem ?? ""]) || state.error : null;
+  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
 
   const next = state.failedModel?.next;
 

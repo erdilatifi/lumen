@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { ApiError } from "@/api/backend";
+import { PROBLEMS } from "@/text/errors";
 import { backend } from "@/api/backend-context";
 import { announce } from "@/api/conversations";
 import type { QueryEvent } from "@/api/types";
@@ -36,9 +37,6 @@ export const useRuns = create<Runs>()((set) => ({
   put: (conversation, run) => set((s) => ({ runs: { ...s.runs, [conversation]: run } })),
 }));
 
-const PROBLEMS: Record<string, string> = {
-  "/problems/no-model-connected": "No AI model is set up yet. Start one on this computer, or set up an online AI service, then try again.",
-};
 export const LOST = "The connection to Lumen was lost before the answer was finished.";
 const UNSENT = "answering";
 const BROKEN = "Something went wrong while this answer was written.";
