@@ -15,4 +15,4 @@ Lumen is to work on code: make a change in its own worktree, run the tests, and 
 
 ## Consequences
 
-A confirmation covers the words, not what they start: `npm run test` runs whatever the script says at that time. That is why tasks run with limits and without Lumen's keys.
+A confirmation covers the words, not what they start: `npm run test` runs whatever the script says at that time. That is why tasks run with limits and without Lumen's keys. A confirmed command runs with the rights of the person and can read what the person can read; full isolation is not part of the first release. Lumen does not hand it its keys: it starts with a clean environment and a home folder of its own. Only on Linux is it also tested that the command cannot read the environment of Lumen itself.
