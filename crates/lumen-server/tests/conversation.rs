@@ -1428,3 +1428,48 @@ async fn a_part_of_a_fact_forgets_nothing_and_a_short_fact_says_what_stays() {
     assert!(said(&events).contains("stay elsewhere"), "{events:?}");
     assert_eq!(facts(&rig.engine), ["I like tea with milk"]);
 }
+
+fn used(events: &[QueryEvent]) -> Option<usize> {
+    events.iter().find_map(|e| match e {
+        QueryEvent::Memory { facts } => Some(facts.len()),
+        _ => None,
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn memory_is_used_only_when_asked_for_and_the_answer_says_how_much() {
+    let rig = rig(Mock::default(), &[]).await;
+    rig.ask(
+        "Remember that the oven runs hot on Fridays",
+        Some(AnswerMode::Chat),
+    )
+    .await;
+    rig.ask("Remember that Vera feeds the cat", Some(AnswerMode::Chat))
+        .await;
+    let question = "Why does the oven burn bread?";
+    let without = rig.ask(question, Some(AnswerMode::Chat)).await;
+    assert_eq!(used(&without), None, "{without:?}");
+    assert!(!rig.last_prompt().contains("<memory>"));
+
+    let asked = AnswerRequest {
+        memory: Some(true),
+        ..asks(question, Some(&rig.conversation.id), Some(AnswerMode::Chat))
+    };
+    let with = all(begin(&rig.engine, asked).await.unwrap()).await;
+    assert_eq!(used(&with), Some(1), "{with:?}");
+    let prompt = rig.last_prompt();
+    assert!(
+        prompt.contains("<memory>\\nfact: the oven runs hot"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("fact: Vera feeds"), "{prompt}");
+    let answer = rig.messages().pop().unwrap();
+    assert!(
+        answer
+            .parts
+            .iter()
+            .any(|p| matches!(p, Part::Known(PartContent::Memory { facts }) if facts.len() == 1)),
+        "{:?}",
+        answer.parts
+    );
+}

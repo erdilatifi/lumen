@@ -44,7 +44,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET /v1/outputs/{id}/export?format=` | The result as a file: `markdown`, or `csv` for a table or a checklist. `?version=` picks an earlier one. The last line says whether the text was checked. |
 | `GET /v1/search` | Search files, conversations and results at once with `?q=`; `?project_id=` keeps to one project and `?limit=` sets how many of each kind (default 8, at most 50) ([below](#search)). |
 | `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
-| `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
+| `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids`, `log_cleaned` and `answers`, how many answers in conversations used them. Those answers may still say it in other words. |
 | `POST /v1/facts/{id}/confirm`, `POST /v1/facts/{id}/replace` | Confirm a suggestion, or put a new `statement` in the place of an old one, which stays in the list as `replaced`. |
 | `POST /v1/facts/import` | Take over a memory export from another assistant: `text` (1 to 500 lines) and optionally `project_id`. Each line becomes a suggestion with the origin `import`, so nothing is used before you confirm it. Lines that look like a password, key, card or ID number are left out and listed by their number in `left_out`. |
 | `GET /v1/facts/export` | Every fact you may use, with the replaced ones, as a JSON file. |
@@ -133,7 +133,9 @@ Known limits:
 
 ## Facts
 
-A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. No answer uses facts yet. Without a `project_id` a fact counts everywhere.
+A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. Without a `project_id` a fact counts everywhere.
+
+An answer uses facts only when the request says `"memory": true`, which is off by default. Only facts at level 2 or higher that are valid now and hold no secret are used: at most 10 in all. First come at most 5 instructions, preferences and ways of working, whatever the question; then other facts that share a word with the question fill the rest. Among equals the project's own come first. The block holds about 4,000 characters; a fact that no longer fits is left out whole and is not listed as used. A fact that stays on this computer is given only to a model that runs here. The model gets them as data in their own block, each line starting with its kind, and the stream has a `memory` event with their ids, which is also kept on the message.
 
 In a conversation, a message such as `Remember that ...`, `Remember this`, `Forget that ...` or `Forget this` is carried out instead of answered, and no model is called. `this` means your message before it when remembering, and the newest fact from that chat when forgetting. Only these English forms are read, and a message with a question mark is always answered. Only the exact words of a fact forget it: a part of a longer fact makes Lumen name that fact and forget nothing, and when nothing matches Lumen says so itself.
 

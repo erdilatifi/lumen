@@ -1608,6 +1608,7 @@ export interface components {
             complete?: boolean | null;
             conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            memory?: boolean | null;
             mode?: components["schemas"]["AnswerMode"] | null;
             parent_id?: string | null;
             partial?: boolean | null;
@@ -2268,6 +2269,7 @@ export interface components {
         /** @enum {string} */
         FolderState: "reading" | "ready" | "stopped" | "not_reachable";
         ForgottenFacts: {
+            answers: number;
             ids: string[];
             log_cleaned: boolean;
         };
@@ -2711,6 +2713,10 @@ export interface components {
             /** @enum {string} */
             type: "unsearched";
         } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
+        } | {
             provenance: components["schemas"]["Provenance"];
             /** @enum {string} */
             type: "provenance";
@@ -2891,6 +2897,10 @@ export interface components {
             /** @enum {string} */
             type: "context";
             withheld: number;
+        } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
         } | {
             basis: components["schemas"]["AnswerBasis"];
             provenance?: components["schemas"]["Provenance"];

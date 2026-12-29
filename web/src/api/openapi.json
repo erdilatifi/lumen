@@ -5613,6 +5613,12 @@
                   }
                 ]
               },
+              "memory": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "mode": {
                 "oneOf": [
                   {
@@ -8291,9 +8297,14 @@
         "type": "object",
         "required": [
           "ids",
-          "log_cleaned"
+          "log_cleaned",
+          "answers"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "minimum": 0
+          },
           "ids": {
             "type": "array",
             "items": {
@@ -10058,6 +10069,27 @@
           {
             "type": "object",
             "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "provenance",
               "type"
             ],
@@ -10609,6 +10641,27 @@
               "withheld": {
                 "type": "integer",
                 "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
               }
             }
           },

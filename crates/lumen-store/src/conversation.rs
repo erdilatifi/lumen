@@ -98,6 +98,9 @@ pub enum PartContent {
     Unsearched {
         collections: Vec<String>,
     },
+    Memory {
+        facts: Vec<String>,
+    },
     Provenance {
         provenance: Provenance,
     },
