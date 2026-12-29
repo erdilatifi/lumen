@@ -100,7 +100,8 @@ class WindowsDesktop:
 
     def ask_to_go_back(self, computer: Any) -> None:
         def asked() -> bool:
-            self.run_in_page(computer.address(), "location.assign(window.lumenEarlierVersion.goBack)")
+            with contextlib.suppress(OSError, AssertionError, subprocess.CalledProcessError):
+                self.run_in_page(computer.address(), "location.assign(window.lumenEarlierVersion.goBack)")
             time.sleep(1)
             return bool(self.questions())
 
