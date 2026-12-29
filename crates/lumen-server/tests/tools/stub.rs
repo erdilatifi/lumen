@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, Request, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use lumen_core::config::PipelineConfig;
-use lumen_server::secrets::{MemorySecrets, Secrets};
+use lumen_server::secrets::{MemorySecrets, SecretStore, Secrets};
 use lumen_server::{Engine, ServerConfig};
 use reqwest::Url;
 use serde_json::{Value, json};
@@ -163,6 +163,10 @@ impl ToolMaker {
 }
 
 pub fn open(dir: &Path, no_llm: bool) -> Arc<Engine> {
+    open_with(dir, no_llm, Box::new(MemorySecrets::default()))
+}
+
+pub fn open_with(dir: &Path, no_llm: bool, keychain: Box<dyn SecretStore>) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -192,7 +196,7 @@ pub fn open(dir: &Path, no_llm: bool) -> Arc<Engine> {
         consolidation: Default::default(),
     })
     .unwrap();
-    let secrets = Secrets::with_keychain(Box::new(MemorySecrets::default()));
+    let secrets = Secrets::with_keychain(keychain);
     assert!(engine.secrets.set(secrets).is_ok());
     engine
 }

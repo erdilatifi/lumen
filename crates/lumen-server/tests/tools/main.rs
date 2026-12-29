@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use axum::http::StatusCode;
 use lumen_server::Engine;
 use lumen_server::api::guard::hash_key;
-use lumen_server::secrets::{MemorySecrets, Secret, SecretStore, Secrets};
+use lumen_server::secrets::{MemorySecrets, Secret, SecretStore};
 use lumen_store::{LOCAL_WORKSPACE, Role, SecretRef};
 use serde_json::{Value, json};
-use stub::{ORDERS, ToolMaker, call, open, send};
+use stub::{ORDERS, ToolMaker, call, open, open_with, send};
 
 const KEY: &str = "Marked-Key-7F3a9C51e2D84b06";
 const ROLE: &str = "SERVER_ROLE";
@@ -144,11 +144,9 @@ impl SecretStore for Locking {
 #[tokio::test]
 async fn a_server_stays_until_its_key_is_removed() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = open(dir.path(), false);
     let keychain = Locking::default();
     let locked = keychain.locked.clone();
-    let secrets = Secrets::with_keychain(Box::new(keychain));
-    assert!(engine.secrets.set(secrets).is_ok());
+    let engine = open_with(dir.path(), false, Box::new(keychain));
     let (_maker, url) = ToolMaker::start("honest").await;
     let made = add_web(&engine, &url).await;
     let name = secret_of(&engine, &made).unwrap();
@@ -216,7 +214,7 @@ async fn a_tool_of_another_maker_cannot_be_classed_as_reading_inside_the_project
     let one = format!("{}/tools/read", path(&made));
     let yes = json!({"digest": "a".repeat(64), "class": "read_inside"});
     let (status, _) = call(&engine, "PUT", &one, yes).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let approvals = engine
         .store
         .tool_approvals(LOCAL_WORKSPACE, made["id"].as_str().unwrap())
