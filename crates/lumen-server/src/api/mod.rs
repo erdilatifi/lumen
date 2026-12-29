@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::Uri;
-use axum::routing::{any, get, post};
+use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
@@ -53,6 +53,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         background::set_background_work,
         backup::backup_status,
         backup::export_everything,
+        backup::delete_old_copies,
         backup::prepare_restore,
         backup::cancel_restore,
         connections::list_connections,
@@ -113,6 +114,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         sources::estimate_source,
         sources::get_source,
         sources::delete_source,
+        sources::erase_removed_text,
         sources::list_source_files,
         sources::sync_source,
         projects::list_projects,
@@ -300,6 +302,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/collections/{id}",
             get(get_collection).patch(update_collection),
         )
+        .route(
+            "/v1/collections/{id}/erase-removed",
+            post(sources::erase_removed_text),
+        )
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
         .route("/v1/collections/{id}/ingest", post(ingest))
@@ -456,6 +462,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/backup", get(backup::backup_status))
         .route("/v1/backup/export", post(backup::export_everything))
+        .route("/v1/backup/old-copies", delete(backup::delete_old_copies))
         .route(
             "/v1/backup/restore",
             post(backup::prepare_restore).delete(backup::cancel_restore),
