@@ -161,7 +161,7 @@ fn sources_of(
         if !MARKER.is_match(line) {
             continue;
         }
-        let message = written.get(line).unwrap_or(&newest);
+        let message = &newest;
         for marker in MARKER.find_iter(line) {
             cited.insert((marker.as_str().to_owned(), message.clone()));
         }
