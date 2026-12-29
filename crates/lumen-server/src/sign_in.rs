@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::access::Caller;
 use crate::engine::Engine;
-use crate::secrets::Secret;
+use crate::secrets::{PART_GONE, Secret};
 use crate::tools::{at_this_computer, listed, server_name};
 
 const SEARCH: Duration = Duration::from_secs(60);
@@ -195,7 +195,8 @@ impl Engine {
         held: &mut Option<Held>,
         grant: Grant,
     ) -> Result<Option<&'static str>> {
-        let (name, notice) = self.keep_key(Some(Secret::new(grant.as_kept())?)).await?;
+        let (name, notice) = self.keep_sign_in(Secret::new(grant.as_kept())?).await?;
+        let name = Some(name);
         let replaced = self
             .store
             .replace_tool_server_secret(LOCAL_WORKSPACE, id, name.as_ref());
@@ -224,8 +225,11 @@ impl Engine {
             return Ok(WebKey::Nothing);
         };
         if held.as_ref().is_none_or(|held| held.name != name) {
-            let Some(entry) = self.kept_secret(&server).await? else {
-                return Ok(WebKey::Nothing);
+            let entry = match self.kept_secret(&server).await {
+                Ok(Some(entry)) => entry,
+                Ok(None) => return Ok(WebKey::Nothing),
+                Err(Error::Invalid(gone)) if gone == PART_GONE => return Ok(WebKey::SignInNeeded),
+                Err(error) => return Err(error),
             };
             let Some(grant) = Grant::from_kept(entry.expose()) else {
                 return Ok(match refused {

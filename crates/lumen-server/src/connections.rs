@@ -136,6 +136,15 @@ impl Engine {
         Ok((Some(name), SecretPlace::notice(place)))
     }
 
+    pub(crate) async fn keep_sign_in(
+        self: &Arc<Self>,
+        sign_in: Secret,
+    ) -> Result<(SecretRef, Option<&'static str>)> {
+        let kept = self.with_secrets(move |s| s.keep_sign_in(&sign_in));
+        let (name, place) = kept.await?;
+        Ok((name, SecretPlace::notice(place)))
+    }
+
     pub(crate) async fn drop_key(
         self: &Arc<Self>,
         name: Option<SecretRef>,

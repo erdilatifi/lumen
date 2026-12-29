@@ -8,6 +8,7 @@ use axum::http::{HeaderMap, Request, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use lumen_core::config::PipelineConfig;
+use lumen_server::api::guard::StartSecret;
 use lumen_server::secrets::{MemorySecrets, SecretStore, Secrets};
 use lumen_server::{Engine, ServerConfig};
 use reqwest::Url;
@@ -132,11 +133,16 @@ async fn sign_in(
             }
             let number = maker.asked.lock().unwrap().len();
             *maker.valid.lock().unwrap() = format!("short-key-{number}");
+            let padding = match role {
+                "sign-in with long keys" if renews => 3000,
+                "sign-in with long keys" => 6000,
+                _ => 0,
+            };
             json!({
                 "access_token": format!("short-key-{number}"),
                 "token_type": "Bearer",
                 "expires_in": 3600,
-                "refresh_token": format!("long-key-{number}"),
+                "refresh_token": format!("long-key-{number}{}", "x".repeat(padding)),
             })
         }
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -190,11 +196,21 @@ impl ToolMaker {
     }
 }
 
+const STARTED_BY: &str = "0123456789abcdef0123456789abcdef";
+
 pub fn open(dir: &Path, no_llm: bool) -> Arc<Engine> {
     open_with(dir, no_llm, Box::new(MemorySecrets::default()))
 }
 
 pub fn open_with(dir: &Path, no_llm: bool, keychain: Box<dyn SecretStore>) -> Arc<Engine> {
+    let engine = open_unproven(dir, no_llm, keychain);
+    engine
+        .start_secret
+        .get_or_init(|| StartSecret::new(STARTED_BY).unwrap());
+    engine
+}
+
+pub fn open_unproven(dir: &Path, no_llm: bool, keychain: Box<dyn SecretStore>) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
@@ -241,7 +257,8 @@ pub async fn send(
         .uri(path)
         .header("host", "localhost")
         .header("content-type", "application/json");
-    if let Some(token) = token {
+    let started = engine.start_secret.get().map(|_| STARTED_BY);
+    if let Some(token) = token.or(started) {
         request = request.header("authorization", format!("Bearer {token}"));
     }
     let response = lumen_server::api::router(engine.clone())

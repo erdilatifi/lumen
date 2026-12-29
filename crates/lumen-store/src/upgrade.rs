@@ -146,7 +146,7 @@ fn has_tables(conn: &Connection) -> Result<bool> {
     .map_err(db)
 }
 
-fn backups(path: &Path) -> PathBuf {
+pub(crate) fn backups(path: &Path) -> PathBuf {
     path.parent().unwrap_or(Path::new("")).join("backups")
 }
 

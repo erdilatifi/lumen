@@ -3,13 +3,15 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
+use lumen_core::provenance::FileOrigin;
 use lumen_core::types::{LlmPolicy, ModelOffer};
 use lumen_llm::{ChatRequest, Message, Served, TokenStream};
 use tokio::sync::mpsc;
 
 use super::check::{Checking, Sentence};
 use super::find::Run;
-use super::ms;
+use super::history::as_data;
+use super::{REFUSAL, ms};
 use crate::engine::Engine;
 use crate::intervene::source_label;
 use crate::retrieve::Retrieval;
@@ -30,8 +32,23 @@ pub(super) struct Draft {
     pub(super) generate_ms: f64,
 }
 
-fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Message> {
-    let mut context = String::from("<sources>\n");
+pub(super) fn refuses(answer: &str) -> bool {
+    answer.trim().starts_with(REFUSAL.trim_end_matches('.'))
+}
+
+fn may_refuse(answer: &str) -> bool {
+    let answer = answer.trim_start();
+    REFUSAL.starts_with(answer) || refuses(answer)
+}
+
+fn build_prompt(
+    system: &str,
+    before: &str,
+    retrieval: &Retrieval,
+    origins: &[FileOrigin],
+    scrubbing: bool,
+) -> Vec<Message> {
+    let mut context = format!("{before}<sources>\n");
     for s in &retrieval.sources {
         let hit = retrieval
             .hits
@@ -40,7 +57,16 @@ fn build_prompt(system: &str, retrieval: &Retrieval, scrubbing: bool) -> Vec<Mes
         let label = hit
             .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
             .unwrap_or_default();
-        context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
+        let label = match origins.iter().find(|o| o.document_id == s.document_id) {
+            Some(origin) => format!("{label}; {}", origin.details()),
+            None => label,
+        };
+        context.push_str(&format!(
+            "[{}] ({})\n{}\n\n",
+            s.tag,
+            as_data(&label),
+            as_data(&s.text)
+        ));
     }
     context.push_str("</sources>\n\n");
     context.push_str(&format!("Question: {}", retrieval.query));
@@ -73,19 +99,28 @@ impl Engine {
     ) -> (TokenStream, Generation) {
         let retrieval = &run.retrieval;
         let pipeline = &run.setup.pipeline;
-        let policy = retrieval.collection.llm_policy;
+        let policy = run.setup.policy(retrieval.collection.llm_policy);
         let provider = run
             .setup
             .req
             .provider
             .clone()
             .unwrap_or_else(|| pipeline.generation.provider.clone());
+        let mut system = match run.setup.automatic() {
+            true => self.mixed_prompt(),
+            false => self.config.prompt(&pipeline.generation.prompt),
+        };
+        let mut before = String::new();
+        let mut origins = &[][..];
+        if let Some(conversing) = &run.setup.conversing {
+            let context = conversing.history.context(policy);
+            let _ = tx.send(context.event()).await;
+            system = self.with_context(system, &context);
+            before = context.blocks;
+            origins = &conversing.origins;
+        }
         let request = ChatRequest {
-            messages: build_prompt(
-                &self.config.prompt(&pipeline.generation.prompt),
-                retrieval,
-                run.setup.scrubbing,
-            ),
+            messages: build_prompt(&system, &before, retrieval, origins, run.setup.scrubbing),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,
@@ -126,6 +161,7 @@ impl Engine {
     pub(super) async fn compose_answer(
         &self,
         run: &Run,
+        unsent: &mut Option<QueryEvent>,
         mut tokens: TokenStream,
         generation: &Generation,
         checking: &Checking,
@@ -136,6 +172,7 @@ impl Engine {
         let mut sent = 0usize;
         let mut first_token = None;
         let mut failed = None;
+        let mut held = run.setup.automatic();
         loop {
             let next = tokio::select! {
                 biased;
@@ -150,6 +187,15 @@ impl Engine {
                 Ok(text) => {
                     first_token.get_or_insert_with(|| ms(started));
                     answer.push_str(&text);
+                    let text = match held {
+                        true if may_refuse(&answer) => continue,
+                        true => answer.clone(),
+                        false => text,
+                    };
+                    held = false;
+                    if let Some(found) = unsent.take() {
+                        let _ = tx.send(found).await;
+                    }
                     let _ = tx.send(QueryEvent::Token { text }).await;
                     sent = self
                         .flush_sentences(&answer, sent, false, tx, &checking.feed)
@@ -174,7 +220,15 @@ impl Engine {
                     .await;
                 checking.task.abort();
             }
+            None if held && refuses(&answer) => {}
             None => {
+                if let Some(found) = unsent.take() {
+                    let _ = tx.send(found).await;
+                }
+                if held && !answer.is_empty() {
+                    let text = answer.clone();
+                    let _ = tx.send(QueryEvent::Token { text }).await;
+                }
                 self.flush_sentences(&answer, sent, true, tx, &checking.feed)
                     .await;
             }

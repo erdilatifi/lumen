@@ -113,9 +113,9 @@ async fn replace_key(case: &Case, body: Value) {
     assert_eq!(status, StatusCode::OK, "{changed}");
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Tracked {
-    kept: MemorySecrets,
+    kept: Arc<MemorySecrets>,
     names: Arc<Mutex<HashSet<SecretRef>>>,
 }
 
@@ -354,4 +354,33 @@ async fn text_that_looks_like_a_kept_sign_in_is_no_key() {
     let key = format!("{}/key", path(&case.server));
     let (status, _) = call(&case.engine, "PUT", &key, json!({"key": entry})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_long_sign_in_survives_a_restart_and_leaves_nothing_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = Tracked::default();
+    let names = keychain.names.clone();
+    let engine = open_with(dir.path(), false, Box::new(keychain.clone()));
+    let case = Case::with(dir, engine, "sign-in with long keys").await;
+    case.sign_in().await;
+    let kept_entries = || names.lock().unwrap().len();
+    assert!(kept_entries() > 2);
+
+    let engine = open_with(case._dir.path(), false, Box::new(keychain.clone()));
+    assert_eq!(look(&engine, &case.server).await["sign_in_needed"], false);
+    case.maker.ends_the_key();
+    assert_eq!(look(&engine, &case.server).await["sign_in_needed"], false);
+    assert_eq!(case.renewals(), 1);
+    assert_eq!(kept_entries(), 3);
+
+    let head = secret_of(&engine, &case.server).unwrap();
+    let part = names.lock().unwrap().iter().find(|n| **n != head).cloned();
+    keychain.remove(&part.unwrap()).unwrap();
+    let engine = open_with(case._dir.path(), false, Box::new(keychain.clone()));
+    assert_eq!(look(&engine, &case.server).await["sign_in_needed"], true);
+
+    let (status, removed) = call(&engine, "DELETE", &path(&case.server), Value::Null).await;
+    assert!(status.is_success(), "{removed}");
+    assert_eq!(kept_entries(), 0);
 }

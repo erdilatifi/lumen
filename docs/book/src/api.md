@@ -4,7 +4,7 @@
 
 ## Authentication
 
-With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. See [Security model](security.md).
+With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. Creating a key, saying yes to an action and undoing one need a key or the start secret even before that, so make the first key with `lumen key create`. See [Security model](security.md).
 
 ```
 lumen key create ci
@@ -29,7 +29,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations and the record of its actions with it and leaves its collections. In an archived project no action starts, and an undo answers `409` until the project is active again. The project `default` is always there. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
 | `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. It refuses a field it does not know with `422`. |
@@ -50,7 +50,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
-| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why. Adds nothing. |
+| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why, also hidden files, folders of built or downloaded files and what a `.gitignore` file leaves out. Adds nothing. |
 | `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
 | `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
 | `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
@@ -117,9 +117,10 @@ Only what you may read is found, and only in active projects. An archived or del
 
 Known limits:
 
-- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- Conversations and results are found through a stored index that follows every change. The first start after an upgrade from a version without it fills it in the background. A search made before that is ready waits for the rest, which can take several seconds with thousands of long conversations.
 - In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
 - The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- The order of the results counts how common a word is across the whole server, also in other workspaces and in archived conversations and results.
 - `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
 
 ## Facts
@@ -206,6 +207,43 @@ The request also takes `k`, `budget_tokens`, `rerank`, `pipeline`, `index_id`, `
 | `model_failed` | `message` says what happened. `next` is the next model the policy allows (`provider`, `name`, `model`, `local`), and is left out when there is none. It is not asked: send the question again with its `provider` to use it |
 | `done` | `status` (`verified`, `provisional`, `abstained` or `failed`), the full draft `answer`, `verified_answer` (only the supported sentences, in strict mode), whether it abstained, confidence, verifier coverage, generator name, timings, and `error` when it failed |
 | `error` | a message |
+
+### Asking in a project or a conversation
+
+Four optional fields change how a question is answered. Without all four, `/v1/query` works as described above.
+
+| Field | Meaning |
+| --- | --- |
+| `conversation_id` | the question and the answer are written into this conversation, and its earlier messages are sent to the model |
+| `project_id` | the question is answered with the goal, the instructions and the collections of this project; a conversation brings its own project |
+| `parent_id` | the message of this conversation that the question follows; the default is the newest one. An earlier message starts a new branch, and the model receives only the messages that lead to it. The id of a question with the same text gives that question one more answer and does not store it twice. An empty string starts the conversation anew. Needs `conversation_id` |
+| `mode` | `auto` (the default when one of the others is given), `sources` or `chat` |
+
+A question in an archived project is answered with `409`. Asking in a conversation writes to it, so the key needs the `editor` role.
+
+- `sources` searches and gives a checked answer or says that nothing was found, as a request without these fields does.
+- `chat` does not search. The answer comes from the model alone.
+- `auto` searches when the project has indexed collections. Good evidence leads to an answer from the sources. A project without sources, or a question that has nothing to do with them, leads to `chat`. A question that is about the sources but has no answer in them is `not_found`.
+
+`collection` stays a required field. Send an empty string to search all collections of the project; a name limits the search to that one. When a project has several collections, each is searched and the answer comes from the one with the best evidence, not from a mix. With `index_id`, only the collection that owns the index is searched, and an index of no collection in the project is answered with `404`.
+
+When the search of one collection fails, the others are still searched and `unsearched` names the one that failed. If they hold no answer, the basis is `incomplete` and not `not_found`, because the answer may be in the collection that was not searched. If every search fails, the question fails.
+
+Three more events are sent:
+
+| Event | Payload |
+| --- | --- |
+| `started` | `mode`, `project_id`, `conversation_id`, and the ids of the stored question (`question_id`) and answer (`message_id`) |
+| `context` | how many earlier `messages` the model receives, how many were `withheld` because this model may not read them, the `summary` of older messages, and which of `instructions` and `goal` were `shortened` |
+| `sections` | `basis` (`checked`, `mixed`, `model`, `not_found` or `incomplete`), the `sections` of the answer, each with a `label` (`checked` or `unchecked`), a `title` and a `text`, `provenance`, where the used files come from, and `unsearched`, the names of collections whose search failed |
+
+`provenance` is sent for `checked` and `mixed` answers. `origins` gives the date of each file and whether it is from the user (`mine`) or from `others`. The date is the one written in the file or set for it (`dated`), else its last change (`changed`), else the day it was added (`added`). `disagreements` names two files that say different things about the answer, both with their date and sentence. `only_from_others` lists the checked sentences that no file of the user supports. These marks inform the reader and give no rights.
+
+**Show `sections`, not the `answer` of `done`.** The server decides the label of every sentence. In `auto`, a sentence is `checked` only when the verifier supports it, and the server writes its source tag from the evidence the verifier found. Every other sentence is in the section titled "From the model, not checked", without a tag. A sentence that contradicts the sources is left out. Labels such as "Checked:" that the model writes itself are removed. The `answer` in `done` is the raw text of the model.
+
+The history sent to the model has a fixed size: up to 6,000 characters of project instructions, 1,000 of the goal, 6,000 of the last messages (12 at most) and 1,200 of a summary. The summary lists the first sentence of older messages and is made without a model. It is stored with the answer that used it. The messages themselves are never shortened or deleted. The model receives the goal, the messages and the summary as data, and they never count as evidence.
+
+An answer is stored while it is written. Closing the request stops it: the message gets the status `stopped` and keeps its text. A provider error gives `failed`, also with the text so far. When Lumen itself is killed, the message becomes `stopped` when its lease ends, after about a minute.
 
 ### Connections
 

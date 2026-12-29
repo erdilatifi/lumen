@@ -11,7 +11,7 @@ use lumen_server::api::guard::hash_key;
 use lumen_server::secrets::{MemorySecrets, Secret, SecretStore};
 use lumen_store::{LOCAL_WORKSPACE, Role, SecretRef};
 use serde_json::{Value, json};
-use stub::{ORDERS, ToolMaker, call, open, open_with, send};
+use stub::{ORDERS, ToolMaker, call, open, open_unproven, open_with, send};
 
 const KEY: &str = "Marked-Key-7F3a9C51e2D84b06";
 const ROLE: &str = "SERVER_ROLE";
@@ -355,6 +355,44 @@ async fn nobody_but_the_owner_at_this_computer_changes_or_starts_a_server() {
     assert!(maker.keys.lock().unwrap().is_empty());
     let servers = engine.store.tool_servers(LOCAL_WORKSPACE).unwrap();
     assert!(servers.len() == 1 && !servers[0].enabled);
+}
+
+#[tokio::test]
+async fn a_caller_without_proof_cannot_give_a_tool_server_a_new_power() {
+    let dir = tempfile::tempdir().unwrap();
+    let (maker, url) = ToolMaker::start("honest").await;
+    let made = add_web(&open(dir.path(), false), &url).await;
+    let engine = open_unproven(dir.path(), false, Box::new(MemorySecrets::default()));
+    let one = path(&made);
+    let new = json!({"name": "b", "route": "program", "command": ["tool"]}).to_string();
+    let yes = json!({"digest": "a".repeat(64)}).to_string();
+    let linked = format!(
+        "/v1/projects/default/tool-servers/{}",
+        made["id"].as_str().unwrap()
+    );
+    for (method, path, body) in [
+        ("POST", "/v1/tool-servers", new.as_str()),
+        ("PATCH", &one, r#"{"enabled": true}"#),
+        ("PUT", &format!("{one}/key"), r#"{"key": "k"}"#),
+        ("POST", &format!("{one}/look"), ""),
+        ("POST", &format!("{one}/sign-in"), "{}"),
+        ("PUT", &format!("{one}/tools/read"), &yes),
+        ("PUT", &linked, ""),
+    ] {
+        let (status, said) = send(&engine, method, path, body, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path} {said}");
+        assert!(said.contains("show who it is"), "{method} {path} {said}");
+    }
+    assert!(maker.keys.lock().unwrap().is_empty());
+    for (method, path, body) in [
+        ("PATCH", one.as_str(), r#"{"enabled": false}"#),
+        ("PUT", &format!("{one}/key"), "{}"),
+        ("DELETE", &linked, ""),
+        ("DELETE", &one, ""),
+    ] {
+        let (status, said) = send(&engine, method, path, body, None).await;
+        assert!(status.is_success(), "{method} {path} {said}");
+    }
 }
 
 #[tokio::test]

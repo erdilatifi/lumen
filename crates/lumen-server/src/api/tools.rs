@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::connections::{filled, read, secret, to_the_end};
 use super::error::ApiResult;
 use super::routes::owner_only;
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 use crate::secrets::Secret;
 use crate::sign_in::{OwnClient, SignInState};
@@ -287,9 +287,11 @@ pub async fn list_tool_servers(
 pub async fn add_tool_server(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     body: Result<Json<NewToolServerBody>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ToolServerView>)> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let body = read(body, SERVER)?;
     let input = ToolServerInput {
         name: body.name.trim().into(),
@@ -309,11 +311,15 @@ pub async fn add_tool_server(
 pub async fn change_tool_server(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     body: Result<Json<ToolServerChangeBody>, JsonRejection>,
 ) -> ApiResult<Json<ToolServerView>> {
     owner_only(&caller)?;
     let enabled = read(body, SERVER)?.enabled;
+    if enabled {
+        proof.proven_caller()?;
+    }
     Ok(Json(view(
         e.enable_tool_server(&caller, &id, enabled)?,
         None,
@@ -343,12 +349,16 @@ pub async fn remove_tool_server(
 pub async fn replace_tool_key(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     body: Result<Json<ToolSecretBody>, JsonRejection>,
 ) -> ApiResult<Json<ToolServerView>> {
     owner_only(&caller)?;
     let body = read(body, SERVER)?;
     let secret = tool_secret(body.key, body.variables)?;
+    if secret.is_some() {
+        proof.proven_caller()?;
+    }
     let changed = to_the_end(
         async move { e.replace_tool_secret(&caller, &id, secret).await },
         SERVER,
@@ -363,9 +373,11 @@ pub async fn replace_tool_key(
 pub async fn look_at_tools(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<ToolsSeen>> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let look = to_the_end(async move { e.look_at_tools(&caller, &id).await }, SERVER).await?;
     Ok(Json(match look {
         Look::SignInNeeded => ToolsSeen {
@@ -390,10 +402,12 @@ pub async fn look_at_tools(
 pub async fn begin_tool_sign_in(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     body: Result<Json<ToolSignInBody>, JsonRejection>,
 ) -> ApiResult<Json<ToolSignInPage>> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let body = read(body, "the sign-in")?;
     let own = match (filled(body.client_id), secret(body.client_secret)?) {
         (Some(id), secret) => Some(OwnClient { id, secret }),
@@ -437,10 +451,12 @@ pub async fn tool_sign_in(
 pub async fn approve_tool(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path((id, tool)): Path<(String, String)>,
     body: Result<Json<ToolApprovalBody>, JsonRejection>,
 ) -> ApiResult<StatusCode> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let body = read(body, "the approval")?;
     e.approve_tool(
         &caller,
@@ -493,8 +509,11 @@ pub async fn project_tool_servers(
 pub async fn add_project_tool_server(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path((id, server)): Path<(String, String)>,
 ) -> ApiResult<StatusCode> {
+    owner_only(&caller)?;
+    proof.proven_caller()?;
     e.link_tool_server(&caller, &id, &server, true)?;
     Ok(StatusCode::NO_CONTENT)
 }

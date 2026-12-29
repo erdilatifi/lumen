@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
 
 use super::error::ApiError;
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 use crate::proxy::gate::same;
 
@@ -220,6 +220,9 @@ pub async fn guard(
         e.retry_after = Some(retry);
         return e.into_response();
     }
+    request
+        .extensions_mut()
+        .insert(Proof(key.is_some() || started_by));
     request
         .extensions_mut()
         .insert(key.as_ref().map_or(Caller::Owner, |k| Caller::Key {

@@ -6,6 +6,7 @@ mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod erase;
 mod evidence;
 mod fact;
 mod forget;
@@ -16,12 +17,14 @@ mod learning;
 mod memory;
 mod meta;
 mod output;
+mod project_file;
 mod qdrant;
 mod records;
 mod rerank;
 mod review;
 mod sampling;
 mod search;
+mod search_index;
 mod shadow;
 mod share;
 mod skill_approval;
@@ -49,6 +52,7 @@ pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
+pub use erase::ErasedText;
 pub use evidence::{
     AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
@@ -73,7 +77,13 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
-pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputCheck, OutputKind, OutputVersion};
+pub use project_file::{
+    FileCollection, FileConversation, FileDocument, FileMessage, FileOutput, FileVersion,
+    ImportedProject, LEFT_OUT, MAX_PROJECT_COLLECTIONS, MAX_PROJECT_ENTRIES,
+    MAX_PROJECT_FILE_BYTES, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE, PROJECT_FILE_FORMAT,
+    ProjectFile,
+};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
@@ -87,8 +97,8 @@ pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, Shadow
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use skill_approval::SkillApproval;
 pub use source::{
-    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
-    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
+    DocumentSource, ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange,
+    SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
