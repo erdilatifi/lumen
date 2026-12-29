@@ -180,7 +180,7 @@ fn an_unknown_outcome_asks_again_for_that_tool_and_target_only() {
         }
         other => panic!("{other:?}"),
     }
-    permissions.outcome_is_unknown(&task(), "write_file", &note().to_string());
+    permissions.outcome_is_unknown(&task(), "write_file", &note().recorded());
     let request = match permissions.decide(&task(), write(note()), NOW) {
         Decision::Ask(Question::PreviewChange(request)) => request,
         other => panic!("{other:?}"),

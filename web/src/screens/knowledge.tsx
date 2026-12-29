@@ -80,6 +80,12 @@ function AddFolder({ collection }: { collection: string }) {
     estimate.reset();
     add.reset();
   };
+  const choose = async () => {
+    const chosen = await window.lumenChooseFolder?.();
+    if (!chosen) return;
+    change(chosen);
+    estimate.mutate(chosen);
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (typed) estimate.mutate(typed);
@@ -94,6 +100,11 @@ function AddFolder({ collection }: { collection: string }) {
           onChange={(e) => change(e.target.value)}
           className="min-w-0 flex-1 basis-60 font-mono"
         />
+        {window.lumenChooseFolder && (
+          <Button type="button" variant="outline" onClick={choose}>
+            <FolderOpen /> Choose folder
+          </Button>
+        )}
         <Button type="submit" variant="outline" disabled={!typed || estimate.isPending}>
           <FolderPlus /> {estimate.isPending ? "Looking…" : "Look at folder"}
         </Button>

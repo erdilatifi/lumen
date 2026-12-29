@@ -21,6 +21,7 @@ lumen-server = { path = "crates/lumen-server", default-features = false }
 lumen-verify = { path = "crates/lumen-verify" }
 lumen-stats = { path = "crates/lumen-stats" }
 lumen-certify = { path = "crates/lumen-certify" }
+lumen-process = { path = "crates/lumen-process" }
 
 anyhow = "1"
 async-stream = "0.3"
