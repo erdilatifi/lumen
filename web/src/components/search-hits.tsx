@@ -9,7 +9,7 @@ import { useApp } from "@/state/app";
 const PAUSE_MS = 250;
 export const item =
   "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-muted data-[selected=true]:bg-raised data-[selected=true]:text-fg [&_svg]:size-4";
-const heading = "text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5";
+const heading = "text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5";
 
 function useSettled(value: string) {
   const [settled, setSettled] = useState(value);
@@ -27,7 +27,7 @@ function Hit({ value, icon, name, place, text, onSelect }: { value: string; icon
       <span className="min-w-0 flex-1">
         <span className="flex gap-3">
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          <span className="max-w-[40%] shrink-0 truncate text-[11px] text-faint">{place}</span>
+          <span className="max-w-[40%] shrink-0 truncate text-[0.6875rem] text-faint">{place}</span>
         </span>
         <span className="line-clamp-2 break-words text-xs text-faint">{text}</span>
       </span>

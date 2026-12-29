@@ -208,7 +208,7 @@ function FactRow({ fact, projects, onForget, onDone }: { fact: Fact; projects: P
     <li className="border-b border-line px-3 py-3">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="text-[15px] whitespace-pre-wrap wrap-anywhere">{fact.statement}</p>
+          <p className="text-[0.9375rem] whitespace-pre-wrap wrap-anywhere">{fact.statement}</p>
           <p className="mt-1 text-xs text-muted">
             {[...(fact.status === "active" ? [] : [STATUSES[fact.status]]), LEVELS[fact.level], KINDS[fact.kind], place, `From: ${ORIGINS[fact.origin].toLowerCase()}`, ...(fact.local_only ? ["Stays on this computer"] : []), timeAgo(fact.updated_at)].join(" · ")}
           </p>

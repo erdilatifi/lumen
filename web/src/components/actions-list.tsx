@@ -156,7 +156,7 @@ function Item({ action, unproven }: { action: ActionView; unproven: boolean }) {
           </span>
         </span>
         <Badge tone={action.state === "waiting" ? "partial" : action.state === "done" ? "supported" : "neutral"}>{action.state}</Badge>
-        <span className="font-mono text-[11px] text-faint">{timeAgo(action.created_at)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{timeAgo(action.created_at)}</span>
       </div>
       {action.note && (
         <p className="whitespace-pre-wrap break-all text-xs text-muted">

@@ -178,7 +178,7 @@ export default function ChatScreen() {
             )}
             {!id && (
               <div className="pt-[12vh]">
-                <p className="text-[22px] tracking-tight">What do you want to know?</p>
+                <p className="text-[1.375rem] tracking-tight">What do you want to know?</p>
                 <p className="mt-2 max-w-md text-sm leading-6 text-muted">Lumen looks in your files first and shows where each part of an answer comes from. What comes from the AI model alone is marked as not checked.</p>
               </div>
             )}

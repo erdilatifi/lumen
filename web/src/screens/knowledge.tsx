@@ -206,7 +206,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
           <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <span className="break-all">{folder.name}</span> <Badge tone={tone}>{label}</Badge>
           </h3>
-          {folder.location && <p className="mt-1 break-all font-mono text-[11px] text-faint">{folder.location}</p>}
+          {folder.location && <p className="mt-1 break-all font-mono text-[0.6875rem] text-faint">{folder.location}</p>}
         </div>
         {manages && (
           <div className="flex gap-2">

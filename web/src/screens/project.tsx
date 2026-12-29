@@ -104,7 +104,7 @@ function Details({ project }: { project: Project }) {
                   value={choice.value}
                   checked={shown.llm_policy === choice.value}
                   onChange={() => edit({ llm_policy: choice.value })}
-                  className="mt-0.5 accent-fg focus-visible:outline-none"
+                  className="mt-0.5 accent-fg"
                 />
                 <span>
                   <span className="block text-sm">{choice.label}</span>
