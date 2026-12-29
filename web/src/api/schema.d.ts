@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/organise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/upload": {
         parameters: {
             query?: never;
@@ -2116,6 +2132,10 @@ export interface components {
             mode?: string | null;
             signals?: boolean | null;
         };
+        Order: {
+            near_copies: string[][];
+            topics: components["schemas"]["Topic"][];
+        };
         Output: {
             conversation_id?: string | null;
             /** Format: int64 */
@@ -2952,6 +2972,10 @@ export interface components {
             find: string;
             replace: string;
         };
+        Topic: {
+            documents: string[];
+            label: string;
+        };
         TraceDetail: components["schemas"]["TraceRecord"] & {
             claim_rows: components["schemas"]["ClaimRow"][];
             feedback: components["schemas"]["Feedback"][];
@@ -3651,6 +3675,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    organise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description suggestions only; no file is moved or changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description no collection this caller may read, or organising is switched off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

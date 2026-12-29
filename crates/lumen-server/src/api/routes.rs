@@ -38,6 +38,7 @@ use crate::answer::AnswerRequest;
 use crate::discover::{KNOWN, LocalServer, discover};
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
+use crate::organise::Order;
 use crate::retrieve::{Retrieval, RetrieveRequest};
 use lumen_verify::claims::verified_text;
 
@@ -113,6 +114,18 @@ pub async fn update_collection(
         e.store.set_default_index(&c.id, &index)?;
     }
     Ok(Json(e.collection(&c.id)?))
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}/organise", params(("id" = String, Path)),
+    responses((status = 200, description = "suggestions only; no file is moved or changed", body = Order),
+        (status = 404, description = "no collection this caller may read, or organising is switched off", body = Problem)))]
+pub async fn organise(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Order>> {
+    let collection = e.readable(&caller, &id)?;
+    Ok(Json(e.organise(&collection).await?))
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/indexes", params(("id" = String, Path)), responses((status = 200, body = Vec<IndexInfo>)))]

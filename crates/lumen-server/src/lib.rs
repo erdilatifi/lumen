@@ -20,6 +20,7 @@ pub mod mcp;
 pub mod metrics;
 pub mod mock;
 pub mod mutate;
+pub mod organise;
 pub mod output_text;
 pub mod plan;
 pub mod projection;
