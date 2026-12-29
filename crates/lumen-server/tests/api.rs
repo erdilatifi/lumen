@@ -74,6 +74,8 @@ async fn build_engine(
         kind: ProviderKind::Openai,
         api_version: None,
         named_only: false,
+        openai_effort: Default::default(),
+        openai_address: None,
     };
     let configs_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs");
     let mut config = ServerConfig {
@@ -1815,6 +1817,8 @@ async fn recorded_engine(
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: Default::default(),
+            openai_address: None,
         }];
     })
     .await;
