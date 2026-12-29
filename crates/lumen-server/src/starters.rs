@@ -761,7 +761,8 @@ impl Engine {
         let around = linked.iter().fold(project.llm_policy, |policy, l| {
             policy.strictest(l.collection.llm_policy)
         });
-        let policy = around.strictest(self.rule_of(id, after)?);
+        let _ = self.rule_of(id, after)?;
+        let policy = around;
         let system = format!(
             "{}\n{}",
             self.config.prompt("revise").trim(),
