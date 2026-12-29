@@ -21,11 +21,19 @@ pub fn kept(secrets: &Secrets, name: &SecretRef) -> Result<Option<Tokens>> {
         .ok_or_else(|| Error::Storage("the kept sign-in is damaged".into()))
 }
 
+#[derive(Default)]
+enum Held {
+    #[default]
+    Unread,
+    SignedIn(Tokens),
+    SignedOut,
+}
+
 pub struct PlanSignIn {
     sign_in: SignIn,
     secrets: Arc<Secrets>,
     name: SecretRef,
-    held: Mutex<Option<Tokens>>,
+    held: Mutex<Held>,
 }
 
 impl PlanSignIn {
@@ -50,10 +58,12 @@ impl PlanSignIn {
 
     async fn renewed(&self, now: u64) -> Result<std::result::Result<Zeroizing<String>, Failure>> {
         let mut turn = self.held.lock().await;
-        if turn.is_none() {
-            *turn = kept(&self.secrets, &self.name)?;
+        if let Held::Unread = *turn
+            && let Some(read) = kept(&self.secrets, &self.name)?
+        {
+            *turn = Held::SignedIn(read);
         }
-        let Some(held) = turn.as_mut() else {
+        let Held::SignedIn(held) = &mut *turn else {
             return Ok(Err(Failure::Expired));
         };
         let before = held.refresh.clone();
@@ -69,15 +79,21 @@ impl PlanSignIn {
 
     pub async fn sign_out(&self) -> Result<std::result::Result<(), Failure>> {
         let mut turn = self.held.lock().await;
-        let revoked = match turn
-            .take()
-            .map_or_else(|| kept(&self.secrets, &self.name), |held| Ok(Some(held)))
-        {
-            Ok(Some(held)) => self.sign_in.sign_out(&held).await,
-            Ok(None) => Ok(()),
-            Err(_) => Err(Failure::NotRevoked),
+        let read;
+        let revoked = match &*turn {
+            Held::SignedOut => return Ok(Ok(())),
+            Held::SignedIn(held) => self.sign_in.sign_out(held).await,
+            Held::Unread => {
+                read = kept(&self.secrets, &self.name);
+                match &read {
+                    Ok(Some(held)) => self.sign_in.sign_out(held).await,
+                    Ok(None) => Ok(()),
+                    Err(_) => Err(Failure::NotRevoked),
+                }
+            }
         };
         self.secrets.remove(&self.name)?;
+        *turn = Held::SignedOut;
         Ok(revoked)
     }
 }

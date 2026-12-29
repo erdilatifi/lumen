@@ -107,6 +107,10 @@ async fn signed_in() -> SignedIn {
     signed_in_with(Secrets::in_memory(), StatusCode::OK).await
 }
 
+fn gone(secrets: &Secrets, name: &SecretRef) -> bool {
+    !matches!(secrets.read(name), Ok(Some(_)))
+}
+
 fn refresh(secrets: &Secrets, name: &SecretRef) -> Option<String> {
     kept(secrets, name)
         .unwrap()
@@ -165,7 +169,7 @@ async fn signing_out_after_a_keychain_fallback_leaves_nothing_behind() {
     it.plan.access(100).await.unwrap().unwrap();
     it.plan.sign_out().await.unwrap().unwrap();
     assert!(keychain.entries.read(&it.name).unwrap().is_none());
-    assert_eq!(refresh(&it.secrets, &it.name), None);
+    assert!(gone(&it.secrets, &it.name));
 }
 
 #[tokio::test]
@@ -174,7 +178,7 @@ async fn signing_out_removes_the_kept_sign_in_even_when_revoking_fails() {
         let it = signed_in_with(Secrets::in_memory(), status).await;
         let revoked = it.plan.sign_out().await.unwrap();
         assert_eq!(revoked.is_ok(), status.is_success());
-        assert_eq!(refresh(&it.secrets, &it.name), None);
+        assert!(gone(&it.secrets, &it.name));
     }
 }
 
@@ -188,7 +192,7 @@ async fn signing_out_removes_a_damaged_entry_and_says_it_was_not_revoked() {
     );
     let revoked = it.plan.sign_out().await.unwrap();
     assert!(matches!(revoked, Err(Failure::NotRevoked)));
-    assert!(it.secrets.read(&it.name).unwrap().is_none());
+    assert!(gone(&it.secrets, &it.name));
 }
 
 #[tokio::test]
@@ -201,7 +205,7 @@ async fn signing_out_during_a_renewal_revokes_the_newest_token_and_nothing_comes
     renewed.unwrap().unwrap();
     out.unwrap().unwrap();
     assert!(it.openai.revoked.lock().unwrap()[0].contains("token=refresh-1"));
-    assert_eq!(refresh(&it.secrets, &it.name), None);
+    assert!(gone(&it.secrets, &it.name));
     let later = it.plan.access(100).await.unwrap();
     assert!(matches!(later, Err(Failure::Expired)));
 }
