@@ -2679,6 +2679,76 @@
         }
       }
     },
+    "/v1/projects/import": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "import_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "a new project on this computer only, with one indexing job for each set of documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedProjectFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the file is damaged, of another format, or too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not the owner or an admin key in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "the body is not a project file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}": {
       "get": {
         "tags": [
@@ -3105,6 +3175,66 @@
           },
           "404": {
             "description": "no project this caller may use, or no such link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/export": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "export_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the project as one file, which names what it leaves out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the project holds more text than a project file may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not the owner or an admin key in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
             "content": {
               "application/json": {
                 "schema": {
@@ -7082,6 +7212,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "ImportedProjectFile": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "project_id": {
+            "type": "string"
+          }
+        }
       },
       "IndexInfo": {
         "type": "object",

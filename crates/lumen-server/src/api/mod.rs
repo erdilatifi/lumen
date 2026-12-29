@@ -11,6 +11,7 @@ pub mod help;
 pub mod learn;
 pub mod openai;
 pub mod outputs;
+pub mod project_file;
 pub mod projects;
 pub mod review;
 pub mod routes;
@@ -117,6 +118,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::link_collection,
         projects::unlink_collection,
         projects::unlink_hidden_collections,
+        project_file::export_project,
+        project_file::import_project,
         conversations::list_conversations,
         conversations::create_conversation,
         conversations::get_conversation,
@@ -346,6 +349,15 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects",
             get(projects::list_projects).post(projects::create_project),
+        )
+        .route(
+            "/v1/projects/import",
+            post(project_file::import_project)
+                .layer(DefaultBodyLimit::max(project_file::IMPORT_LIMIT_BYTES)),
+        )
+        .route(
+            "/v1/projects/{id}/export",
+            get(project_file::export_project),
         )
         .route(
             "/v1/projects/{id}",
