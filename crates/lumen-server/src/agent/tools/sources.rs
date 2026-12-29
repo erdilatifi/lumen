@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    AgentTool, Outcome, Proposal, Scope, Start, blocking, content, details, input, item, item_id,
-    outcome,
+    AgentTool, Backs, Outcome, Proposal, Scope, Start, blocking, content, details, input, item,
+    item_id, outcome,
 };
 use crate::retrieve::{MAX_QUERY_CHARS, RetrieveRequest};
 
@@ -75,6 +75,10 @@ impl SearchSources {
 }
 
 impl AgentTool for SearchSources {
+    fn backs(&self) -> Backs {
+        Backs::Several
+    }
+
     fn tool(&self) -> Tool {
         Tool::classified("search_sources", Class::ReadInside)
     }
@@ -143,6 +147,10 @@ impl ReadSource {
 }
 
 impl AgentTool for ReadSource {
+    fn backs(&self) -> Backs {
+        Backs::OneItem
+    }
+
     fn tool(&self) -> Tool {
         Tool::classified("read_source", Class::ReadInside)
     }

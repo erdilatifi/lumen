@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use futures::StreamExt;
-use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, RecordKey, Task};
+use lumen_actions::{
+    Action, AllowedBecause, Class, Decision, Fingerprint, Question, RecordKey, Target, Task,
+};
 use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{
     CUT_AT_LIMIT, ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools,
@@ -18,8 +20,8 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use super::limits::estimated_tokens;
 use super::{
-    Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Preview, Reply, Spent, Stop, Waiting,
-    answers, locked, reason,
+    Agent, AgentTool, Backs, Kit, Limits, Model, Outcome, Pending, Preview, Reply, Spent, Stop,
+    Waiting, answers, locked, reason,
 };
 
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -119,7 +121,7 @@ impl Agent {
             spent: Spent::default(),
             refused: HashSet::new(),
             actions: Vec::new(),
-            read: Vec::new(),
+            evidence: Evidence::default(),
             model_text: String::new(),
             job,
         };
@@ -135,7 +137,7 @@ impl Agent {
             model_text: run.model_text,
             actions,
             spent: run.spent,
-            read: run.read,
+            read: run.evidence.still_backs(),
         })
     }
 }
@@ -151,7 +153,47 @@ struct Run<'a> {
     refused: HashSet<Fingerprint>,
     actions: Vec<String>,
     model_text: String,
-    read: Vec<String>,
+    evidence: Evidence,
+}
+
+#[derive(Default)]
+struct Evidence {
+    changed: Vec<Target>,
+    read: Vec<(Option<Target>, String)>,
+}
+
+impl Evidence {
+    fn read(&mut self, backs: Backs, target: Target, text: &str) {
+        let item = match backs {
+            Backs::Nothing => return,
+            Backs::OneItem => Some(target),
+            Backs::Several if self.changed.is_empty() => None,
+            Backs::Several => return,
+        };
+        self.read.push((item, kept(text).to_owned()));
+    }
+
+    fn still_backs(self) -> Vec<String> {
+        let changed = self.changed;
+        self.read
+            .into_iter()
+            .filter(|(item, _)| {
+                !item
+                    .as_ref()
+                    .is_some_and(|item| changed.iter().any(|change| touches(change, item)))
+            })
+            .map(|(_, text)| text)
+            .collect()
+    }
+}
+
+fn touches(change: &Target, item: &Target) -> bool {
+    match change {
+        Target::ProjectMove { from, to } => {
+            matches!(item, Target::Project(path) if path == from || path == to)
+        }
+        change => change == item,
+    }
 }
 
 impl<'a> Run<'a> {
@@ -351,6 +393,9 @@ impl<'a> Run<'a> {
         };
         self.may_go_on()?;
         tracked.advance(ActionState::Running, None, "")?;
+        let backs = tool.backs();
+        let target = action.target().clone();
+        let changes = !matches!(action.class(), Class::ReadInside | Class::ReadOutside);
         let mut work = AbortOnDrop(tokio::spawn(started(
             tool,
             tracked.record.id.clone(),
@@ -378,8 +423,10 @@ impl<'a> Run<'a> {
             None => (ActionState::Unknown, BROKE_OFF, BROKE_OFF.into()),
         };
         tracked.advance(state, None, note)?;
-        if tracked.record.brings_outside_text && state == ActionState::Done {
-            self.read.push(kept(&text).to_owned());
+        if changes && matches!(state, ActionState::Done | ActionState::Unknown) {
+            self.evidence.changed.push(target);
+        } else if state == ActionState::Done {
+            self.evidence.read(backs, target, &text);
         }
         Ok((state, text))
     }

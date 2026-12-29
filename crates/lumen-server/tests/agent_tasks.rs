@@ -3,20 +3,25 @@
 mod stub;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::Router;
+use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::{Next, from_fn};
 use lumen_core::now_ms;
 use lumen_core::types::LlmPolicy;
 use lumen_server::Engine;
 use lumen_server::mock::{MockOptions, router};
 use lumen_store::{
-    AgentTask, AgentTaskState, ConnectionStatus, LOCAL_WORKSPACE, NewAgentTask, ProjectChange,
-    ProjectStatus, Role,
+    AgentTask, AgentTaskState, ConnectionStatus, LOCAL_WORKSPACE, MessageRole, MessageStatus,
+    NewAgentTask, NewMessage, Part, ProjectChange, ProjectStatus, Role,
 };
 use serde_json::{Value, json};
 use stub::{Keychain, open, provider, send};
+use tokio::sync::Notify;
+use tower::ServiceExt;
 
 struct Server {
     engine: Arc<Engine>,
@@ -28,19 +33,51 @@ struct Server {
     data: tempfile::TempDir,
 }
 
-async fn model(calls: &[(&str, &str)], reply: Option<&str>) -> String {
-    let options = MockOptions {
+fn options(calls: &[(&str, &str)], reply: Option<&str>) -> MockOptions {
+    MockOptions {
         reply: reply.map(str::to_string),
         calls: calls
             .iter()
             .map(|(name, input)| ((*name).to_string(), (*input).to_string()))
             .collect(),
         ..MockOptions::default()
-    };
+    }
+}
+
+async fn served(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, router(options)).await.unwrap() });
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     url
+}
+
+async fn model(calls: &[(&str, &str)], reply: Option<&str>) -> String {
+    served(router(options(calls, reply))).await
+}
+
+async fn swappable_model() -> (String, Arc<Mutex<Router>>) {
+    let current = Arc::new(Mutex::new(router(MockOptions::default())));
+    let held = Arc::clone(&current);
+    let app = Router::new().fallback(move |request: Request| {
+        let now = held.lock().unwrap().clone();
+        async move { now.oneshot(request).await }
+    });
+    (served(app).await, current)
+}
+
+async fn held_judge(asked: Arc<Notify>, release: Arc<Notify>) -> String {
+    let scores = options(&[], Some(r#"{"scores": [100]}"#));
+    served(
+        router(scores).layer(from_fn(move |request: Request, next: Next| {
+            let (asked, release) = (Arc::clone(&asked), Arc::clone(&release));
+            async move {
+                asked.notify_one();
+                release.notified().await;
+                next.run(request).await
+            }
+        })),
+    )
+    .await
 }
 
 fn key(engine: &Engine, name: &str, groups: &[&str], role: Role) -> String {
@@ -86,10 +123,26 @@ async fn server(calls: &[(&str, &str)]) -> Server {
 }
 
 async fn server_saying(calls: &[(&str, &str)], reply: Option<&str>) -> Server {
+    server_on(model(calls, reply).await, None).await
+}
+
+async fn server_on(url: String, judge: Option<String>) -> Server {
     let data = tempfile::tempdir().unwrap();
     let folder = tempfile::tempdir().unwrap();
-    let engine = open(data.path(), Vec::new(), &Keychain::default(), |_| {});
-    let body = json!({"provider": "mine", "base_url": model(calls, reply).await, "model": "m1"});
+    if let Some(judge) = &judge {
+        let backend = data.path().join("models/backends/judge-under-test");
+        std::fs::create_dir_all(&backend).unwrap();
+        let provider = json!({"name": "judge", "base_url": judge, "model": "m", "local": true,
+                "timeout_secs": 120});
+        let record = json!({"name": "judge-under-test", "provider": provider});
+        std::fs::write(backend.join("judge.json"), record.to_string()).unwrap();
+    }
+    let engine = open(data.path(), Vec::new(), &Keychain::default(), |config| {
+        if judge.is_some() {
+            config.pipeline.verify.model = "judge-under-test".into();
+        }
+    });
+    let body = json!({"provider": "mine", "base_url": url, "model": "m1"});
     let (status, connection) = call(&engine, "", "POST", "/v1/connections", body).await;
     assert_eq!(status, StatusCode::CREATED, "{connection}");
     can_use_tools(&engine, &connection, "works").await;
@@ -160,6 +213,22 @@ impl Server {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("the task did not get there");
+    }
+
+    async fn approve(&self, task: &Value) {
+        let waiting = self.waiting(task).await;
+        let action = waiting["waiting"][0]["action_id"].as_str().unwrap();
+        let path = format!("/v1/actions/{action}/answer");
+        let (status, answer) = self.call("POST", &path, json!({"answer": "once"})).await;
+        assert!(status.is_success(), "{answer}");
+    }
+
+    async fn ended_unchecked(&self, task: &Value) -> Value {
+        let ended = self.ended(task).await;
+        let parts = self.answer_parts(task).await;
+        assert_eq!(ended["checked"], false, "{ended} {parts}");
+        assert_eq!(parts[0]["label"], "unchecked", "{parts}");
+        ended
     }
 
     async fn waiting(&self, task: &Value) -> Value {
@@ -689,4 +758,149 @@ async fn others_cannot_see_or_start_and_bad_requests_are_refused() {
     can_use_tools(&server.engine, &saved, "does_not_work").await;
     let (status, answer) = server.call("GET", &server.offer(), Value::Null).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+}
+
+const FACT: &str = "The gateway retries failed requests three times.";
+const WRITE_FACT: (&str, &str) = (
+    "write_project_file",
+    r#"{"path": "note.txt", "text": "The gateway retries failed requests three times."}"#,
+);
+const READ_GATEWAY: (&str, &str) = ("read_project_file", r#"{"path": "gateway.txt"}"#);
+
+async fn task_that_may_write(calls: &[(&str, &str)], reply: &str) -> (Server, Value) {
+    let server = server_saying(calls, Some(reply)).await;
+    std::fs::write(server.folder.path().join("gateway.txt"), FACT).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.approve(&task).await;
+    (server, task)
+}
+
+#[tokio::test]
+async fn a_task_does_not_back_its_answer_with_a_file_it_wrote() {
+    let read = ("read_project_file", r#"{"path": "note.txt"}"#);
+    let (server, task) = task_that_may_write(&[WRITE_FACT, read], FACT).await;
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["actions"][1]["state"], "done", "{ended}");
+}
+
+#[tokio::test]
+async fn what_a_file_said_before_the_task_changed_it_backs_nothing() {
+    let write = (
+        "write_project_file",
+        r#"{"path": "gateway.txt", "text": "The gateway never retries."}"#,
+    );
+    let (server, task) = task_that_may_write(&[READ_GATEWAY, write], FACT).await;
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["actions"][0]["state"], "done", "{ended}");
+    assert_eq!(ended["actions"][1]["state"], "done", "{ended}");
+}
+
+#[tokio::test]
+async fn a_file_the_task_did_not_change_still_backs() {
+    let (server, task) = task_that_may_write(&[WRITE_FACT, READ_GATEWAY], FACT).await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["checked"], true, "{ended}");
+}
+
+#[tokio::test]
+async fn a_folder_list_backs_only_while_the_task_has_changed_nothing() {
+    let sentence = "Penguins invented the telephone.";
+    let list = ("list_project_folder", "{}");
+    let server = server_saying(&[list], Some(sentence)).await;
+    std::fs::create_dir(server.folder.path().join("Penguins invented the telephone")).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["checked"], true, "{ended}");
+
+    let server = server_saying(&[WRITE_FACT, list], Some(sentence)).await;
+    std::fs::create_dir(server.folder.path().join("Penguins invented the telephone")).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.approve(&task).await;
+    server.ended_unchecked(&task).await;
+}
+
+#[tokio::test]
+async fn an_earlier_conversation_backs_nothing() {
+    let (url, current) = swappable_model().await;
+    let server = server_on(url, None).await;
+    let body = json!({"project_id": server.project});
+    let (status, earlier) = server.call("POST", "/v1/conversations", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{earlier}");
+    let earlier = earlier["id"].as_str().unwrap();
+    let said = NewMessage {
+        role: MessageRole::Assistant,
+        parts: vec![Part::text(FACT)],
+        status: MessageStatus::Done,
+        ..NewMessage::default()
+    };
+    server
+        .engine
+        .store
+        .add_message(LOCAL_WORKSPACE, earlier, &said, "owner")
+        .unwrap();
+    let input = json!({"conversation": earlier}).to_string();
+    let calls = [("read_conversation", input.as_str())];
+    *current.lock().unwrap() = router(options(&calls, Some(FACT)));
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["actions"][0]["state"], "done", "{ended}");
+}
+
+async fn being_checked() -> (Server, Value, Arc<Notify>) {
+    let (asked, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let judge = held_judge(Arc::clone(&asked), Arc::clone(&release)).await;
+    let url = model(&[READ_GATEWAY], Some(FACT)).await;
+    let server = server_on(url, Some(judge)).await;
+    std::fs::write(server.folder.path().join("gateway.txt"), FACT).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    tokio::time::timeout(Duration::from_secs(30), asked.notified())
+        .await
+        .expect("the checker was asked");
+    (server, task, release)
+}
+
+#[tokio::test]
+async fn stop_during_the_check_ends_the_task_without_waiting_for_the_checker() {
+    let (server, task, release) = being_checked().await;
+    let path = format!("/v1/agent-tasks/{}/stop", task["id"].as_str().unwrap());
+    let (status, answer) = server.call("POST", &path, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["ending"], "stopped", "{ended}");
+    release.notify_one();
+}
+
+#[tokio::test]
+async fn a_change_during_the_check_ends_the_task_as_changed_and_unchecked() {
+    let (server, task, release) = being_checked().await;
+    server.change_project(ProjectChange {
+        llm_policy: Some(LlmPolicy::AskEachTime),
+        ..Default::default()
+    });
+    release.notify_one();
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["ending"], "changed", "{ended}");
+}
+
+#[tokio::test]
+async fn a_checker_that_fails_leaves_the_answer_whole_and_unchecked() {
+    let failing = MockOptions {
+        fail_every: Some(1),
+        ..MockOptions::default()
+    };
+    let judge = served(router(failing)).await;
+    let url = model(&[READ_GATEWAY], Some(FACT)).await;
+    let server = server_on(url, Some(judge)).await;
+    std::fs::write(server.folder.path().join("gateway.txt"), FACT).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let ended = server.ended_unchecked(&task).await;
+    assert_eq!(ended["ending"], "answered", "{ended}");
+    let parts = server.answer_parts(&task).await;
+    assert_eq!(parts[0]["text"], FACT, "{parts}");
 }
