@@ -3,7 +3,7 @@ import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
 import { HomeScreen } from "@/screens/home";
-import { CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, LabScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
+import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -62,7 +62,13 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/knowledge",
+    component: KnowledgeScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/corpus",
+    validateSearch: (s: Record<string, unknown>): { document?: string } => ({ document: typeof s.document === "string" ? s.document : undefined }),
     component: CorpusScreen,
   }),
   createRoute({
@@ -74,6 +80,16 @@ const routes = [
     getParentRoute: () => root,
     path: "/projects/$id",
     component: ProjectScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/activity",
+    component: ActivityScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/memory",
+    component: MemoryScreen,
   }),
   createRoute({
     getParentRoute: () => root,

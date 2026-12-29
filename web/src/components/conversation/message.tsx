@@ -5,7 +5,7 @@ import { AnswerText } from "@/components/answer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { submitsQuestion } from "@/lib/ask-form";
-import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
+import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
 import { useApp } from "@/state/app";
 import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
@@ -162,6 +162,7 @@ export function AnswerMessage({
       )}
       {message.status === "done" && message.answer_kind === "checked" && <Note>{CHECKED}.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}
+      {provenanceNotes(message).map((n) => <p key={n} className="whitespace-pre-line border-l-2 border-line-strong pl-3 text-sm">{n}</p>)}
       {note && (incomplete ? <p className="border border-line bg-surface p-3 text-sm">{note}</p> : <Note>{note}</Note>)}
       {!streaming && (
         <div className="-ml-2.5 flex flex-wrap items-center">
@@ -174,7 +175,7 @@ export function AnswerMessage({
           <Versions step={step} onChoose={onChoose} />
         </div>
       )}
-      {showSources && trace && <MessageSources trace={trace} active={tag} onPick={setTag} />}
+      {showSources && trace && <MessageSources trace={trace} origins={provenance(message)?.origins} active={tag} onPick={setTag} />}
     </article>
   );
 }

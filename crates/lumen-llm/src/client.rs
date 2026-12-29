@@ -366,6 +366,8 @@ fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
 
+const MAX_LINE_BYTES: usize = 32 * 1024 * 1024;
+
 pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
 pub(crate) fn lines<E: std::fmt::Display + Send>(
@@ -391,6 +393,9 @@ pub(crate) fn lines<E: std::fmt::Display + Send>(
                 yield String::from_utf8_lossy(&line).into_owned();
             }
             searched = buffer.len();
+            if searched > MAX_LINE_BYTES {
+                Err(Error::Upstream("the reply has a line that does not end".into()))?;
+            }
             tokio::task::consume_budget().await;
         }
         if !buffer.is_empty() {

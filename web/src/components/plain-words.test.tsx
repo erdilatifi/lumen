@@ -70,6 +70,8 @@ const help = {
 
 const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: "", llm_policy: "local_only", status: "active", created_at: 1, updated_at: 1 };
 
+const fact = { id: "f", workspace_id: "local", project_id: "p", kind: "way_of_working", statement: "Water in the morning", level: 1, origin: "document", status: "active", created_by: "owner", created_at: 1, updated_at: 1 };
+
 const bodies: Record<string, unknown> = {
   "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
   "/v1/conversations/t": { id: "t", project_id: "default", title: "Which seeds first?", status: "active", created_at: 1, updated_at: 1 },
@@ -77,11 +79,20 @@ const bodies: Record<string, unknown> = {
     { id: "q", role: "user", status: "done", parts: [{ type: "text", version: 1, text: "Which seeds first?" }], trace_ids: [], created_at: 1 },
     { id: "a", parent_id: "q", role: "assistant", status: "done", answer_kind: "model", parts: [{ type: "text", version: 1, text: "Beans." }], trace_ids: [], created_at: 2 },
   ],
+  "/v1/search": {
+    files: [{ document_id: "d", collection_id: "c", collection_name: "notes", name: "garden.md", text: "warm soil", by_word: false }],
+    conversations: [{ id: "t", project_id: "p", project_name: "Garden", title: "", text: "Which seeds?", updated_at: 1 }],
+    results: [{ id: "r", project_id: "p", project_name: "Garden", title: "Shopping", text: "Buy soil", updated_at: 1, kind: "document" }],
+    words_only: ["notes"],
+    not_searched: ["old"],
+  },
   "/v1/projects": [project],
+  "/v1/facts": [fact],
   "/v1/projects/p": project,
   "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
   "/v1/help": help,
   "/v1/settings": settings,
+  "/v1/background": { paused: false },
   "/v1/system": system,
   "/v1/keys": [],
   "/v1/review/settings": { daily_budget: 10, default_daily_budget: 10, max_daily_budget: 1000 },
@@ -94,6 +105,11 @@ const bodies: Record<string, unknown> = {
   [`/v1/traces/${trace.id}`]: trace,
   "/v1/jobs": [{ id: "j", kind: "ingest", status: "done", progress: 1, message: '{"documents":1,"chunks":2,"skipped":0,"failed":0}' }],
   "/v1/pipelines": ["default"],
+  "/v1/sources": [
+    { id: "s", collection_id: "c", name: "papers", location: "/home/me/papers", state: "ready", counts: { ok: 3, partial: 0, skipped: 0, failed: 1 }, last_sync_at: 1 },
+  ],
+  "/v1/sources/s/files": [{ path: "locked.pdf", reason: "The file is locked with a password." }],
+  "/v1/sources/estimate": { location: "/home/me/more", files: 2, bytes: 2000, seconds: 5, left_out: [] },
   "/v1/indexes/i/projection/meta": meta,
 };
 
@@ -104,7 +120,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/ask" | "/chat?c=t" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/ask" | "/chat?c=t" | "/knowledge" | "/projects" | "/projects/p" | "/memory" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -156,6 +172,15 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     expect(words()).toEqual([]);
   });
 
+  it("uses plain words on the memory screen", async () => {
+    open("/memory");
+    fireEvent.click(await screen.findByRole("button", { name: "Change: Water in the morning" }, slow));
+    expect(words()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Forget: Water in the morning" }));
+    await screen.findByRole("alertdialog", {}, slow);
+    expect(words()).toEqual([]);
+  });
+
   it("asks, answers and opens the details", async () => {
     open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
@@ -198,6 +223,17 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     fireEvent.change(question, { target: { value: trace.query } });
     fireEvent.keyDown(question, { key: "Enter" });
     await screen.findByText(/No AI model is set up yet/, {}, slow);
+    expect(words()).toEqual([]);
+  });
+
+  it("adds and watches folders", async () => {
+    open("/knowledge");
+    await screen.findByText("up to date", {}, slow);
+    fireEvent.click(screen.getByRole("button", { name: "1 failed" }));
+    await screen.findByText("The file is locked with a password.", {}, slow);
+    fireEvent.change(screen.getByRole("textbox", { name: "Folder to add" }), { target: { value: "/home/me/more" } });
+    fireEvent.click(screen.getByRole("button", { name: "Look at folder" }));
+    await screen.findByText("Time on this computer", {}, slow);
     expect(words()).toEqual([]);
   });
 
@@ -273,8 +309,14 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     await screen.findByRole("navigation", { name: "Screens" }, slow);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await screen.findByRole("dialog", {}, slow);
-    await waitFor(() => expect(screen.getByRole("option", { name: /^Documents/ })).toBeInTheDocument(), slow);
+    await waitFor(() => expect(screen.getByRole("option", { name: /^Knowledge/ })).toBeInTheDocument(), slow);
     expect(screen.getByRole("option", { name: "notes 1 doc" })).toBeInTheDocument();
+    expect(words()).toEqual([]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Command palette" }), { target: { value: "soil" } });
+    await screen.findByText("3 found", {}, slow);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["garden.mdnotes · similarwarm soil", "UntitledGardenWhich seeds?", "ShoppingGardenBuy soil"]);
+    expect(screen.getByText("Searched only by word: notes")).toBeInTheDocument();
+    expect(screen.getByText("Could not be searched: old")).toBeInTheDocument();
     expect(words()).toEqual([]);
   });
 });

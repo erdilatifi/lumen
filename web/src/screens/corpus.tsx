@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Database, FileText, FolderGit2, Plus, Radar, Search } from "lucide-react";
+import { useSearch } from "@tanstack/react-router";
+import { Check, Database, FileText, FolderGit2, Radar, Search } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
-import { keys, useCollection, useDocument, useDocuments, useGaps, useIndexes, useJobs, usePipelines } from "@/api/queries";
+import { keys, useCollection, useDocument, useDocuments, useGaps, useIndexes, usePipelines } from "@/api/queries";
 import { ChunkViewer } from "@/components/chunk-viewer";
+import { CreateCollection } from "@/components/create-collection";
+import { IngestProgress } from "@/components/ingest-progress";
 import { UploadDrop } from "@/components/upload-drop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,8 +14,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { jobSummary } from "@/lib/upload";
-import { policyName, timeAgo } from "@/lib/utils";
+import { policyName } from "@/lib/utils";
 import { useApp } from "@/state/app";
 
 const policyHint: Record<string, string> = {
@@ -22,54 +24,12 @@ const policyHint: Record<string, string> = {
   no_llm: "never sent to an AI model that writes answers",
 };
 
-function CreateCollection() {
-  const client = useQueryClient();
-  const setCollection = useApp((s) => s.setCollection);
-  const [name, setName] = useState("");
-  const [policy, setPolicy] = useState("local_only");
-  const create = useMutation({
-    mutationFn: () => backend().createCollection(name.trim(), policy),
-    onSuccess: (c) => {
-      client.invalidateQueries({ queryKey: keys.collections });
-      setCollection(c.name);
-      setName("");
-    },
-  });
-  return (
-    <form
-      className="flex flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) create.mutate();
-      }}
-    >
-      <label className="grid gap-1 text-xs text-muted">
-        New collection
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="docs" className="w-44 font-mono" />
-      </label>
-      <label className="grid gap-1 text-xs text-muted">
-        AI model use
-        <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-52">
-          <option value="local_only">this computer only</option>
-          <option value="remote_allowed">online services allowed</option>
-          <option value="no_llm">no AI writing</option>
-        </Select>
-      </label>
-      <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
-        <Plus /> Create
-      </Button>
-      <ErrorNote error={create.error} />
-    </form>
-  );
-}
-
 function Ingest({ collection }: { collection: string }) {
   const client = useQueryClient();
   const [source, setSource] = useState("");
   const [urls, setUrls] = useState("");
   const [pipeline, setPipeline] = useState("");
   const pipelines = usePipelines();
-  const jobs = useJobs(true);
   const developerTools = useApp((s) => s.developerTools);
   const start = useMutation({
     mutationFn: () =>
@@ -80,7 +40,6 @@ function Ingest({ collection }: { collection: string }) {
       }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.jobs }),
   });
-  const recent = (jobs.data ?? []).filter((j) => j.kind === "ingest").slice(0, 6);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     start.mutate();
@@ -118,24 +77,7 @@ function Ingest({ collection }: { collection: string }) {
       </div>
       <div>
         <h3 className="label-mono mb-2">Progress</h3>
-        {recent.length === 0 ? (
-          <p className="text-sm text-faint">Nothing added yet. Files that have not changed are skipped.</p>
-        ) : (
-          <ul className="space-y-2">
-            {recent.map((j) => (
-              <li key={j.id} className="panel p-3 text-xs">
-                <div className="flex items-center gap-2">
-                  <Badge tone={j.status === "succeeded" ? "supported" : j.status === "failed" || j.status === "interrupted" ? "unsupported" : "dense"}>{j.status}</Badge>
-                  <span className="truncate text-muted" title={developerTools ? (j.message ?? undefined) : jobSummary(j.message, false)}>{jobSummary(j.message, developerTools)}</span>
-                  <span className="ml-auto font-mono text-faint">{timeAgo(j.updated_at)}</span>
-                </div>
-                <div className="segments mt-2 h-1 overflow-hidden bg-raised">
-                  <div className="h-full bg-dense transition-[width]" style={{ width: `${j.progress * 100}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <IngestProgress empty="Nothing added yet. Files that have not changed are skipped." />
       </div>
     </div>
   );
@@ -192,10 +134,11 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
   );
 }
 
-function Documents({ collectionId, defaultIndex }: { collectionId: string; defaultIndex?: string | null }) {
+function Documents({ collectionId, defaultIndex, open }: { collectionId: string; defaultIndex?: string | null; open?: string }) {
   const docs = useDocuments(collectionId);
   const [filter, setFilter] = useState("");
-  const [selected, setSelected] = useState<string | undefined>();
+  const [picked, setSelected] = useState(open);
+  const selected = docs.data?.find((d) => d.id === picked)?.id;
   const detail = useDocument(selected, defaultIndex ?? undefined);
   const developerTools = useApp((s) => s.developerTools);
   const list = useMemo(
@@ -290,12 +233,13 @@ function Gaps({ collectionId }: { collectionId: string }) {
 
 export default function CorpusScreen() {
   const { collection, isLoading, error } = useCollection();
+  const { document } = useSearch({ from: "/corpus" });
   const indexes = useIndexes(collection?.id);
   const developerTools = useApp((s) => s.developerTools);
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="02" title="Documents" caption="Your collections, the files in them and the topics they miss.">
+      <ScreenHeader index="10" title="Documents" caption="Your collections, the files in them and the topics they miss.">
         {collection && (
           <>
             <Stat label="Documents" value={collection.document_count.toLocaleString()} />
@@ -317,14 +261,14 @@ export default function CorpusScreen() {
         <Empty icon={<Database />} title="No collections yet">Create one above, then add a folder, a git repository or a list of web addresses.</Empty>
       ) : (
         <>
-          <Tabs defaultValue="documents">
+          <Tabs key={document} defaultValue="documents">
             <TabsList>
               <TabsTrigger value="documents">Documents</TabsTrigger>
               {developerTools && <TabsTrigger value="indexes">Index variants</TabsTrigger>}
               {backend().mode === "live" && <TabsTrigger value="ingest">Add files</TabsTrigger>}
               <TabsTrigger value="gaps">Missing topics</TabsTrigger>
             </TabsList>
-            <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
+            <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} open={document} /></TabsContent>
             <TabsContent value="indexes"><Indexes key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>
             <TabsContent value="ingest"><Ingest key={collection.id} collection={collection.id} /></TabsContent>
             <TabsContent value="gaps"><Gaps collectionId={collection.id} /></TabsContent>

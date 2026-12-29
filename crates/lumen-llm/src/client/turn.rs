@@ -65,6 +65,10 @@ fn events(
             if let Some(text) = text {
                 yield TurnEvent::Text(text);
             }
+            let unseen = decoder.take_unseen();
+            if unseen > 0 {
+                yield TurnEvent::Unseen(unseen);
+            }
             if decoder.closed() {
                 break;
             }

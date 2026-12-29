@@ -4,6 +4,8 @@ use crate::client::Message;
 use crate::content::{Content, MADE_ID, Part, ToolCall, Turn, Usage};
 use crate::wire::{ProviderKind, StreamLine};
 
+const BYTES_PER_PART: usize = 32;
+
 #[derive(Default)]
 pub(crate) struct Decoder {
     kind: ProviderKind,
@@ -11,6 +13,7 @@ pub(crate) struct Decoder {
     calls: Vec<Slot>,
     blocks: Vec<(u64, usize)>,
     usage: Usage,
+    unseen: usize,
     stopped: Option<String>,
     complete: bool,
     closed: bool,
@@ -31,6 +34,10 @@ impl Decoder {
 
     pub(crate) fn closed(&self) -> bool {
         self.closed
+    }
+
+    pub(crate) fn take_unseen(&mut self) -> usize {
+        std::mem::take(&mut self.unseen)
     }
 
     pub(crate) fn line(&mut self, line: &str) -> Result<Option<String>, String> {
@@ -137,6 +144,8 @@ impl Decoder {
     }
 
     fn call(&mut self, index: u64, id: &str, name: &str, arguments: &str, seal: Option<&str>) {
+        self.unseen +=
+            BYTES_PER_PART + id.len() + name.len() + arguments.len() + seal.map_or(0, str::len);
         self.calls.push(Slot {
             index,
             part: self.parts.len(),
@@ -157,7 +166,12 @@ impl Decoder {
         let usage = &value["usage"];
         keep(&mut self.usage.input, usage["prompt_tokens"].as_u64());
         keep(&mut self.usage.output, usage["completion_tokens"].as_u64());
-        for piece in pieces(&value["choices"][0]["delta"]["tool_calls"]) {
+        let delta = &value["choices"][0]["delta"];
+        self.unseen += ["reasoning_content", "reasoning"]
+            .iter()
+            .find_map(|field| delta[*field].as_str())
+            .map_or(0, str::len);
+        for piece in pieces(&delta["tool_calls"]) {
             let id = piece["id"].as_str().unwrap_or_default();
             let name = piece["function"]["name"].as_str().unwrap_or_default();
             let arguments = piece["function"]["arguments"].as_str().unwrap_or_default();
@@ -166,7 +180,9 @@ impl Decoder {
                     if let Part::ToolCall(call) = &mut self.parts[part] {
                         if call.name.is_empty() {
                             call.name = name.into();
+                            self.unseen += name.len();
                         }
+                        self.unseen += arguments.len();
                         call.arguments.push_str(arguments);
                     }
                 }
@@ -219,6 +235,7 @@ impl Decoder {
                     }
                     Some("thinking" | "redacted_thinking") => {
                         self.blocks.push((index, self.parts.len()));
+                        self.unseen += BYTES_PER_PART + block.to_string().len();
                         self.parts.push(Part::Sealed {
                             provider: ProviderKind::Anthropic,
                             block: block.clone(),
@@ -239,14 +256,18 @@ impl Decoder {
         match &mut self.parts[part] {
             Part::ToolCall(call) => {
                 if let Some(json) = delta["partial_json"].as_str() {
+                    self.unseen += json.len();
                     call.arguments.push_str(json);
                 }
             }
             Part::Sealed { block, .. } => {
                 for field in ["thinking", "signature"] {
                     if let Some(piece) = delta[field].as_str() {
-                        let whole = block[field].as_str().unwrap_or_default().to_owned() + piece;
-                        block[field] = Value::String(whole);
+                        self.unseen += piece.len();
+                        match &mut block[field] {
+                            Value::String(whole) => whole.push_str(piece),
+                            empty => *empty = piece.into(),
+                        }
                     }
                 }
             }
@@ -284,6 +305,8 @@ impl Decoder {
     fn ollama(&mut self, value: &Value) {
         keep(&mut self.usage.input, value["prompt_eval_count"].as_u64());
         keep(&mut self.usage.output, value["eval_count"].as_u64());
+        let thinking = value["message"]["thinking"].as_str();
+        self.unseen += thinking.map_or(0, str::len);
         for piece in pieces(&value["message"]["tool_calls"]) {
             let function = &piece["function"];
             let arguments = match &function["arguments"] {
