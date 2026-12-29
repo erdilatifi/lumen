@@ -83,7 +83,6 @@ pub async fn add_repository(
     Json(body): Json<AddRepository>,
 ) -> ApiResult<(StatusCode, Json<Repository>)> {
     caller.require(Role::Admin)?;
-    proof.proven_caller()?;
     let project = e.writable_project(&caller, &id)?;
     let checkout = blocking(move || {
         discover::checkout(&PathBuf::from(body.path), body.main_branch.as_deref())
@@ -150,7 +149,6 @@ pub async fn confirm_command(
     Json(body): Json<ConfirmCommand>,
 ) -> ApiResult<(StatusCode, Json<ConfirmedCommand>)> {
     owned_repository(&e, &caller, &id)?;
-    proof.proven_caller()?;
     let confirmed =
         e.store
             .confirm_command(LOCAL_WORKSPACE, &id, &body.argv, &caller.principal())?;
