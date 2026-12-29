@@ -38,10 +38,21 @@ fn passages() -> [Passage<'static>; 2] {
 fn both_files_are_named_with_their_own_dates() {
     let origins = [origin("contract", 0, None), origin("mail", 31, None)];
     let found = provenance(&origins, &rests_on(&["contract"]), &passages());
+    let said: Vec<_> = found
+        .disagreements
+        .iter()
+        .flat_map(|d| [&d.first, &d.second])
+        .map(|s| (s.name.as_str(), s.date, s.text.as_str()))
+        .collect();
     assert_eq!(
-        found.notes(),
+        said,
         [
-            "Two files disagree.\n- contract.md (changed 1970-01-01): \"The deposit is 500 euros.\"\n- mail.md (changed 1970-02-01): \"The deposit is 700 euros.\""
+            ("contract.md", FileDate::new(DateKind::Changed, 0), DEPOSIT),
+            (
+                "mail.md",
+                FileDate::new(DateKind::Changed, 31 * DAY_MS),
+                "The deposit is 700 euros."
+            ),
         ]
     );
 }
