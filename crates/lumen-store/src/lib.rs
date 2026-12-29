@@ -37,8 +37,8 @@ mod workspace;
 pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use agent_task::{
-    AgentTask, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState, NewAgentTask,
-    ProjectFolderRecord,
+    AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState,
+    NewAgentTask, ProjectFolderRecord,
 };
 pub use alive::{Alive, in_use};
 pub use artefacts::{

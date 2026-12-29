@@ -55,6 +55,7 @@ pub enum Event {
     Rejected { tool: String, reason: String },
     Action(Box<ActionRecord>),
     Asked(Box<Pending>),
+    Spent(Spent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -208,6 +209,7 @@ impl<'a> Run<'a> {
             .map_or(heard, |turn| json_len(&turn.message.content).max(heard));
         let usage = turn.as_ref().map(|turn| turn.usage).unwrap_or_default();
         self.spent.add(usage, input, estimated_tokens(written));
+        self.tell(Event::Spent(self.spent));
         turn.map_err(Halt::End)
     }
 
@@ -243,6 +245,7 @@ impl<'a> Run<'a> {
             return Err(Halt::End(Ending::StepLimit));
         }
         self.spent.steps += 1;
+        self.tell(Event::Spent(self.spent));
         let (state, text) = match self.proposed(&call).await? {
             Ok((tool, action, preview)) => {
                 let (state, text) = self.carry_out(tool, action, preview).await?;

@@ -253,7 +253,7 @@ fn checked_title(title: &str) -> Result<&str> {
     Ok(title)
 }
 
-fn stored_parts(parts: &[Part]) -> Result<String> {
+pub(crate) fn stored_parts(parts: &[Part]) -> Result<String> {
     serde_json::to_string(parts).map_err(|e| Error::Storage(e.to_string()))
 }
 

@@ -94,6 +94,10 @@ pub struct AgentOffer {
     pub connection_id: String,
     pub model: String,
     pub local: bool,
+    pub provider: String,
+    pub host: Option<String>,
+    pub sends: Vec<String>,
+    pub price_known: bool,
     pub folder: Option<String>,
     pub tools: Vec<String>,
     pub limits: AgentLimits,
@@ -129,7 +133,18 @@ pub struct AgentTaskView {
     pub output_tokens: u64,
     pub created_at: i64,
     pub ended_at: Option<i64>,
+    pub checked: bool,
+    pub actions: Vec<AgentAction>,
     pub waiting: Vec<AgentWaiting>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AgentAction {
+    pub id: String,
+    pub tool: String,
+    pub target: String,
+    pub state: String,
+    pub note: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -140,13 +155,24 @@ pub struct AgentWaiting {
     pub question: QuestionView,
 }
 
-fn view(e: &Engine, task: AgentTask) -> AgentTaskView {
+fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
+    let of_task =
+        lumen_actions::Task::new(lumen_actions::ProjectId::new(&task.project_id), &task.id);
+    let actions = e
+        .store
+        .actions_of_task(LOCAL_WORKSPACE, &of_task)?
+        .into_iter()
+        .map(|record| AgentAction {
+            id: record.id,
+            tool: record.tool,
+            target: record.target,
+            state: record.state.as_str().into(),
+            note: record.note,
+        })
+        .collect();
     let waiting = e
         .agent
-        .pending(&lumen_actions::Task::new(
-            lumen_actions::ProjectId::new(&task.project_id),
-            &task.id,
-        ))
+        .pending(&of_task)
         .into_iter()
         .map(|pending| AgentWaiting {
             action_id: pending.record.id.clone(),
@@ -155,7 +181,7 @@ fn view(e: &Engine, task: AgentTask) -> AgentTaskView {
             question: pending.into(),
         })
         .collect();
-    AgentTaskView {
+    Ok(AgentTaskView {
         state: match task.state {
             AgentTaskState::Running => "running",
             AgentTaskState::Ended => "ended",
@@ -178,8 +204,10 @@ fn view(e: &Engine, task: AgentTask) -> AgentTaskView {
         output_tokens: task.spent.output_tokens,
         created_at: task.created_at,
         ended_at: task.ended_at,
+        checked: false,
+        actions,
         waiting,
-    }
+    })
 }
 
 fn own_task(e: &Engine, caller: &Caller, id: &str) -> ApiResult<AgentTask> {
@@ -239,10 +267,22 @@ pub async fn agent_offer(
         .iter()
         .map(|tool| tool.tool().name().to_owned())
         .collect();
+    let described = [&basis.project.goal, &basis.project.instructions]
+        .iter()
+        .any(|part| !part.trim().is_empty());
+    let sends = [
+        Some("your text"),
+        described.then_some("the project's goal and instructions"),
+        Some("what the tools read"),
+    ];
     Ok(Json(AgentOffer {
         connection_id: basis.connection,
         model: basis.model,
         local: basis.local,
+        provider: basis.provider,
+        host: basis.host,
+        sends: sends.into_iter().flatten().map(str::to_owned).collect(),
+        price_known: false,
         folder: basis.folder,
         tools,
         limits: DEFAULT_LIMITS.into(),
@@ -284,17 +324,21 @@ pub async fn start_agent_task(
         text: body.text,
         limits,
     };
-    let started =
-        e.store
-            .start_agent_task(LOCAL_WORKSPACE, &new, &caller.principal(), MOST_RUNNING)?;
-    match started {
-        AgentTaskStart::Started(task) => {
-            agent_tasks::start(&e, basis, (*task).clone(), new.text);
-            agent_tasks::changed(&e, &task.id);
-            Ok((StatusCode::CREATED, Json(view(&e, *task))))
+    let (status, task) = {
+        let mut stops = e.agent_stops();
+        let started =
+            e.store
+                .start_agent_task(LOCAL_WORKSPACE, &new, &caller.principal(), MOST_RUNNING)?;
+        match started {
+            AgentTaskStart::Started(task) => {
+                agent_tasks::start(&e, &mut stops, basis, (*task).clone(), new.text);
+                (StatusCode::CREATED, *task)
+            }
+            AgentTaskStart::AlreadyStarted(task) => (StatusCode::OK, *task),
         }
-        AgentTaskStart::AlreadyStarted(task) => Ok((StatusCode::OK, Json(view(&e, *task)))),
-    }
+    };
+    agent_tasks::changed(&e, &task.id);
+    Ok((status, Json(view(&e, task)?)))
 }
 
 #[utoipa::path(get, path = "/v1/conversations/{id}/agent-tasks", params(("id" = String, Path)),
@@ -312,7 +356,7 @@ pub async fn list_agent_tasks(
         .into_iter()
         .filter(|task| caller.owns(&task.created_by))
         .map(|task| view(&e, task))
-        .collect();
+        .collect::<Result<_>>()?;
     Ok(Json(tasks))
 }
 
@@ -325,7 +369,7 @@ pub async fn get_agent_task(
     Path(id): Path<String>,
 ) -> ApiResult<Json<AgentTaskView>> {
     let task = own_task(&e, &caller, &id)?;
-    Ok(Json(view(&e, task)))
+    Ok(Json(view(&e, task)?))
 }
 
 #[utoipa::path(post, path = "/v1/agent-tasks/{id}/stop", params(("id" = String, Path)),
@@ -339,10 +383,14 @@ pub async fn stop_agent_task(
 ) -> ApiResult<Json<AgentTaskView>> {
     let task = own_task(&e, &caller, &id)?;
     caller.require(Role::Editor)?;
-    let task = e.store.request_agent_stop(LOCAL_WORKSPACE, &task.id)?;
-    if let Some(stop) = e.agent_stops().get(&task.id) {
-        stop.press();
+    let mut task = e.store.request_agent_stop(LOCAL_WORKSPACE, &task.id)?;
+    {
+        let stops = e.agent_stops();
+        match stops.get(&task.id) {
+            Some(stop) => stop.press(),
+            None => task = e.store.interrupt_agent_task(LOCAL_WORKSPACE, &task.id)?,
+        }
     }
     agent_tasks::changed(&e, &task.id);
-    Ok(Json(view(&e, task)))
+    Ok(Json(view(&e, task)?))
 }

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::conversation::{
     MessageRole, MessageStatus, NewMessage, insert_message, need_conversation, stored_names,
+    stored_parts,
 };
 use crate::meta::{collect, db};
 use crate::workspace::need_open_project;
@@ -61,6 +62,15 @@ pub struct AgentTask {
     pub created_at: i64,
     pub updated_at: i64,
     pub ended_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AgentTaskEnd<'a> {
+    pub ending: &'a str,
+    pub note: &'a str,
+    pub answer: &'a str,
+    pub status: MessageStatus,
+    pub spent: AgentTaskSpent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -365,39 +375,71 @@ impl Store {
         Ok(stop.unwrap_or(true))
     }
 
-    pub fn finish_agent_task(
-        &self,
-        workspace: &str,
-        id: &str,
-        ending: &str,
-        note: &str,
-        spent: AgentTaskSpent,
-    ) -> Result<()> {
-        let written = self
-            .write()
-            .execute(
+    pub fn finish_agent_task(&self, workspace: &str, id: &str, end: &AgentTaskEnd) -> Result<()> {
+        let answer = stored_parts(&[Part::text(end.answer)])?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let now = now_ms();
+        let answer_id: String = tx
+            .query_row(
                 "UPDATE agent_tasks SET state = 'ended', ending = ?3, note = ?4, steps = ?5,
                  input_tokens = ?6, output_tokens = ?7, updated_at = ?8, ended_at = ?8
-                 WHERE workspace_id = ?1 AND id = ?2 AND state = 'running' AND owner_id = ?9",
+                 WHERE workspace_id = ?1 AND id = ?2 AND state = 'running' AND owner_id = ?9
+                 RETURNING answer_id",
                 params![
                     workspace,
                     id,
-                    ending,
-                    note,
-                    spent.steps,
-                    stored(spent.input_tokens),
-                    stored(spent.output_tokens),
-                    now_ms(),
+                    end.ending,
+                    end.note,
+                    end.spent.steps,
+                    stored(end.spent.input_tokens),
+                    stored(end.spent.output_tokens),
+                    now,
                     self.owner
                 ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| {
+                Error::Invalid(format!(
+                    "agent task '{id}' is not being run by this process"
+                ))
+            })?;
+        tx.execute(
+            "UPDATE messages SET parts = ?3, status = ?4, updated_at = ?5
+             WHERE workspace_id = ?1 AND id = ?2 AND status = 'streaming'",
+            params![workspace, answer_id, answer, end.status.as_str(), now],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
+    }
+
+    pub fn interrupt_agent_task(&self, workspace: &str, id: &str) -> Result<AgentTask> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let now = now_ms();
+        let answer_id: Option<String> = tx
+            .query_row(
+                "UPDATE agent_tasks SET state = 'interrupted', updated_at = ?3, ended_at = ?3
+                 WHERE workspace_id = ?1 AND id = ?2 AND state = 'running' AND owner_id = ?4
+                 RETURNING answer_id",
+                params![workspace, id, now, self.owner],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        if let Some(answer_id) = answer_id {
+            tx.execute(
+                "UPDATE messages SET status = 'stopped', updated_at = ?3
+                 WHERE workspace_id = ?1 AND id = ?2 AND status = 'streaming'",
+                params![workspace, answer_id, now],
             )
             .map_err(db)?;
-        if written == 0 {
-            return Err(Error::Invalid(format!(
-                "agent task '{id}' is not being run by this process"
-            )));
         }
-        Ok(())
+        let task = need_task(&tx, workspace, id)?;
+        tx.commit().map_err(db)?;
+        Ok(task)
     }
 }
 
@@ -406,7 +448,8 @@ mod tests {
     use lumen_core::{Error, now_ms};
 
     use super::{
-        AgentTask, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState, NewAgentTask,
+        AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState,
+        NewAgentTask,
     };
     use crate::{
         LOCAL_WORKSPACE as HERE, MessageStatus, NewMessage, NewProject, Project, ProjectChange,
@@ -506,6 +549,16 @@ mod tests {
         output_tokens: 5,
     };
 
+    fn end(ending: &str) -> AgentTaskEnd<'_> {
+        AgentTaskEnd {
+            ending,
+            note: "",
+            answer: "Sorted.",
+            status: MessageStatus::Stopped,
+            spent: SPENT,
+        }
+    }
+
     #[test]
     fn starting_twice_starts_one_task() {
         let (_dir, store) = store();
@@ -554,15 +607,19 @@ mod tests {
         );
         assert!(store.note_agent_progress(HERE, &task.id, SPENT).unwrap());
         store
-            .finish_agent_task(HERE, &task.id, "stopped", "", SPENT)
+            .finish_agent_task(HERE, &task.id, &end("stopped"))
             .unwrap();
+        assert_eq!(
+            statuses(&store, &chat),
+            [MessageStatus::Done, MessageStatus::Stopped]
+        );
         let ended = store.agent_task(HERE, &task.id).unwrap().unwrap();
         assert_eq!(ended.state, AgentTaskState::Ended);
         assert_eq!(ended.ending.as_deref(), Some("stopped"));
         assert_eq!(ended.spent, SPENT);
         assert!(
             store
-                .finish_agent_task(HERE, &task.id, "answered", "", SPENT)
+                .finish_agent_task(HERE, &task.id, &end("answered"))
                 .is_err()
         );
         assert!(store.note_agent_progress(HERE, &task.id, SPENT).unwrap());
@@ -577,7 +634,7 @@ mod tests {
         assert!(store.request_agent_stop("far", &task.id).is_err());
         assert!(
             store
-                .finish_agent_task("far", &task.id, "answered", "", SPENT)
+                .finish_agent_task("far", &task.id, &end("answered"))
                 .is_err()
         );
         assert!(

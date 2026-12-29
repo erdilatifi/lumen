@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -9,11 +11,12 @@ use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_llm::{Ability, ChatRequest, Message, ModelAbilities, Tools, TurnStream};
 use lumen_store::{
-    ActionRecord, AgentTask, AgentTaskLimits, AgentTaskSpent, AgentTaskState, ConnectionStatus,
+    AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskState, ConnectionStatus,
     LOCAL_WORKSPACE, MessageStatus, Part, Project, ProjectStatus,
 };
+use reqwest::Url;
 use serde_json::Value;
-use tokio::sync::mpsc::{self, UnboundedReceiver};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::access::Caller;
 use crate::agent::tools::{
@@ -43,6 +46,8 @@ const MAX_TOKENS: u32 = 4096;
 const TEMPERATURE: f32 = 0.2;
 const SAVE_EVERY: Duration = Duration::from_millis(250);
 const LOOK_EVERY: Duration = Duration::from_millis(500);
+const CLOSE_AGAIN: Duration = Duration::from_millis(200);
+const CLOSE_AT_LEAST_EVERY: Duration = Duration::from_secs(30);
 
 pub fn switched_on(engine: &Engine) -> Result<()> {
     match engine.store.setting(ENABLED)?.as_deref() {
@@ -59,6 +64,8 @@ pub struct Basis {
     pub folder: Option<String>,
     pub connection: String,
     pub model: String,
+    pub provider: String,
+    pub host: Option<String>,
     pub local: bool,
 }
 
@@ -113,8 +120,12 @@ impl Basis {
             conversation: conversation.id,
             project,
             folder,
+            host: (!offer.local)
+                .then(|| saved.base_url.as_deref().and_then(host_of))
+                .flatten(),
             connection: saved.id,
             model: offer.model,
+            provider: saved.provider,
             local: offer.local,
         })
     }
@@ -185,6 +196,10 @@ impl Basis {
         tools.push(Arc::new(OpenWebPage));
         Ok(tools)
     }
+}
+
+fn host_of(address: &str) -> Option<String> {
+    Url::parse(address).ok()?.host_str().map(str::to_owned)
 }
 
 #[derive(Clone)]
@@ -270,25 +285,67 @@ impl AgentTool for Guarded {
     }
 }
 
-pub fn start(engine: &Arc<Engine>, basis: Basis, task: AgentTask, text: String) {
+pub fn start(
+    engine: &Arc<Engine>,
+    stops: &mut HashMap<String, Stop>,
+    basis: Basis,
+    task: AgentTask,
+    text: String,
+) {
     let stop = Stop::default();
-    engine.agent_stops().insert(task.id.clone(), stop.clone());
+    stops.insert(task.id.clone(), stop.clone());
     let guard = Guard {
         engine: Arc::clone(engine),
         basis: Arc::new(basis),
         broken: Arc::default(),
         stop,
     };
-    let engine = Arc::clone(engine);
-    tokio::spawn(async move {
-        let mut progress = Progress::new(&engine, &task);
-        let ran = run(&engine, &guard, &task, text, &mut progress).await;
-        if let Err(error) = progress.finish(ran, guard.broken()) {
-            tracing::warn!(task = %task.id, %error, "an agent task could not be closed");
+    let (events, received) = mpsc::unbounded_channel();
+    let running = {
+        let guard = guard.clone();
+        let task = task.clone();
+        async move {
+            let job = job(&guard, &task, text, events)?;
+            guard.engine.agent.run(&guard, job).await
         }
-        engine.agent_stops().remove(&task.id);
-        changed(&engine, &task.id);
-    });
+    };
+    tokio::spawn(see_through(guard, task, received, running));
+}
+
+struct Listed {
+    engine: Arc<Engine>,
+    task: String,
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        self.engine.agent_stops().remove(&self.task);
+        changed(&self.engine, &self.task);
+    }
+}
+
+async fn see_through(
+    guard: Guard,
+    task: AgentTask,
+    events: UnboundedReceiver<Event>,
+    running: impl Future<Output = Result<Report>>,
+) {
+    let _listed = Listed {
+        engine: Arc::clone(&guard.engine),
+        task: task.id.clone(),
+    };
+    let mut progress = Progress::new(&guard.engine, &task);
+    let ran = AssertUnwindSafe(progress.follow(&guard, events, running))
+        .catch_unwind()
+        .await
+        .unwrap_or_else(|_| Err(Error::Storage("the task broke off".into())));
+    let mut wait = CLOSE_AGAIN;
+    let broken = guard.broken();
+    while let Err(error) = progress.close(&ran, broken.as_deref()) {
+        tracing::warn!(task = %task.id, %error, "an agent task could not be closed yet");
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(CLOSE_AT_LEAST_EVERY);
+    }
 }
 
 pub fn changed(engine: &Engine, task: &str) {
@@ -301,15 +358,14 @@ fn of_task(task: &AgentTask) -> Task {
     Task::new(ProjectId::new(&task.project_id), &task.id)
 }
 
-async fn run(
-    engine: &Arc<Engine>,
+fn job(
     guard: &Guard,
     task: &AgentTask,
     text: String,
-    progress: &mut Progress,
-) -> Result<Report> {
+    events: UnboundedSender<Event>,
+) -> Result<Job> {
     let basis = &guard.basis;
-    let tools = basis.tools(engine)?.into_iter().map(|tool| {
+    let tools = basis.tools(&guard.engine)?.into_iter().map(|tool| {
         let guard = guard.clone();
         Arc::new(Guarded { tool, guard }) as Arc<dyn AgentTool>
     });
@@ -318,8 +374,7 @@ async fn run(
         .filter(|part| !part.trim().is_empty())
         .map(Message::system)
         .collect::<Vec<_>>();
-    let (events, received) = mpsc::unbounded_channel();
-    let job = Job {
+    Ok(Job {
         task: of_task(task),
         asked_by: basis.caller.principal(),
         messages_hold_outside_text: !project.is_empty(),
@@ -335,17 +390,14 @@ async fn run(
         temperature: TEMPERATURE,
         stop: guard.stop.clone(),
         events,
-    };
-    progress
-        .follow(guard, received, engine.agent.run(guard, job))
-        .await
+    })
 }
 
 struct Progress {
     engine: Arc<Engine>,
     task: AgentTask,
     text: String,
-    steps: u32,
+    spent: AgentTaskSpent,
     saved: Instant,
     unsaved: bool,
 }
@@ -356,7 +408,7 @@ impl Progress {
             engine: Arc::clone(engine),
             task: task.clone(),
             text: String::new(),
-            steps: 0,
+            spent: AgentTaskSpent::default(),
             saved: Instant::now(),
             unsaved: false,
         }
@@ -373,10 +425,10 @@ impl Progress {
         loop {
             tokio::select! {
                 biased;
-                Some(event) = events.recv() => self.take(event),
+                Some(event) = events.recv() => self.take(guard, event),
                 ran = &mut running => {
                     while let Ok(event) = events.try_recv() {
-                        self.take(event);
+                        self.take(guard, event);
                     }
                     return ran;
                 }
@@ -385,7 +437,7 @@ impl Progress {
         }
     }
 
-    fn take(&mut self, event: Event) {
+    fn take(&mut self, guard: &Guard, event: Event) {
         match event {
             Event::Text(text) => {
                 self.text.push_str(&text);
@@ -394,8 +446,14 @@ impl Progress {
                     self.save();
                 }
             }
-            Event::Action(_) => {
-                self.steps += 1;
+            Event::Action(_) => changed(&self.engine, &self.task.id),
+            Event::Spent(spent) => {
+                self.spent = AgentTaskSpent {
+                    steps: spent.steps,
+                    input_tokens: spent.input,
+                    output_tokens: spent.output,
+                };
+                self.note(guard);
                 changed(&self.engine, &self.task.id);
             }
             Event::Asked(_) => {
@@ -414,21 +472,21 @@ impl Progress {
         if guard.check().is_err() {
             return;
         }
-        let spent = AgentTaskSpent {
-            steps: self.steps,
-            ..Default::default()
-        };
+        self.note(guard);
+        if self.unsaved {
+            self.save();
+        }
+    }
+
+    fn note(&self, guard: &Guard) {
         match self
             .engine
             .store
-            .note_agent_progress(LOCAL_WORKSPACE, &self.task.id, spent)
+            .note_agent_progress(LOCAL_WORKSPACE, &self.task.id, self.spent)
         {
             Ok(true) => guard.stop.press(),
             Ok(false) => {}
             Err(error) => tracing::warn!(%error, "an agent task could not be looked up"),
-        }
-        if self.unsaved {
-            self.save();
         }
     }
 
@@ -446,7 +504,7 @@ impl Progress {
         }
     }
 
-    fn finish(self, ran: Result<Report>, broken: Option<String>) -> Result<()> {
+    fn close(&self, ran: &Result<Report>, broken: Option<&str>) -> Result<()> {
         let store = &self.engine.store;
         let open = store
             .agent_task(LOCAL_WORKSPACE, &self.task.id)?
@@ -454,32 +512,24 @@ impl Progress {
         if !open {
             return Ok(());
         }
-        let actions = store.actions_of_task(LOCAL_WORKSPACE, &of_task(&self.task))?;
-        let (ending, mut note, model_text, spent) = match ran {
+        let (mut ending, mut note, model_text, spent) = match ran {
             Ok(report) => {
-                let (ending, note) = ending(report.ending);
+                let (ending, note) = ending(&report.ending);
                 let spent = AgentTaskSpent {
                     steps: report.spent.steps,
                     input_tokens: report.spent.input,
                     output_tokens: report.spent.output,
                 };
-                (ending, note, report.model_text, spent)
+                (ending, note, report.model_text.as_str(), spent)
             }
-            Err(error) => {
-                let spent = AgentTaskSpent {
-                    steps: self.steps,
-                    ..Default::default()
-                };
-                ("failed", error.to_string(), String::new(), spent)
-            }
+            Err(error) => ("failed", error.to_string(), "", self.spent),
         };
-        let mut ending = ending;
         if let Some(reason) = broken {
             ending = "changed";
-            note = reason;
+            note = reason.to_owned();
         }
-        let model_text = if model_text.trim().is_empty() {
-            self.text
+        let answer = if model_text.trim().is_empty() {
+            &self.text
         } else {
             model_text
         };
@@ -488,60 +538,27 @@ impl Progress {
             "stopped" => MessageStatus::Stopped,
             _ => MessageStatus::Failed,
         };
-        let answer = answer_text(&model_text, ending, &note, &actions);
-        store.finish_message(
-            LOCAL_WORKSPACE,
-            &self.task.answer_id,
-            &[Part::text(answer)],
+        let end = AgentTaskEnd {
+            ending,
+            note: &note,
+            answer: answer.trim(),
             status,
-            None,
-        )?;
-        store.finish_agent_task(LOCAL_WORKSPACE, &self.task.id, ending, &note, spent)
+            spent,
+        };
+        store.finish_agent_task(LOCAL_WORKSPACE, &self.task.id, &end)
     }
 }
 
-fn ending(ending: Ending) -> (&'static str, String) {
+fn ending(ending: &Ending) -> (&'static str, String) {
     match ending {
         Ending::Answered => ("answered", String::new()),
         Ending::Stopped => ("stopped", String::new()),
         Ending::StepLimit => ("step_limit", String::new()),
         Ending::TimeLimit => ("time_limit", String::new()),
         Ending::CostLimit => ("cost_limit", String::new()),
-        Ending::ModelFailed(error) => ("model_failed", error),
+        Ending::ModelFailed(error) => ("model_failed", error.clone()),
     }
 }
 
-fn answer_text(model_text: &str, ending: &str, note: &str, actions: &[ActionRecord]) -> String {
-    let mut parts = Vec::new();
-    if !model_text.trim().is_empty() {
-        parts.push(model_text.trim().to_owned());
-    }
-    let why = match ending {
-        "answered" => None,
-        "stopped" => Some("The task was stopped.".to_owned()),
-        "step_limit" => Some("The task reached its limit of steps.".to_owned()),
-        "time_limit" => Some("The task reached its time limit.".to_owned()),
-        "cost_limit" => Some("The task reached its limit of tokens.".to_owned()),
-        _ => Some(format!("The task ended early: {note}")),
-    };
-    parts.extend(why);
-    if !actions.is_empty() {
-        let list: Vec<String> = actions
-            .iter()
-            .map(|action| {
-                format!(
-                    "- {} {}: {}",
-                    action.tool,
-                    action.target,
-                    action.state.as_str()
-                )
-            })
-            .collect();
-        parts.push(format!(
-            "Actions, as Lumen recorded them:\n{}",
-            list.join("\n")
-        ));
-    }
-    parts.push("This text was not checked against sources.".to_owned());
-    parts.join("\n\n")
-}
+#[cfg(test)]
+mod tests;

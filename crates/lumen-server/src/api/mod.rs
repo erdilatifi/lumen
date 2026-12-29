@@ -268,6 +268,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         agent_tasks::AgentSettings,
         agent_tasks::AgentLimits,
         agent_tasks::WantedLimits,
+        agent_tasks::AgentAction,
         agent_tasks::AgentOffer,
         agent_tasks::StartAgentTask,
         agent_tasks::AgentTaskView,
