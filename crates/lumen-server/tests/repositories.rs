@@ -63,11 +63,23 @@ async fn call(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let request = Request::builder()
+    send(engine, Some(key), method, uri, body).await
+}
+
+async fn send(
+    engine: &Arc<Engine>,
+    key: Option<&str>,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header("content-type", "application/json")
-        .header("authorization", format!("Bearer {key}"));
+        .header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
     let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
     let response = lumen_server::api::router(engine.clone())
         .oneshot(request.body(body).unwrap())
@@ -245,4 +257,27 @@ async fn an_admin_key_of_someone_else_finds_no_repository() {
     let (status, detail) = call(&engine, &admin, "GET", &one, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["confirmed"], json!([confirmed]));
+}
+
+#[tokio::test]
+async fn adding_and_confirming_need_the_caller_to_show_who_it_is() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    checkout(work.path(), &[]);
+    let engine = engine(data.path());
+    let admin = key(&engine, "admin", Role::Admin);
+    let all = format!("/v1/projects/{DEFAULT_PROJECT}/repositories");
+    let folder = json!({ "path": work.path().to_string_lossy() });
+    let (status, said) = send(&engine, None, "POST", &all, Some(folder)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    let (status, added) = add(&engine, &admin, work.path()).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let one = format!("/v1/repositories/{}", added["id"].as_str().unwrap());
+    let commands = format!("{one}/commands");
+    let argv = json!({ "argv": ["cargo", "test"] });
+    let (status, said) = send(&engine, None, "POST", &commands, Some(argv)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    let (status, detail) = call(&engine, &admin, "GET", &one, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["confirmed"], json!([]));
 }

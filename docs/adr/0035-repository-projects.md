@@ -8,9 +8,9 @@ Lumen is to work on code: make a change in its own worktree, run the tests, and 
 
 1. A repository is a row of one project: the path of the checkout on this computer and the name of its main branch (`0034_repositories.sql`). Lumen never works in that checkout. Tasks get their own worktrees.
 2. A command is a program and its arguments, kept apart, not one line for a shell.
-3. Lumen may suggest commands it finds in the project. A suggestion allows nothing. A person confirms a command once for a repository, and only exactly those words count as confirmed.
+3. Lumen may suggest commands it finds in the project. A suggestion allows nothing. A person confirms a command once for a repository, and only exactly those words in that folder count as confirmed. Adding a repository and confirming a command give Lumen a new power, so the caller has to show who it is.
 4. The store refuses a command, path or branch with a character that is not visible, or with any space other than the plain one, so what the person reads is what runs.
-5. Removing a repository removes its confirmations. A deleted project hides its repositories; an archived one takes no new repository and no new confirmation.
+5. Removing a repository removes its confirmations. A deleted project loses its repositories and their confirmations; an archived one takes no new repository and no new confirmation.
 
 ## Consequences
 

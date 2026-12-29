@@ -6558,7 +6558,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an admin */
+            /** @description the key is not an admin or the caller did not show who it is */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6771,7 +6771,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an admin */
+            /** @description the key is not an admin or the caller did not show who it is */
             403: {
                 headers: {
                     [name: string]: unknown;

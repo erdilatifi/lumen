@@ -310,6 +310,10 @@ mod tests {
             .confirm_command(HERE, &repo, &argv(&["cargo test"]), "owner")
             .unwrap();
         assert_eq!(store.confirmed_commands(HERE, &repo).unwrap().len(), 2);
+        let elsewhere = store.add_repository(HERE, &at(DEFAULT_PROJECT, "/work/other"), "owner");
+        let elsewhere = elsewhere.unwrap().id;
+        let there = store.confirmed_commands(HERE, &elsewhere).unwrap();
+        assert!(there.is_empty());
         store.withdraw_command(HERE, &repo, &first.id).unwrap();
         let left = store.confirmed_commands(HERE, &repo).unwrap();
         assert_eq!(left[0].argv, ["cargo test"]);

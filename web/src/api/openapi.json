@@ -3814,7 +3814,7 @@
             }
           },
           "403": {
-            "description": "the key is not an admin",
+            "description": "the key is not an admin or the caller did not show who it is",
             "content": {
               "application/json": {
                 "schema": {
@@ -4072,7 +4072,7 @@
             }
           },
           "403": {
-            "description": "the key is not an admin",
+            "description": "the key is not an admin or the caller did not show who it is",
             "content": {
               "application/json": {
                 "schema": {

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 use crate::repo::discover::{self, SuggestedCommand};
 
@@ -71,17 +71,19 @@ pub async fn list_repositories(
     request_body = AddRepository,
     responses((status = 201, body = Repository),
         (status = 400, description = "the path is not a git checkout, or the branch does not exist", body = Problem),
-        (status = 403, description = "the key is not an admin", body = Problem),
+        (status = 403, description = "the key is not an admin or the caller did not show who it is", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem),
         (status = 409, description = "the project has this repository, or is archived", body = Problem),
         (status = 422, description = "an unknown or missing field", body = Problem)))]
 pub async fn add_repository(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<AddRepository>,
 ) -> ApiResult<(StatusCode, Json<Repository>)> {
     caller.require(Role::Admin)?;
+    proof.proven_caller()?;
     let project = e.writable_project(&caller, &id)?;
     let checkout = blocking(move || {
         discover::checkout(&PathBuf::from(body.path), body.main_branch.as_deref())
@@ -136,17 +138,19 @@ pub async fn remove_repository(
     request_body = ConfirmCommand,
     responses((status = 201, body = ConfirmedCommand),
         (status = 400, description = "no program, too long, or a character that is not visible", body = Problem),
-        (status = 403, description = "the key is not an admin", body = Problem),
+        (status = 403, description = "the key is not an admin or the caller did not show who it is", body = Problem),
         (status = 404, description = "no such repository", body = Problem),
         (status = 409, description = "the project is archived", body = Problem),
         (status = 422, description = "an unknown or missing field", body = Problem)))]
 pub async fn confirm_command(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<ConfirmCommand>,
 ) -> ApiResult<(StatusCode, Json<ConfirmedCommand>)> {
     owned_repository(&e, &caller, &id)?;
+    proof.proven_caller()?;
     let confirmed =
         e.store
             .confirm_command(LOCAL_WORKSPACE, &id, &body.argv, &caller.principal())?;
