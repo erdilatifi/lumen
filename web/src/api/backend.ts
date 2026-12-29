@@ -60,6 +60,8 @@ import type {
   UpdateConversation,
   UpdateProject,
   ActionView,
+  SkillFile,
+  SkillsView,
   AnswerChanges,
   AnswerChoice,
   UndoOutcome,
@@ -168,6 +170,10 @@ export interface Backend {
   answerChanges(): Promise<AnswerChanges[]>;
   actions(): Promise<ActionView[]>;
   answerAction(id: string, answer: AnswerChoice): Promise<void>;
+  skills(): Promise<SkillsView>;
+  skillFile(name: string, path: string): Promise<SkillFile>;
+  approveSkill(name: string, digest: string): Promise<void>;
+  forgetSkill(name: string): Promise<void>;
   undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
@@ -365,6 +371,15 @@ export class LiveBackend implements Backend {
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
   actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  skills = () => this.request<SkillsView>("GET", "/v1/skills");
+  skillFile = (name: string, path: string) =>
+    this.request<SkillFile>("GET", `/v1/skills/${encodeURIComponent(name)}/file${qs({ path })}`);
+  approveSkill = async (name: string, digest: string) => {
+    await this.request("PUT", `/v1/skills/${encodeURIComponent(name)}/approval`, { digest });
+  };
+  forgetSkill = async (name: string) => {
+    await this.request("DELETE", `/v1/skills/${encodeURIComponent(name)}/approval`);
+  };
   answerAction = async (id: string, answer: AnswerChoice) => {
     await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
   };
@@ -730,6 +745,16 @@ export class ReplayBackend implements Backend {
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
   actions = async () => [] as ActionView[];
+  skills = async (): Promise<SkillsView> => ({ folder: "", skills: [], refused: [] });
+  skillFile = async (): Promise<SkillFile> => {
+    throw new ReadOnlyError();
+  };
+  approveSkill = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  forgetSkill = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
   answerAction = async (): Promise<void> => {
     throw new ReadOnlyError();
   };

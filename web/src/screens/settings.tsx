@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
+import { BookOpen, Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { BackupCard } from "@/components/backup-card";
@@ -165,6 +165,18 @@ function HelpLink() {
       <CardBody className="flex items-center justify-between gap-4 text-sm">
         <span className="text-muted">{crashes === 0 ? "Version, space used and checks." : `${crashes} crash ${crashes === 1 ? "file" : "files"} saved.`}</span>
         <Link to="/help" className="underline underline-offset-4">Open</Link>
+      </CardBody>
+    </Card>
+  );
+}
+
+function SkillsLink() {
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><BookOpen className="size-4" /> Skills</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <span className="text-muted">Read and approve the instructions Lumen may follow.</span>
+        <Link to="/skills" className="underline underline-offset-4">Open</Link>
       </CardBody>
     </Card>
   );
@@ -396,6 +408,7 @@ export default function SettingsScreen() {
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
             {backend().mode === "live" && <BackupCard />}
+            {backend().mode === "live" && <SkillsLink />}
             {backend().mode === "live" && <HelpLink />}
             <GoBackCard />
             <Card>

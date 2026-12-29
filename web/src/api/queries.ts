@@ -40,6 +40,8 @@ export const keys = {
   lineage: (answer: string) => ["lineage", answer] as const,
   answerChanges: ["answer-changes"] as const,
   actions: ["actions"] as const,
+  skills: ["skills"] as const,
+  skillFile: (name: string, path: string, digest: string) => ["skills", name, path, digest] as const,
   reviewNext: ["review-next"] as const,
   shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
@@ -197,6 +199,28 @@ export const useUndoAction = () => {
   return useMutation({
     mutationFn: ({ id, seen }: { id: string; seen?: string }) => backend().undoAction(id, seen),
     onSettled: () => client.invalidateQueries({ queryKey: keys.actions }),
+  });
+};
+
+export const useSkills = () =>
+  useQuery({ queryKey: keys.skills, queryFn: () => backend().skills(), enabled: backend().mode === "live", staleTime: 0 });
+
+export const useSkillFile = (name: string, path: string, digest: string) =>
+  useQuery({ queryKey: keys.skillFile(name, path, digest), queryFn: () => backend().skillFile(name, path) });
+
+export const useApproveSkill = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, digest }: { name: string; digest: string }) => backend().approveSkill(name, digest),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.skills }),
+  });
+};
+
+export const useForgetSkill = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => backend().forgetSkill(name),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.skills }),
   });
 };
 

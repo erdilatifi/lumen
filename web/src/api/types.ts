@@ -149,3 +149,6 @@ export interface ExperimentDetail {
   experiment: Experiment;
   results: RunResult[];
 }
+export type SkillsView = Schemas["SkillsView"];
+export type SkillView = Schemas["SkillView"];
+export type SkillFile = Schemas["SkillFile"];
