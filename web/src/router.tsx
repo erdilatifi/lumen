@@ -2,7 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter } from "@
 import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
-import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
+import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -44,7 +44,13 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => root,
+    path: "/knowledge",
+    component: KnowledgeScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: "/corpus",
+    validateSearch: (s: Record<string, unknown>): { document?: string } => ({ document: typeof s.document === "string" ? s.document : undefined }),
     component: CorpusScreen,
   }),
   createRoute({

@@ -38,7 +38,7 @@ macro_rules! stored_names {
                 }
             }
 
-            fn parse(s: &str) -> rusqlite::Result<Self> {
+            pub(crate) fn parse(s: &str) -> rusqlite::Result<Self> {
                 match s {
                     $($text => Ok(Self::$variant),)+
                     _ => Err(rusqlite::Error::InvalidParameterName(format!(

@@ -3,12 +3,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 
 const UNREADABLE_FOLDER: &str = "the folder could not be read";
+const FRUITLESS_RUNS: i64 = 3;
 const CAN_SYNC: &str =
     "EXISTS (SELECT 1 FROM project_collections l JOIN projects p ON p.id = l.project_id
     WHERE p.workspace_id = s.workspace_id AND l.project_id = s.project_id
@@ -17,6 +19,10 @@ const CAN_SYNC: &str =
 const SOURCE_SQL: &str = "SELECT s.id, s.workspace_id, s.project_id, s.collection_id, s.kind, s.location,
     s.include, s.exclude, s.watch, s.status, s.trust, s.last_sync_at, s.created_by, s.created_at, s.updated_at
     FROM sources s JOIN projects p ON p.id = s.project_id WHERE s.workspace_id = ?1 AND p.deleted_at IS NULL";
+
+const ITEM_SQL: &str =
+    "SELECT path, document_id, size, modified_at, content_hash, source_date, state, reason
+    FROM source_items WHERE source_id = ?1";
 
 stored_names!(SourceKind { Folder = "folder", File = "file", Git = "git", Web = "web" });
 stored_names!(SourceStatus {
@@ -91,6 +97,14 @@ pub struct DocumentSource {
     pub trust: Trust,
     pub source_date: Option<i64>,
     pub modified_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ItemCounts {
+    pub ok: u32,
+    pub partial: u32,
+    pub skipped: u32,
+    pub failed: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +223,26 @@ fn drive_key(source: &str) -> String {
     format!("source_drive:{source}")
 }
 
+fn removal_key(source: &str) -> String {
+    format!("removed_source:{source}")
+}
+
+#[derive(Serialize, Deserialize)]
+struct Removal {
+    collection: String,
+    uris: Vec<String>,
+}
+
+fn set_removal(conn: &Connection, source: &str, removal: &Removal) -> Result<()> {
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![removal_key(source), to_json(removal)],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
 fn find_source(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Source>> {
     conn.query_row(
         &format!("{SOURCE_SQL} AND s.id = ?2"),
@@ -270,10 +304,7 @@ fn need_open_run(conn: &Connection, workspace: &str, run: &str) -> Result<OpenRu
 
 fn items(conn: &Connection, source: &str) -> Result<Vec<SourceItem>> {
     let mut stmt = conn
-        .prepare(
-            "SELECT path, document_id, size, modified_at, content_hash, source_date, state, reason
-             FROM source_items WHERE source_id = ?1 ORDER BY path",
-        )
+        .prepare(&format!("{ITEM_SQL} ORDER BY path"))
         .map_err(db)?;
     collect(stmt.query_map([source], item_row).map_err(db)?)
 }
@@ -353,6 +384,33 @@ fn remove_document(conn: &Connection, document: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
+fn documents_of(conn: &Connection, source: &str) -> Result<Vec<String>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT document_id FROM source_items
+             WHERE source_id = ?1 AND document_id IS NOT NULL AND state <> 'removed'",
+        )
+        .map_err(db)?;
+    collect(stmt.query_map([source], |r| r.get(0)).map_err(db)?)
+}
+
+fn remove_unheld(conn: &Connection, documents: &[String]) -> Result<()> {
+    let now = now_ms();
+    for document in documents {
+        let held: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM source_items WHERE document_id = ?1 AND state <> 'removed')",
+                [document],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        if !held {
+            remove_document(conn, document, now)?;
+        }
+    }
+    Ok(())
+}
+
 fn last_part(uri: &str) -> &str {
     uri.rsplit('/').next().unwrap_or(uri)
 }
@@ -425,7 +483,7 @@ fn inside(path: &str, folder: &str) -> bool {
 }
 
 fn is_current(item: &SourceItem, file: &SeenFile) -> bool {
-    !matches!(item.state, ItemState::Failed | ItemState::Waiting)
+    item.state == ItemState::Ok
         && file.content_hash.is_some()
         && item.content_hash == file.content_hash
 }
@@ -543,6 +601,193 @@ impl Store {
         )
         .map_err(db)?;
         need_source(&conn, workspace, id)
+    }
+
+    pub fn sources_of(&self, workspace: &str, collection: &str) -> Result<Vec<Source>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{SOURCE_SQL} AND s.collection_id = ?2 ORDER BY s.created_at, s.id"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map([workspace, collection], source_row)
+                .map_err(db)?,
+        )
+    }
+
+    pub fn sources_to_continue(&self, workspace: &str) -> Result<Vec<Source>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{SOURCE_SQL} AND (EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id AND r.ended_at IS NULL)
+                 OR NOT EXISTS (SELECT 1 FROM sync_runs r WHERE r.source_id = s.id))
+                 AND (SELECT COUNT(*) FROM (SELECT added + changed + failed AS found FROM sync_runs r
+                 WHERE r.source_id = s.id AND r.started_at > COALESCE(s.last_sync_at, 0)
+                 ORDER BY r.started_at DESC, r.id DESC LIMIT ?2) WHERE found = 0) < ?2
+                 ORDER BY s.created_at, s.id"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, FRUITLESS_RUNS], source_row)
+                .map_err(db)?,
+        )
+    }
+
+    pub fn delete_source(&self, workspace: &str, id: &str) -> Result<()> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let collection = need_source(&tx, workspace, id)?.collection_id;
+        let documents = documents_of(&tx, id)?;
+        let uris = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT DISTINCT uri FROM source_items
+                     WHERE source_id = ?1 AND uri IS NOT NULL AND state <> 'removed'",
+                )
+                .map_err(db)?;
+            collect(stmt.query_map([id], |r| r.get(0)).map_err(db)?)?
+        };
+        set_removal(&tx, id, &Removal { collection, uris })?;
+        tx.execute("DELETE FROM app_settings WHERE key = ?1", [drive_key(id)])
+            .map_err(db)?;
+        tx.execute(
+            "DELETE FROM sources WHERE id = ?1 AND workspace_id = ?2",
+            [id, workspace],
+        )
+        .map_err(db)?;
+        remove_unheld(&tx, &documents)?;
+        tx.commit().map_err(db)
+    }
+
+    pub fn unfinished_removals(&self) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT substr(key, length(?1) + 1) FROM app_settings
+                 WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([removal_key("")], |r| r.get(0))
+                .map_err(db)?,
+        )
+    }
+
+    pub fn remove_late_documents(&self, source: &str) -> Result<Option<String>> {
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let note: Option<String> = tx
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = ?1",
+                [removal_key(source)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        let Some(note) = note else {
+            return Ok(None);
+        };
+        let mut removal: Removal =
+            serde_json::from_str(&note).map_err(|e| Error::Storage(e.to_string()))?;
+        let documents: Vec<String> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id FROM documents WHERE collection_id = ?1
+                     AND uri IN (SELECT value FROM json_each(?2)) AND removed_at IS NULL",
+                )
+                .map_err(db)?;
+            collect(
+                stmt.query_map(params![removal.collection, to_json(&removal.uris)], |r| {
+                    r.get(0)
+                })
+                .map_err(db)?,
+            )?
+        };
+        remove_unheld(&tx, &documents)?;
+        removal.uris.clear();
+        set_removal(&tx, source, &removal)?;
+        tx.commit().map_err(db)?;
+        Ok(Some(removal.collection))
+    }
+
+    pub fn close_removal(&self, source: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                [removal_key(source)],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn source_document(&self, collection: &str, uri: &str) -> Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT id FROM documents WHERE collection_id = ?1 AND uri = ?2",
+                [collection, uri],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)
+    }
+
+    pub fn source_prefix(&self, workspace: &str, source: &str) -> Result<Option<String>> {
+        let conn = self.read();
+        need_source(&conn, workspace, source)?;
+        conn.query_row(
+            "SELECT substr(d.uri, 1, length(d.uri) - length(i.path)) FROM source_items i
+             JOIN documents d ON d.id = i.document_id
+             WHERE i.source_id = ?1 AND substr(d.uri, -length(i.path)) = i.path LIMIT 1",
+            [source],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db)
+    }
+
+    pub fn item_counts(&self, workspace: &str, source: &str) -> Result<ItemCounts> {
+        let conn = self.read();
+        need_source(&conn, workspace, source)?;
+        conn.query_row(
+            "SELECT COUNT(*) FILTER (WHERE state = 'ok'), COUNT(*) FILTER (WHERE state = 'partial'),
+             COUNT(*) FILTER (WHERE state = 'skipped'), COUNT(*) FILTER (WHERE state = 'failed')
+             FROM source_items WHERE source_id = ?1",
+            [source],
+            |r| {
+                Ok(ItemCounts {
+                    ok: r.get(0)?,
+                    partial: r.get(1)?,
+                    skipped: r.get(2)?,
+                    failed: r.get(3)?,
+                })
+            },
+        )
+        .map_err(db)
+    }
+
+    pub fn items_in(
+        &self,
+        workspace: &str,
+        source: &str,
+        state: ItemState,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<SourceItem>> {
+        let conn = self.read();
+        need_source(&conn, workspace, source)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{ITEM_SQL} AND state = ?2 ORDER BY path LIMIT ?3 OFFSET ?4"
+            ))
+            .map_err(db)?;
+        collect(
+            stmt.query_map(
+                params![source, state.as_str(), limit as i64, offset as i64],
+                item_row,
+            )
+            .map_err(db)?,
+        )
     }
 
     pub fn source_items(&self, workspace: &str, source: &str) -> Result<Vec<SourceItem>> {
@@ -770,6 +1015,10 @@ impl Store {
 
     pub fn finish_sync(&self, workspace: &str, run: &str) -> Result<()> {
         self.close_run(workspace, run, SourceStatus::Ready, true)
+    }
+
+    pub fn finish_file(&self, workspace: &str, run: &str) -> Result<()> {
+        self.close_run(workspace, run, SourceStatus::Ready, false)
     }
 
     pub fn source_not_reachable(&self, workspace: &str, run: &str) -> Result<()> {
@@ -1387,6 +1636,123 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_source_removes_only_the_documents_it_alone_holds() {
+        let f = folder();
+        f.sync(&[("a.md", "one"), ("b.md", "two"), ("gone.md", "three")]);
+        f.sync(&[("a.md", "one"), ("b.md", "two")]);
+        let (first, shared) = (f.id_of("notes/a.md"), f.id_of("notes/b.md"));
+        let deleted = f.source.id.clone();
+        let other = f
+            .store
+            .create_source(HERE, &new_source(&f.collection.id), "owner")
+            .unwrap();
+        let f = Folder { source: other, ..f };
+        f.sync(&[("b.md", "two")]);
+        let back = f
+            .store
+            .upsert_document(&f.collection.id, &doc("notes/gone.md", "three"))
+            .unwrap()
+            .0
+            .id;
+
+        f.store.delete_source(HERE, &deleted).unwrap();
+        assert!(f.store.source(HERE, &deleted).unwrap().is_none());
+        assert_eq!(f.uris(), ["notes/b.md", "notes/gone.md"]);
+        assert_eq!(
+            (f.id_of("notes/b.md"), f.id_of("notes/gone.md")),
+            (shared, back)
+        );
+        assert_eq!(f.chunk_texts(), ["two"]);
+        assert_eq!(
+            f.store.document_text_at(&first, 1).unwrap().as_deref(),
+            Some("one")
+        );
+        let removed = f.store.removed_chunks(&f.index).unwrap();
+        assert!(removed.iter().any(|(document, _)| *document == first));
+        assert_eq!(f.states(), [("b.md".into(), ItemState::Ok)]);
+        not_found(f.store.delete_source(HERE, &deleted));
+    }
+
+    #[test]
+    fn documents_read_after_their_source_was_deleted_are_removed_and_uploads_stay() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let upload = |uri: &str| {
+            let added = f.store.upsert_document(&f.collection.id, &doc(uri, uri));
+            added.unwrap();
+        };
+        upload("letter.md");
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        let files = listing(&[("a.md", "one"), ("late.md", "late"), ("b.md", "two")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        f.store.set_drive_of_source(&f.source.id, 7).unwrap();
+        let place = new_source(&f.collection.id);
+        let other = f.store.create_source(HERE, &place, "owner").unwrap();
+        f.store.delete_source(HERE, &f.source.id).unwrap();
+        assert_eq!(f.store.drive_of_source(&f.source.id).unwrap(), None);
+        assert_eq!(f.uris(), ["letter.md"]);
+        for uri in ["notes/a.md", "notes/b.md", "notes/late.md"] {
+            upload(uri);
+        }
+        let run = f.store.start_sync(HERE, &other.id).unwrap();
+        let held = listing(&[("b.md", "two")]);
+        f.store.apply_listing(HERE, &run, &held).unwrap();
+
+        let id = &f.source.id;
+        assert_eq!(f.store.unfinished_removals().unwrap(), [id.as_str()]);
+        let collection = f.store.remove_late_documents(id).unwrap();
+        assert_eq!(collection.as_ref(), Some(&f.collection.id));
+        assert_eq!(f.uris(), ["letter.md", "notes/b.md"]);
+        assert_eq!(f.store.unfinished_removals().unwrap(), [id.as_str()]);
+
+        upload("notes/late.md");
+        f.store.remove_late_documents(id).unwrap();
+        assert_eq!(f.uris(), ["letter.md", "notes/b.md", "notes/late.md"]);
+        f.store.close_removal(id).unwrap();
+        assert!(f.store.unfinished_removals().unwrap().is_empty());
+        assert_eq!(f.store.remove_late_documents(id).unwrap(), None);
+    }
+
+    #[test]
+    fn items_are_counted_and_paged_by_state() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        for (path, state) in [
+            ("x.md", ItemState::Failed),
+            ("y.md", ItemState::Failed),
+            ("z.png", ItemState::Skipped),
+            ("p.pdf", ItemState::Partial),
+        ] {
+            let item = SourceItem {
+                path: path.into(),
+                state,
+                ..SourceItem::default()
+            };
+            f.store.record_item(HERE, &run, &item).unwrap();
+        }
+        let id = &f.source.id;
+        let counts = ItemCounts {
+            ok: 1,
+            partial: 1,
+            skipped: 1,
+            failed: 2,
+        };
+        assert_eq!(f.store.item_counts(HERE, id).unwrap(), counts);
+        let page = |offset| {
+            let items = f.store.items_in(HERE, id, ItemState::Failed, offset, 1);
+            let paths = items.unwrap().into_iter().map(|i| i.path);
+            paths.collect::<Vec<_>>()
+        };
+        assert_eq!(page(0), ["x.md"]);
+        assert_eq!(page(1), ["y.md"]);
+        assert_eq!(
+            f.store.source_prefix(HERE, id).unwrap().as_deref(),
+            Some("notes/")
+        );
+    }
+
+    #[test]
     fn the_drive_of_a_source_is_remembered_until_the_source_is_gone() {
         let f = folder();
         let place = new_source(&f.collection.id);
@@ -1428,7 +1794,7 @@ mod tests {
         assert_eq!(f.counts(), (0, 0, 0, 1));
         assert_eq!(f.uris(), ["notes/a.md"]);
         let changes = f.sync(&[("a.md", "one"), ("b.bin", "bytes")]);
-        assert_eq!(changes.to_read, ["a.md"]);
+        assert_eq!(changes.to_read, ["a.md", "b.bin"]);
         assert_eq!(f.counts(), (0, 0, 0, 0));
         let refused = SourceItem {
             state: ItemState::Removed,
@@ -1439,6 +1805,51 @@ mod tests {
             f.store.record_item(HERE, &run, &refused),
             Err(Error::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn a_source_is_continued_until_it_is_finished_or_gets_nowhere() {
+        let f = folder();
+        let waiting = || {
+            let sources = f.store.sources_to_continue(HERE).unwrap();
+            sources.into_iter().map(|s| s.id).collect::<Vec<_>>()
+        };
+        let start = || f.store.start_sync(HERE, &f.source.id).unwrap();
+        let id = [f.source.id.clone()];
+        assert_eq!(waiting(), id);
+        assert!(f.store.sources_to_continue("other").unwrap().is_empty());
+        for _ in 0..3 {
+            f.sync(&[("a.md", "one")]);
+        }
+        assert!(waiting().is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        start();
+        start();
+        assert_eq!(waiting(), id);
+        let run = start();
+        assert!(waiting().is_empty());
+        let files = listing(&[("a.md", "two")]);
+        f.store.apply_listing(HERE, &run, &files).unwrap();
+        f.read(&run, &files.files[0]);
+        assert_eq!(waiting(), id);
+        f.store.source_not_reachable(HERE, &run).unwrap();
+        assert!(waiting().is_empty());
+    }
+
+    #[test]
+    fn reading_one_file_is_no_check_of_the_folder() {
+        let f = folder();
+        f.sync(&[("a.md", "one")]);
+        let checked = || {
+            let source = f.store.source(HERE, &f.source.id).unwrap().unwrap();
+            (source.status, source.last_sync_at)
+        };
+        let before = checked();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let run = f.store.start_sync(HERE, &f.source.id).unwrap();
+        f.store.finish_file(HERE, &run).unwrap();
+        assert_eq!(checked(), before);
+        assert!(f.store.sources_to_continue(HERE).unwrap().is_empty());
     }
 
     #[test]
@@ -1738,6 +2149,10 @@ mod tests {
         not_found(s.update_source("far", id, &SourceChange::default()));
         not_found(s.source_items("far", id));
         not_found(s.sync_runs("far", id, 9));
+        not_found(s.item_counts("far", id));
+        not_found(s.items_in("far", id, ItemState::Ok, 0, 9));
+        not_found(s.source_prefix("far", id));
+        not_found(s.delete_source("far", id));
         not_found(s.start_sync("far", id));
         not_found(s.apply_listing("far", &run, &listing(&[])));
         not_found(s.apply_emptied("far", &run));
@@ -1746,6 +2161,8 @@ mod tests {
         not_found(s.source_not_reachable("far", &run));
         assert!(s.source("far", id).unwrap().is_none());
         assert!(s.sources("far", DEFAULT_PROJECT).unwrap().is_empty());
+        assert!(s.sources_of("far", &f.collection.id).unwrap().is_empty());
+        assert_eq!(s.sources_of(HERE, &f.collection.id).unwrap().len(), 1);
         assert_eq!(f.uris(), ["notes/a.md"]);
         s.finish_sync(HERE, &run).unwrap();
     }
