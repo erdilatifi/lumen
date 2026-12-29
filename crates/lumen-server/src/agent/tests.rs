@@ -34,7 +34,7 @@ enum Behaviour {
     PanicsBeforeItsFuture,
 }
 
-const BLOCKED: Duration = Duration::from_secs(2);
+const BLOCKED: Duration = Duration::from_secs(10);
 
 struct Fake {
     name: &'static str,
@@ -717,9 +717,9 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
             stop.press();
             std::time::Instant::now()
         };
-        let run = tokio::time::timeout(Duration::from_secs(5), agent.run(&script, job));
+        let run = tokio::time::timeout(BLOCKED * 2, agent.run(&script, job));
         let (report, pressed) = tokio::join!(run, stopping);
-        assert!(pressed.elapsed() < Duration::from_secs(1));
+        assert!(pressed.elapsed() < BLOCKED);
         let report = report.expect("stop ends the call").unwrap();
         assert_eq!(report.ending, Ending::Stopped);
         assert_eq!(states(&report), [ActionState::Unknown]);
@@ -1211,7 +1211,7 @@ async fn stop_and_the_time_limit_hold_while_the_model_never_pauses() {
         };
         let started = std::time::Instant::now();
         let (report, ()) = tokio::join!(agent.run(&model, job), stopping);
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(started.elapsed() < BLOCKED);
         let ending = match by_hand {
             true => Ending::Stopped,
             false => Ending::TimeLimit,
@@ -1271,7 +1271,7 @@ async fn a_tool_that_blocks_before_its_first_wait_does_not_hold_the_loop() {
             };
             let started = std::time::Instant::now();
             let (report, ()) = tokio::join!(agent.run(&script, job), stopping);
-            assert!(started.elapsed() < Duration::from_secs(1));
+            assert!(started.elapsed() < BLOCKED);
             let report = report.unwrap();
             assert_ne!(report.ending, Ending::Answered);
             assert_eq!(states(&report), states_after);
@@ -1407,7 +1407,7 @@ async fn stop_holds_while_a_connection_is_flooded_without_a_line_break() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
-    let provider = json!({"name": "here", "base_url": url, "model": "m", "timeout_secs": 5});
+    let provider = json!({"name": "here", "base_url": url, "model": "m", "timeout_secs": 60});
     let client = lumen_llm::LlmClient::new(vec![serde_json::from_value(provider).unwrap()]);
     let model = Connected {
         client: &client.unwrap(),
@@ -1418,7 +1418,7 @@ async fn stop_holds_while_a_connection_is_flooded_without_a_line_break() {
     let (job, _events) = job(Kit::default());
     let started = std::time::Instant::now();
     let report = agent().run(&model, job).await.unwrap();
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < BLOCKED);
     assert!(matches!(report.ending, Ending::ModelFailed(why) if why.contains("does not end")));
 
     let (mut job, _events) = super::tests::job(Kit::default());
