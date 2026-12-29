@@ -22,7 +22,7 @@ use crate::upgrade;
 use crate::workspace::{DEFAULT_PROJECT, ProjectAccess, link};
 
 pub(crate) const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-pub(crate) const MIGRATIONS: [(i64, &str); 28] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 29] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -128,6 +128,10 @@ pub(crate) const MIGRATIONS: [(i64, &str); 28] = [
     (
         29,
         include_str!("../../../migrations/sqlite/0029_actions.sql"),
+    ),
+    (
+        30,
+        include_str!("../../../migrations/sqlite/0030_output_origin.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;
