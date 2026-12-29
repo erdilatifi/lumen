@@ -31,3 +31,5 @@ Two things are outside what Lumen controls. A tool server that Lumen starts as a
 ## Removing your data
 
 Removing a folder takes its documents out of search, but their text stays in the database. To delete everything, stop Lumen and delete the data directory and the models folder. Copies made before upgrades are in `backups/` inside the data directory. Backups you made elsewhere stay where you put them.
+
+To remove one project and its text, open the project on the Projects screen and choose Erase. This removes its conversations, results, facts, actions with their saved copies, answer records and the collections you choose with it, never your own folders. Backups and some log files may still hold the text, and Lumen lists what may. ([claim 106](https://github.com/erdilatifi/lumen/blob/main/docs/claims-ledger.md#claim-106))
