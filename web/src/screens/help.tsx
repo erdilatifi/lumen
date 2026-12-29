@@ -1,6 +1,7 @@
 import { Bug, Download, HardDrive, Info, Stethoscope } from "lucide-react";
 import { useHelp } from "@/api/queries";
 import type { HelpInfo } from "@/api/types";
+import { HelpAnswers } from "@/components/help-answers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,7 +109,8 @@ export default function HelpScreen() {
   const help = useHelp();
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Help and status" caption="Version, space used, checks and crash files." />
+      <ScreenHeader index="03" title="Help and status" caption="Common questions, version, space used, checks and crash files." />
+      <HelpAnswers />
       {help.isLoading ? (
         <Skeleton className="h-40" />
       ) : help.data ? (

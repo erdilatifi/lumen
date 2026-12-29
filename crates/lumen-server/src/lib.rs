@@ -40,8 +40,11 @@ pub mod secrets;
 pub mod serving;
 pub mod shadow;
 pub mod share;
+pub mod skills;
 pub mod sources;
+pub mod starters;
 pub mod symbols;
+mod usage;
 pub mod watch;
 
 pub use config::ServerConfig;

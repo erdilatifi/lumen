@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ReplayBackend } from "./backend";
+import { ReplayBackend, Unreachable } from "./backend";
 
 describe("ReplayBackend cache", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -11,7 +11,7 @@ describe("ReplayBackend cache", () => {
       .mockImplementation(async () => new Response(JSON.stringify({ collections: [] })));
     vi.stubGlobal("fetch", fetcher);
     const replay = new ReplayBackend("/replay");
-    await expect(replay.collections()).rejects.toThrow("offline");
+    await expect(replay.collections()).rejects.toBeInstanceOf(Unreachable);
     await expect(replay.collections()).resolves.toEqual([]);
     await replay.collections();
     expect(fetcher).toHaveBeenCalledTimes(2);

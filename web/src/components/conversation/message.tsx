@@ -5,10 +5,11 @@ import { AnswerText } from "@/components/answer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { submitsQuestion } from "@/lib/ask-form";
-import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage, type Step } from "@/lib/chat";
+import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, provenance, provenanceNotes, questionText, unsearchedNote, usedFacts, type ChatMessage, type Step } from "@/lib/chat";
 import { useApp } from "@/state/app";
 import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
+import { UsedMemories } from "./used-memories";
 
 function Versions({ step, onChoose }: { step: Step; onChoose: (id: string) => void }) {
   const { versions, message } = step;
@@ -163,6 +164,7 @@ export function AnswerMessage({
       {message.status === "done" && message.answer_kind === "checked" && <Note>{CHECKED}.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}
       {provenanceNotes(message).map((n) => <p key={n} className="whitespace-pre-line border-l-2 border-line-strong pl-3 text-sm">{n}</p>)}
+      {!streaming && <UsedMemories ids={usedFacts(message)} />}
       {note && (incomplete ? <p className="border border-line bg-surface p-3 text-sm">{note}</p> : <Note>{note}</Note>)}
       {!streaming && (
         <div className="-ml-2.5 flex flex-wrap items-center">

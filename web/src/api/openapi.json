@@ -1221,6 +1221,99 @@
         }
       }
     },
+    "/v1/connections/{id}/limits/{period}": {
+      "put": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "set_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "remove_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/connections/{id}/test": {
       "post": {
         "tags": [
@@ -2866,6 +2959,106 @@
         }
       }
     },
+    "/v1/outputs/{id}/revise": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "revise_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the AI model wrote the newest version from version `after`, and every earlier version is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request is empty, or the text is too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`after` is not the newest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent text of another form; nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/outputs/{id}/versions": {
       "get": {
         "tags": [
@@ -3180,6 +3373,76 @@
           },
           "422": {
             "description": "a field is missing, unknown, or has a value it cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/import": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "import_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "a new project on this computer only, with its documents stored and one indexing job for each set of them; what a job does not index is indexed when Lumen next starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedProjectFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the file is damaged, of another format, or too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not the owner or an admin key in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "the body is not a project file",
             "content": {
               "application/json": {
                 "schema": {
@@ -3671,6 +3934,66 @@
         }
       }
     },
+    "/v1/projects/{id}/export": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "export_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the project as one file, which names what it leaves out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the project holds more text than a project file may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not the owner or an admin key in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/hidden-collections": {
       "delete": {
         "tags": [
@@ -4133,6 +4456,112 @@
         }
       }
     },
+    "/v1/skills": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "list_skills",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/skills/{name}/approval": {
+      "put": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "approve_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSkill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "forget_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/v1/skills/{name}/file": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "skill_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillFile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sources": {
       "get": {
         "tags": [
@@ -4500,6 +4929,119 @@
         }
       }
     },
+    "/v1/starters": {
+      "get": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "list_starters",
+        "responses": {
+          "200": {
+            "description": "the tasks of the start screen, in their order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Starter"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/starters/{id}/run": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "run_starter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the result is saved in the project; `notes` say how it was made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a field or a file is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such starter, no project or file this caller may use, or no answer in the files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent no text; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/system": {
       "get": {
         "tags": [],
@@ -4628,6 +5170,62 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage/summary": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage_summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5015,6 +5613,12 @@
                   }
                 ]
               },
+              "memory": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "mode": {
                 "oneOf": [
                   {
@@ -5254,6 +5858,18 @@
             }
           }
         ]
+      },
+      "ApproveSkill": {
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Assignment": {
         "type": "object",
@@ -7591,6 +8207,15 @@
           }
         }
       },
+      "FileUse": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional",
+          "several",
+          "links"
+        ]
+      },
       "FolderBody": {
         "type": "object",
         "required": [
@@ -7672,9 +8297,14 @@
         "type": "object",
         "required": [
           "ids",
-          "log_cleaned"
+          "log_cleaned",
+          "answers"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "minimum": 0
+          },
           "ids": {
             "type": "array",
             "items": {
@@ -8129,6 +8759,24 @@
         },
         "additionalProperties": false
       },
+      "ImportedProjectFile": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "project_id": {
+            "type": "string"
+          }
+        }
+      },
       "IndexInfo": {
         "type": "object",
         "required": [
@@ -8571,6 +9219,59 @@
         "enum": [
           "secret",
           "too_long"
+        ]
+      },
+      "LimitAction": {
+        "type": "string",
+        "enum": [
+          "stop",
+          "warn"
+        ]
+      },
+      "LimitBody": {
+        "type": "object",
+        "required": [
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpendingLimit"
+          },
+          {
+            "type": "object",
+            "required": [
+              "spent_usd",
+              "calls_without_cost",
+              "reached"
+            ],
+            "properties": {
+              "calls_without_cost": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "reached": {
+                "type": "boolean"
+              },
+              "spent_usd": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
         ]
       },
       "LineChange": {
@@ -9368,6 +10069,27 @@
           {
             "type": "object",
             "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "provenance",
               "type"
             ],
@@ -9442,6 +10164,13 @@
           {
             "$ref": "#/components/schemas/VerifyPassage"
           }
+        ]
+      },
+      "Period": {
+        "type": "string",
+        "enum": [
+          "day",
+          "month"
         ]
       },
       "PipelineConfig": {
@@ -9912,6 +10641,27 @@
               "withheld": {
                 "type": "integer",
                 "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
               }
             }
           },
@@ -10435,6 +11185,21 @@
           "context_scope",
           "context_repeated"
         ]
+      },
+      "RefusedSkill": {
+        "type": "object",
+        "required": [
+          "folder",
+          "reason"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "ReliabilityBin": {
         "type": "object",
@@ -11401,6 +12166,21 @@
           }
         }
       },
+      "ReviseOutput": {
+        "type": "object",
+        "required": [
+          "after",
+          "request"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        }
+      },
       "RiskContract": {
         "type": "object",
         "required": [
@@ -12164,6 +12944,106 @@
           }
         }
       },
+      "SkillFile": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillStanding": {
+        "type": "string",
+        "enum": [
+          "new",
+          "changed",
+          "approved"
+        ]
+      },
+      "SkillView": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "instructions",
+          "files",
+          "leaves_out_git",
+          "digest",
+          "standing"
+        ],
+        "properties": {
+          "asks_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compatibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "leaves_out_git": {
+            "type": "boolean"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SkillStanding"
+          }
+        }
+      },
+      "SkillsView": {
+        "type": "object",
+        "required": [
+          "folder",
+          "skills",
+          "refused"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefusedSkill"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            }
+          }
+        }
+      },
       "Slot": {
         "type": "object",
         "required": [
@@ -12341,6 +13221,30 @@
           }
         }
       },
+      "SpendingLimit": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "period",
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          }
+        }
+      },
       "StageTimings": {
         "type": "object",
         "required": [
@@ -12428,6 +13332,113 @@
           "confirm",
           "dispute"
         ]
+      },
+      "Starter": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "kind",
+          "files",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterField"
+            }
+          },
+          "files": {
+            "$ref": "#/components/schemas/FileUse"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterField": {
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "example": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "long": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OutputText"
+          },
+          {
+            "type": "object",
+            "required": [
+              "notes"
+            ],
+            "properties": {
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "StarterRun": {
+        "type": "object",
+        "properties": {
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "StateReason": {
         "type": "string",
@@ -13031,6 +14042,112 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UsageSummary": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageTotal": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "calls",
+          "calls_without_tokens",
+          "calls_without_cost",
+          "estimated_usd"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_cost": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "estimated_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageView": {
+        "type": "object",
+        "required": [
+          "today",
+          "month",
+          "limits"
+        ],
+        "properties": {
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitView"
+            }
+          },
+          "month": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
+          },
+          "today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
           }
         }
       },

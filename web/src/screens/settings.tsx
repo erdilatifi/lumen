@@ -3,10 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
 import { OtherPrograms } from "@/components/other-programs";
 import { KeyForm } from "@/components/key-prompt";
+import { UsageCard } from "@/components/usage-card";
 import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -281,6 +283,7 @@ function CollectionPolicy() {
         ) : (
           <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
         )}
+        <p className="text-xs"><HelpTopicLink topic="models">On this computer or online?</HelpTopicLink></p>
         <ErrorNote error={update.error} />
       </CardBody>
     </Card>
@@ -383,6 +386,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>}
             <CollectionPolicy />
+            {backend().mode === "live" && <UsageCard />}
             {developerTools && <ReviewBudget />}
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> When Lumen declines to answer</CardTitle></CardHeader>
