@@ -59,7 +59,10 @@ import type {
   TraceSummary,
   UpdateConversation,
   UpdateProject,
+  ActionView,
   AnswerChanges,
+  AnswerChoice,
+  UndoOutcome,
   AnswerLineage,
   AppEvent,
 } from "./types";
@@ -163,6 +166,9 @@ export interface Backend {
   claimRefs(traceId: string): Promise<ClaimRef[]>;
   lineage(answerId: string): Promise<AnswerLineage>;
   answerChanges(): Promise<AnswerChanges[]>;
+  actions(): Promise<ActionView[]>;
+  answerAction(id: string, answer: AnswerChoice): Promise<void>;
+  undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
@@ -358,6 +364,11 @@ export class LiveBackend implements Backend {
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
+  actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  answerAction = async (id: string, answer: AnswerChoice) => {
+    await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
+  };
+  undoAction = (id: string, seen?: string) => this.request<UndoOutcome>("POST", `/v1/actions/${encodeURIComponent(id)}/undo`, { seen });
 
   async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
     const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
@@ -718,6 +729,13 @@ export class ReplayBackend implements Backend {
   claimRefs = async () => [] as ClaimRef[];
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
+  actions = async () => [] as ActionView[];
+  answerAction = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  undoAction = async (): Promise<UndoOutcome> => {
+    throw new ReadOnlyError();
+  };
   async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {
     throw new ReadOnlyError();

@@ -1,8 +1,8 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { FOLDER_FILES } from "./backend";
 import { backend } from "./backend-context";
-import type { ConnectedFolder, FileState, Job, ProjectStatus } from "./types";
+import type { AnswerChoice, ConnectedFolder, FileState, Job, ProjectStatus } from "./types";
 
 export const keys = {
   health: ["health"] as const,
@@ -39,6 +39,7 @@ export const keys = {
   claimRefs: (trace: string) => ["claim-refs", trace] as const,
   lineage: (answer: string) => ["lineage", answer] as const,
   answerChanges: ["answer-changes"] as const,
+  actions: ["actions"] as const,
   reviewNext: ["review-next"] as const,
   shareClaims: ["share-claims"] as const,
   reviewSettings: ["review-settings"] as const,
@@ -179,6 +180,25 @@ export const useLineage = (answerId?: string | null) =>
 
 export const useAnswerChanges = () =>
   useQuery({ queryKey: keys.answerChanges, queryFn: () => backend().answerChanges(), enabled: backend().mode === "live" });
+
+export const useActions = () =>
+  useQuery({ queryKey: keys.actions, queryFn: () => backend().actions(), enabled: backend().mode === "live", refetchInterval: 3000 });
+
+export const useAnswerAction = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: string; answer: AnswerChoice }) => backend().answerAction(id, answer),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.actions }),
+  });
+};
+
+export const useUndoAction = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, seen }: { id: string; seen?: string }) => backend().undoAction(id, seen),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.actions }),
+  });
+};
 
 export const useReviewNext = () =>
   useQuery({ queryKey: keys.reviewNext, queryFn: () => backend().reviewNext(), staleTime: Infinity, retry: false });

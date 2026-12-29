@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,7 +19,8 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
-use crate::agent::Changes;
+use crate::agent::tools::ProjectFolder;
+use crate::agent::{Agent, Changes};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -46,6 +48,7 @@ pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
     pub changes: Arc<Changes>,
+    pub agent: Arc<Agent>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -78,6 +81,11 @@ type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
+    pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
+        let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
+        ProjectFolder::open(root, &private)
+    }
+
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
@@ -86,7 +94,12 @@ impl Engine {
         Store::keep_leases(&store, HEARTBEAT);
         Store::fill_search_index(&store);
         store.save_prompt("answer", &config.prompt("answer"))?;
-        let changes = Changes::open(&config.data_dir, Arc::clone(&store), LOCAL_WORKSPACE);
+        let changes = Arc::new(Changes::open(
+            &config.data_dir,
+            Arc::clone(&store),
+            LOCAL_WORKSPACE,
+        ));
+        let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: match LlmClient::new(config.providers.clone())? {
@@ -94,7 +107,8 @@ impl Engine {
                 llm => llm,
             },
             store,
-            changes: Arc::new(changes),
+            changes,
+            agent,
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
