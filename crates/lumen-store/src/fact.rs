@@ -309,6 +309,16 @@ fn need_active(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
     Ok(fact)
 }
 
+fn need_verifiable(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
+    let fact = need_active(conn, workspace, id)?;
+    if fact.level < CONFIRMED {
+        return Err(Error::Invalid(format!(
+            "fact '{id}' must be confirmed before a source can support it"
+        )));
+    }
+    Ok(fact)
+}
+
 fn need_active_or_expired(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
     let fact = need_fact(conn, workspace, id)?;
     if !matches!(fact.status, FactStatus::Active | FactStatus::Expired) {
@@ -610,6 +620,10 @@ impl Store {
         find_fact(&self.read(), workspace, id)
     }
 
+    pub fn verifiable_fact(&self, workspace: &str, id: &str) -> Result<Fact> {
+        need_verifiable(&self.read(), workspace, id)
+    }
+
     pub fn facts(&self, workspace: &str, filter: &FactFilter) -> Result<Vec<Fact>> {
         let mut found = all_facts(&self.read(), workspace)?;
         found.retain(|fact| filter.keeps(fact));
@@ -647,12 +661,7 @@ impl Store {
     ) -> Result<Fact> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        let old = need_active(&tx, workspace, id)?;
-        if old.level < CONFIRMED {
-            return Err(Error::Invalid(format!(
-                "fact '{id}' must be confirmed before a source can support it"
-            )));
-        }
+        let old = need_verifiable(&tx, workspace, id)?;
         let span = span_of(&tx, workspace, place, readable_collections)?;
         let text_hash: String = tx
             .query_row("SELECT text_hash FROM spans WHERE id = ?1", [&span], |r| {

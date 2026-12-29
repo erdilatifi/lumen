@@ -150,7 +150,8 @@ pub(crate) async fn supports(
     statement: String,
     passage: Passage,
 ) -> Result<bool> {
-    let checker = Checker::load(engine, &collection).await?;
+    let mut checker = Checker::load(engine, &collection).await?;
+    checker.remembers = false;
     let permit = engine
         .verify_permits
         .clone()
@@ -171,6 +172,7 @@ struct Checker {
     verifier: Arc<dyn Verifier>,
     by: CheckedBy,
     staged: bool,
+    remembers: bool,
 }
 
 impl Checker {
@@ -190,6 +192,7 @@ impl Checker {
                 calibration_id: None,
             },
             staged: pipeline.verify.staged,
+            remembers: engine.config.consolidation.serve_memory,
         })
     }
 
@@ -252,7 +255,7 @@ impl Checker {
             collection: collection.to_string(),
             staged: self.staged,
             symbols: false,
-            remembers: config.consolidation.serve_memory,
+            remembers: self.remembers,
         };
         let offsets = (0, sentence.chars().count());
         let (checked, _) = checker.check(0, &sentence, offsets, false, None)?;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderName, StatusCode, header};
 use axum::{Extension, Json};
-use lumen_core::text::CharMap;
+use lumen_core::text::{CharMap, paragraph_range};
 use lumen_core::{Error, content_hash, now_ms};
 use lumen_store::{
     CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace,
@@ -18,6 +18,8 @@ use crate::access::Caller;
 use crate::engine::Engine;
 use crate::recheck::{self, Passage};
 use crate::redaction::lines_with_a_secret;
+
+const MAX_PLACE_CHARS: usize = 4_000;
 
 const EXPORT_VERSION: u32 = 1;
 const MAX_IMPORTED_LINES: usize = 500;
@@ -214,12 +216,25 @@ impl Engine {
             ))
             .into());
         }
+        let (from, to) = paragraph_range(
+            &linked.text,
+            map.to_byte(place.start),
+            map.to_byte(place.end),
+        );
+        let (start, end) = (map.to_char(from), map.to_char(to));
+        if end - start > MAX_PLACE_CHARS {
+            return Err(Error::Invalid(format!(
+                "the paragraph at {}..{} is longer than {MAX_PLACE_CHARS} characters",
+                place.start, place.end
+            ))
+            .into());
+        }
         let passage = Passage {
-            text: linked.text[map.to_byte(place.start)..map.to_byte(place.end)].to_string(),
+            text: linked.text[from..to].to_string(),
             document_id: document.id,
             revision: place.revision,
-            start: place.start,
-            end: place.end,
+            start,
+            end,
         };
         Ok((document.collection_id, passage))
     }
@@ -373,7 +388,7 @@ pub async fn confirm_fact(
 
 #[utoipa::path(post, path = "/v1/facts/{id}/verify", params(("id" = String, Path)), request_body = FactPlace,
     responses((status = 200, description = "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes", body = Fact),
-        (status = 400, description = "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet", body = Problem),
+        (status = 400, description = "the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no fact or no document this caller may use", body = Problem),
         (status = 409, description = "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check", body = Problem),
@@ -385,7 +400,13 @@ pub async fn verify_fact(
     Json(place): Json<FactPlace>,
 ) -> ApiResult<Json<Fact>> {
     let fact = e.writable_fact(&caller, &id)?;
+    let fact = e.store.verifiable_fact(LOCAL_WORKSPACE, &fact.id)?;
     let (collection, passage) = e.passage_at(&caller, &place)?;
+    let place = FactPlace {
+        start: passage.start,
+        end: passage.end,
+        ..place
+    };
     let checked = CheckedStatement {
         statement: fact.statement.clone(),
         text_hash: content_hash(&passage.text),
