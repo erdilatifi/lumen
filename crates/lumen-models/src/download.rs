@@ -414,6 +414,7 @@ mod tests {
         );
         assert_eq!(std::fs::read(&earlier).unwrap(), b"abc");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        drop(file);
         std::fs::remove_file(&filler).unwrap();
         place(&target, &bytes).await.unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), bytes);
