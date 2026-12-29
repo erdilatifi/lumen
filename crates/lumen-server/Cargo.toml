@@ -27,6 +27,7 @@ bytes.workspace = true
 fancy-regex.workspace = true
 futures.workspace = true
 hex.workspace = true
+ignore.workspace = true
 keyring-core.workspace = true
 regex.workspace = true
 reqwest.workspace = true
