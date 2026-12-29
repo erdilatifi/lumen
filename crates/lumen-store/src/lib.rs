@@ -48,8 +48,9 @@ pub use evidence::{
     WaitingClaim, WaitingDocument,
 };
 pub use fact::{
-    Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
-    FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
+    CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin,
+    FactPlace, FactReason, FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS,
+    NewFact,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;

@@ -512,7 +512,7 @@ async fn a_verified_fact_falls_back_when_its_source_changes_and_says_why() {
         .create_collection("docs", LlmPolicy::LocalOnly)
         .unwrap();
     let place = rules(&e, &docs.id, RULE);
-    let id = remember(&e, None, json!({ "statement": "Refunds need a month" })).await;
+    let id = remember(&e, None, json!({ "statement": RULE })).await;
     let verify = format!("/v1/facts/{id}/verify");
     let history = format!("/v1/facts/{id}/history");
 
@@ -531,6 +531,33 @@ async fn a_verified_fact_falls_back_when_its_source_changes_and_says_why() {
 }
 
 #[tokio::test]
+async fn a_source_that_does_not_support_or_contradicts_a_fact_leaves_it_confirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    for statement in [
+        "The office cat is called Momo.",
+        "Refunds are possible within 60 days.",
+    ] {
+        let id = remember(&e, None, json!({ "statement": statement })).await;
+        let verify = format!("/v1/facts/{id}/verify");
+        let (status, body) = call(&e, None, "POST", &verify, Some(place.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{statement}: {body}");
+        let history = format!("/v1/facts/{id}/history");
+        let events = ok(&e, None, "GET", &history, Value::Null).await;
+        assert_eq!(events.as_array().unwrap().len(), 1, "{statement}");
+    }
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    for fact in found.as_array().unwrap() {
+        assert_eq!(fact["level"], 2);
+    }
+}
+
+#[tokio::test]
 async fn a_fact_is_verified_only_by_an_editor_who_may_read_the_document() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
@@ -541,17 +568,22 @@ async fn a_fact_is_verified_only_by_an_editor_who_may_read_the_document() {
     e.store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
     let place = rules(&e, &hr.id, RULE);
     let outsider = key(&e, "outsider", &["sales"], Role::Editor);
-    let reader = key(&e, "reader", &["*"], Role::Viewer);
-    let id = remember(
-        &e,
-        Some(&outsider),
-        json!({ "statement": "Refunds need a month" }),
-    )
-    .await;
+    let id = remember(&e, Some(&outsider), json!({ "statement": RULE })).await;
     let verify = format!("/v1/facts/{id}/verify");
 
-    let (status, _) = call(&e, Some(&outsider), "POST", &verify, Some(place.clone())).await;
+    let (status, hidden) = call(&e, Some(&outsider), "POST", &verify, Some(place.clone())).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut absent = place.clone();
+    absent["document_id"] = json!("absent");
+    let (_, missing) = call(&e, Some(&outsider), "POST", &verify, Some(absent)).await;
+    assert_eq!(
+        hidden
+            .to_string()
+            .replace(place["document_id"].as_str().unwrap(), "absent"),
+        missing.to_string()
+    );
+
+    let reader = key(&e, "reader", &["*"], Role::Viewer);
     let (status, _) = call(&e, Some(&reader), "POST", &verify, Some(place)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let history = format!("/v1/facts/{id}/history");

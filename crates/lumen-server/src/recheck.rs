@@ -136,12 +136,34 @@ fn checking_policy(engine: &Engine, collection: &str) -> Result<LlmPolicy> {
         .strictest(LlmPolicy::LocalOnly))
 }
 
-struct Passage {
-    document_id: String,
-    revision: u32,
-    start: usize,
-    end: usize,
-    text: String,
+pub(crate) struct Passage {
+    pub(crate) document_id: String,
+    pub(crate) revision: u32,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
+}
+
+pub(crate) async fn supports(
+    engine: &Arc<Engine>,
+    collection: String,
+    statement: String,
+    passage: Passage,
+) -> Result<bool> {
+    let checker = Checker::load(engine, &collection).await?;
+    let permit = engine
+        .verify_permits
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let places = checker.supported_by("", &statement, &collection, &[passage])?;
+        Ok(!places.is_empty())
+    })
+    .await
+    .map_err(|e| Error::Io(std::io::Error::other(e)))?
 }
 
 struct Checker {
@@ -181,9 +203,17 @@ impl Checker {
         if documents.is_empty() {
             return Ok(());
         }
-        let mut found = self.supported_by(claim, &at_the_old_places(&places, &documents))?;
+        let supported_by = |passages: Vec<Passage>| {
+            self.supported_by(
+                &claim.question,
+                &claim.sentence,
+                &claim.collection_id,
+                &passages,
+            )
+        };
+        let mut found = supported_by(at_the_old_places(&places, &documents))?;
         if found.is_empty() {
-            found = self.supported_by(claim, &whole_texts(&documents))?;
+            found = supported_by(whole_texts(&documents))?;
         }
         let result = if found.is_empty() {
             CheckResult::NotSupported
@@ -196,13 +226,19 @@ impl Checker {
         }
     }
 
-    fn supported_by(&self, claim: &WaitingClaim, passages: &[Passage]) -> Result<Vec<Place>> {
+    fn supported_by(
+        &self,
+        question: &str,
+        claim: &str,
+        collection: &str,
+        passages: &[Passage],
+    ) -> Result<Vec<Place>> {
         if passages.is_empty() {
             return Ok(Vec::new());
         }
         let (sources, chunks) = as_evidence(passages);
         let tags: Vec<String> = sources.iter().map(|s| format!("[{}]", s.tag)).collect();
-        let sentence = format!("{} {}", claim.sentence, tags.join(" "));
+        let sentence = format!("{claim} {}", tags.join(" "));
         let config = &self.engine.config;
         let checker = SentenceChecker {
             verifier: self.verifier.clone(),
@@ -210,10 +246,10 @@ impl Checker {
             sources: Arc::new(sources),
             chunks: Arc::new(chunks),
             stale: Arc::default(),
-            question: Arc::new(claim.question.clone()),
+            question: Arc::new(question.to_string()),
             glossary: config.glossary.clone(),
             store: self.engine.store.clone(),
-            collection: claim.collection_id.clone(),
+            collection: collection.to_string(),
             staged: self.staged,
             symbols: false,
             remembers: config.consolidation.serve_memory,

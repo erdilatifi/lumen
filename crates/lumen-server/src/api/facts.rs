@@ -3,10 +3,11 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderName, StatusCode, header};
 use axum::{Extension, Json};
-use lumen_core::{Error, now_ms};
+use lumen_core::text::CharMap;
+use lumen_core::{Error, content_hash, now_ms};
 use lumen_store::{
-    Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace, FactScope,
-    FactStatus, ForgottenFacts, LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
+    CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace,
+    FactScope, FactStatus, ForgottenFacts, LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -15,6 +16,7 @@ use super::error::{ApiError, ApiResult, Problem};
 use super::projects::present;
 use crate::access::Caller;
 use crate::engine::Engine;
+use crate::recheck::{self, Passage};
 use crate::redaction::lines_with_a_secret;
 
 const EXPORT_VERSION: u32 = 1;
@@ -192,6 +194,36 @@ impl Engine {
         Ok(facts)
     }
 
+    fn passage_at(&self, caller: &Caller, place: &FactPlace) -> ApiResult<(String, Passage)> {
+        let missing = || Error::NotFound(format!("document '{}'", place.document_id));
+        let document = self
+            .store
+            .document(&place.document_id)?
+            .filter(|d| self.sees(caller, Some(&d.collection_id)))
+            .ok_or_else(missing)?;
+        let linked = self
+            .store
+            .linked_document(LOCAL_WORKSPACE, &document.id, place.revision)?
+            .filter(|d| !d.removed && d.revision == place.revision)
+            .ok_or_else(|| Error::Invalid(format!("document '{}' has changed", document.id)))?;
+        let map = CharMap::new(&linked.text);
+        if place.start >= place.end || place.end > map.char_len() {
+            return Err(Error::Invalid(format!(
+                "{}..{} is not a place in document '{}'",
+                place.start, place.end, document.id
+            ))
+            .into());
+        }
+        let passage = Passage {
+            text: linked.text[map.to_byte(place.start)..map.to_byte(place.end)].to_string(),
+            document_id: document.id,
+            revision: place.revision,
+            start: place.start,
+            end: place.end,
+        };
+        Ok((document.collection_id, passage))
+    }
+
     fn readable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
         let missing = || Error::NotFound(format!("fact '{id}'"));
         let fact = self
@@ -344,7 +376,7 @@ pub async fn confirm_fact(
         (status = 400, description = "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no fact or no document this caller may use", body = Problem),
-        (status = 409, description = "the fact was replaced or revoked, or has expired", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check", body = Problem),
         (status = 422, description = "an unknown field, a missing one, or a value a field cannot have", body = Problem)))]
 pub async fn verify_fact(
     State(e): S,
@@ -353,6 +385,17 @@ pub async fn verify_fact(
     Json(place): Json<FactPlace>,
 ) -> ApiResult<Json<Fact>> {
     let fact = e.writable_fact(&caller, &id)?;
+    let (collection, passage) = e.passage_at(&caller, &place)?;
+    let checked = CheckedStatement {
+        statement: fact.statement.clone(),
+        text_hash: content_hash(&passage.text),
+    };
+    let supported = recheck::supports(&e, collection, fact.statement, passage)
+        .await
+        .map_err(|error| Error::Conflict(format!("no checker could check this place: {error}")))?;
+    if !supported {
+        return Err(Error::Conflict("the source does not support this fact".into()).into());
+    }
     let readable: Vec<String> = e
         .readable_collections(&caller)?
         .into_iter()
@@ -363,6 +406,7 @@ pub async fn verify_fact(
         LOCAL_WORKSPACE,
         &fact.id,
         &place,
+        &checked,
         &readable,
         &by,
     )?))

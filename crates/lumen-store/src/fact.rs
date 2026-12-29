@@ -65,6 +65,11 @@ impl FactOrigin {
     }
 }
 
+pub struct CheckedStatement {
+    pub statement: String,
+    pub text_hash: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Fact {
     pub id: String,
@@ -634,6 +639,7 @@ impl Store {
         workspace: &str,
         id: &str,
         place: &FactPlace,
+        checked: &CheckedStatement,
         readable_collections: &[String],
         by: &str,
     ) -> Result<Fact> {
@@ -646,6 +652,16 @@ impl Store {
             )));
         }
         let span = span_of(&tx, workspace, place, readable_collections)?;
+        let text_hash: String = tx
+            .query_row("SELECT text_hash FROM spans WHERE id = ?1", [&span], |r| {
+                r.get(0)
+            })
+            .map_err(db)?;
+        if old.statement != checked.statement || text_hash != checked.text_hash {
+            return Err(Error::Conflict(format!(
+                "fact '{id}' or its source changed while it was checked"
+            )));
+        }
         let now = now_ms();
         stop_support(&tx, id)?;
         tx.execute(

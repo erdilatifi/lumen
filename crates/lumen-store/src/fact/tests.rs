@@ -4,6 +4,7 @@ use crate::{
     ClaimDraft, ClaimRecord, DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus,
     NewMessage, NewProject, ProjectChange, ProjectStatus, Sampling,
 };
+use lumen_core::content_hash;
 use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
 use std::collections::HashSet;
 use std::path::Path;
@@ -59,6 +60,13 @@ fn place(document: &Document, text: &str, part: &str) -> FactPlace {
     }
 }
 
+fn checked(statement: &str) -> CheckedStatement {
+    CheckedStatement {
+        statement: statement.into(),
+        text_hash: content_hash(RULE),
+    }
+}
+
 impl Desk {
     fn write(&self, text: &str) -> Document {
         let doc = SourceDoc {
@@ -92,6 +100,7 @@ impl Desk {
                 HERE,
                 &fact.id,
                 &place(&document, TEXT, RULE),
+                &checked(&fact.statement),
                 &self.readable,
                 ME,
             )
@@ -251,7 +260,14 @@ fn only_the_user_confirms_and_only_a_confirmed_fact_can_be_supported() {
         let fact = d.remember(origin.as_str(), origin);
         let refused = d
             .store
-            .verify_fact(HERE, &fact.id, &rule, &d.readable, ME)
+            .verify_fact(
+                HERE,
+                &fact.id,
+                &rule,
+                &checked(&fact.statement),
+                &d.readable,
+                ME,
+            )
             .unwrap_err();
         assert!(matches!(refused, Error::Invalid(_)), "{refused}");
         assert_eq!(d.get(&fact.id).level, SUGGESTED);
@@ -298,6 +314,27 @@ fn a_fact_belongs_to_the_one_who_said_it() {
 }
 
 #[test]
+fn support_is_refused_when_the_statement_or_the_text_is_not_what_was_checked() {
+    let d = desk();
+    let document = d.write(TEXT);
+    let rule = place(&document, TEXT, RULE);
+    let fact = d.remember("Refunds need a month", FactOrigin::User);
+    let other_text = CheckedStatement {
+        text_hash: content_hash("Refunds are possible within 60 days."),
+        ..checked(&fact.statement)
+    };
+    for checked in [other_text, checked("Refunds need a week")] {
+        let refused = d
+            .store
+            .verify_fact(HERE, &fact.id, &rule, &checked, &d.readable, ME)
+            .unwrap_err();
+        assert!(matches!(refused, Error::Conflict(_)), "{refused}");
+        assert_eq!(d.get(&fact.id).level, CONFIRMED);
+        assert!(d.store.fact_links(HERE, &fact.id).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let d = desk();
     let old = d.write(TEXT);
@@ -307,7 +344,14 @@ fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let refused = |place: &FactPlace| {
         assert!(
             d.store
-                .verify_fact(HERE, &fact.id, place, &d.readable, ME)
+                .verify_fact(
+                    HERE,
+                    &fact.id,
+                    place,
+                    &checked(&fact.statement),
+                    &d.readable,
+                    ME
+                )
                 .is_err()
         );
         assert_eq!(d.get(&fact.id).level, CONFIRMED);
@@ -654,7 +698,14 @@ fn a_place_counts_only_in_a_collection_the_person_may_read() {
     for readable in [vec![], vec!["another".to_string()]] {
         let refused = [
             d.store
-                .verify_fact(HERE, &fact.id, &rule, &readable, ME)
+                .verify_fact(
+                    HERE,
+                    &fact.id,
+                    &rule,
+                    &checked(&fact.statement),
+                    &readable,
+                    ME,
+                )
                 .err(),
             d.store.remember_fact(HERE, &source(&readable), ME).err(),
             d.store
@@ -814,7 +865,14 @@ fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
     for refused in [
         d.store.confirm_fact(HERE, &theirs.id, ME).err(),
         d.store
-            .verify_fact(HERE, &theirs.id, &rule, &d.readable, ME)
+            .verify_fact(
+                HERE,
+                &theirs.id,
+                &rule,
+                &checked(&theirs.statement),
+                &d.readable,
+                ME,
+            )
             .err(),
         d.store.correct_fact(HERE, &theirs.id, &change, ME).err(),
         d.store.replace_fact(HERE, &theirs.id, &new, ME).err(),
@@ -823,7 +881,14 @@ fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
         d.store.fact_links(HERE, &theirs.id).err(),
         d.store.fact_events(HERE, &theirs.id).err(),
         d.store
-            .verify_fact("other", &theirs.id, &rule, &d.readable, ME)
+            .verify_fact(
+                "other",
+                &theirs.id,
+                &rule,
+                &checked(&theirs.statement),
+                &d.readable,
+                ME,
+            )
             .err(),
         d.store
             .remember_fact(
