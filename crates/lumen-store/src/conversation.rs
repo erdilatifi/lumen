@@ -36,7 +36,7 @@ macro_rules! stored_names {
                 }
             }
 
-            fn parse(s: &str) -> rusqlite::Result<Self> {
+            pub(crate) fn parse(s: &str) -> rusqlite::Result<Self> {
                 match s {
                     $($text => Ok(Self::$variant),)+
                     _ => Err(rusqlite::Error::InvalidParameterName(format!(
@@ -1062,6 +1062,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 28);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 29);
     }
 }

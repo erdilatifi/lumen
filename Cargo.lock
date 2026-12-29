@@ -2243,6 +2243,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-skills"
+version = "0.1.2"
+dependencies = [
+ "blake3",
+ "lumen-core",
+ "serde",
+ "serde_yaml_ng",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "lumen-stats"
 version = "0.1.2"
 dependencies = [
@@ -2260,6 +2272,7 @@ dependencies = [
  "blake3",
  "fs4",
  "futures",
+ "lumen-actions",
  "lumen-core",
  "lumen-stats",
  "regex",

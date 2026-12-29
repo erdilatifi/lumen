@@ -1,6 +1,6 @@
 mod limits;
 mod model;
-mod record;
+mod record_key;
 mod run;
 mod stop;
 mod tool;
@@ -10,16 +10,19 @@ pub mod tools;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 
-use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, Task};
-use lumen_core::{Error, Result};
+use lumen_actions::{Action, Approval, AskedBecause, Permissions, Question, RecordKey, Task};
+use lumen_core::{Error, Result, now_ms};
+use lumen_store::{ActionRecord, ActionState, Store};
 use tokio::sync::oneshot;
+use tokio::task::spawn_blocking;
+
+use crate::secrets::Secrets;
 
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
-pub use record::{ActionRecord, ActionState, InMemoryRecords, Records};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
 pub use tool::{AgentTool, Kit, Outcome, Proposal};
@@ -43,12 +46,20 @@ pub struct Pending {
 struct Waiting {
     pending: Pending,
     question: Question,
-    reply: oneshot::Sender<Option<Approval>>,
+    reply: oneshot::Sender<Reply>,
+}
+
+struct Reply {
+    approval: Option<Approval>,
+    by: String,
 }
 
 pub struct Agent {
     permissions: Mutex<Permissions>,
-    records: Arc<dyn Records>,
+    store: Arc<Store>,
+    workspace: String,
+    secrets: Arc<Secrets>,
+    record_key: Arc<OnceLock<Option<RecordKey>>>,
     waiting: Mutex<HashMap<String, Waiting>>,
     running: Mutex<HashSet<Task>>,
 }
@@ -58,18 +69,16 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Agent {
-    pub fn open(records: Arc<dyn Records>) -> Result<Self> {
-        for record in records.unsettled()? {
-            if let Some(end) = record.state.when_interrupted() {
-                records.advance(&record.id, end, "Lumen was closed before it ended")?;
-            }
-        }
-        Ok(Self {
+    pub fn new(store: Arc<Store>, workspace: impl Into<String>, secrets: Arc<Secrets>) -> Self {
+        Self {
             permissions: Mutex::default(),
-            records,
+            store,
+            workspace: workspace.into(),
+            secrets,
+            record_key: Arc::default(),
             waiting: Mutex::default(),
             running: Mutex::default(),
-        })
+        }
     }
 
     pub fn pending(&self, task: &Task) -> Vec<Pending> {
@@ -82,7 +91,11 @@ impl Agent {
         pending
     }
 
-    pub fn answer(&self, id: &str, answer: Answer) -> Result<()> {
+    pub fn answer(&self, id: &str, answer: Answer, by: &str) -> Result<()> {
+        self.answer_at(id, answer, by, now_ms())
+    }
+
+    fn answer_at(&self, id: &str, answer: Answer, by: &str, now: i64) -> Result<()> {
         let mut waiting = locked(&self.waiting);
         let gone = || Error::NotFound(format!("question about action '{id}'"));
         let offered = &waiting.get(id).ok_or_else(gone)?.pending.answers;
@@ -92,15 +105,40 @@ impl Agent {
             )));
         }
         let Waiting {
-            question, reply, ..
+            pending,
+            question,
+            reply,
         } = waiting.remove(id).ok_or_else(gone)?;
+        if answer != Answer::No && pending.record.is_expired(now) {
+            return Err(Error::Invalid(format!(
+                "the question about action '{id}' has expired"
+            )));
+        }
         reply
-            .send(approval(question, answer, SystemTime::now()))
+            .send(Reply {
+                approval: approval(question, answer, SystemTime::now()),
+                by: by.to_owned(),
+            })
             .map_err(|_| gone())
     }
 
+    async fn record_key(&self) -> Option<&RecordKey> {
+        if self.record_key.get().is_none() {
+            let store = Arc::clone(&self.store);
+            let secrets = Arc::clone(&self.secrets);
+            let found = Arc::clone(&self.record_key);
+            let finding = spawn_blocking(move || {
+                found.get_or_init(|| find_record_key(&store, &secrets));
+            });
+            if let Err(e) = finding.await {
+                tracing::warn!("this action is recorded without a hash: {e}");
+            }
+        }
+        self.record_key.get()?.as_ref()
+    }
+
     fn recall(&self, task: &Task) -> Result<()> {
-        let records = self.records.of_task(task)?;
+        let records = self.store.actions_of_task(&self.workspace, task)?;
         let mut permissions = locked(&self.permissions);
         for record in records.iter().filter(|r| r.state.has_run()) {
             if matches!(record.state, ActionState::Running | ActionState::Unknown) {
@@ -111,6 +149,20 @@ impl Agent {
             }
         }
         Ok(())
+    }
+}
+
+fn find_record_key(store: &Store, secrets: &Secrets) -> Option<RecordKey> {
+    match record_key::record_key(store, secrets) {
+        Ok(Some(key)) => Some(key),
+        Ok(None) => {
+            tracing::warn!("actions are recorded without a hash: there is no keychain");
+            None
+        }
+        Err(e) => {
+            tracing::warn!("actions are recorded without a hash: {e}");
+            None
+        }
     }
 }
 

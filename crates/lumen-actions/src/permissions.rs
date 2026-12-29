@@ -64,7 +64,7 @@ impl Permissions {
         let unknown = self.unknown.contains(&(
             task.clone(),
             action.tool().name().to_owned(),
-            action.target().to_string(),
+            action.target().recorded(),
         ));
         match action.class() {
             Class::ReadInside => allowed(action, AllowedBecause::ReadsInsideProject),
