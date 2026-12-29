@@ -814,6 +814,17 @@ async fn a_report_keeps_its_links_through_editing_by_hand() {
         ])
     );
 
+    let outsider = key(&engine, "outsider", &["eng"]);
+    let uri = format!("/v1/outputs/{}/lineage", output.id);
+    let refused = open(&engine, Some(&outsider), &uri).await;
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+
+    edited(&engine, &output, &format!("{SUPPORT} {SEATS}"));
+    assert_eq!(
+        states(&engine, &output).await,
+        said(&[(SUPPORT, "live"), (SEATS, "live")])
+    );
+
     let changed = "The basic plan includes five seats.";
     edited(&engine, &output, &format!("- {SUPPORT}\n- {changed}"));
     assert_eq!(

@@ -884,6 +884,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/outputs/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["output_lineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/outputs/{id}/versions": {
         parameters: {
             query?: never;
@@ -2990,6 +3006,20 @@ export interface components {
             /** @default 10 */
             top_n: number;
         };
+        ResultLineage: {
+            sentences: components["schemas"]["ResultSentence"][];
+            version_id: string;
+        };
+        ResultSentence: {
+            answer_id?: string | null;
+            end: number;
+            places: components["schemas"]["LinkedPlace"][];
+            start: number;
+            state: components["schemas"]["ResultSentenceState"];
+            text: string;
+        };
+        /** @enum {string} */
+        ResultSentenceState: "live" | "dirty" | "withdrawn" | "unknown" | "not_checked" | "edited";
         Retrieval: {
             collection: components["schemas"]["Collection"];
             hits: components["schemas"]["Hit"][];
@@ -5819,6 +5849,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    output_lineage: {
+        parameters: {
+            query?: {
+                /** @description the newest version when left out */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description for each sentence of the text whether the evidence of the answer it was taken from still holds; a sentence a person wrote or changed is edited, and only live means supported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultLineage"];
                 };
             };
             /** @description no result or version this caller may use */
