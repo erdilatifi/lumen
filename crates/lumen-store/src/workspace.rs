@@ -342,6 +342,10 @@ impl Store {
         find_project(&self.read(), workspace, id)
     }
 
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
+    }
+
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {
         let conn = self.read();
         let mut stmt = conn
@@ -414,8 +418,9 @@ impl Store {
                 "the default project cannot be deleted".into(),
             ));
         }
-        let changed = self
-            .write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let changed = tx
             .execute(
                 "UPDATE projects SET deleted_at = ?3, updated_at = ?3
                  WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
@@ -425,7 +430,12 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
-        Ok(())
+        tx.execute(
+            "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
+            [workspace, id],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     pub fn project_collections(
@@ -597,7 +607,8 @@ pub(crate) mod tests {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
         .into_iter()
         .map(|table| {
@@ -861,6 +872,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

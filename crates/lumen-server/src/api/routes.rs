@@ -34,7 +34,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult};
 use super::evidence::{SentenceState, sentence_state};
 use super::guard::{admit, generate_key, hash_key};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::answer::AnswerRequest;
 use crate::discover::{KNOWN, LocalServer, discover};
 use crate::engine::{Engine, valid_collection_name};
@@ -492,12 +492,18 @@ pub async fn query(
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    let collection = e.readable(&caller, &req.retrieve.collection)?;
-    e.admit_provider(&collection, req.provider.as_deref())?;
-    e.require_model(&collection, &req).await?;
-    admit(&e)?;
     let stream = req.stream.unwrap_or(true);
-    let mut rx = e.answer_as(req, "api", Some(caller.principal()));
+    let mut rx = if req.is_scoped() {
+        let scope = e.answer_scope(&caller, &req).await?;
+        admit(&e)?;
+        e.answer_in(scope, req, "api")?
+    } else {
+        let collection = e.readable(&caller, &req.retrieve.collection)?;
+        e.admit_provider(&collection, req.provider.as_deref())?;
+        e.require_model(&collection, &req).await?;
+        admit(&e)?;
+        e.answer_as(req, "api", Some(caller.principal()))
+    };
     if stream {
         return Ok(sse(rx).into_response());
     }
@@ -1434,7 +1440,7 @@ fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Exper
         .ok_or_else(|| ApiError::not_found("experiment"))
 }
 
-fn owner_only(caller: &Caller) -> ApiResult<()> {
+pub(super) fn owner_only(caller: &Caller) -> ApiResult<()> {
     Ok(caller.require_everything()?)
 }
 
@@ -1616,6 +1622,8 @@ pub struct Settings {
 
 #[utoipa::path(get, path = "/v1/settings", responses((status = 200, body = Settings)))]
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
+    let mut providers = e.llm.statuses();
+    providers.retain(|p| !p.connection);
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
         auth_required: e.config.require_auth
@@ -1623,7 +1631,7 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
             || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
-        providers: e.llm.statuses(),
+        providers,
         calibration: e.calibration(),
         uptime_s: e.started_at.elapsed().as_secs(),
     }))
@@ -1772,9 +1780,11 @@ pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<
 pub async fn create_key(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Json(body): Json<CreateKey>,
 ) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let key = generate_key();
     let record = e.store.insert_api_key(
         &body.name,
@@ -1842,7 +1852,7 @@ pub async fn metrics(State(e): S) -> Response {
     ];
     for p in e.llm.statuses() {
         extra.push((
-            format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
+            format!("llm_breaker_open{{provider=\"{}\"}}", p.id),
             f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
         ));
     }
