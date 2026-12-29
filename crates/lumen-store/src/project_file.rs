@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 
 use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
@@ -11,7 +12,7 @@ use crate::conversation::{
     Part, PartContent, checked_title, insert_conversation, insert_message, set_conversation_status,
     stored_parts,
 };
-use crate::meta::{Store, db, normalize_groups};
+use crate::meta::{Store, collect, db, normalize_groups, upsert_document_in};
 use crate::output::{MadeBy, NewOutput, NewVersion, OutputKind, append, insert_output};
 use crate::workspace::{
     MAX_GOAL_CHARS, MAX_INSTRUCTIONS_CHARS, NewProject, ProjectStatus, check_length, checked_name,
@@ -22,6 +23,14 @@ use crate::workspace::{
 pub const PROJECT_FILE_FORMAT: u32 = 1;
 
 pub const MAX_PROJECT_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+pub const MAX_PROJECT_FILE_BYTES: usize = MAX_PROJECT_TEXT_BYTES + MAX_PROJECT_TEXT_BYTES / 4;
+
+pub const MAX_PROJECT_ENTRIES: usize = 20_000;
+
+pub const MAX_PROJECT_COLLECTIONS: usize = 100;
+
+const UNINDEXED: &str = "unindexed_import:";
 
 pub const NOT_IN_THE_FILE: &str = "A part that is not in the project file.";
 
@@ -102,13 +111,7 @@ pub struct FileVersion {
 #[derive(Debug, Clone)]
 pub struct ImportedProject {
     pub project_id: String,
-    pub documents: Vec<ImportedCollection>,
-}
-
-#[derive(Debug, Clone)]
-pub struct ImportedCollection {
-    pub collection_id: String,
-    pub documents: Vec<(SourceDoc, Validity)>,
+    pub collections: Vec<String>,
 }
 
 impl ProjectFile {
@@ -120,6 +123,7 @@ impl ProjectFile {
             )));
         }
         within_limit(self.text_bytes())?;
+        self.fits()?;
         let broken = || Error::Invalid("the project file is damaged".into());
         for conversation in &self.conversations {
             let ordered = conversation
@@ -142,6 +146,32 @@ impl ProjectFile {
         Ok(())
     }
 
+    fn fits(&self) -> Result<()> {
+        let documents: usize = self.collections.iter().map(|c| c.documents.len()).sum();
+        let messages: usize = self.conversations.iter().map(|c| c.messages.len()).sum();
+        let versions: usize = self.outputs.iter().map(|o| o.versions.len()).sum();
+        let entries = self.collections.len()
+            + documents
+            + self.conversations.len()
+            + messages
+            + self.outputs.len()
+            + versions;
+        if self.collections.len() > MAX_PROJECT_COLLECTIONS || entries > MAX_PROJECT_ENTRIES {
+            return Err(Error::Invalid(format!(
+                "a project file holds at most {MAX_PROJECT_COLLECTIONS} sets of documents and {MAX_PROJECT_ENTRIES} entries"
+            )));
+        }
+        let mut size = Measured(0);
+        serde_json::to_writer(&mut size, self).map_err(|e| Error::Invalid(e.to_string()))?;
+        if size.0 > MAX_PROJECT_FILE_BYTES {
+            return Err(Error::Invalid(format!(
+                "the project file would be larger than {} MB, the limit for an import",
+                MAX_PROJECT_FILE_BYTES / (1024 * 1024)
+            )));
+        }
+        Ok(())
+    }
+
     fn text_bytes(&self) -> usize {
         let documents = self.collections.iter().flat_map(|c| &c.documents);
         let messages = self.conversations.iter().flat_map(|c| &c.messages);
@@ -149,6 +179,19 @@ impl ProjectFile {
         documents.map(|d| d.text.len()).sum::<usize>()
             + messages.map(|m| parts_bytes(&m.parts)).sum::<usize>()
             + versions.map(|v| v.content.len()).sum::<usize>()
+    }
+}
+
+struct Measured(usize);
+
+impl io::Write for Measured {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -263,7 +306,7 @@ impl Store {
                 versions,
             });
         }
-        Ok(ProjectFile {
+        let file = ProjectFile {
             format: PROJECT_FILE_FORMAT,
             left_out: LEFT_OUT.map(str::to_owned).to_vec(),
             name: found.name,
@@ -273,7 +316,9 @@ impl Store {
             collections,
             conversations,
             outputs,
-        })
+        };
+        file.fits()?;
+        Ok(file)
     }
 
     pub fn import_project(
@@ -297,12 +342,32 @@ impl Store {
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
         check_length("instructions", &file.instructions, MAX_INSTRUCTIONS_CHARS)?;
         let project = insert_project(&tx, workspace, name, &new, by)?;
-        let documents = fill_project(&tx, workspace, &project, file, by)?;
+        let collections = fill_project(&tx, workspace, &project, file, by)?;
         tx.commit().map_err(db)?;
         Ok(ImportedProject {
             project_id: project,
-            documents,
+            collections,
         })
+    }
+
+    pub fn unindexed_imports(&self) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT substr(key, length(?1) + 1) FROM app_settings WHERE instr(key, ?1) = 1",
+            )
+            .map_err(db)?;
+        collect(stmt.query_map([UNINDEXED], |r| r.get(0)).map_err(db)?)
+    }
+
+    pub fn import_indexed(&self, collection_id: &str) -> Result<()> {
+        self.write()
+            .execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                [format!("{UNINDEXED}{collection_id}")],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 }
 
@@ -312,7 +377,7 @@ fn fill_project(
     project: &str,
     file: &ProjectFile,
     by: &str,
-) -> Result<Vec<ImportedCollection>> {
+) -> Result<Vec<String>> {
     let mut collections = Vec::new();
     for collection in &file.collections {
         let id = insert_project_collection(
@@ -323,10 +388,18 @@ fn fill_project(
             LlmPolicy::LocalOnly,
             &normalize_groups(&collection.read_groups)?,
         )?;
-        collections.push(ImportedCollection {
-            collection_id: id,
-            documents: collection.documents.iter().map(incoming).collect(),
-        });
+        for document in &collection.documents {
+            let (doc, validity) = incoming(document);
+            upsert_document_in(conn, &id, &doc, &validity)?;
+        }
+        if !collection.documents.is_empty() {
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES (?1, '')",
+                [format!("{UNINDEXED}{id}")],
+            )
+            .map_err(db)?;
+        }
+        collections.push(id);
     }
     let mut conversations = Vec::new();
     for conversation in &file.conversations {
