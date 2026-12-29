@@ -2217,6 +2217,7 @@ dependencies = [
  "lumen-llm",
  "lumen-models",
  "lumen-process",
+ "lumen-skills",
  "lumen-stats",
  "lumen-store",
  "lumen-verify",

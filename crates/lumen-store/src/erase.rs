@@ -113,7 +113,7 @@ impl Store {
     }
 }
 
-fn forget_quotes(
+pub(crate) fn forget_quotes(
     conn: &Connection,
     workspace: &str,
     documents: &[String],
@@ -194,7 +194,7 @@ fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holde
     })
 }
 
-fn ids(conn: &Connection, query: &str, given: impl Params) -> Result<Vec<String>> {
+pub(crate) fn ids(conn: &Connection, query: &str, given: impl Params) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(query).map_err(db)?;
     collect(stmt.query_map(given, |r| r.get(0)).map_err(db)?)
 }

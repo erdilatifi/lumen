@@ -41,6 +41,7 @@ export function reduce(state: AskState, event: QueryEvent): AskState {
   switch (event.type) {
     case "started":
     case "context":
+    case "memory":
     case "sections":
       return { ...state, events };
     case "retrieval":

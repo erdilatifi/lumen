@@ -269,10 +269,16 @@ impl Engine {
         };
         let total = loaded.total.max(1);
         let validity = loaded.validity;
+        let dated = loaded.dated;
         let mut docs = loaded.docs;
         let mut pending: Vec<Prepared> = Vec::new();
         let (mut pending_chunks, mut uncommitted, mut flushed, mut read) = (0, 0, 0, 0);
         for i in 0.. {
+            if self.store.collection_is_erased(&collection.id)? {
+                return Err(lumen_core::Error::Conflict(
+                    "the collection is being erased".into(),
+                ));
+            }
             let (next, rest) = tokio::task::spawn_blocking(move || (docs.next(), docs))
                 .await
                 .map_err(|e| lumen_core::Error::Io(std::io::Error::other(e)))?;
@@ -288,7 +294,11 @@ impl Engine {
             progress(i as f64 / total as f64, &doc.uri);
             read = i + 1;
             report.documents += 1;
-            let (document, change) = self.store.upsert_dated(&collection.id, &doc, &validity)?;
+            let (document, change) = self.store.upsert_dated(
+                &collection.id,
+                &doc,
+                dated.get(&doc.uri).unwrap_or(&validity),
+            )?;
             match change {
                 DocumentChange::Inserted => report.inserted += 1,
                 DocumentChange::Updated => report.updated += 1,
