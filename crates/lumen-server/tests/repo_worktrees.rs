@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
+
+use lumen_core::Error;
 
 use lumen_server::repo::worktree::{Cleanup, Unsaved, Worktree, Worktrees};
 
@@ -388,7 +391,7 @@ fn locks_left_by_a_crash_do_not_block_the_task() {
         "refs/heads/lumen/t.lock",
         "refs/lumen/base/t.lock",
     ] {
-        std::fs::write(store.join(name), "").unwrap();
+        age(&store.join(name));
     }
     assert_eq!(fixture.remove("t"), Cleanup::Removed);
     fixture.create("t");
@@ -516,4 +519,46 @@ fn a_locked_file_keeps_the_whole_worktree() {
     assert!(made.path.join(".gitignore").is_file());
     drop(held);
     assert_eq!(fixture.remove("t"), Cleanup::Removed);
+}
+
+fn age(lock: &Path) {
+    let file = std::fs::File::create(lock).unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    file.set_modified(old).unwrap();
+}
+
+#[test]
+fn a_fresh_lock_is_left_alone() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    for name in ["config.lock", "packed-refs.lock"] {
+        let lock = fixture.store(&made).join(name);
+        std::fs::write(&lock, "").unwrap();
+        for refused in [
+            fixture.worktrees.remove(&fixture.repo, "t").map(drop),
+            fixture.worktrees.create(&fixture.repo, "u").map(drop),
+        ] {
+            assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+        }
+        assert!(lock.is_file());
+        age(&lock);
+        fixture.create("u");
+        assert!(!lock.exists());
+        assert_eq!(fixture.remove("u"), Cleanup::Removed);
+    }
+}
+
+#[test]
+fn removing_one_task_keeps_the_commits_of_another_whose_folder_is_gone() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    fixture.create("u");
+    git(&made.path, &["switch", "--quiet", "--detach"]);
+    let lost = commit(&made.path, "detached\n");
+    std::fs::remove_dir_all(&made.path).unwrap();
+    assert_eq!(fixture.remove("u"), Cleanup::Removed);
+    assert_eq!(
+        fixture.remove("t"),
+        Cleanup::Kept(vec![Unsaved::Commits(vec![lost])])
+    );
 }

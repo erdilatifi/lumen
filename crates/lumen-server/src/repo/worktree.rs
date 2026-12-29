@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use lumen_core::{Error, Result};
 use lumen_process::environment;
@@ -22,6 +23,7 @@ const FILE_SETTINGS: &[&str] = &["core.autocrlf", "core.eol", "core.symlinks"];
 
 const MAKING: &str = "making";
 const REMOVING: &str = "removing";
+const LEFT_OVER_AFTER: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -185,6 +187,7 @@ impl Worktrees {
         ])?;
         place.in_store(&["config", "core.logAllRefUpdates", "true"])?;
         place.in_store(&["config", "core.longpaths", "true"])?;
+        place.in_store(&["config", "gc.worktreePruneExpire", "never"])?;
         for name in FILE_SETTINGS {
             let value = git(&place.user, &["config", "--default", "", "--get", name], "")?;
             if value.is_empty() {
@@ -235,7 +238,7 @@ impl Place {
             format!("{}.lock", self.branch_ref()),
             format!("{}.lock", self.base),
         ] {
-            remove_if_there(std::fs::remove_file(self.store.join(name)))?;
+            drop_left_over(&self.store.join(name))?;
         }
         Ok(())
     }
@@ -303,8 +306,9 @@ impl Place {
         if self.marked(REMOVING) {
             remove_if_there(std::fs::remove_dir_all(self.marker("aside")))?;
         }
-        let _ = self.in_store(&["worktree", "unlock", &self.path.to_string_lossy()]);
-        self.in_store(&["worktree", "prune", "--expire=now"])?;
+        remove_if_there(std::fs::remove_dir_all(
+            self.store.join("worktrees").join(&self.task),
+        ))?;
         if let Some(tip) = tip {
             self.in_store(&["update-ref", "-d", &self.branch_ref(), tip])?;
         }
@@ -401,6 +405,21 @@ impl Place {
         )
         .is_ok_and(|found| !found.is_empty())
     }
+}
+
+fn drop_left_over(lock: &Path) -> Result<()> {
+    let changed = match lock.metadata() {
+        Ok(found) => found.modified()?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if changed.elapsed().is_ok_and(|age| age >= LEFT_OVER_AFTER) {
+        return remove_if_there(std::fs::remove_file(lock));
+    }
+    Err(Error::Conflict(format!(
+        "{} is in use, try again",
+        lock.display()
+    )))
 }
 
 fn remove_if_there(removed: std::io::Result<()>) -> Result<()> {
