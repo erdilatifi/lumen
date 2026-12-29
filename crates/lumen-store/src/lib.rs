@@ -32,6 +32,7 @@ mod skill_approval;
 mod source;
 mod tool_server;
 mod upgrade;
+mod usage;
 mod vector;
 mod workspace;
 
@@ -104,6 +105,9 @@ pub use source::{
     SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
+pub use usage::{
+    Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, Started, UsageTotal,
+};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

@@ -64,6 +64,11 @@ export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: ()
 
 export const useFacts = () => useQuery({ queryKey: keys.facts, queryFn: () => backend().facts() });
 
+export function useRefreshFacts() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: keys.facts });
+}
+
 export const useProject = (id: string | undefined) =>
   useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });
 

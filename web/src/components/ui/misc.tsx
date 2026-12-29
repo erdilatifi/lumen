@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/text/errors";
 
 export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
@@ -94,10 +95,9 @@ export function SectionTitle({ children, actions }: { children: ReactNode; actio
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
-  const message = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="rounded-md border border-unsupported/40 bg-unsupported/10 px-3 py-2 text-sm text-unsupported">
-      {message}
+      {plainError(error)}
     </div>
   );
 }
