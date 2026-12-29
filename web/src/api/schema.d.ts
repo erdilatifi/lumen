@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/v1/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answer_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undo_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/answers/changed": {
         parameters: {
             query?: never;
@@ -79,6 +127,22 @@ export interface paths {
         put?: never;
         post: operations["export_everything"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/old-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_old_copies"];
         options?: never;
         head?: never;
         patch?: never;
@@ -228,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/erase-removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["erase_removed_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/gaps": {
         parameters: {
             query?: never;
@@ -286,6 +366,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_connections"];
+        put?: never;
+        post: operations["add_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_connection"];
+        options?: never;
+        head?: never;
+        patch: operations["change_connection"];
+        trace?: never;
+    };
+    "/v1/connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_connection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -868,6 +996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/export": {
         parameters: {
             query?: never;
@@ -895,6 +1039,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["unlink_hidden_collections"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1226,6 +1386,23 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term" | "off_topic" | "missing_slot";
+        ActionView: {
+            asked_by: string;
+            can_undo: boolean;
+            class: string;
+            /** Format: int64 */
+            created_at: number;
+            decided_by?: string | null;
+            /** Format: int64 */
+            ended_at?: number | null;
+            id: string;
+            note: string;
+            question?: components["schemas"]["QuestionView"] | null;
+            state: string;
+            target: string;
+            task_id: string;
+            tool: string;
+        };
         AddVersion: {
             after: string;
             content: string;
@@ -1241,6 +1418,11 @@ export interface components {
             suffix: string;
             text: string;
         };
+        AnswerAction: {
+            answer: components["schemas"]["AnswerChoice"];
+        };
+        /** @enum {string} */
+        AnswerBasis: "checked" | "mixed" | "model" | "not_found" | "incomplete";
         AnswerChanges: {
             answer_id: string;
             /** Format: int64 */
@@ -1252,16 +1434,24 @@ export interface components {
             sentences: components["schemas"]["SentenceState"][];
         };
         /** @enum {string} */
+        AnswerChoice: "no" | "once" | "for_task" | "for_project";
+        /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
         AnswerLineage: {
             answer_id: string;
             in_chat: boolean;
             sentences: components["schemas"]["SentenceLineage"][];
         };
+        /** @enum {string} */
+        AnswerMode: "auto" | "sources" | "chat";
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
+            conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            mode?: components["schemas"]["AnswerMode"] | null;
+            parent_id?: string | null;
             partial?: boolean | null;
+            project_id?: string | null;
             provider?: string | null;
             reader?: boolean | null;
             relevance?: boolean | null;
@@ -1270,6 +1460,11 @@ export interface components {
             staged?: boolean | null;
             stream?: boolean | null;
             verify?: boolean | null;
+        };
+        AnswerSection: {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            title?: string | null;
         };
         /** @enum {string} */
         AnswerStatus: "verified" | "provisional" | "abstained" | "failed";
@@ -1555,6 +1750,40 @@ export interface components {
             reading?: components["schemas"]["Reading"] | null;
             state: components["schemas"]["FolderState"];
         };
+        Connection: {
+            base_url?: string | null;
+            capabilities: Record<string, never>;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            label: string;
+            /** Format: int64 */
+            last_checked_at?: number | null;
+            method: components["schemas"]["ConnectionMethod"];
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
+        ConnectionChangeBody: {
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionMethod: "sign_in" | "api_key" | "local" | "external_program";
+        ConnectionRemoved: {
+            notice?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionStatus: "unchecked" | "working" | "failed";
+        ConnectionView: components["schemas"]["Connection"] & {
+            model?: string | null;
+            notice?: string | null;
+            problem?: string | null;
+        };
         Conversation: {
             /** Format: int64 */
             created_at: number;
@@ -1633,6 +1862,8 @@ export interface components {
             /** Format: float */
             threshold: number;
         };
+        /** @enum {string} */
+        DateKind: "dated" | "changed" | "added";
         DiskPart: {
             /** Format: int64 */
             bytes: number;
@@ -1676,6 +1907,13 @@ export interface components {
             document_id: string;
             /** Format: int32 */
             revision: number;
+        };
+        ErasedText: {
+            copies: string[];
+            documents: number;
+            finished: boolean;
+            kept: string[];
+            log_cleaned: boolean;
         };
         EscalationInfo: {
             backend: string;
@@ -1816,8 +2054,31 @@ export interface components {
             trace_id: string;
             verdict: string;
         };
+        FileDate: {
+            /** Format: int64 */
+            at: number;
+            kind: components["schemas"]["DateKind"];
+        };
+        FileDisagreement: {
+            first: components["schemas"]["FileStatement"];
+            second: components["schemas"]["FileStatement"];
+        };
+        FileOrigin: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            owner?: components["schemas"]["FileOwner"] | null;
+        };
+        /** @enum {string} */
+        FileOwner: "mine" | "others";
         /** @enum {string} */
         FileState: "partial" | "skipped" | "failed";
+        FileStatement: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            text: string;
+        };
         FolderBody: {
             collection: string;
             location: string;
@@ -2137,6 +2398,12 @@ export interface components {
         MessageRole: "user" | "assistant";
         /** @enum {string} */
         MessageStatus: "done" | "streaming" | "stopped" | "failed";
+        ModelOffer: {
+            local: boolean;
+            model: string;
+            name: string;
+            provider: string;
+        };
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -2145,6 +2412,16 @@ export interface components {
             labels: number;
             notice?: string | null;
             state: string;
+        };
+        NewConnectionBody: {
+            base_url?: string | null;
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+            provider: string;
+        };
+        OldCopies: {
+            removed: string[];
         };
         Options: {
             assurance?: string | null;
@@ -2231,6 +2508,23 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "output";
+        } | {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            /** @enum {string} */
+            type: "section";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "summary";
+        } | {
+            collections: string[];
+            /** @enum {string} */
+            type: "unsearched";
+        } | {
+            provenance: components["schemas"]["Provenance"];
+            /** @enum {string} */
+            type: "provenance";
         };
         Passage: {
             after: string;
@@ -2355,6 +2649,14 @@ export interface components {
             collections: components["schemas"]["ProjectCollection"][];
             hidden: number;
         };
+        ProjectConnection: {
+            id: string;
+            label: string;
+            local: boolean;
+            model: string;
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+        };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
         ProjectionDocument: {
@@ -2372,6 +2674,11 @@ export interface components {
             method: string;
             methods: string[];
         };
+        Provenance: {
+            disagreements?: components["schemas"]["FileDisagreement"][];
+            only_from_others?: string[];
+            origins?: components["schemas"]["FileOrigin"][];
+        };
         QualityInfo: {
             reader?: string | null;
             rerank: boolean;
@@ -2379,6 +2686,28 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            provenance?: components["schemas"]["Provenance"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+            unsearched?: string[];
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -2390,6 +2719,11 @@ export interface components {
             trace_id: string;
             /** @enum {string} */
             type: "retrieval";
+        } | {
+            message: string;
+            next?: components["schemas"]["ModelOffer"] | null;
+            /** @enum {string} */
+            type: "model_failed";
         } | {
             text: string;
             /** @enum {string} */
@@ -2442,6 +2776,14 @@ export interface components {
         };
         /** @enum {string} */
         QuestionClass: "factoid" | "procedural" | "comparison" | "multi_part" | "global" | "other";
+        QuestionView: {
+            after?: string | null;
+            answers: components["schemas"]["AnswerChoice"][];
+            before?: string | null;
+            content: components["schemas"]["Shown"];
+            expired: boolean;
+            reason: components["schemas"]["WhyAsked"];
+        };
         ReaderOutcome: {
             in_answer: boolean;
             /** Format: float */
@@ -2786,6 +3128,8 @@ export interface components {
             results: components["schemas"]["Found"][];
             words_only: string[];
         };
+        /** @enum {string} */
+        SectionLabel: "checked" | "unchecked";
         SentenceLineage: {
             places: components["schemas"]["LinkedPlace"][];
             reason?: components["schemas"]["StateReason"] | null;
@@ -2867,6 +3211,16 @@ export interface components {
         };
         /** @enum {string} */
         ShareState: "not_shared" | "shared" | "stale";
+        Shown: {
+            /** @enum {string} */
+            kind: "text";
+            text: string;
+        } | {
+            /** @enum {string} */
+            kind: "bytes";
+            sha256: string;
+            size: number;
+        };
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -3044,6 +3398,20 @@ export interface components {
             /** Format: double */
             total_ms: number;
         };
+        UndoAction: {
+            seen?: string | null;
+        };
+        UndoOutcome: {
+            action: components["schemas"]["ActionView"];
+            /** @enum {string} */
+            outcome: "ended";
+        } | {
+            now?: components["schemas"]["Shown"] | null;
+            /** @enum {string} */
+            outcome: "changed_since";
+            saved?: components["schemas"]["Shown"] | null;
+            state: string;
+        };
         UpdateConversation: {
             status?: components["schemas"]["ConversationStatus"] | null;
             title?: string | null;
@@ -3124,6 +3492,8 @@ export interface components {
             source?: string | null;
             text: string;
         };
+        /** @enum {string} */
+        WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class";
     };
     responses: never;
     parameters: never;
@@ -3133,6 +3503,160 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_actions: {
+        parameters: {
+            query?: {
+                /** @description every project this caller may use when left out */
+                project_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every open question this caller may see, then the newest other actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionView"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answer_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerAction"];
+            };
+        };
+        responses: {
+            /** @description the answer was taken */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the question expired or does not offer this answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no open question this caller may answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoAction"];
+            };
+        };
+        responses: {
+            /** @description the undo ran, or the file changed since and was left alone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoOutcome"];
+                };
+            };
+            /** @description there is nothing to undo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no change this caller may undo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     changed: {
         parameters: {
             query?: {
@@ -3267,6 +3791,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Exported"];
+                };
+            };
+        };
+    };
+    delete_old_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the copies of all data made before an upgrade or a restore are deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldCopies"];
                 };
             };
         };
@@ -3628,6 +4172,46 @@ export interface operations {
             };
         };
     };
+    erase_removed_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedText"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no collection this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     gaps: {
         parameters: {
             query?: never;
@@ -3716,6 +4300,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"][];
+                };
+            };
+        };
+    };
+    add_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnectionBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionRemoved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionChangeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -5640,6 +6389,37 @@ export interface operations {
             };
         };
     };
+    project_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     export_project: {
         parameters: {
             query?: never;
@@ -5717,6 +6497,35 @@ export interface operations {
                 };
             };
             /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    project_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOffer"][];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

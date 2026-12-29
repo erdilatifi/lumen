@@ -1,12 +1,12 @@
 use lumen_core::Result;
 use lumen_core::fold::composed;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::conversation::{Part, PartContent};
 use crate::meta::{Store, collect, db};
 use crate::output::OutputKind;
+use crate::search_index::conversation_text;
 
 const TITLE_WEIGHT: f32 = 4.0;
 const MAX_WORDS: usize = 32;
@@ -48,60 +48,6 @@ fn match_words(query: &str) -> Option<String> {
     (!wanted.is_empty()).then(|| wanted.join(" "))
 }
 
-fn spoken(message: &str, parts: &str) -> String {
-    let Ok(parts) = serde_json::from_str::<Vec<Part>>(parts) else {
-        tracing::warn!(message, "a damaged message is left out of the search");
-        return String::new();
-    };
-    parts
-        .into_iter()
-        .filter_map(|part| match part {
-            Part::Known(PartContent::Text { text }) => Some(text),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn best(rows: Vec<Found>, query: &str, limit: usize) -> Result<Vec<Found>> {
-    let Some(wanted) = match_words(query) else {
-        return Ok(Vec::new());
-    };
-    let mut index = Connection::open_in_memory().map_err(db)?;
-    index
-        .execute_batch(
-            "CREATE VIRTUAL TABLE found USING fts5(title, text, tokenize = 'unicode61 remove_diacritics 2')",
-        )
-        .map_err(db)?;
-    let tx = index.transaction().map_err(db)?;
-    {
-        let mut insert = tx
-            .prepare("INSERT INTO found (rowid, title, text) VALUES (?1, ?2, ?3)")
-            .map_err(db)?;
-        for (at, row) in rows.iter().enumerate() {
-            insert
-                .execute(params![at as i64, row.title, row.text])
-                .map_err(db)?;
-        }
-    }
-    let order: Vec<i64> = {
-        let mut ranked = tx
-            .prepare(
-                "SELECT rowid FROM found WHERE found MATCH ?1 ORDER BY bm25(found, ?2, 1.0), rowid LIMIT ?3",
-            )
-            .map_err(db)?;
-        collect(
-            ranked
-                .query_map(params![wanted, TITLE_WEIGHT, limit as i64], |r| r.get(0))
-                .map_err(db)?,
-        )?
-    };
-    Ok(order
-        .into_iter()
-        .map(|at| rows[at as usize].clone())
-        .collect())
-}
-
 impl Store {
     pub fn searchable_collections(
         &self,
@@ -138,47 +84,52 @@ impl Store {
         query: &str,
         limit: usize,
     ) -> Result<Vec<Found>> {
-        let mut rows: Vec<Found> = Vec::new();
-        {
-            let conn = self.read();
-            let mut stmt = conn
-                .prepare(
-                    "SELECT c.id, c.project_id, p.name, c.title, c.updated_at, m.id, m.parts
-                     FROM conversations c JOIN projects p ON p.id = c.project_id
-                     LEFT JOIN messages m ON m.conversation_id = c.id
-                     WHERE c.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL
-                     AND c.status = 'active' AND p.status = 'active' AND (?2 IS NULL OR c.project_id = ?2)
-                     AND (?3 IS NULL OR (c.created_by = ?3 AND p.created_by = ?3))
-                     ORDER BY c.updated_at DESC, c.id, m.rowid",
-                )
-                .map_err(db)?;
-            let mut found = stmt
-                .query(params![workspace, project, created_by])
-                .map_err(db)?;
-            while let Some(r) = found.next().map_err(db)? {
-                let id: String = r.get(0).map_err(db)?;
-                let said = match r.get::<_, Option<String>>(5).map_err(db)? {
-                    Some(message) => spoken(&message, &r.get::<_, String>(6).map_err(db)?),
-                    None => String::new(),
-                };
-                match rows.last_mut().filter(|last| last.id == id) {
-                    Some(last) => {
-                        last.text.push('\n');
-                        last.text.push_str(&said);
-                    }
-                    None => rows.push(Found {
-                        id,
-                        project_id: r.get(1).map_err(db)?,
-                        project_name: r.get(2).map_err(db)?,
-                        title: r.get(3).map_err(db)?,
-                        updated_at: r.get(4).map_err(db)?,
-                        text: said,
+        let Some(wanted) = match_words(query) else {
+            return Ok(Vec::new());
+        };
+        self.index_for_search(workspace)?;
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT c.id, c.project_id, p.name, c.title, c.updated_at
+                 FROM search_words w CROSS JOIN search_entries e ON e.number = w.rowid
+                 CROSS JOIN conversations c ON c.id = e.item_id
+                 CROSS JOIN projects p ON p.id = c.project_id
+                 WHERE search_words MATCH ?4 AND e.kind = 'conversation'
+                 AND c.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL
+                 AND c.status = 'active' AND p.status = 'active' AND (?2 IS NULL OR c.project_id = ?2)
+                 AND (?3 IS NULL OR (c.created_by = ?3 AND p.created_by = ?3))
+                 ORDER BY bm25(search_words, ?5, 1.0), c.updated_at DESC, c.id LIMIT ?6",
+            )
+            .map_err(db)?;
+        let mut found = collect(
+            stmt.query_map(
+                params![
+                    workspace,
+                    project,
+                    created_by,
+                    wanted,
+                    TITLE_WEIGHT,
+                    limit as i64
+                ],
+                |r| {
+                    Ok(Found {
+                        id: r.get(0)?,
+                        project_id: r.get(1)?,
+                        project_name: r.get(2)?,
+                        title: r.get(3)?,
+                        updated_at: r.get(4)?,
+                        text: String::new(),
                         kind: None,
-                    }),
-                }
-            }
+                    })
+                },
+            )
+            .map_err(db)?,
+        )?;
+        for one in &mut found {
+            one.text = conversation_text(&conn, workspace, &one.id)?;
         }
-        best(rows, query, limit)
+        Ok(found)
     }
 
     pub fn search_outputs(
@@ -189,21 +140,36 @@ impl Store {
         query: &str,
         limit: usize,
     ) -> Result<Vec<Found>> {
-        let rows = {
-            let conn = self.read();
-            let mut stmt = conn
-                .prepare(
-                    "SELECT o.id, o.project_id, p.name, o.title, o.updated_at, v.content, o.kind
-                     FROM outputs o JOIN projects p ON p.id = o.project_id
-                     JOIN output_versions v ON v.id = o.current_version_id
-                     WHERE o.workspace_id = ?1 AND o.deleted_at IS NULL AND p.deleted_at IS NULL
-                     AND p.status = 'active' AND (?2 IS NULL OR o.project_id = ?2)
-                     AND (?3 IS NULL OR (o.created_by = ?3 AND p.created_by = ?3))
-                     ORDER BY o.updated_at DESC, o.id",
-                )
-                .map_err(db)?;
-            collect(
-                stmt.query_map(params![workspace, project, created_by], |r| {
+        let Some(wanted) = match_words(query) else {
+            return Ok(Vec::new());
+        };
+        self.index_for_search(workspace)?;
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT o.id, o.project_id, p.name, o.title, o.updated_at, v.content, o.kind
+                 FROM search_words w CROSS JOIN search_entries e ON e.number = w.rowid
+                 CROSS JOIN outputs o ON o.id = e.item_id
+                 CROSS JOIN projects p ON p.id = o.project_id
+                 CROSS JOIN output_versions v ON v.id = o.current_version_id
+                 WHERE search_words MATCH ?4 AND e.kind = 'output'
+                 AND o.workspace_id = ?1 AND o.deleted_at IS NULL AND p.deleted_at IS NULL
+                 AND p.status = 'active' AND (?2 IS NULL OR o.project_id = ?2)
+                 AND (?3 IS NULL OR (o.created_by = ?3 AND p.created_by = ?3))
+                 ORDER BY bm25(search_words, ?5, 1.0), o.updated_at DESC, o.id LIMIT ?6",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(
+                params![
+                    workspace,
+                    project,
+                    created_by,
+                    wanted,
+                    TITLE_WEIGHT,
+                    limit as i64
+                ],
+                |r| {
                     Ok(Found {
                         id: r.get(0)?,
                         project_id: r.get(1)?,
@@ -213,11 +179,10 @@ impl Store {
                         text: r.get(5)?,
                         kind: Some(OutputKind::parse(&r.get::<_, String>(6)?)?),
                     })
-                })
-                .map_err(db)?,
-            )?
-        };
-        best(rows, query, limit)
+                },
+            )
+            .map_err(db)?,
+        )
     }
 }
 
@@ -226,28 +191,12 @@ mod tests {
     use super::*;
     use crate::{
         ConversationChange, ConversationStatus, LOCAL_WORKSPACE as HERE, MessageRole, NewMessage,
-        NewOutput, NewProject, NewVersion, ProjectChange, ProjectStatus,
+        NewOutput, NewProject, NewVersion, Part, ProjectChange, ProjectStatus,
     };
-
-    fn found(id: &str, title: &str, text: &str) -> Found {
-        Found {
-            id: id.into(),
-            project_id: "p".into(),
-            project_name: "P".into(),
-            title: title.into(),
-            text: text.into(),
-            updated_at: 0,
-            kind: None,
-        }
-    }
-
-    fn ids(found: &[Found]) -> Vec<&str> {
-        found.iter().map(|f| f.id.as_str()).collect()
-    }
 
     #[test]
     fn the_bundled_sqlite_has_fts5() {
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE VIRTUAL TABLE t USING fts5(x); INSERT INTO t VALUES ('beans')")
             .unwrap();
         let n: i64 = conn
@@ -260,24 +209,23 @@ mod tests {
 
     #[test]
     fn every_word_must_match_and_a_title_counts_more() {
-        let rows = || {
-            vec![
-                found("text", "Garden", "The café sells beans to the shed."),
-                found("title", "Beans", "Nothing else here at all."),
-                found("other", "Shed", "Paint it."),
-            ]
-        };
-        let search = |q: &str| best(rows(), q, 10).unwrap();
-        assert_eq!(ids(&search("beans")), ["title", "text"]);
-        assert_eq!(ids(&search("BEANS shed")), ["text"]);
-        assert_eq!(ids(&search("CAFE be")), ["text"]);
-        assert_eq!(ids(&best(rows(), "beans", 1).unwrap()), ["title"]);
-        assert!(search("  -- ").is_empty());
+        let r = rig();
+        r.store.delete_conversation(HERE, &r.conversation).unwrap();
+        let text = r.talk("Garden", "The caf\u{e9} sells beans to the shed.");
+        let title = r.talk("Beans", "Nothing else here at all.");
+        r.talk("Shed", "Paint it.");
+        assert_eq!(r.chats(None, None, "beans"), [title.as_str(), &text]);
+        assert_eq!(r.chats(None, None, "BEANS shed"), [text.as_str()]);
+        assert_eq!(r.chats(None, None, "CAFE be"), [text.as_str()]);
+        assert!(r.chats(None, None, "  -- ").is_empty());
+        let one = r.store.search_conversations(HERE, None, None, "beans", 1);
+        assert_eq!(one.unwrap()[0].id, title);
     }
 
     #[test]
     fn the_signs_of_the_search_language_are_only_text() {
-        let rows = vec![found("a", "Notes", "NEAR the text: OR not")];
+        let r = rig();
+        let made = r.talk("Notes", "NEAR the text: OR not");
         for query in [
             "\"",
             "text OR nothing",
@@ -287,14 +235,11 @@ mod tests {
             "^x",
             "' ; DROP",
         ] {
-            best(rows.clone(), query, 10).unwrap();
+            r.chats(None, None, query);
+            r.results(None, None, query);
         }
-        assert!(
-            best(rows.clone(), "text OR missing", 10)
-                .unwrap()
-                .is_empty()
-        );
-        assert_eq!(ids(&best(rows, "text OR", 10).unwrap()), ["a"]);
+        assert!(r.chats(None, None, "text OR missing").is_empty());
+        assert_eq!(r.chats(None, None, "text OR"), [made]);
     }
 
     #[test]
@@ -316,8 +261,9 @@ mod tests {
             ("re\u{301}sume\u{301}s", "r\u{e9}sum\u{e9}s"),
             ("re\u{301}sume\u{301}s", "re\u{301}sume\u{301}s"),
         ] {
-            let rows = vec![found("a", "Notes", written)];
-            assert_eq!(ids(&best(rows, asked, 10).unwrap()), ["a"], "{asked}");
+            let r = rig();
+            let made = r.talk("Notes", written);
+            assert_eq!(r.chats(None, None, asked), [made], "{asked}");
         }
     }
 
@@ -395,6 +341,27 @@ mod tests {
     }
 
     impl Rig {
+        fn talk(&self, title: &str, text: &str) -> String {
+            let made = self
+                .store
+                .create_conversation(HERE, &self.project, title, "owner")
+                .unwrap()
+                .id;
+            self.say(&made, text);
+            made
+        }
+
+        fn say(&self, conversation: &str, text: &str) -> String {
+            let message = NewMessage {
+                parts: vec![Part::text(text)],
+                ..NewMessage::default()
+            };
+            self.store
+                .add_message(HERE, conversation, &message, "owner")
+                .unwrap()
+                .id
+        }
+
         fn chats(&self, project: Option<&str>, by: Option<&str>, query: &str) -> Vec<String> {
             let all = self
                 .store

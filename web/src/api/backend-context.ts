@@ -11,6 +11,7 @@ export interface EarlierVersion {
 declare global {
   interface Window {
     lumenStartSecret?: Promise<string>;
+    lumenChooseFolder?: () => Promise<string | null>;
     lumenEarlierVersion?: EarlierVersion;
   }
 }
