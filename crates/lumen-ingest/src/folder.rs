@@ -358,7 +358,7 @@ fn scan(root: &Path, mut met: Option<&mut HashSet<PathBuf>>) -> std::io::Result<
         }
         let reason = if kind.is_symlink() {
             match entry.path().canonicalize() {
-                Ok(target) if target.starts_with(&root) => continue,
+                Ok(target) if target.starts_with(root) => continue,
                 _ => LINK.into(),
             }
         } else if !kind.is_file() {
