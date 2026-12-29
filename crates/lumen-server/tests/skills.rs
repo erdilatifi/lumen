@@ -37,7 +37,7 @@ fn engine(dir: &Path) -> Arc<Engine> {
         providers: Vec::new(),
         vector_backend: "flat".into(),
         qdrant_url: None,
-        require_auth: true,
+        require_auth: false,
         rate_per_minute: 60_000,
         latency_budget_ms: 20_000,
         no_llm: true,
