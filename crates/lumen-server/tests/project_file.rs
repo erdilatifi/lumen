@@ -304,3 +304,29 @@ async fn an_import_that_stopped_before_indexing_is_indexed_at_the_next_start() {
         Some(UNTIL)
     );
 }
+
+#[tokio::test]
+async fn an_import_whose_indexing_cannot_start_still_answers_with_the_project() {
+    let (here, there) = (data_dir(), data_dir());
+    let (source, target) = (engine(here.path(), false), engine(there.path(), false));
+    let project = project_with_a_document(&source).await;
+    let export = format!("/v1/projects/{project}/export");
+    let file = ok(&source, "GET", &export, Value::Null).await;
+    rusqlite::Connection::open(there.path().join("lumen.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER no_jobs BEFORE INSERT ON jobs
+             BEGIN SELECT RAISE(FAIL, 'disk full'); END",
+        )
+        .unwrap();
+    let before = target.store.projects(LOCAL_WORKSPACE).unwrap().len();
+
+    let imported = ok(&target, "POST", "/v1/projects/import", file).await;
+
+    assert!(imported["jobs"].as_array().unwrap().is_empty());
+    assert_eq!(
+        target.store.projects(LOCAL_WORKSPACE).unwrap().len(),
+        before + 1
+    );
+    assert_eq!(target.store.unindexed_imports().unwrap().len(), 1);
+}
