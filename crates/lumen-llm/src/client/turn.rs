@@ -40,7 +40,7 @@ impl LlmClient {
             .await?;
         let model = request.model.as_ref().unwrap_or(&p.config.model);
         let kind = p.config.kind;
-        let body = kind.turn_body(model, &request, tools)?;
+        let body = p.config.fitted(kind.turn_body(model, &request, tools)?);
         let (lines, tally) = self.open(&p, &p.http, model, &request, body).await?;
         Ok(TurnGeneration {
             events: events(kind, p.config.name.clone(), p.api_key.clone(), lines, tally),

@@ -1,5 +1,6 @@
 use crate::decode::count_line;
 use crate::meter::{Call, Meter, Tally, input_estimate};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -48,6 +49,10 @@ pub struct ProviderConfig {
     pub api_version: Option<String>,
     #[serde(default)]
     pub named_only: bool,
+    #[serde(default)]
+    pub openai_effort: BTreeMap<String, String>,
+    #[serde(default)]
+    pub openai_address: Option<String>,
 }
 
 impl ProviderConfig {
@@ -63,6 +68,8 @@ impl ProviderConfig {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: BTreeMap::new(),
+            openai_address: None,
         }
     }
 
@@ -761,7 +768,13 @@ impl LlmClient {
         }
         let kind = p.config.kind;
         let (mut lines, mut tally) = self
-            .open(p, http, model, request, kind.body(model, request))
+            .open(
+                p,
+                http,
+                model,
+                request,
+                p.config.fitted(kind.body(model, request)),
+            )
             .await?;
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
@@ -1044,6 +1057,8 @@ pub(super) mod tests {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: BTreeMap::new(),
+            openai_address: None,
         }
     }
 
