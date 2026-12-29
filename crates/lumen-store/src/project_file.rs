@@ -340,6 +340,7 @@ fn fill_project(
             made_by: MadeBy::Model,
             message_id: None,
             after: None,
+            ..NewVersion::default()
         });
         let new = NewOutput {
             project_id: project.to_owned(),
