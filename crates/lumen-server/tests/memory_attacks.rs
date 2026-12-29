@@ -125,7 +125,7 @@ fn guarded(dir: &Path) -> (Arc<Engine>, String, Value) {
     let key = lumen_server::api::guard::generate_key();
     let hash = lumen_server::api::guard::hash_key(&key);
     e.store
-        .insert_api_key("agent", &key[..12], &hash, &[], Some(Role::Viewer))
+        .insert_api_key("agent", &key[..12], &hash, &[], Some(Role::Reader))
         .unwrap();
     let before = permissions(&e);
     (e, hr.id, before)

@@ -613,7 +613,7 @@ async fn a_fact_is_verified_only_by_an_editor_who_may_read_the_document() {
         missing.to_string()
     );
 
-    let reader = key(&e, "reader", &["*"], Role::Viewer);
+    let reader = key(&e, "reader", &["*"], Role::Reader);
     let (status, _) = call(&e, Some(&reader), "POST", &verify, Some(place)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let history = format!("/v1/facts/{id}/history");
