@@ -7,6 +7,7 @@ import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
+import { ResultsList } from "@/components/output/list";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -287,6 +288,7 @@ function ProjectPage({ id }: { id: string }) {
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
               <ProjectConversations project={project} />
+              <ResultsList project={project.id} readOnly={project.status === "archived"} />
               <ArchiveProject project={project} />
             </div>
           </div>

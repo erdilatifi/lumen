@@ -60,6 +60,13 @@ import type {
   UpdateConversation,
   UpdateProject,
   ActionView,
+  AddVersion,
+  Comparison,
+  CreateOutput,
+  Output,
+  OutputText,
+  OutputVersion,
+  Preview,
   AnswerChanges,
   AnswerChoice,
   UndoOutcome,
@@ -180,6 +187,16 @@ export interface Backend {
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
   shareWithdraw(claimId: string): Promise<void>;
+  outputs(projectId?: string): Promise<Output[]>;
+  output(id: string, version?: string): Promise<OutputText>;
+  outputVersions(id: string): Promise<OutputVersion[]>;
+  createOutput(body: CreateOutput): Promise<OutputText>;
+  addOutputVersion(id: string, body: AddVersion): Promise<OutputText>;
+  previewOutput(id: string, messageId: string): Promise<Preview>;
+  restoreOutput(id: string, version: string): Promise<OutputText>;
+  compareOutput(id: string, from: string, to: string): Promise<Comparison>;
+  deleteOutput(id: string): Promise<void>;
+  exportOutput(id: string, format: "markdown" | "word" | "csv", version?: string): Promise<Blob>;
   conversations(filter: ConversationFilter): Promise<Conversation[]>;
   conversation(id: string): Promise<Conversation>;
   createConversation(title: string, projectId?: string): Promise<Conversation>;
@@ -393,6 +410,21 @@ export class LiveBackend implements Backend {
   shareWithdraw = async (claimId: string) => {
     await this.request<undefined>("DELETE", `/v1/claims/${claimId}/consent`);
   };
+  outputs = (project_id?: string) => this.request<Output[]>("GET", `/v1/outputs${qs({ project_id })}`);
+  output = (id: string, version?: string) =>
+    this.request<OutputText>("GET", `/v1/outputs/${encodeURIComponent(id)}${version ? `/versions/${encodeURIComponent(version)}` : ""}`);
+  outputVersions = (id: string) => this.request<OutputVersion[]>("GET", `/v1/outputs/${encodeURIComponent(id)}/versions`);
+  createOutput = (body: CreateOutput) => this.request<OutputText>("POST", "/v1/outputs", body);
+  addOutputVersion = (id: string, body: AddVersion) => this.request<OutputText>("POST", `/v1/outputs/${encodeURIComponent(id)}/versions`, body);
+  previewOutput = (id: string, message_id: string) => this.request<Preview>("POST", `/v1/outputs/${encodeURIComponent(id)}/preview`, { message_id });
+  restoreOutput = (id: string, version: string) =>
+    this.request<OutputText>("POST", `/v1/outputs/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/restore`);
+  compareOutput = (id: string, from: string, to: string) => this.request<Comparison>("GET", `/v1/outputs/${encodeURIComponent(id)}/compare${qs({ from, to })}`);
+  deleteOutput = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/outputs/${encodeURIComponent(id)}`);
+  };
+  exportOutput = async (id: string, format: "markdown" | "word" | "csv", version?: string) =>
+    (await this.send("GET", `/v1/outputs/${encodeURIComponent(id)}/export${qs({ format, version })}`)).blob();
   conversations = (filter: ConversationFilter) =>
     this.request<Conversation[]>("GET", `/v1/conversations${qs({ ...filter, limit: 200 })}`);
   conversation = (id: string) => this.request<Conversation>("GET", `/v1/conversations/${id}`);
@@ -765,6 +797,32 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   shareWithdraw = async () => {
+    throw new ReadOnlyError();
+  };
+  outputs = async () => [] as Output[];
+  output = async (): Promise<OutputText> => {
+    throw new ReadOnlyError();
+  };
+  outputVersions = async () => [] as OutputVersion[];
+  createOutput = async (): Promise<OutputText> => {
+    throw new ReadOnlyError();
+  };
+  addOutputVersion = async (): Promise<OutputText> => {
+    throw new ReadOnlyError();
+  };
+  previewOutput = async (): Promise<Preview> => {
+    throw new ReadOnlyError();
+  };
+  restoreOutput = async (): Promise<OutputText> => {
+    throw new ReadOnlyError();
+  };
+  compareOutput = async (): Promise<Comparison> => {
+    throw new ReadOnlyError();
+  };
+  deleteOutput = async () => {
+    throw new ReadOnlyError();
+  };
+  exportOutput = async (): Promise<Blob> => {
     throw new ReadOnlyError();
   };
   conversations = async () => [] as Conversation[];

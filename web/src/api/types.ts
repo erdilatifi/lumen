@@ -149,3 +149,14 @@ export interface ExperimentDetail {
   experiment: Experiment;
   results: RunResult[];
 }
+
+export type Output = Schemas["Output"];
+export type OutputKind = Schemas["OutputKind"];
+export type OutputText = Schemas["OutputText"];
+export type OutputVersion = Schemas["OutputVersion"];
+export type OutputSource = Schemas["OutputSource"];
+export type Comparison = Schemas["Comparison"];
+export type ComparedLine = Schemas["ComparedLine"];
+export type CreateOutput = Schemas["CreateOutput"];
+export type AddVersion = Schemas["AddVersion"];
+export type Preview = Schemas["Preview"];
