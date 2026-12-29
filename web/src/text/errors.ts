@@ -1,10 +1,9 @@
-import { ApiError } from "@/api/backend";
+import { ApiError, Unreachable } from "@/api/backend";
 
 export const PROBLEMS: Record<string, string> = {
   "/problems/no-model-connected": "No AI model is set up yet. Start one on this computer, or set up an online AI service, then try again.",
 };
 
-const UNREACHABLE = "Lumen is not answering. Check that it is still running, then try again.";
 const INSIDE = "Something went wrong inside Lumen. Try again.";
 
 const BY_STATUS: Record<number, string> = {
@@ -31,7 +30,8 @@ function said({ status, problem }: ApiError): string {
 }
 
 export function plainError(error: unknown): string {
-  if (error instanceof TypeError) return UNREACHABLE;
+  if (error instanceof Unreachable) return error.message;
+  if (error instanceof TypeError) return INSIDE;
   if (error instanceof ApiError) return PROBLEMS[error.problem.type ?? ""] ?? said(error);
   return (error instanceof Error ? error.message : String(error)) || INSIDE;
 }

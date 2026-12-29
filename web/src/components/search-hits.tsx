@@ -46,7 +46,8 @@ export function SearchHits({ typed, project, onOpen }: { typed: string; project:
   const { data, error } = useSearchResults(query === settled ? query : "", project);
   if (!query) return null;
   const count = data ? data.files.length + data.conversations.length + data.results.length : 0;
-  const status = error ? `The search did not work. ${plainError(error)}` : !data ? "Searching…" : count ? `${count} found` : "Nothing found in your files, conversations and results.";
+  const why = error ? plainError(error) : "";
+  const status = error ? `The search did not work. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : !data ? "Searching…" : count ? `${count} found` : "Nothing found in your files, conversations and results.";
   const inProject = (found: Found) => () => onOpen(() => void navigate({ to: "/projects/$id", params: { id: found.project_id } }));
   return (
     <>

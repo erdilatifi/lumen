@@ -22,6 +22,17 @@ describe("TraceBody", () => {
     expect(screen.getByText("Sentences checked")).toBeInTheDocument();
   });
 
+  it("counts the sentences that are backed and still hold", () => {
+    useApp.setState({ developerTools: false });
+    const base = recorded as unknown as TraceRecord;
+    const claims = (["supported", "partial", "unsupported"] as const).map((verdict, i) => ({ ...base.claims[0]!, sentence_index: i, verdict }));
+    const { unmount } = render(<TraceBody trace={{ ...base, claims }} />);
+    expect(screen.getByText("1 of 3 sentences")).toBeInTheDocument();
+    unmount();
+    render(<TraceBody trace={{ ...base, claims }} standing={new Map([[0, "dirty"]])} />);
+    expect(screen.getByText("0 of 3 sentences")).toBeInTheDocument();
+  });
+
   it("names the tokens a claim could not find in its evidence", () => {
     const trace = recorded as unknown as TraceRecord;
     const claims = trace.claims.map((c, i) => (i === 0 ? { ...c, unmatched: ["u64", "Rayon"] } : c));

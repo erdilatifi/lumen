@@ -1,17 +1,34 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { ApiError } from "@/api/backend";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, LiveBackend } from "@/api/backend";
 import { ErrorNote } from "@/components/ui/misc";
 import { plainError } from "@/text/errors";
 
 const answered = (status: number, detail?: string, type?: string) => new ApiError(status, { status, detail, type, title: "Title" });
 
 describe("errors in plain words", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
-  it("says what to do when a request never reached Lumen", () => {
-    render(<ErrorNote error={new TypeError("Failed to fetch")} />);
+  const failing = (reason: unknown) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(reason)));
+    return new LiveBackend().collections().catch((error: unknown) => error);
+  };
+
+  it("says what to do when a request never reached Lumen", async () => {
+    render(<ErrorNote error={await failing(new TypeError("Failed to fetch"))} />);
     expect(screen.getByRole("alert").textContent).toBe("Lumen is not answering. Check that it is still running, then try again.");
+  });
+
+  it("does not blame a silent server for a fault of the page", () => {
+    expect(plainError(new TypeError("Cannot read properties of undefined"))).toBe("Something went wrong inside Lumen. Try again.");
+  });
+
+  it("leaves a request that was stopped as it is", async () => {
+    const stopped = new DOMException("stopped", "AbortError");
+    expect(await failing(stopped)).toBe(stopped);
   });
 
   it("does not take a server message about a failed page for a silent server", () => {

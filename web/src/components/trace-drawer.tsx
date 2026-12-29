@@ -25,6 +25,12 @@ function Chance({ calibrated }: { calibrated: Calibrated }) {
   return null;
 }
 
+function backed(trace: TraceRecord, standing: Standing | undefined) {
+  if (!trace.claims.length) return "–";
+  const holding = trace.claims.filter((c) => c.verdict === "supported" && !isShaken(stateIn(standing, c.sentence_index)));
+  return `${holding.length} of ${trace.claims.length} sentences`;
+}
+
 export function TraceBody({
   trace,
   judge = false,
@@ -42,7 +48,8 @@ export function TraceBody({
     <div className="space-y-8 p-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {developerTools && <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />}
-        <Stat label="Backed by sources" value={percent(trace.coverage)} />
+        <Stat label="Backed by sources" value={backed(trace, standing)} />
+        {developerTools && <Stat label="Evidence coverage" value={percent(trace.coverage)} />}
         {developerTools && <Stat label="Top score" value={formatScore(trace.top_score)} />}
         <Stat label="Time taken" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
       </div>
