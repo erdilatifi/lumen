@@ -346,6 +346,12 @@ mod tests {
     }
 
     #[test]
+    fn the_migrations_are_numbered_without_a_gap() {
+        let numbers: Vec<i64> = MIGRATIONS.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, (2..=LATEST).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn an_older_database_is_copied_before_it_is_changed() {
         let dir = tempfile::tempdir().unwrap();
         let path = older_database(dir.path(), 21);
