@@ -416,7 +416,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meta::MIGRATIONS;
     use crate::{
         DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE, NewProject, ProjectChange, ProjectStatus,
     };
@@ -757,11 +756,11 @@ mod tests {
             )
             .unwrap();
         drop(s);
-        let before = MIGRATIONS[MIGRATIONS.len() - 2].0;
+        let before = 31;
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute_batch(&format!(
-                "DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
+                "DROP TABLE repository_commands; DROP TABLE repositories; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
                  DROP TABLE tool_servers; PRAGMA user_version = {before};"
             ))
             .unwrap();
