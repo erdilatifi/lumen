@@ -12,6 +12,7 @@ on:
       - desktop/journey_*.py
       - desktop/update_server.py
       - .github/workflows/desktop-journey.yml
+      - .github/workflows/desktop-journey-system.yml
 
 permissions:
   contents: read
@@ -19,11 +20,6 @@ permissions:
 concurrency:
   group: desktop-journey-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
-  TAURI_CLI: "@tauri-apps/cli@2.13.1"
-  SEED: journey-${{ github.run_id }}
 
 jobs:
   versions:
@@ -57,180 +53,41 @@ jobs:
           done < <(git tag --list --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
           printf '%s\n' "candidate=$candidate" "new=$new" "previous=$previous" "old=$old" | tee -a "$GITHUB_OUTPUT"
 
-  build:
+  windows:
     needs: versions
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
-        side: [old, new]
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            exe: .exe
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            exe: ""
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            exe: ""
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      VERSION: ${{ matrix.side == 'old' && needs.versions.outputs.old || needs.versions.outputs.new }}
-      LUMEN_UPDATE_URL: http://127.0.0.1:17843/latest.json
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.versions.outputs.candidate }}
-          sparse-checkout: desktop
-      - name: The public key of this run
-        if: runner.os != 'macOS'
-        run: |
-          key="$(python desktop/update_server.py "$SEED")"
-          echo "LUMEN_UPDATE_KEY=$key" >> "$GITHUB_ENV"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ matrix.side == 'old' && needs.versions.outputs.previous || needs.versions.outputs.candidate }}
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
-        with:
-          version: 9.15.9
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with:
-          save-if: false
-          workspaces: |
-            .
-            desktop
-      - name: Window libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libfuse2t64 patchelf
-      - name: The version of this side
-        run: |
-          python - "$VERSION" <<'PYTHON'
-          import pathlib, re, sys
-          path = pathlib.Path("Cargo.toml")
-          text = path.read_text(encoding="utf-8")
-          path.write_text(re.sub(r'(?m)^version = ".*"', f'version = "{sys.argv[1]}"', text, count=1), encoding="utf-8")
-          PYTHON
-          cargo update --workspace
-          git diff --stat
-      - name: Web app
-        working-directory: web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-          rm -rf dist/replay
-      - run: cargo build --release --locked -p lumen-cli
-      - name: Files that go into the packages
-        env:
-          PYTHONPATH: python
-        run: |
-          test "$("target/release/lumen${{ matrix.exe }}" --version)" = "lumen $VERSION"
-          mkdir -p desktop/staged/crt packages
-          cp "target/release/lumen${{ matrix.exe }}" "desktop/staged/lumen-${{ matrix.target }}${{ matrix.exe }}"
-          if [ "$RUNNER_OS" = macOS ]; then
-            : > desktop/staged/THIRD-PARTY-LICENSES.txt
-          else
-            python -m lumen_lab.licence_texts desktop/staged/THIRD-PARTY-LICENSES.txt --target ${{ matrix.target }} --web --desktop
-          fi
-          : > desktop/staged/APPIMAGE-LIBRARY-LICENSES.txt
-      - name: Visual C++ runtime next to the programs
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Sort-Object FullName | Select-Object -Last 1
-          foreach ($name in 'msvcp140', 'msvcp140_1', 'vcruntime140', 'vcruntime140_1') {
-            Copy-Item "$($crt.FullName)\$name.dll" desktop/staged/crt/
-          }
-      - name: Windows installer
-        if: runner.os == 'Windows'
-        working-directory: desktop
-        run: |
-          pnpm dlx "$TAURI_CLI" build --bundles nsis --config tauri.package.json --config tauri.package.windows.json \
-            --config "{\"version\":\"$VERSION\"}" -- --locked
-          cp target/release/bundle/nsis/*-setup.exe ../packages/
-      - name: AppImage and Debian package
-        if: runner.os == 'Linux'
-        working-directory: desktop
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: |
-          pnpm dlx "$TAURI_CLI" build --bundles deb,appimage --config tauri.package.json --config tauri.package.appimage.json \
-            --config "{\"version\":\"$VERSION\"}" -- --locked
-          cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb ../packages/
-      - name: macOS app
-        if: runner.os == 'macOS'
-        working-directory: desktop
-        run: |
-          pnpm dlx "$TAURI_CLI" build --bundles app --config tauri.package.json --config "{\"version\":\"$VERSION\"}" -- --locked
-          tar -cf ../packages/Lumen.tar -C target/release/bundle/macos Lumen.app
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: journey-${{ runner.os }}-${{ matrix.side }}
-          path: packages
-          if-no-files-found: error
-          retention-days: 3
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: windows-latest
+      target: x86_64-pc-windows-msvc
+      exe: ".exe"
+      rounds: '["--updates 20", "--failures 10"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}
 
-  journey:
-    needs: [versions, build]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04]
-        rounds: ["--updates 20", "--failures 10"]
-        include:
-          - os: ubuntu-24.04
-            rounds: "--by-hand 3"
-          - os: macos-latest
-            rounds: "--by-hand 3"
-    name: journey (${{ matrix.os }}, ${{ matrix.rounds }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    env:
-      VERSIONS: ${{ needs.versions.outputs.old }} ${{ needs.versions.outputs.new }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.versions.outputs.candidate }}
-          sparse-checkout: desktop
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: journey-${{ runner.os }}-old
-          path: old
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: journey-${{ runner.os }}-new
-          path: new
-      - name: On Windows
-        if: runner.os == 'Windows'
-        run: python desktop/journey_proof.py old/*-setup.exe new/*-setup.exe --versions $VERSIONS --seed "$SEED" ${{ matrix.rounds }}
-      - name: On macOS
-        if: runner.os == 'macOS'
-        run: python3 desktop/journey_proof.py old/*.tar new/*.tar --versions $VERSIONS --seed "$SEED" ${{ matrix.rounds }}
-      - name: On Linux
-        if: runner.os == 'Linux'
-        env:
-          KIND: ${{ matrix.rounds == '--by-hand 3' && 'deb' || 'AppImage' }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb dbus-x11 libfuse2t64 libxtst6 python3-gi gir1.2-glib-2.0 libwebkit2gtk-4.1-0
-          xvfb-run -a dbus-run-session -- /usr/bin/python3 desktop/journey_proof.py old/*."$KIND" new/*."$KIND" \
-            --versions $VERSIONS --seed "$SEED" ${{ matrix.rounds }}
+  linux:
+    needs: versions
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: ubuntu-24.04
+      target: x86_64-unknown-linux-gnu
+      exe: ""
+      rounds: '["--updates 20", "--failures 10", "--by-hand 3"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}
+
+  macos:
+    needs: versions
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: macos-latest
+      target: aarch64-apple-darwin
+      exe: ""
+      rounds: '["--by-hand 3"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}
