@@ -13,9 +13,11 @@ CREATE VIRTUAL TABLE search_words USING fts5(
 );
 
 INSERT INTO search_entries (workspace_id, kind, item_id)
-SELECT workspace_id, 'conversation', id FROM conversations ORDER BY updated_at;
+SELECT c.workspace_id, 'conversation', c.id FROM conversations c JOIN projects p ON p.id = c.project_id
+WHERE c.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY c.updated_at;
 INSERT INTO search_entries (workspace_id, kind, item_id)
-SELECT workspace_id, 'output', id FROM outputs ORDER BY updated_at;
+SELECT o.workspace_id, 'output', o.id FROM outputs o JOIN projects p ON p.id = o.project_id
+WHERE o.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY o.updated_at;
 
 CREATE TRIGGER search_new_conversation AFTER INSERT ON conversations
 BEGIN
@@ -31,6 +33,14 @@ BEGIN
     DELETE FROM search_words WHERE rowid IN (
         SELECT number FROM search_entries WHERE kind = 'conversation' AND item_id = OLD.id);
     DELETE FROM search_entries WHERE kind = 'conversation' AND item_id = OLD.id;
+END;
+
+CREATE TRIGGER search_deleted_conversation AFTER UPDATE OF deleted_at ON conversations
+WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
+BEGIN
+    DELETE FROM search_words WHERE rowid IN (
+        SELECT number FROM search_entries WHERE kind = 'conversation' AND item_id = NEW.id);
+    DELETE FROM search_entries WHERE kind = 'conversation' AND item_id = NEW.id;
 END;
 
 CREATE TRIGGER search_new_message AFTER INSERT ON messages
@@ -64,8 +74,31 @@ BEGIN
     DELETE FROM search_entries WHERE kind = 'output' AND item_id = OLD.id;
 END;
 
+CREATE TRIGGER search_deleted_output AFTER UPDATE OF deleted_at ON outputs
+WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
+BEGIN
+    DELETE FROM search_words WHERE rowid IN (
+        SELECT number FROM search_entries WHERE kind = 'output' AND item_id = NEW.id);
+    DELETE FROM search_entries WHERE kind = 'output' AND item_id = NEW.id;
+END;
+
 CREATE TRIGGER search_changed_version AFTER UPDATE OF content ON output_versions
 WHEN NEW.content IS NOT OLD.content
 BEGIN
     UPDATE search_entries SET stale = 1 WHERE kind = 'output' AND item_id = NEW.output_id;
+END;
+
+CREATE TRIGGER search_deleted_project AFTER UPDATE OF deleted_at ON projects
+WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
+BEGIN
+    DELETE FROM search_words WHERE rowid IN (
+        SELECT e.number FROM search_entries e JOIN conversations c ON c.id = e.item_id
+        WHERE e.kind = 'conversation' AND c.project_id = NEW.id
+        UNION ALL
+        SELECT e.number FROM search_entries e JOIN outputs o ON o.id = e.item_id
+        WHERE e.kind = 'output' AND o.project_id = NEW.id);
+    DELETE FROM search_entries WHERE kind = 'conversation'
+        AND item_id IN (SELECT id FROM conversations WHERE project_id = NEW.id);
+    DELETE FROM search_entries WHERE kind = 'output'
+        AND item_id IN (SELECT id FROM outputs WHERE project_id = NEW.id);
 END;

@@ -42,7 +42,7 @@ pub(crate) fn conversation_text(conn: &Connection, workspace: &str, id: &str) ->
 fn conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Option<(String, String)>> {
     let title = conn
         .query_row(
-            "SELECT title FROM conversations WHERE workspace_id = ?1 AND id = ?2",
+            "SELECT title FROM conversations WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![workspace, id],
             |r| r.get(0),
         )
@@ -56,7 +56,7 @@ fn conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Option<(
 fn output(conn: &Connection, workspace: &str, id: &str) -> Result<Option<(String, String)>> {
     conn.query_row(
         "SELECT o.title, v.content FROM outputs o JOIN output_versions v ON v.id = o.current_version_id
-         WHERE o.workspace_id = ?1 AND o.id = ?2",
+         WHERE o.workspace_id = ?1 AND o.id = ?2 AND o.deleted_at IS NULL",
         params![workspace, id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
@@ -289,15 +289,48 @@ mod tests {
         );
     }
 
+    fn kept_words(store: &Store) -> (i64, i64) {
+        let words = "search_words WHERE search_words MATCH 'garden OR peas'";
+        (count(store, "search_entries"), count(store, words))
+    }
+
+    fn result(store: &Store, project: &str) -> String {
+        let new = NewOutput {
+            project_id: project.into(),
+            title: "List".into(),
+            first: version("Peas"),
+            ..NewOutput::default()
+        };
+        store.create_output(HERE, &new, "owner").unwrap().id
+    }
+
     #[test]
-    fn what_comes_back_is_found_again_without_new_work() {
+    fn what_is_deleted_leaves_no_words() {
         let (_dir, store) = store();
         let id = talk(&store, "Garden");
-        assert_eq!(chats(&store, "garden"), 1);
+        let made = result(&store, DEFAULT_PROJECT);
+        assert_eq!((chats(&store, "garden"), results(&store, "peas")), (1, 1));
         store.delete_conversation(HERE, &id).unwrap();
-        assert_eq!((chats(&store, "garden"), stale(&store)), (0, 0));
-        run(&store, "UPDATE conversations SET deleted_at = NULL");
-        assert_eq!((stale(&store), chats(&store, "garden")), (0, 1));
+        store.delete_output(HERE, &made).unwrap();
+        assert_eq!(kept_words(&store), (0, 0));
+    }
+
+    #[test]
+    fn a_deleted_project_leaves_no_words() {
+        let (_dir, store) = store();
+        let project = crate::NewProject {
+            name: "Beds".into(),
+            ..crate::NewProject::default()
+        };
+        let project = store.create_project(HERE, &project, "owner").unwrap().id;
+        let kept = store.create_conversation(HERE, &project, "Garden", "owner");
+        kept.unwrap();
+        let gone = store.create_conversation(HERE, &project, "Peas", "owner");
+        result(&store, &project);
+        store.delete_conversation(HERE, &gone.unwrap().id).unwrap();
+        assert_eq!((chats(&store, "garden"), results(&store, "peas")), (1, 1));
+        store.delete_project(HERE, &project).unwrap();
+        assert_eq!(kept_words(&store), (0, 0));
     }
 
     #[test]
@@ -389,6 +422,25 @@ mod tests {
         let found = store.search_conversations(HERE, None, None, "peas", 100);
         assert_eq!(found.unwrap().len(), all);
         assert_eq!((stale(&store), chats(&store, "row0x")), (0, 1));
+    }
+
+    #[test]
+    fn an_upgrade_does_not_index_what_was_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        old_talks(dir.path(), 3, |_| "Peas".into());
+        Connection::open(dir.path().join("lumen.db"))
+            .unwrap()
+            .execute_batch(
+                "UPDATE conversations SET deleted_at = 2 WHERE id = 'c0';
+                 INSERT INTO projects (id, workspace_id, name, created_by, created_at, updated_at, deleted_at)
+                 VALUES ('gone', 'local', 'Gone', 'owner', 1, 1, 2);
+                 UPDATE conversations SET project_id = 'gone' WHERE id = 'c1';",
+            )
+            .unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        assert_eq!(count(&store, "search_entries"), 1);
+        assert_eq!(chats(&store, "peas"), 1);
+        assert_eq!(count(&store, "search_words"), 1);
     }
 
     #[test]
