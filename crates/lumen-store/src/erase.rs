@@ -3,6 +3,7 @@ use std::path::Path;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, params};
 use serde::Serialize;
+use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::meta::{Store, collect, db, to_json};
@@ -92,6 +93,7 @@ impl Store {
             [&ids],
         )
         .map_err(db)?;
+        forget_quotes(&tx, documents, &ids)?;
         for statement in EMPTY_TEXT {
             tx.execute(statement, [&ids]).map_err(db)?;
         }
@@ -103,6 +105,47 @@ impl Store {
         tx.execute("DELETE FROM embedding_cache", []).map_err(db)?;
         tx.commit().map_err(db)
     }
+}
+
+fn forget_quotes(conn: &Connection, documents: &[String], given: &str) -> Result<()> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, parts FROM messages m WHERE EXISTS
+             (SELECT 1 FROM json_each(?1) d WHERE instr(m.parts, d.value))",
+        )
+        .map_err(db)?;
+    let holding: Vec<(String, String)> = collect(
+        stmt.query_map([given], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db)?,
+    )?;
+    for (message, stored) in holding {
+        let mut parts: Value =
+            serde_json::from_str(&stored).map_err(|e| Error::Storage(e.to_string()))?;
+        for part in parts.as_array_mut().into_iter().flatten() {
+            for list in ["origins", "disagreements"] {
+                if let Some(entries) = part
+                    .get_mut("provenance")
+                    .and_then(|p| p.get_mut(list))
+                    .and_then(Value::as_array_mut)
+                {
+                    entries.retain(|entry| !names_one_of(entry, documents));
+                }
+            }
+        }
+        conn.execute(
+            "UPDATE messages SET parts = ?2 WHERE id = ?1",
+            params![message, to_json(&parts)],
+        )
+        .map_err(db)?;
+    }
+    Ok(())
+}
+
+fn names_one_of(entry: &Value, documents: &[String]) -> bool {
+    [entry, &entry["first"], &entry["second"]]
+        .iter()
+        .filter_map(|held| held["document_id"].as_str())
+        .any(|id| documents.iter().any(|document| document == id))
 }
 
 fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holders> {
@@ -152,8 +195,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::conversation::{MessageRole, MessageStatus, NewMessage, Part};
     use crate::records::TraceRecord;
     use crate::source::remove_document;
+    use crate::workspace::{DEFAULT_PROJECT, LOCAL_WORKSPACE};
 
     const MARKER: &str = "zanzibarquokka";
 
@@ -217,6 +262,34 @@ mod tests {
         }))
         .unwrap();
         store.insert_trace(&trace).unwrap();
+        let quoted = json!([{"version": 1, "type": "provenance", "provenance": {
+            "origins": [{"document_id": document.id, "name": MARKER},
+                {"document_id": kept.id, "name": "heron.md"}],
+            "disagreements": [{"first": {"document_id": kept.id, "text": "heron"},
+                "second": {"document_id": document.id, "text": MARKER}}]
+        }}]);
+        let conversation = store
+            .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "notes", "owner")
+            .unwrap();
+        let asked = NewMessage {
+            parent_id: None,
+            role: MessageRole::User,
+            parts: vec![Part::text("where")],
+            answer_kind: None,
+            connection_id: None,
+            model: None,
+            status: MessageStatus::Done,
+        };
+        let message = store
+            .add_message(LOCAL_WORKSPACE, &conversation.id, &asked, "owner")
+            .unwrap();
+        store
+            .write()
+            .execute(
+                "UPDATE messages SET parts = ?2 WHERE id = ?1",
+                params![message.id, quoted.to_string()],
+            )
+            .unwrap();
         remove_document(&store.write(), &document.id, now_ms()).unwrap();
         let workspace: String = store
             .read()
@@ -234,6 +307,11 @@ mod tests {
         assert_eq!(erased.documents, 1);
         assert!(erased.log_cleaned);
         assert!(store.trace("t").unwrap().is_none());
+        let parts: String = store
+            .read()
+            .query_row("SELECT parts FROM messages", [], |r| r.get(0))
+            .unwrap();
+        assert!(parts.contains("heron.md"), "{parts}");
         assert_eq!(
             store.document(&kept.id).unwrap().unwrap().title,
             "heron title"
