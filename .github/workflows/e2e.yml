@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - benchmarks/next-level/e2e/run.py
+      - benchmarks/next-level/e2e/load_rule.py
       - benchmarks/load/lumen.js
       - .github/workflows/e2e.yml
 

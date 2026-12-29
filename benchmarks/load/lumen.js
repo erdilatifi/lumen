@@ -20,6 +20,12 @@ const QUESTIONS = [
 
 const limited = new Counter("rate_limited");
 const served = new Trend("served_ms", true);
+const shed = new Counter("shed");
+const OVER_BUDGET = "the predicted latency exceeds the latency budget";
+
+function refusedOverBudget(res) {
+  return res.status === 503 && Number(res.headers["Retry-After"]) > 0 && String(res.body).includes(OVER_BUDGET);
+}
 
 const VUS = Number(__ENV.LUMEN_VUS || 0);
 
@@ -67,6 +73,11 @@ export default function () {
     limited.add(1);
     check(res, { "429 carries Retry-After": (r) => !!r.headers["Retry-After"] });
     sleep(Number(res.headers["Retry-After"]) || 1);
+    return;
+  }
+  if (refusedOverBudget(res)) {
+    shed.add(1);
+    sleep(Number(res.headers["Retry-After"]));
     return;
   }
   served.add(res.timings.duration);

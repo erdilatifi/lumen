@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import load_rule
+
 PORT = 7700
 MOCK_PORT = 7701
 UNSUPPORTED = "The borrow checker was added to Rust in 1987 by a standards committee [S1]."
@@ -270,8 +272,11 @@ def baseline(data):
         }
         results["memory_mb"] = {"server_peak_after_sequential": running.sample()}
         results["concurrency"] = {}
+        lighter = None
         for vus in (1, 4, 16):
-            results["concurrency"][str(vus)] = load(vus)
+            out = results["concurrency"][str(vus)] = load(vus, lighter)
+            median_ms = (out["served_ms"] or {}).get("med")
+            lighter = {"vus": vus, "answered": out["status_200_passes"], "median_ms": median_ms}
             results["memory_mb"][f"server_peak_after_{vus}_concurrent"] = running.sample()
         check("server is ready after the load", request("GET", "/ready")[0] == 200)
     finally:
@@ -340,7 +345,7 @@ def shed_total():
     return next((int(l.split()[1]) for l in text.splitlines() if l.startswith("lumen_shed_total ")), 0)
 
 
-def load(vus):
+def load(vus, lighter):
     summary = args.work / f"k6-{vus}.json"
     env = dict(os.environ, LUMEN_VUS=str(vus), LUMEN_DURATION=args.duration, LUMEN_ENDPOINT="query")
     shed_before = shed_total()
@@ -353,6 +358,8 @@ def load(vus):
     check(f"k6 runs at {vus} concurrent", run.returncode == 0, run.stderr[-600:])
     metrics = json.loads(summary.read_text())["metrics"]
     checked = metrics.get("checks", {})
+    server_refused = shed_total() - shed_before
+    after = ask("rust", BASE_QUESTIONS[0])
     out = {
         "duration": args.duration,
         "served_ms": metrics.get("served_ms"),
@@ -360,9 +367,23 @@ def load(vus):
         "rate_limited_429": metrics.get("rate_limited", {}).get("count", 0),
         "status_200_passes": checked.get("passes"),
         "status_200_fails": checked.get("fails"),
-        "shed_over_latency_budget": shed_total() - shed_before,
+        "refused_over_latency_budget": metrics.get("shed", {}).get("count", 0),
+        "shed_over_latency_budget": server_refused,
+        "serves_after": bool(after["done"] and not after["error"]),
     }
-    check(f"no request fails at {vus} concurrent", checked.get("fails") == 0, out)
+    found = load_rule.problems(
+        vus=vus,
+        requests=out["requests"]["count"],
+        answered=out["status_200_passes"],
+        failed=out["status_200_fails"],
+        refused=out["refused_over_latency_budget"],
+        rate_limited=out["rate_limited_429"],
+        server_refused=server_refused,
+        median_served_ms=(out["served_ms"] or {}).get("med"),
+        lighter=lighter,
+        serves_after=out["serves_after"],
+    )
+    check(f"no request is lost or fails unexpectedly at {vus} concurrent", not found, {"problems": found, **out})
     return out
 
 
@@ -600,6 +621,8 @@ def main():
             "load": "benchmarks/load/lumen.js, constant virtual users on /v1/query, eight repeating questions, so generation is mostly served from the cache",
         },
     }
+
+    print(f"runner: {json.dumps(run['runner'])}", flush=True)
 
     def measured():
         llm = mock()
