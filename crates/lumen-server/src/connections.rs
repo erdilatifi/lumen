@@ -1,7 +1,7 @@
 use std::sync::{Arc, PoisonError};
 
+use lumen_core::net::is_public;
 use lumen_core::{Error, Result};
-use lumen_ingest::net::is_public;
 use lumen_llm::{Catalogue, ModelAbilities, Problem, ProviderConfig, Reach};
 use lumen_store::{
     Connection, ConnectionMethod, ConnectionStatus, ConnectionUpdate, LOCAL_WORKSPACE,
