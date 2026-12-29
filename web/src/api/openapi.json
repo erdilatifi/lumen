@@ -10,6 +10,203 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/actions": {
+      "get": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "list_actions",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "every project this caller may use when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "every open question this caller may see, then the newest other actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActionView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/answer": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "answer_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "the answer was taken"
+          },
+          "400": {
+            "description": "the question expired or does not offer this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no open question this caller may answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/undo": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "undo_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the undo ran, or the file changed since and was left alone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "there is nothing to undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no change this caller may undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/answers/changed": {
       "get": {
         "tags": [
@@ -172,6 +369,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/old-copies": {
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "delete_old_copies",
+        "responses": {
+          "200": {
+            "description": "the copies of all data made before an upgrade or a restore are deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldCopies"
                 }
               }
             }
@@ -609,6 +826,56 @@
                   "items": {
                     "$ref": "#/components/schemas/Document"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{id}/erase-removed": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "erase_removed_text",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasedText"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4444,6 +4711,77 @@
           "missing_slot"
         ]
       },
+      "ActionView": {
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "tool",
+          "target",
+          "class",
+          "state",
+          "note",
+          "asked_by",
+          "created_at",
+          "can_undo"
+        ],
+        "properties": {
+          "asked_by": {
+            "type": "string"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "class": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "question": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        }
+      },
       "AddVersion": {
         "type": "object",
         "required": [
@@ -4503,6 +4841,17 @@
           }
         }
       },
+      "AnswerAction": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/AnswerChoice"
+          }
+        }
+      },
       "AnswerBasis": {
         "type": "string",
         "enum": [
@@ -4550,6 +4899,15 @@
             }
           }
         }
+      },
+      "AnswerChoice": {
+        "type": "string",
+        "enum": [
+          "no",
+          "once",
+          "for_task",
+          "for_project"
+        ]
       },
       "AnswerKind": {
         "type": "string",
@@ -6496,6 +6854,40 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "ErasedText": {
+        "type": "object",
+        "required": [
+          "documents",
+          "log_cleaned",
+          "copies",
+          "finished",
+          "kept"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log_cleaned": {
+            "type": "boolean"
           }
         }
       },
@@ -8499,6 +8891,20 @@
         },
         "additionalProperties": false
       },
+      "OldCopies": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Options": {
         "type": "object",
         "properties": {
@@ -9851,6 +10257,44 @@
           "global",
           "other"
         ]
+      },
+      "QuestionView": {
+        "type": "object",
+        "required": [
+          "content",
+          "reason",
+          "answers",
+          "expired"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerChoice"
+            }
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/Shown"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WhyAsked"
+          }
+        }
       },
       "ReaderOutcome": {
         "type": "object",
@@ -11609,6 +12053,51 @@
           "stale"
         ]
       },
+      "Shown": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "sha256",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bytes"
+                ]
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
       "Signals": {
         "type": "object",
         "required": [
@@ -12291,6 +12780,77 @@
           }
         }
       },
+      "UndoAction": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UndoOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "outcome"
+            ],
+            "properties": {
+              "action": {
+                "$ref": "#/components/schemas/ActionView"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "ended"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "outcome"
+            ],
+            "properties": {
+              "now": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "changed_since"
+                ]
+              },
+              "saved": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "UpdateConversation": {
         "type": "object",
         "properties": {
@@ -12617,6 +13177,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "WhyAsked": {
+        "type": "string",
+        "enum": [
+          "not_allowed_yet",
+          "allowance_expired",
+          "outside_text_was_read",
+          "outcome_unknown",
+          "always_asked",
+          "tool_has_no_class"
+        ]
       }
     }
   }

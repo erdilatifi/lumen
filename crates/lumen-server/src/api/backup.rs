@@ -25,6 +25,11 @@ pub struct BackupStatus {
     pub previous: Vec<String>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OldCopies {
+    pub removed: Vec<String>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BackupFolder {
     pub folder: String,
@@ -72,6 +77,30 @@ pub async fn backup_status(State(e): S, Extension(caller): C) -> ApiResult<Json<
     blocking(e, |e| status(&e.config.data_dir, backup::folder()))
         .await
         .map(Json)
+}
+
+#[utoipa::path(delete, path = "/v1/backup/old-copies",
+    responses((status = 200, description = "the copies of all data made before an upgrade or a restore are deleted", body = OldCopies)))]
+pub async fn delete_old_copies(State(e): S, Extension(caller): C) -> ApiResult<Json<OldCopies>> {
+    caller.require_everything()?;
+    blocking(e, |e| {
+        let mut removed = e.store.database_copies()?;
+        removed.extend(
+            restore::previous(&e.config.data_dir)?
+                .iter()
+                .map(|path| shown(path)),
+        );
+        for copy in &removed {
+            if Path::new(copy).is_dir() {
+                std::fs::remove_dir_all(copy)?;
+            } else {
+                std::fs::remove_file(copy)?;
+            }
+        }
+        Ok(OldCopies { removed })
+    })
+    .await
+    .map(Json)
 }
 
 #[utoipa::path(post, path = "/v1/backup/export", request_body = BackupFolder, responses((status = 200, body = Exported)))]

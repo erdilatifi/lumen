@@ -246,7 +246,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
     })
 }
 
-fn checked_title(title: &str) -> Result<&str> {
+pub(crate) fn checked_title(title: &str) -> Result<&str> {
     let title = title.trim();
     if title.chars().count() > MAX_TITLE_CHARS {
         return Err(Error::Invalid(format!(
@@ -256,8 +256,75 @@ fn checked_title(title: &str) -> Result<&str> {
     Ok(title)
 }
 
-fn stored_parts(parts: &[Part]) -> Result<String> {
+pub(crate) fn stored_parts(parts: &[Part]) -> Result<String> {
     serde_json::to_string(parts).map_err(|e| Error::Storage(e.to_string()))
+}
+
+pub(crate) fn insert_conversation(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    title: &str,
+    created_by: &str,
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO conversations (id, workspace_id, project_id, title, created_by, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+        params![id, workspace, project, title, created_by, now_ms()],
+    )
+    .map_err(db)?;
+    Ok(id)
+}
+
+pub(crate) fn set_conversation_status(
+    conn: &Connection,
+    workspace: &str,
+    id: &str,
+    status: ConversationStatus,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE conversations SET status = ?3 WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, id, status.as_str()],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+pub(crate) fn insert_message(
+    conn: &Connection,
+    workspace: &str,
+    conversation: &str,
+    new: &NewMessage,
+    parts: &str,
+    owner: Option<&str>,
+    created_by: &str,
+) -> Result<String> {
+    let id = new_id();
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
+         connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
+        params![
+            id,
+            workspace,
+            conversation,
+            new.parent_id,
+            new.role.as_str(),
+            parts,
+            new.answer_kind.map(AnswerKind::as_str),
+            new.connection_id,
+            new.model,
+            new.status.as_str(),
+            owner,
+            owner.map(|_| now),
+            created_by,
+            now
+        ],
+    )
+    .map_err(db)?;
+    Ok(id)
 }
 
 fn missing_conversation(id: &str) -> Error {
@@ -308,13 +375,7 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         need_open_project(&tx, workspace, project)?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO conversations (id, workspace_id, project_id, title, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![id, workspace, project, title, created_by, now_ms()],
-        )
-        .map_err(db)?;
+        let id = insert_conversation(&tx, workspace, project, title, created_by)?;
         let created = need_conversation(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(created)
@@ -415,31 +476,9 @@ impl Store {
                 "the parent message belongs to another conversation".into(),
             ));
         }
-        let id = new_id();
         let now = now_ms();
-        let streaming = new.status == MessageStatus::Streaming;
-        tx.execute(
-            "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
-             connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
-            params![
-                id,
-                workspace,
-                conversation,
-                new.parent_id,
-                new.role.as_str(),
-                parts,
-                new.answer_kind.map(AnswerKind::as_str),
-                new.connection_id,
-                new.model,
-                new.status.as_str(),
-                streaming.then_some(&self.owner),
-                streaming.then_some(now),
-                created_by,
-                now
-            ],
-        )
-        .map_err(db)?;
+        let owner = (new.status == MessageStatus::Streaming).then_some(self.owner.as_str());
+        let id = insert_message(&tx, workspace, conversation, new, &parts, owner, created_by)?;
         tx.execute(
             "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
             params![workspace, conversation, now],
@@ -1098,6 +1137,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 31);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 32);
     }
 }

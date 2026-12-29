@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/v1/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answer_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undo_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/answers/changed": {
         parameters: {
             query?: never;
@@ -79,6 +127,22 @@ export interface paths {
         put?: never;
         post: operations["export_everything"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/old-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_old_copies"];
         options?: never;
         head?: never;
         patch?: never;
@@ -222,6 +286,22 @@ export interface paths {
         get: operations["list_documents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/collections/{id}/erase-removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["erase_removed_text"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1274,6 +1354,23 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term" | "off_topic" | "missing_slot";
+        ActionView: {
+            asked_by: string;
+            can_undo: boolean;
+            class: string;
+            /** Format: int64 */
+            created_at: number;
+            decided_by?: string | null;
+            /** Format: int64 */
+            ended_at?: number | null;
+            id: string;
+            note: string;
+            question?: components["schemas"]["QuestionView"] | null;
+            state: string;
+            target: string;
+            task_id: string;
+            tool: string;
+        };
         AddVersion: {
             after: string;
             content: string;
@@ -1289,6 +1386,9 @@ export interface components {
             suffix: string;
             text: string;
         };
+        AnswerAction: {
+            answer: components["schemas"]["AnswerChoice"];
+        };
         /** @enum {string} */
         AnswerBasis: "checked" | "mixed" | "model" | "not_found" | "incomplete";
         AnswerChanges: {
@@ -1301,6 +1401,8 @@ export interface components {
             question: string;
             sentences: components["schemas"]["SentenceState"][];
         };
+        /** @enum {string} */
+        AnswerChoice: "no" | "once" | "for_task" | "for_project";
         /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
         AnswerLineage: {
@@ -1774,6 +1876,13 @@ export interface components {
             document_id: string;
             /** Format: int32 */
             revision: number;
+        };
+        ErasedText: {
+            copies: string[];
+            documents: number;
+            finished: boolean;
+            kept: string[];
+            log_cleaned: boolean;
         };
         EscalationInfo: {
             backend: string;
@@ -2277,6 +2386,9 @@ export interface components {
             model?: string | null;
             provider: string;
         };
+        OldCopies: {
+            removed: string[];
+        };
         Options: {
             assurance?: string | null;
             language?: string | null;
@@ -2638,6 +2750,14 @@ export interface components {
         };
         /** @enum {string} */
         QuestionClass: "factoid" | "procedural" | "comparison" | "multi_part" | "global" | "other";
+        QuestionView: {
+            after?: string | null;
+            answers: components["schemas"]["AnswerChoice"][];
+            before?: string | null;
+            content: components["schemas"]["Shown"];
+            expired: boolean;
+            reason: components["schemas"]["WhyAsked"];
+        };
         ReaderOutcome: {
             in_answer: boolean;
             /** Format: float */
@@ -3065,6 +3185,16 @@ export interface components {
         };
         /** @enum {string} */
         ShareState: "not_shared" | "shared" | "stale";
+        Shown: {
+            /** @enum {string} */
+            kind: "text";
+            text: string;
+        } | {
+            /** @enum {string} */
+            kind: "bytes";
+            sha256: string;
+            size: number;
+        };
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -3242,6 +3372,20 @@ export interface components {
             /** Format: double */
             total_ms: number;
         };
+        UndoAction: {
+            seen?: string | null;
+        };
+        UndoOutcome: {
+            action: components["schemas"]["ActionView"];
+            /** @enum {string} */
+            outcome: "ended";
+        } | {
+            now?: components["schemas"]["Shown"] | null;
+            /** @enum {string} */
+            outcome: "changed_since";
+            saved?: components["schemas"]["Shown"] | null;
+            state: string;
+        };
         UpdateConversation: {
             status?: components["schemas"]["ConversationStatus"] | null;
             title?: string | null;
@@ -3322,6 +3466,8 @@ export interface components {
             source?: string | null;
             text: string;
         };
+        /** @enum {string} */
+        WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class";
     };
     responses: never;
     parameters: never;
@@ -3331,6 +3477,160 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_actions: {
+        parameters: {
+            query?: {
+                /** @description every project this caller may use when left out */
+                project_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every open question this caller may see, then the newest other actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionView"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answer_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerAction"];
+            };
+        };
+        responses: {
+            /** @description the answer was taken */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the question expired or does not offer this answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no open question this caller may answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoAction"];
+            };
+        };
+        responses: {
+            /** @description the undo ran, or the file changed since and was left alone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoOutcome"];
+                };
+            };
+            /** @description there is nothing to undo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no change this caller may undo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     changed: {
         parameters: {
             query?: {
@@ -3465,6 +3765,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Exported"];
+                };
+            };
+        };
+    };
+    delete_old_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the copies of all data made before an upgrade or a restore are deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldCopies"];
                 };
             };
         };
@@ -3822,6 +4142,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Document"][];
+                };
+            };
+        };
+    };
+    erase_removed_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedText"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no collection this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
