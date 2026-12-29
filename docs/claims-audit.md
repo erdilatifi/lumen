@@ -8,7 +8,7 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 
 In every row about the abstention rule, risk means wrong answers over all questions, refused ones included.
 
-727 claims: holds 683, fixed 40, reworded 2, unproven-blocked 2.
+745 claims: holds 701, fixed 40, reworded 2, unproven-blocked 2.
 
 ## README
 
@@ -762,3 +762,26 @@ In every row about the abstention rule, risk means wrong answers over all questi
 | V7 | The pre-M49 pipeline used a relevance check trained on MS MARCO (non-commercial) and an embedder whose terms could not be checked | `docs/book/src/models.md:23` | `docs/adr/0019-commercial-default-models.md`; `configs/pipelines/m48-default.yaml` | each sentence compared with the ADR | holds |
 | V8 | Both were replaced by IBM granite models whose cards state MS MARCO is not used; the verifier stayed because SNLI and MultiNLI allow commercial use | `docs/book/src/models.md:23` | `docs/adr/0019-commercial-default-models.md`; `configs/pipelines/default.yaml`; `crates/lumen-server/tests/configs.rs` | each sentence compared with the ADR | holds |
 | V9 | The replacements matched within paired 95% intervals on every dev set and cost about 60 to 110 ms and 133 to 162 MB | `docs/book/src/models.md:25` | `docs/adr/0019-commercial-default-models.md`; `benchmarks/results/m49-profiles-rust.md`; `benchmarks/results/m49-profiles-rmcp.md` | numbers compared with the ADR | holds |
+
+## Privacy and upgrade pages
+
+| # | Claim | Location | Evidence | How it was checked | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| PU1 | Lumen needs no account and has no usage statistics or crash reporting of its own | `docs/book/src/privacy.md:3` | `Cargo.toml`; `web/package.json` | no analytics or crash-report package in `Cargo.lock` or the web app; read, no test | holds |
+| PU2 | Document text, indexes, conversations and answer records are in the data directory | `docs/book/src/privacy.md:7` | `crates/lumen-cli/tests/backup_cli.rs::a_restored_backup_answers_like_the_original`; `docs/book/src/operations.md` | the backup of the data directory restores elsewhere | holds |
+| PU3 | Rows about single answers, feedback and stored checks are deleted after 90 days, `0` keeps them | `docs/book/src/privacy.md:9` | `crates/lumen-server/tests/api.rs::old_verify_traces_are_pruned_at_start_unless_retention_is_off`; `crates/lumen-store/src/learning.rs::retention_prunes_old_unjudged_claims_and_verify_traces_only`; `crates/lumen-server/src/config.rs` | tests and the default read | holds |
+| PU4 | Model files are fetched from huggingface.co | `docs/book/src/privacy.md:15` | `crates/lumen-models/src/download.rs` | the hub address read | holds |
+| PU5 | A hosted model reads only projects and collections that are `remote_allowed` | `docs/book/src/privacy.md:16` | `crates/lumen-llm/src/client.rs::local_only_blocks_remote_providers`; `crates/lumen-server/tests/connections/main.rs::a_local_only_project_is_never_offered_an_online_model`; `crates/lumen-server/tests/connections/main.rs::a_cloud_model_named_by_the_pipeline_is_not_asked_for_a_local_only_collection` | tests | holds |
+| PU6 | The proxy sends what your program sends to its upstream | `docs/book/src/privacy.md:18` | `crates/lumen-cli/src/proxy.rs`; `crates/lumen-server/tests/proxy_parity.rs` | read and proxy tests | holds |
+| PU7 | An LLM checker receives the sentence and its passages, and only when policy allows | `docs/book/src/privacy.md:19` | `crates/lumen-server/tests/api.rs::a_judge_checker_follows_the_collection_policy`; `crates/lumen-server/tests/api.rs::a_judge_checker_reads_nothing_when_no_llm_may` | tests | holds |
+| PU8 | Web pages and git repositories are requested from their own address | `docs/book/src/privacy.md:20` | `crates/lumen-ingest/src/load.rs` | the loaders read | holds |
+| PU9 | Signing in to a tool server sends requests to its sign-in server | `docs/book/src/privacy.md:23` | `crates/lumen-mcp-client/tests/signin.rs::a_sign_in_gives_a_key_for_that_server_only`; `crates/lumen-mcp-client/tests/signin.rs::a_wrong_answer_never_reaches_the_sign_in_server` | tests | holds |
+| PU10 | With Qdrant the vectors go to the address given | `docs/book/src/privacy.md:24` | `crates/lumen-store/src/vector.rs::qdrant_passes_conformance_when_available` | read; the test needs a Qdrant server | holds |
+| PU11 | Only a build with an update key looks for updates | `docs/book/src/privacy.md:25` | `crates/lumen-cli/tests/update_cli.rs::a_build_without_a_key_never_updates` | test | holds |
+| PU12 | A new project and a new collection are `local_only` | `docs/book/src/privacy.md:27` | `migrations/sqlite/0001_init.sql`; `migrations/sqlite/0022_workspace.sql` | the column defaults read | holds |
+| PU13 | Removed text stays until erased, quoted passages stay, and old copies go only when asked | `docs/book/src/privacy.md:33` | `crates/lumen-server/tests/api.rs::erasing_says_what_is_kept_and_old_copies_go_only_when_asked` | test; the page said before that the text stays and named no way to erase it | holds |
+| PU14 | Copies made before upgrades are in `backups/` | `docs/book/src/privacy.md:33` | `crates/lumen-store/src/upgrade.rs::an_older_database_is_copied_before_it_is_changed` | test | holds |
+| PU15 | The database is copied before a new version changes it | `docs/book/src/upgrading.md:3` | `crates/lumen-store/src/upgrade.rs::an_older_database_is_copied_before_it_is_changed` | test | holds |
+| PU16 | The image keeps data in `/data` and models in `/models` | `docs/book/src/upgrading.md:7` | `deploy/Dockerfile` | the image settings read | holds |
+| PU17 | A database that a newer version has used is refused by an older one | `docs/book/src/upgrading.md:19` | `crates/lumen-store/src/upgrade.rs::a_newer_database_is_refused_and_not_changed` | test | holds |
+| PU18 | The install scripts take a fixed version from `LUMEN_VERSION` | `docs/book/src/upgrading.md:25` | `install.sh`; `install.ps1`; `python/tests/test_install.py` | read and install tests | holds |

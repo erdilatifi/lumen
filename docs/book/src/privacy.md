@@ -30,4 +30,4 @@ Two things are outside what Lumen controls. A tool server that Lumen starts as a
 
 ## Removing your data
 
-Removing a folder takes its documents out of search, but their text stays in the database. To delete everything, stop Lumen and delete the data directory and the models folder. Copies made before upgrades are in `backups/` inside the data directory. Backups you made elsewhere stay where you put them.
+Removing a folder takes its documents out of search, but their text stays in the database until you erase it with `POST /v1/collections/{id}/erase-removed` ([HTTP API](api.md)). Messages, tool results, outputs and answer records keep the passages they quoted. To delete everything, stop Lumen and delete the data directory and the models folder. Copies made before upgrades are in `backups/` inside the data directory. Backups you made elsewhere stay where you put them.
