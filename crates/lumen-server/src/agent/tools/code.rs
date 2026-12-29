@@ -1,4 +1,6 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
@@ -15,9 +17,28 @@ use super::{AgentTool, Outcome, ProjectFolder, Proposal, blocking, content, deta
 const MAX_HITS: usize = 100;
 const MAX_LINE_CHARS: usize = 200;
 const MAX_FILES: usize = 20_000;
+const MAX_TIME: Duration = Duration::from_secs(10);
 const MAX_SEARCHED_BYTES: u64 = 1024 * 1024;
 
-pub struct FindCode(pub ProjectFolder);
+pub struct FindCode {
+    folder: ProjectFolder,
+    limits: Limits,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Limits {
+    pub(super) files: usize,
+    pub(super) time: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            files: MAX_FILES,
+            time: MAX_TIME,
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,7 +51,9 @@ struct Found {
     hits: Vec<String>,
     files: usize,
     too_large: usize,
-    stopped: bool,
+    skipped: usize,
+    more: bool,
+    ended: Option<String>,
 }
 
 impl Found {
@@ -38,7 +61,20 @@ impl Found {
         if self.hits.len() < MAX_HITS {
             self.hits.push(hit);
         } else {
-            self.stopped = true;
+            self.more = true;
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        self.more || self.ended.is_some()
+    }
+
+    fn check_time(&mut self, started: Instant, limit: Duration) {
+        if self.ended.is_none() && started.elapsed() >= limit {
+            self.ended = Some(format!(
+                "the search stopped after {} seconds",
+                limit.as_secs()
+            ));
         }
     }
 
@@ -48,8 +84,17 @@ impl Found {
         } else {
             self.hits.join("\n")
         };
-        if self.stopped {
+        if self.more {
             text.push_str("\n[there is more; search for something narrower]");
+        }
+        if let Some(ended) = self.ended {
+            text.push_str(&format!("\n[{ended}; the rest was not searched]"));
+        }
+        if self.skipped > 0 {
+            text.push_str(&format!(
+                "\n[files that could not be searched: {}]",
+                self.skipped
+            ));
         }
         if self.too_large > 0 {
             text.push_str(&format!(
@@ -62,32 +107,54 @@ impl Found {
 }
 
 impl FindCode {
+    pub fn new(folder: ProjectFolder) -> Self {
+        Self {
+            folder,
+            limits: Limits::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn within(folder: ProjectFolder, limits: Limits) -> Self {
+        Self { folder, limits }
+    }
+
     fn find(&self, wanted: &str) -> Found {
         let wanted = wanted.to_lowercase();
         let mut found = Found::default();
-        let walk = WalkBuilder::new(self.0.root())
+        let walk = WalkBuilder::new(self.folder.root())
             .parents(false)
             .git_global(false)
             .git_exclude(false)
             .require_git(false)
             .follow_links(false)
-            .sort_by_file_path(std::path::Path::cmp)
+            .sort_by_file_path(Path::cmp)
             .build();
-        for entry in walk.flatten() {
-            if found.stopped {
+        let started = Instant::now();
+        for entry in walk {
+            found.check_time(started, self.limits.time);
+            if found.stopped() {
                 break;
             }
+            let Ok(entry) = entry else {
+                found.skipped += 1;
+                continue;
+            };
             if !entry.file_type().is_some_and(|kind| kind.is_file()) {
                 continue;
             }
-            let Some(name) = self.name(entry.path()) else {
-                continue;
-            };
-            if found.files == MAX_FILES {
-                found.stopped = true;
+            if found.files == self.limits.files {
+                found.ended = Some(format!(
+                    "only the first {} files were searched",
+                    self.limits.files
+                ));
                 break;
             }
             found.files += 1;
+            let Some((real, name)) = self.checked(entry.path()) else {
+                found.skipped += 1;
+                continue;
+            };
             if name.to_lowercase().contains(&wanted) {
                 found.add(name.clone());
             }
@@ -98,14 +165,16 @@ impl FindCode {
                 found.too_large += 1;
                 continue;
             }
-            let Some(text) = read_bytes(entry.path())
-                .ok()
-                .and_then(|bytes| decode_text(&bytes))
-            else {
+            let Ok(bytes) = read_bytes(&real) else {
+                found.skipped += 1;
+                continue;
+            };
+            let Some(text) = decode_text(&bytes) else {
                 continue;
             };
             for (number, line) in text.lines().enumerate() {
-                if found.stopped {
+                found.check_time(started, self.limits.time);
+                if found.stopped() {
                     break;
                 }
                 if line.to_lowercase().contains(&wanted) {
@@ -120,16 +189,16 @@ impl FindCode {
         found
     }
 
-    fn name(&self, path: &std::path::Path) -> Option<String> {
+    fn checked(&self, path: &Path) -> Option<(PathBuf, String)> {
         let parts: Option<Vec<&str>> = path
-            .strip_prefix(self.0.root())
+            .strip_prefix(self.folder.root())
             .ok()?
             .iter()
             .map(|part| part.to_str())
             .collect();
         let name = parts?.join("/");
-        let real = self.0.writable(&name).ok()?;
-        (real.as_str() == name).then_some(name)
+        let (real, inside) = self.folder.resolve(&name).ok()?;
+        (inside.as_str() == name).then_some((real, name))
     }
 
     fn search(&self, action: &Action) -> Result<String> {
@@ -144,7 +213,7 @@ impl AgentTool for FindCode {
     }
 
     fn description(&self) -> &str {
-        "Find a text, in any letter case, in the names and lines of the files of the project. Hidden and ignored files are left out."
+        "Find a text, in any letter case, in the names and lines of the files of the project. Hidden and ignored files are left out and links are not followed."
     }
 
     fn parameters(&self) -> Value {
