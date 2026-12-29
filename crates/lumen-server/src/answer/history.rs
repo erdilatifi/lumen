@@ -323,8 +323,27 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
     Ok(Some(Turn {
         speaker,
         text: SOURCE_TAG.replace_all(&text, "").into_owned(),
-        policy: policy.strictest(project),
+        policy: policy
+            .strictest(project)
+            .strictest(memory_policy(store, message)?),
     }))
+}
+
+fn memory_policy(store: &Store, message: &Message) -> Result<LlmPolicy> {
+    let used = message.parts.iter().filter_map(|part| match part {
+        Part::Known(PartContent::Memory { facts }) => Some(facts),
+        _ => None,
+    });
+    let mut policy = LlmPolicy::RemoteAllowed;
+    for id in used.flatten() {
+        if store
+            .fact(LOCAL_WORKSPACE, id)?
+            .is_some_and(|fact| fact.local_only)
+        {
+            policy = LlmPolicy::LocalOnly;
+        }
+    }
+    Ok(policy)
 }
 
 fn names_unsearched(message: &Message) -> bool {
@@ -352,7 +371,69 @@ fn source_policy(store: &Store, message: &str) -> Result<Option<LlmPolicy>> {
 
 #[cfg(test)]
 mod tests {
+    use lumen_store::{FactOrigin, NewFact};
+
     use super::*;
+
+    fn memory_store() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        (dir, store)
+    }
+
+    fn remembered(store: &Store, statement: &str, origin: FactOrigin) -> String {
+        let new = NewFact {
+            statement: statement.into(),
+            origin,
+            ..NewFact::default()
+        };
+        let (fact, _) = store.remember_fact(LOCAL_WORKSPACE, &new, "owner").unwrap();
+        store
+            .confirm_fact(LOCAL_WORKSPACE, &fact.id, "owner")
+            .map_or(fact.id, |confirmed| confirmed.id)
+    }
+
+    fn answered_with(fact: &str) -> Message {
+        let parts = [
+            PartContent::Text {
+                text: "The oven runs hot.".into(),
+            },
+            PartContent::Memory {
+                facts: vec![fact.into()],
+            },
+        ];
+        Message {
+            id: "answer".into(),
+            workspace_id: LOCAL_WORKSPACE.into(),
+            conversation_id: "chat".into(),
+            parent_id: None,
+            role: MessageRole::Assistant,
+            parts: parts.map(Part::Known).to_vec(),
+            answer_kind: None,
+            connection_id: None,
+            model: None,
+            status: MessageStatus::Done,
+            created_by: "owner".into(),
+            created_at: 1,
+            updated_at: 1,
+        }
+    }
+
+    fn read_as(store: &Store, fact: &str) -> LlmPolicy {
+        turn(store, &answered_with(fact), LlmPolicy::RemoteAllowed)
+            .unwrap()
+            .unwrap()
+            .policy
+    }
+
+    #[test]
+    fn an_answer_that_used_a_fact_that_stays_here_stays_here() {
+        let (_dir, store) = memory_store();
+        let open = remembered(&store, "The oven runs hot", FactOrigin::User);
+        let private = remembered(&store, "Vera holds the key", FactOrigin::Conversation);
+        assert_eq!(read_as(&store, &open), LlmPolicy::RemoteAllowed);
+        assert_eq!(read_as(&store, &private), LlmPolicy::LocalOnly);
+    }
 
     fn said(n: usize, text: &str) -> History {
         History {
