@@ -47,6 +47,7 @@ pub struct RefusedSkill {
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct SkillFileQuery {
     pub path: String,
 }
