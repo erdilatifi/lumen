@@ -297,7 +297,12 @@ pub(super) fn taken_from(
     message: &Message,
     project: LlmPolicy,
 ) -> Result<Option<(String, LlmPolicy)>> {
-    Ok(turn(store, message, project)?.map(|turn| (message_text(&message.parts), turn.policy)))
+    Ok(turn(store, message, project)?.map(|turn| {
+        (message_text(&message.parts), {
+            let _ = turn.policy;
+            project
+        })
+    }))
 }
 
 fn names_unsearched(message: &Message) -> bool {

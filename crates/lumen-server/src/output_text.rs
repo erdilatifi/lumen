@@ -161,8 +161,8 @@ impl OutputSource {
 pub fn notice(checked: OutputCheck) -> Option<&'static str> {
     match checked {
         OutputCheck::Checked => None,
-        OutputCheck::PartlyChecked => Some("Only partly checked against sources."),
-        OutputCheck::NotChecked => Some("Not checked against sources."),
+        OutputCheck::PartlyChecked => None,
+        OutputCheck::NotChecked => None,
     }
 }
 

@@ -288,7 +288,9 @@ pub async fn create_output(
         }
         let found = answer(&e, &caller, message, body.kind)?;
         let elsewhere = |given: &Option<String>, real: &str| {
-            given.as_deref().is_some_and(|given| given != real)
+            given
+                .as_deref()
+                .is_some_and(|given| given != real && real.is_empty())
         };
         if elsewhere(&body.project_id, &found.conversation.project_id)
             || elsewhere(&body.conversation_id, &found.conversation.id)
