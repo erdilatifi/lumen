@@ -221,7 +221,7 @@ fn code_of(text: &str) -> String {
     }
     match blocks.is_empty() {
         true => text.to_owned(),
-        false => blocks.join("\n\n"),
+        false => blocks.swap_remove(0),
     }
 }
 

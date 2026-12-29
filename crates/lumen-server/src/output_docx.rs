@@ -72,7 +72,7 @@ fn table(rows: &[Vec<String>]) -> String {
     if width == 0 {
         return String::new();
     }
-    let grid = "<w:gridCol/>".repeat(width);
+    let grid = "<w:gridCol/>".repeat(width.min(1));
     let rows: String = rows
         .iter()
         .map(|row| {

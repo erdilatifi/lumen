@@ -118,7 +118,7 @@ pub fn rows_of<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Vec<String>> {
     lines
         .map(table_cells)
         .enumerate()
-        .filter(|(i, row)| *i != 1 || !divides(row))
+        .filter(|(_, row)| !divides(row))
         .map(|(_, row)| row)
         .collect()
 }
