@@ -1,3 +1,4 @@
+import atexit
 import contextlib
 import ctypes
 import json
@@ -5,6 +6,7 @@ import os
 import subprocess
 import time
 import urllib.request
+import winreg
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,10 @@ from install_proof import PROGRAM, install, press, running, show_windows, text_o
 from proof import servers, wait_until
 
 DEBUGGING_PORT = 17844
+DEBUGGING = f"--remote-debugging-port={DEBUGGING_PORT} --remote-allow-origins=*"
+HIVES = (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)
+BROWSER_ARGUMENTS = r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+PROGRAM_NAME = "lumen-desktop.exe"
 WM_SETTEXT = 0x000C
 CLICK_BUTTON = 0x0466
 OFFER = (1004,)
@@ -42,18 +48,34 @@ def child(window: int, number: int, kind: str) -> int:
     return found[0] if found else 0
 
 
+def allow_debugging(program: str) -> None:
+    forbid_debugging(program)
+    assert os.environ.get("GITHUB_ACTIONS") == "true", "the Windows journey opens a debugging port and runs on CI only"
+    for hive in HIVES:
+        with winreg.CreateKey(hive, BROWSER_ARGUMENTS) as key:
+            winreg.SetValueEx(key, program, 0, winreg.REG_SZ, DEBUGGING)
+    atexit.register(forbid_debugging, program)
+
+
+def forbid_debugging(program: str) -> None:
+    for hive in HIVES:
+        with (
+            contextlib.suppress(FileNotFoundError, PermissionError),
+            winreg.OpenKey(hive, BROWSER_ARGUMENTS, access=winreg.KEY_SET_VALUE) as key,
+        ):
+            winreg.DeleteValue(key, program)
+
+
 class WindowsDesktop:
     platform = "windows-x86_64"
     kind = "nsis"
 
     def __init__(self, folder: Path, old: Path) -> None:
+        allow_debugging(PROGRAM_NAME)
         assert not PROGRAM.exists(), "Lumen is already on this computer"
-        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
-            f"--remote-debugging-port={DEBUGGING_PORT} --remote-allow-origins=*"
-        )
         self.folder = folder
         install(old)
-        self.program = PROGRAM / "lumen-desktop.exe"
+        self.program = PROGRAM / PROGRAM_NAME
         self.known: dict[tuple[int, int], str] = {}
 
     def lumen(self, *arguments: str) -> str:
@@ -115,7 +137,7 @@ class WindowsDesktop:
         subprocess.run(["node", "-e", EVALUATE, pages[0]["webSocketDebuggerUrl"], script], check=True, timeout=30)
 
     def kill_first_start(self) -> None:
-        self.end("lumen-desktop.exe")
+        self.end(PROGRAM_NAME)
 
     def cut_installation(self, package: str) -> None:
         before = self.program.stat()
@@ -134,10 +156,8 @@ class WindowsDesktop:
         subprocess.run(["taskkill", "/F", "/IM", image], capture_output=True)
 
     def kill(self) -> None:
-        self.end("lumen-desktop.exe")
-        wait_until(
-            "every window and server to be gone", 30, lambda: not running("lumen-desktop.exe") and servers() == 0
-        )
+        self.end(PROGRAM_NAME)
+        wait_until("every window and server to be gone", 30, lambda: not running(PROGRAM_NAME) and servers() == 0)
 
     def show_windows(self) -> None:
         show_windows()
