@@ -42,7 +42,7 @@ fn insert_signal_row(conn: &Connection, s: &Signal, by_viewer: bool) -> Result<(
     conn.execute(
         "INSERT INTO signals (id, trace_id, claim_id, kind, created_at, by_viewer)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT (id) DO UPDATE SET by_viewer = min(by_viewer, excluded.by_viewer)",
+         ON CONFLICT (id) DO UPDATE SET by_viewer = coalesce(min(by_viewer, excluded.by_viewer), excluded.by_viewer)",
         params![
             s.id,
             s.trace_id,

@@ -248,7 +248,7 @@ impl Store {
             .execute(
                 "INSERT INTO signals (id, trace_id, claim_id, chunk_id, kind, position, explored, created_at, by_viewer)
                  VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8)
-                 ON CONFLICT (id) DO UPDATE SET by_viewer = min(by_viewer, excluded.by_viewer)",
+                 ON CONFLICT (id) DO UPDATE SET by_viewer = coalesce(min(by_viewer, excluded.by_viewer), excluded.by_viewer)",
                 params![
                     signal.id,
                     signal.trace_id,

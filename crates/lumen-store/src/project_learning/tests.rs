@@ -192,6 +192,33 @@ fn a_viewer_teaches_the_project_nothing() {
 }
 
 #[test]
+fn what_lumen_did_on_its_own_is_no_signal() {
+    let d = desk();
+    let fact = d.fact(Some(DEFAULT_PROJECT), FactOrigin::Document, "Tea at four.");
+    d.store.revoke_fact(HERE, &fact, "lumen").unwrap();
+    assert!(d.kinds(DEFAULT_PROJECT).is_empty());
+}
+
+#[test]
+fn a_signal_from_before_the_upgrade_is_not_counted() {
+    let d = desk();
+    let (_, claim) = d.answer(DEFAULT_PROJECT, "t1");
+    d.store
+        .insert_signal(&Signal {
+            id: "old".into(),
+            trace_id: "t1".into(),
+            claim_id: Some(claim),
+            chunk_id: None,
+            kind: "app_confirm".into(),
+            position: None,
+            explored: false,
+            created_at: 1,
+        })
+        .unwrap();
+    assert!(d.kinds(DEFAULT_PROJECT).is_empty());
+}
+
+#[test]
 fn forgetting_a_fact_forgets_its_signals() {
     let d = desk();
     let fact = d.fact(

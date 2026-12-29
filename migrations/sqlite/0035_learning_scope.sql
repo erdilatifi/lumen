@@ -1,5 +1,5 @@
 ALTER TABLE output_versions ADD COLUMN restored_from TEXT REFERENCES output_versions(id) ON DELETE SET NULL;
-ALTER TABLE signals ADD COLUMN by_viewer INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE signals ADD COLUMN by_viewer INTEGER;
 
 CREATE TABLE learning_promotions (
     id TEXT PRIMARY KEY,
@@ -15,12 +15,15 @@ CREATE TABLE learning_promotions (
 );
 CREATE INDEX learning_promotions_by_project ON learning_promotions (workspace_id, project_id, created_at);
 
+CREATE INDEX exposures_by_document ON retrieval_exposures (document_id);
+CREATE INDEX output_versions_by_restored ON output_versions (restored_from) WHERE restored_from IS NOT NULL;
+
 CREATE VIEW learning_signals AS
 SELECT f.workspace_id, f.project_id, 'fact_' || e.reason AS kind, f.id AS subject_id, e.created_at
 FROM fact_events e
 JOIN facts f ON f.id = e.fact_id
 JOIN projects p ON p.id = f.project_id AND p.deleted_at IS NULL
-WHERE e.reason IN ('confirmed', 'verified', 'corrected', 'replaced', 'revoked')
+WHERE e.reason IN ('confirmed', 'verified', 'corrected', 'replaced', 'revoked') AND e.created_by <> 'lumen'
 UNION ALL
 SELECT c.workspace_id, c.project_id, s.kind, coalesce(s.claim_id, s.chunk_id), s.created_at
 FROM signals s
@@ -71,8 +74,8 @@ WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
 BEGIN
     DELETE FROM signals WHERE trace_id IN (SELECT t.trace_id FROM conversations c
         JOIN messages m ON m.conversation_id = c.id
-        JOIN message_traces t ON t.message_id = m.id WHERE c.project_id = NEW.id);
+        JOIN message_traces t ON t.message_id = m.id WHERE c.workspace_id = NEW.workspace_id AND c.project_id = NEW.id);
     UPDATE output_versions SET restored_from = NULL
-    WHERE output_id IN (SELECT id FROM outputs WHERE project_id = NEW.id);
-    DELETE FROM learning_promotions WHERE project_id = NEW.id;
+    WHERE output_id IN (SELECT id FROM outputs WHERE workspace_id = NEW.workspace_id AND project_id = NEW.id);
+    DELETE FROM learning_promotions WHERE workspace_id = NEW.workspace_id AND project_id = NEW.id;
 END;
