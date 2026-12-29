@@ -107,6 +107,7 @@ fn a_marked_key_is_in_no_file_lumen_writes() {
                     method: ConnectionMethod::ApiKey,
                     label: label.into(),
                     base_url: Some("https://api.example.com/v1".into()),
+                    model: None,
                     secret_ref: Some(name.clone()),
                 },
                 "owner",
