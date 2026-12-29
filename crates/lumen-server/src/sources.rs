@@ -7,8 +7,8 @@ use lumen_core::traits::EmbedKind;
 use lumen_core::types::{ChunkDraft, Collection, LlmPolicy, SourceDoc};
 use lumen_core::{Error, Result, content_hash};
 use lumen_ingest::folder::{
-    FolderScan, FoundFile, LeftOut, Unread, drive_of, hash_file, passed_over, read_file, refusal,
-    scan_folder,
+    FolderScan, FoundFile, LeftOut, Unread, drive_of, hash_file, read_file, refusal, scan_folder,
+    survey_folder,
 };
 use lumen_ingest::load::classify;
 use lumen_ingest::{Loaded, build_chunker};
@@ -432,11 +432,9 @@ impl Engine {
     ) -> Result<FolderEstimate> {
         let folder = self.new_folder(collection, location, workspace)?;
         let root = folder.clone();
-        let (scan, passed) = tokio::task::spawn_blocking(move || {
-            Ok::<_, std::io::Error>((scan_folder(&root)?, passed_over(&root)?))
-        })
-        .await
-        .map_err(blocking_failed)??;
+        let (scan, passed) = tokio::task::spawn_blocking(move || survey_folder(&root))
+            .await
+            .map_err(blocking_failed)??;
         let measured = self.reading_time(&folder, &scan.files);
         let seconds = match tokio::time::timeout(SAMPLING_LIMIT, measured).await {
             Ok(Ok(seconds)) => seconds,

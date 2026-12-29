@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -281,27 +282,32 @@ fn relative_to(root: &Path, path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-pub fn passed_over(root: &Path) -> std::io::Result<Vec<LeftOut>> {
+pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
+    scan(&root.canonicalize()?, None)
+}
+
+pub fn survey_folder(root: &Path) -> std::io::Result<(FolderScan, Vec<LeftOut>)> {
     let root = root.canonicalize()?;
-    let files = |walk: ignore::Walk| {
-        walk.flatten()
-            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-            .map(DirEntry::into_path)
-    };
-    let heeded: std::collections::HashSet<PathBuf> = files(walk(&root, true).0).collect();
-    let (every, not_entered) = walk(&root, false);
-    let mut passed: Vec<(PathBuf, &str)> = files(every)
-        .filter(|path| !is_secret(path))
+    let mut met = HashSet::new();
+    let scan = scan(&root, Some(&mut met))?;
+    Ok((scan, passed_over(&root, &met)))
+}
+
+fn passed_over(root: &Path, met: &HashSet<PathBuf>) -> Vec<LeftOut> {
+    let (every, not_entered) = walk(root, false);
+    let mut passed: Vec<(PathBuf, &str)> = every
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .map(DirEntry::into_path)
         .filter_map(|path| {
             let hidden = path
                 .file_name()
                 .is_some_and(|n| n.to_string_lossy().starts_with('.'));
-            let reason = if !heeded.contains(&path) {
-                GIT_IGNORED
-            } else if hidden {
-                HIDDEN
-            } else {
-                return None;
+            let reason = match (is_secret(&path), met.contains(&path)) {
+                (true, false) => SECRET,
+                (false, false) => GIT_IGNORED,
+                (false, true) if hidden => HIDDEN,
+                _ => return None,
             };
             Some((path, reason))
         })
@@ -310,22 +316,21 @@ pub fn passed_over(root: &Path) -> std::io::Result<Vec<LeftOut>> {
     passed.extend(
         folders
             .into_iter()
-            .filter(|(_, r)| [HIDDEN, BUILT].contains(r)),
+            .filter(|(path, r)| [HIDDEN, BUILT].contains(r) || !met.contains(path)),
     );
-    Ok(passed
+    passed
         .into_iter()
         .map(|(path, reason)| LeftOut {
-            path: relative_to(&root, &path),
+            path: relative_to(root, &path),
             reason: reason.into(),
         })
-        .collect())
+        .collect()
 }
 
-pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
-    let root = root.canonicalize()?;
-    std::fs::read_dir(&root)?;
-    let relative = |path: &Path| relative_to(&root, path);
-    let (walk, refused) = walk(&root, true);
+fn scan(root: &Path, mut met: Option<&mut HashSet<PathBuf>>) -> std::io::Result<FolderScan> {
+    std::fs::read_dir(root)?;
+    let relative = |path: &Path| relative_to(root, path);
+    let (walk, refused) = walk(root, true);
     let mut scan = FolderScan::default();
     for entry in walk {
         let entry = match entry {
@@ -348,6 +353,9 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         let Some(kind) = entry.file_type() else {
             continue;
         };
+        if let Some(met) = met.as_deref_mut().filter(|_| kind.is_file()) {
+            met.insert(entry.path().to_path_buf());
+        }
         let reason = if kind.is_symlink() {
             match entry.path().canonicalize() {
                 Ok(target) if target.starts_with(&root) => continue,
@@ -385,6 +393,9 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         scan.left_out.push(LeftOut { path, reason });
     }
     for (path, reason) in &taken(&refused) {
+        if let Some(met) = met.as_deref_mut() {
+            met.insert(path.clone());
+        }
         if [HIDDEN, BUILT].contains(reason) {
             continue;
         }
@@ -527,8 +538,9 @@ mod tests {
         }
 
         fn passed_over(&self) -> Vec<(String, String)> {
-            let mut passed: Vec<_> = passed_over(&self.root())
+            let mut passed: Vec<_> = survey_folder(&self.root())
                 .unwrap()
+                .1
                 .into_iter()
                 .map(|l| (l.path, l.reason))
                 .collect();
@@ -777,5 +789,23 @@ mod tests {
             ]
         );
         assert_eq!(place.found(), ["kept.md"]);
+    }
+
+    #[test]
+    fn a_secret_that_gitignore_names_is_counted_once() {
+        let place = Place::new();
+        place.write(".git/config", "text");
+        place.write(".gitignore", ".env\n.ssh/\n");
+        place.write(".env", "KEY=1");
+        place.write(".ssh/config", "x");
+        place.write("prod.env", "KEY=1");
+        let mut counted = place.left_out();
+        counted.extend(place.passed_over());
+        counted.retain(|(_, reason)| reason == SECRET);
+        counted.sort();
+        assert_eq!(
+            counted,
+            pairs(&[(".env", SECRET), (".ssh", SECRET), ("prod.env", SECRET)])
+        );
     }
 }
