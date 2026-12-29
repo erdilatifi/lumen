@@ -3,11 +3,11 @@ use std::path::PathBuf;
 
 use lumen_core::{Error, Result};
 use lumen_skills::{ApprovedSkill, Found, Refusal, Skill, Standing, find};
+use lumen_store::LOCAL_WORKSPACE;
 
 use crate::engine::Engine;
 
 const FOLDER: &str = "skills";
-const APPROVALS: &str = "skills.approved";
 pub const MAX_APPROVED: usize = 20;
 
 pub struct Shelf {
@@ -52,28 +52,32 @@ impl Engine {
         Skill::read(&folder).map_err(unusable)
     }
 
-    pub fn approve_skill(&self, name: &str, digest: &str) -> Result<()> {
+    pub fn approve_skill(&self, name: &str, digest: &str, approved_by: &str) -> Result<()> {
         if self.skill(name)?.digest() != digest {
             return Err(Error::Conflict(format!(
                 "skill '{name}' changed since it was shown"
             )));
         }
-        self.change_approvals(|approved| {
-            if !approved.contains_key(name) && approved.len() >= MAX_APPROVED {
-                return Err(Error::Conflict(format!(
-                    "at most {MAX_APPROVED} skills can be approved"
-                )));
-            }
-            approved.insert(name.to_owned(), digest.to_owned());
-            Ok(())
-        })
+        let approved = self.approvals()?;
+        let folder = self.skills_folder();
+        let others = approved
+            .keys()
+            .filter(|other| *other != name && folder.join(other).is_dir())
+            .count();
+        if others >= MAX_APPROVED {
+            return Err(Error::Conflict(format!(
+                "at most {MAX_APPROVED} skills can be approved"
+            )));
+        }
+        self.store
+            .approve_skill(LOCAL_WORKSPACE, name, digest, approved_by)
     }
 
     pub fn forget_skill(&self, name: &str) -> Result<()> {
-        self.change_approvals(|approved| match approved.remove(name) {
-            Some(_) => Ok(()),
-            None => Err(Error::NotFound(format!("an approval of skill '{name}'"))),
-        })
+        if !self.approvals()?.contains_key(name) {
+            return Err(Error::NotFound(format!("an approval of skill '{name}'")));
+        }
+        self.store.withdraw_skill_approval(LOCAL_WORKSPACE, name)
     }
 
     pub fn approved_skill(&self, name: &str) -> Result<ApprovedSkill> {
@@ -92,28 +96,16 @@ impl Engine {
             .approvals()?
             .keys()
             .filter_map(|name| self.approved_skill(name).ok())
+            .take(MAX_APPROVED)
             .collect())
     }
 
     fn approvals(&self) -> Result<BTreeMap<String, String>> {
-        match self.store.setting(APPROVALS)? {
-            Some(text) => serde_json::from_str(&text)
-                .map_err(|e| Error::Invalid(format!("the skill approvals cannot be read: {e}"))),
-            None => Ok(BTreeMap::new()),
-        }
-    }
-
-    fn change_approvals(
-        &self,
-        change: impl FnOnce(&mut BTreeMap<String, String>) -> Result<()>,
-    ) -> Result<()> {
-        let _one_at_a_time = self
-            .skill_approvals
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut approved = self.approvals()?;
-        change(&mut approved)?;
-        let text = serde_json::json!(approved).to_string();
-        self.store.set_setting(APPROVALS, &text)
+        Ok(self
+            .store
+            .skill_approvals(LOCAL_WORKSPACE)?
+            .into_iter()
+            .map(|approval| (approval.name, approval.digest))
+            .collect())
     }
 }

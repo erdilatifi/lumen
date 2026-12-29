@@ -58,6 +58,10 @@ impl AgentTool for ReadSkill {
         &self.offered
     }
 
+    fn is_described_by_outside_text(&self) -> bool {
+        true
+    }
+
     fn parameters(&self) -> Value {
         json!({
             "type": "object",

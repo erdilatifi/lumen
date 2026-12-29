@@ -44,14 +44,17 @@ pub struct Scope {
 }
 
 impl Scope {
-    pub fn tools(&self) -> Vec<Arc<dyn AgentTool>> {
+    pub async fn tools(&self) -> Vec<Arc<dyn AgentTool>> {
         let mut tools: Vec<Arc<dyn AgentTool>> = vec![
             Arc::new(SearchSources(self.clone())),
             Arc::new(ReadSource(self.clone())),
             Arc::new(ListConversations(self.clone())),
             Arc::new(ReadConversation(self.clone())),
         ];
-        if let Some(skill) = ReadSkill::offered(self) {
+        let scope = self.clone();
+        if let Ok(Some(skill)) =
+            tokio::task::spawn_blocking(move || ReadSkill::offered(&scope)).await
+        {
             tools.push(Arc::new(skill));
         }
         tools

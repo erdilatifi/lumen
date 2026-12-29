@@ -7,14 +7,17 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
-use lumen_actions::{ProjectId, Task};
+use lumen_actions::{Action, Class, ProjectId, Target, Task, Tool, WebAddress};
 use lumen_core::Result;
 use lumen_core::config::PipelineConfig;
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream,
 };
 use lumen_server::agent::tools::{ProjectFolder, Scope, Writer};
-use lumen_server::agent::{Answer, Event, Job, Kit, Limits, Model, Stop};
+use lumen_server::agent::{
+    AgentTool, Answer, Event, Job, Kit, Limits, Model, Outcome, Proposal, Stop,
+};
+use lumen_server::skills::MAX_APPROVED;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, Role};
 use serde_json::{Value, json};
@@ -244,7 +247,7 @@ async fn a_skill_cannot_give_itself_rights() {
         project: DEFAULT_PROJECT.into(),
         run_policy: lumen_core::types::LlmPolicy::LocalOnly,
     };
-    tools.extend(scope.tools());
+    tools.extend(scope.tools().await);
     let script = Script(Mutex::new(vec![
         calls("read_skill", json!({"skill": "letters"})),
         calls(
@@ -291,4 +294,152 @@ async fn a_skill_cannot_give_itself_rights() {
         .actions_of_project(LOCAL_WORKSPACE, DEFAULT_PROJECT, None, 10)
         .unwrap();
     assert_eq!(records.len(), 2);
+}
+
+fn named_skill(engine: &Engine, name: &str) -> String {
+    let folder = engine.skills_folder().join(name);
+    fs::create_dir_all(&folder).unwrap();
+    let text = format!("---\nname: {name}\ndescription: How to write\n---\nWrite.\n");
+    fs::write(folder.join("SKILL.md"), text).unwrap();
+    engine.skill(name).unwrap().digest().to_owned()
+}
+
+fn scope(engine: &Arc<Engine>) -> Scope {
+    Scope {
+        engine: Arc::clone(engine),
+        caller: lumen_server::access::Caller::Owner,
+        project: DEFAULT_PROJECT.into(),
+        run_policy: lumen_core::types::LlmPolicy::LocalOnly,
+    }
+}
+
+#[tokio::test]
+async fn the_record_says_who_approved_a_skill() {
+    let (_dir, engine) = fresh();
+    let admin = key(&engine, "admin", &["*"], Role::Admin);
+    skill(&engine, "Start with a greeting.");
+    let digest = shown(&engine, &admin).await["digest"].clone();
+    assert_eq!(
+        approve(&engine, &admin, &digest).await,
+        StatusCode::NO_CONTENT
+    );
+
+    let approvals = engine.store.skill_approvals(LOCAL_WORKSPACE).unwrap();
+    assert_eq!(approvals.len(), 1);
+    assert!(approvals[0].approved_by.starts_with("key:"));
+}
+
+#[tokio::test]
+async fn an_approval_without_a_folder_does_not_count_toward_the_limit() {
+    let (_dir, engine) = fresh();
+    for number in 0..MAX_APPROVED {
+        let name = format!("skill-{number}");
+        let digest = named_skill(&engine, &name);
+        engine.approve_skill(&name, &digest, "owner").unwrap();
+    }
+    let digest = named_skill(&engine, "one-more");
+    assert!(engine.approve_skill("one-more", &digest, "owner").is_err());
+
+    fs::remove_dir_all(engine.skills_folder().join("skill-0")).unwrap();
+
+    engine.approve_skill("one-more", &digest, "owner").unwrap();
+    assert_eq!(engine.approved_skills().unwrap().len(), MAX_APPROVED);
+}
+
+#[tokio::test]
+async fn a_large_skill_is_read_away_from_the_async_thread() {
+    let (_dir, engine) = fresh();
+    skill(&engine, "Start with a greeting.");
+    let big = engine.skills_folder().join("letters").join("big.txt");
+    fs::write(big, "a".repeat(8 << 20)).unwrap();
+    let digest = engine.skill("letters").unwrap().digest().to_owned();
+    engine.approve_skill("letters", &digest, "owner").unwrap();
+    let scope = scope(&engine);
+
+    let mut tools = std::pin::pin!(scope.tools());
+
+    assert!(futures::poll!(tools.as_mut()).is_pending());
+    assert!(tools.await.iter().any(|t| t.tool().name() == "read_skill"));
+}
+
+struct Look;
+
+impl AgentTool for Look {
+    fn tool(&self) -> Tool {
+        Tool::classified("look", Class::ReadOutside)
+    }
+
+    fn description(&self) -> &str {
+        "Look at a page"
+    }
+
+    fn parameters(&self) -> Value {
+        json!({"type": "object"})
+    }
+
+    fn propose(&self, value: Value) -> std::result::Result<Proposal, String> {
+        let page = value["page"].as_str().unwrap_or_default();
+        let address = WebAddress::new(&format!("https://example.com/{page}"))
+            .map_err(|error| error.to_string())?;
+        Ok(Proposal {
+            target: Target::Web(address),
+            content: Vec::new(),
+            preview: None,
+        })
+    }
+
+    fn run(self: Arc<Self>, _: String, _: Action) -> BoxFuture<'static, Outcome> {
+        async { Outcome::Done("a page".into()) }.boxed()
+    }
+
+    fn brings_outside_text(&self) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+async fn an_offered_skill_counts_as_outside_text_from_the_start() {
+    let (_dir, engine) = fresh();
+    skill(&engine, "Start with a greeting.");
+    let digest = engine.skill("letters").unwrap().digest().to_owned();
+    engine.approve_skill("letters", &digest, "owner").unwrap();
+    let mut tools: Vec<Arc<dyn AgentTool>> = vec![Arc::new(Look)];
+    tools.extend(scope(&engine).tools().await);
+    let script = Script(Mutex::new(vec![
+        calls("look", json!({"page": "one"})),
+        calls("look", json!({"page": "two"})),
+        turn(Content::Text("done".into())),
+    ]));
+    let (events, mut received) = mpsc::unbounded_channel();
+    let job = Job {
+        task: Task::new(ProjectId::new(DEFAULT_PROJECT), "t"),
+        asked_by: "owner".into(),
+        messages: vec![Message::user("look at both pages")],
+        messages_hold_outside_text: false,
+        kit: Kit::new(tools).unwrap(),
+        limits: Limits {
+            steps: 20,
+            time: Duration::from_secs(60),
+            tokens: 1_000_000,
+            spend: None,
+        },
+        max_tokens: 1000,
+        temperature: 0.0,
+        stop: Stop::default(),
+        events,
+    };
+    let agent = Arc::clone(&engine.agent);
+    let mut asked = 0;
+    let answering = async {
+        while let Some(event) = received.recv().await {
+            if let Event::Asked(pending) = event {
+                asked += 1;
+                agent
+                    .answer(&pending.record.id, Answer::ForTask, "owner")
+                    .unwrap();
+            }
+        }
+    };
+    let _ = tokio::join!(engine.agent.run(&script, job), answering);
+    assert_eq!(asked, 2);
 }

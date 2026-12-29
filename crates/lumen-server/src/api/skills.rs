@@ -143,7 +143,7 @@ pub async fn approve_skill(
 ) -> ApiResult<StatusCode> {
     caller.require_everything()?;
     proof.proven_caller()?;
-    on_disk(move || e.approve_skill(&name, &body.digest)).await?;
+    on_disk(move || e.approve_skill(&name, &body.digest, &caller.principal())).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
