@@ -46,6 +46,10 @@ pub fn unseen(c: char) -> bool {
         )
 }
 
+pub fn composed(text: &str) -> String {
+    text.nfc().collect()
+}
+
 pub fn latin(c: char) -> char {
     match c {
         'а' | 'А' | 'α' | 'Α' | 'ɑ' | 'ᴀ' => 'a',
@@ -100,6 +104,11 @@ pub fn mixes_scripts(text: &str) -> bool {
         .collect::<String>()
         .split(|c: char| !c.is_alphabetic())
         .any(|word| word.chars().any(|c| c.is_ascii_alphabetic()) && word.chars().any(borrowed))
+}
+
+pub fn bare(letter: char) -> char {
+    let small = letter.to_lowercase().next().unwrap_or(letter);
+    small.nfd().next().unwrap_or(small)
 }
 
 pub fn plain(text: &str) -> String {

@@ -147,6 +147,10 @@ pub fn is_system_folder(folder: &Path) -> bool {
         || (named(&["library"]) && folder.join("Keychains").is_dir())
 }
 
+fn is_secret_folder(name: &std::ffi::OsStr) -> bool {
+    SECRET_FOLDERS.contains(&name.to_string_lossy().to_lowercase().as_str())
+}
+
 fn is_browser_profile(folder: &Path) -> bool {
     BROWSER_FILES.iter().any(|f| folder.join(f).is_file())
 }
@@ -158,10 +162,7 @@ pub fn refusal(folder: &Path) -> Option<&'static str> {
     if folder == Path::new("/") || folder.ancestors().any(is_system_folder) {
         return Some(SYSTEM);
     }
-    folder
-        .iter()
-        .any(|part| SECRET_FOLDERS.contains(&part.to_string_lossy().as_ref()))
-        .then_some(SECRET)
+    folder.iter().any(is_secret_folder).then_some(SECRET)
 }
 
 fn is_secret(path: &Path) -> bool {
@@ -217,9 +218,7 @@ fn folder_refusal(entry: &DirEntry) -> Option<&'static str> {
     } else if is_browser_profile(entry.path()) {
         Some(BROWSER)
     } else {
-        SECRET_FOLDERS
-            .contains(&entry.file_name().to_string_lossy().as_ref())
-            .then_some(SECRET)
+        is_secret_folder(entry.file_name()).then_some(SECRET)
     }
 }
 
@@ -575,18 +574,29 @@ mod tests {
             place.write(path, "text");
         }
         place.write(".ssh/config.txt", "x");
+        place.write("old/.AWS/notes.md", "x");
         place.write("Profile/Login Data", "x");
         place.write("Profile/notes.md", "x");
         assert_eq!(place.found(), open);
         let mut wanted = pairs(&secret.map(|path| (path, SECRET)));
-        wanted.extend(pairs(&[(".ssh", SECRET), ("Profile", BROWSER)]));
+        wanted.extend(pairs(&[
+            (".ssh", SECRET),
+            ("old/.AWS", SECRET),
+            ("Profile", BROWSER),
+        ]));
         wanted.sort();
         assert_eq!(place.left_out(), wanted);
     }
 
     #[test]
     fn system_folders_and_profiles_cannot_be_added() {
-        for folder in ["/", "/etc", "/usr/share/doc", "/home/me/.ssh/keys"] {
+        for folder in [
+            "/",
+            "/etc",
+            "/usr/share/doc",
+            "/home/me/.ssh/keys",
+            "/home/me/.SSH",
+        ] {
             assert!(refusal(Path::new(folder)).is_some(), "{folder}");
         }
         assert_eq!(refusal(Path::new("/home/me/etc/usr")), None);
@@ -632,6 +642,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_volume_mounted_at_a_folder_is_left_out_as_a_link() {
+        if std::env::var_os("CI").is_none() {
+            return;
+        }
         let run = |program: &str, args: &[&str]| {
             let done = std::process::Command::new(program).args(args).output();
             let done = done.unwrap();
