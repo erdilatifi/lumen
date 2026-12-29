@@ -977,6 +977,44 @@
         }
       }
     },
+    "/v1/collections/{id}/organise": {
+      "get": {
+        "tags": [],
+        "operationId": "organise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "suggestions only; no file is moved or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read, or organising is switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections/{id}/upload": {
       "post": {
         "tags": [],
@@ -6855,6 +6893,21 @@
           }
         }
       },
+      "Disagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/Statement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/Statement"
+          }
+        }
+      },
       "DiskPart": {
         "type": "object",
         "required": [
@@ -9172,6 +9225,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "required": [
+          "near_copies",
+          "topics",
+          "disagreements",
+          "partial"
+        ],
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Disagreement"
+            }
+          },
+          "near_copies": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          }
+        }
       },
       "Output": {
         "type": "object",
@@ -12682,6 +12770,21 @@
           "document_not_valid"
         ]
       },
+      "Statement": {
+        "type": "object",
+        "required": [
+          "document",
+          "text"
+        ],
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "StoredArtefact": {
         "type": "object",
         "required": [
@@ -12814,6 +12917,24 @@
             "type": "string"
           },
           "replace": {
+            "type": "string"
+          }
+        }
+      },
+      "Topic": {
+        "type": "object",
+        "required": [
+          "label",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "label": {
             "type": "string"
           }
         }
