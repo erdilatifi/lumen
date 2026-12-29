@@ -25,13 +25,14 @@ pub const MAX_PROJECT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 pub const NOT_IN_THE_FILE: &str = "A part that is not in the project file.";
 
-pub const LEFT_OUT: [&str; 7] = [
+pub const LEFT_OUT: [&str; 8] = [
     "Files and pictures attached to messages.",
     "Earlier revisions of documents.",
     "Facts and the record of what supports them.",
     "Watched folders and other sources, and traces of answers.",
     "Who wrote what and when, and which message made a result version.",
     "Connections and the permission to use remote models.",
+    "Instructions are written to the file and not applied on import.",
     "Everything that belongs to the whole server rather than to this project.",
 ];
 
@@ -288,13 +289,13 @@ impl Store {
         let new = NewProject {
             name: file.name.clone(),
             goal: file.goal.clone(),
-            instructions: file.instructions.clone(),
+            instructions: String::new(),
             llm_policy: LlmPolicy::LocalOnly,
             default_connection_id: None,
         };
         let name = checked_name(&new.name)?;
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
-        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
+        check_length("instructions", &file.instructions, MAX_INSTRUCTIONS_CHARS)?;
         let project = insert_project(&tx, workspace, &name, &new, by)?;
         let documents = fill_project(&tx, workspace, &project, file, by)?;
         tx.commit().map_err(db)?;

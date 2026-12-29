@@ -119,7 +119,9 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     let old = output_of(&file).to_owned();
     moved.outputs[0].id = old.clone();
     moved.conversations[0].messages[1].parts[1] = Part::Known(PartContent::Output { id: old });
+    assert_eq!(file.instructions, "Be short");
     let mut expected = file.clone();
+    expected.instructions = String::new();
     expected.outputs[0].versions[1].made_by = MadeBy::Model;
     assert_eq!(moved, expected);
     assert_eq!(file.left_out, LEFT_OUT);
