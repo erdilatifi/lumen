@@ -9,6 +9,20 @@ use crate::engine::Engine;
 
 pub const ALL_GROUPS: &str = "*";
 
+#[derive(Debug, Clone, Copy)]
+pub struct Proof(pub(crate) bool);
+
+impl Proof {
+    pub fn proven_caller(self) -> Result<()> {
+        if self.0 {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "this gives Lumen a new power, so the caller has to show who it is: create a key with `lumen key create <name>` on this computer and send it".into(),
+        ))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
     Owner,

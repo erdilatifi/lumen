@@ -4,7 +4,7 @@
 
 ## Authentication
 
-With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. See [Security model](security.md).
+With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. Creating a key, saying yes to an action and undoing one need a key or the start secret even before that, so make the first key with `lumen key create`. See [Security model](security.md).
 
 ```
 lumen key create ci

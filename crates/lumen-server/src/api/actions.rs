@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::agent::{Answer, Pending, Undo};
 use crate::engine::Engine;
 
@@ -244,16 +244,20 @@ pub async fn list_actions(
     request_body = AnswerAction,
     responses((status = 204, description = "the answer was taken"),
         (status = 400, description = "the question expired or does not offer this answer", body = Problem),
-        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 403, description = "the key is not an editor, or a yes or an undo came without a key or the start secret", body = Problem),
         (status = 404, description = "no open question this caller may answer", body = Problem),
         (status = 409, description = "the project is archived", body = Problem)))]
 pub async fn answer_action(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<AnswerAction>,
 ) -> ApiResult<StatusCode> {
     writable_action(&e, &caller, &id)?;
+    if !matches!(body.answer, AnswerChoice::No) {
+        proof.proven_caller()?;
+    }
     e.agent
         .answer(&id, body.answer.into(), &caller.principal())?;
     Ok(StatusCode::NO_CONTENT)
@@ -263,16 +267,18 @@ pub async fn answer_action(
     request_body = UndoAction,
     responses((status = 200, description = "the undo ran, or the file changed since and was left alone", body = UndoOutcome),
         (status = 400, description = "there is nothing to undo", body = Problem),
-        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 403, description = "the key is not an editor, or a yes or an undo came without a key or the start secret", body = Problem),
         (status = 404, description = "no change this caller may undo", body = Problem),
         (status = 409, description = "the project is archived", body = Problem)))]
 pub async fn undo_action(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<UndoAction>,
 ) -> ApiResult<Json<UndoOutcome>> {
     writable_action(&e, &caller, &id)?;
+    proof.proven_caller()?;
     let engine = Arc::clone(&e);
     let by = caller.principal();
     let undo =

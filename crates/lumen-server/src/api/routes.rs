@@ -33,7 +33,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult};
 use super::evidence::{SentenceState, sentence_state};
 use super::guard::{admit, generate_key, hash_key};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::answer::AnswerRequest;
 use crate::discover::{KNOWN, LocalServer, discover};
 use crate::engine::{Engine, valid_collection_name};
@@ -1758,9 +1758,11 @@ pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<
 pub async fn create_key(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Json(body): Json<CreateKey>,
 ) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let key = generate_key();
     let record = e.store.insert_api_key(
         &body.name,

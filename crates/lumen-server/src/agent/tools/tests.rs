@@ -35,7 +35,7 @@ fn folder() -> Folder {
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
-    let folder = ProjectFolder::open(&project).unwrap();
+    let folder = ProjectFolder::open(&project, &[]).unwrap();
     Folder { dir, folder }
 }
 

@@ -39,7 +39,19 @@ describe("SettingsScreen", () => {
     vi.unstubAllGlobals();
   });
 
+  it("tells a browser without a key to make the first one on the server's computer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(answer(path, init?.method ?? "GET")))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("lumen key create <name>", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+  });
+
   it("shows a new key whole and copies it even without a clipboard", async () => {
+    localStorage.setItem("lumen.apiKey", "lmn_saved");
     vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(answer(path, init?.method ?? "GET")))));
     vi.stubGlobal("navigator", { clipboard: undefined });
     render(

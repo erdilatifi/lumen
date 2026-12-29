@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::agent::tools::ProjectFolder;
 use crate::agent::{Agent, Changes};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
@@ -78,6 +80,11 @@ type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
+    pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
+        let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
+        ProjectFolder::open(root, &private)
+    }
+
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);

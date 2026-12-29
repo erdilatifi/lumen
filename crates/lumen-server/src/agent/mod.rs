@@ -172,7 +172,7 @@ impl Agent {
             )));
         }
         let change = self.changes.find(id)?.ok_or_else(missing)?;
-        let folder = ProjectFolder::open(&change.root)?;
+        let folder = ProjectFolder::open(&change.root, &[])?;
         if folder.root() != change.root {
             return Err(Error::Forbidden(
                 "the project folder now leads to another place".into(),

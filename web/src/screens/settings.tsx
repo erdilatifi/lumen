@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { backend, setApiKey, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
 import { KeyForm } from "@/components/key-prompt";
@@ -176,10 +176,10 @@ function ApiKeys() {
   const [name, setName] = useState("");
   const [created, setCreated] = useState<string | null>(null);
   const readOnly = backend().mode === "replay";
+  const unproven = !readOnly && !signedInByApp() && !storedApiKey();
   const create = useMutation({
     mutationFn: () => backend().createKey(name.trim()),
     onSuccess: (k) => {
-      if (!signedInByApp() && !storedApiKey()) setApiKey(k.key);
       setCreated(k.key);
       setName("");
       client.invalidateQueries({ queryKey: keys.keys });
@@ -201,10 +201,14 @@ function ApiKeys() {
         <span className="text-xs text-faint">Once any key exists, every request needs one.</span>
       </CardHeader>
       <CardBody className="space-y-4">
-        <form onSubmit={submit} className="flex gap-2">
-          <Input placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
-          <Button type="submit" disabled={readOnly || !name.trim() || create.isPending}>Create</Button>
-        </form>
+        {unproven ? (
+          <p className="text-xs text-muted">Make the first key with <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on, then save it below.</p>
+        ) : (
+          <form onSubmit={submit} className="flex gap-2">
+            <Input placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
+            <Button type="submit" disabled={readOnly || !name.trim() || create.isPending}>Create</Button>
+          </form>
+        )}
         {created && (
           <div className="rounded-md border border-supported/40 bg-supported/10 p-3 text-sm">
             <p className="mb-2 text-xs text-muted">Copy this key now. It cannot be shown again.</p>

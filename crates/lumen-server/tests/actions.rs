@@ -7,13 +7,14 @@ use axum::http::{Request, StatusCode};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
 use lumen_actions::{Action, Class, ProjectId, ProjectPath, Target, Task, Tool};
-use lumen_core::Result;
 use lumen_core::config::PipelineConfig;
+use lumen_core::{Error, Result};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream,
 };
-use lumen_server::agent::tools::{ProjectFolder, Writer};
-use lumen_server::agent::{Event, Job, Kit, Limits, Model, Stop};
+use lumen_server::agent::tools::{ReadProjectFile, Writer};
+use lumen_server::agent::{AgentTool, Event, Job, Kit, Limits, Model, Stop};
+use lumen_server::api::guard::StartSecret;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{LOCAL_WORKSPACE, NewProject, ProjectChange, ProjectStatus, Role};
 use serde_json::{Value, json};
@@ -70,11 +71,13 @@ async fn call(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header("content-type", "application/json")
-        .header("authorization", format!("Bearer {key}"));
+        .header("content-type", "application/json");
+    if !key.is_empty() {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
     let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
     let response = lumen_server::api::router(engine.clone())
         .oneshot(request.body(body).unwrap())
@@ -140,15 +143,23 @@ struct Run {
 }
 
 async fn asked() -> Run {
+    asked_by_key(true).await
+}
+
+async fn asked_by_key(with_key: bool) -> Run {
     let data = tempfile::tempdir().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("note.txt");
     std::fs::write(&file, "old").unwrap();
     let engine = engine(data.path());
-    let admin = key(&engine, "admin", &["*"], Role::Admin);
-    let caller = engine.store.api_keys().unwrap()[0].id.clone();
+    let mut admin = String::new();
+    let mut asked_by = String::from("owner");
+    if with_key {
+        admin = key(&engine, "admin", &["*"], Role::Admin);
+        asked_by = format!("key:{}", engine.store.api_keys().unwrap()[0].id);
+    }
     let writer = Writer {
-        folder: ProjectFolder::open(folder.path()).unwrap(),
+        folder: engine.project_folder(folder.path()).unwrap(),
         changes: Arc::clone(&engine.changes),
     };
     let new = NewProject {
@@ -163,7 +174,7 @@ async fn asked() -> Run {
     let (events, mut received) = mpsc::unbounded_channel();
     let job = Job {
         task: Task::new(ProjectId::new(&project), "t"),
-        asked_by: format!("key:{caller}"),
+        asked_by,
         messages: vec![Message::user("change the note")],
         messages_hold_outside_text: false,
         kit: Kit::new(writer.tools()).unwrap(),
@@ -317,4 +328,85 @@ async fn an_open_question_is_listed_however_many_actions_follow_it() {
     assert_eq!(listed[0]["id"], id);
     assert_eq!(listed[0]["state"], "waiting");
     run.ended.abort();
+}
+
+#[tokio::test]
+async fn a_caller_without_proof_can_refuse_but_not_allow() {
+    let run = asked_by_key(false).await;
+    let (engine, id) = (&run.engine, run.action.as_str());
+    let answer = format!("/v1/actions/{id}/answer");
+    let undo = format!("/v1/actions/{id}/undo");
+    let yes = json!({"answer": "once"});
+    let new_key = json!({"name": "mine"});
+
+    let (status, listed) = call(engine, "", "GET", &run.listing, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed[0]["id"], id);
+    for (uri, body) in [
+        (answer.as_str(), yes.clone()),
+        (undo.as_str(), json!({})),
+        ("/v1/keys", new_key),
+    ] {
+        let (status, told) = call(engine, "", "POST", uri, Some(body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri} {told}");
+    }
+    assert!(engine.store.api_keys().unwrap().is_empty());
+    assert!(engine.agent.question(id).is_some());
+
+    let no = Some(json!({"answer": "no"}));
+    let (status, _) = call(engine, "", "POST", &answer, no).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    run.ended.await.unwrap();
+    assert_eq!(std::fs::read_to_string(&run.file).unwrap(), "old");
+}
+
+#[tokio::test]
+async fn the_start_secret_proves_a_caller() {
+    const SECRET: &str = "0123456789abcdef0123456789abcdef";
+    let run = asked_by_key(false).await;
+    let (engine, id) = (&run.engine, run.action.as_str());
+    engine
+        .start_secret
+        .get_or_init(|| StartSecret::new(SECRET).unwrap());
+    let answer = format!("/v1/actions/{id}/answer");
+    let yes = Some(json!({"answer": "once"}));
+    let (status, _) = call(engine, SECRET, "POST", &answer, yes).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    run.ended.await.unwrap();
+    assert_eq!(std::fs::read_to_string(&run.file).unwrap(), "new");
+    let undo = format!("/v1/actions/{id}/undo");
+    let (status, told) = call(engine, SECRET, "POST", &undo, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    let new_key = Some(json!({"name": "mine"}));
+    let (status, _) = call(engine, SECRET, "POST", "/v1/keys", new_key).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn the_file_tools_cannot_reach_the_folders_of_lumen() {
+    let around = tempfile::tempdir().unwrap();
+    let data = around.path().join("data");
+    let engine = engine(&data);
+    assert!(matches!(
+        engine.project_folder(&data),
+        Err(Error::Forbidden(_))
+    ));
+    let folder = engine.project_folder(around.path()).unwrap();
+    let read = ReadProjectFile(folder.clone());
+    let refused = read
+        .propose(json!({"path": "data/lumen.db"}))
+        .err()
+        .unwrap();
+    assert!(refused.contains("belongs to Lumen"), "{refused}");
+    let writer = Writer {
+        folder,
+        changes: Arc::clone(&engine.changes),
+    };
+    let write = writer
+        .tools()
+        .into_iter()
+        .find(|tool| tool.tool().name() == "write_project_file")
+        .unwrap();
+    let input = json!({"path": "data/planted.json", "text": "{}"});
+    assert!(write.propose(input).is_err());
 }
