@@ -202,6 +202,11 @@ impl Secrets {
     }
 
     pub fn keep(&self, secret: &Secret) -> Result<(SecretRef, SecretPlace)> {
+        if secret.expose().starts_with(PARTS) {
+            return Err(Error::Invalid(
+                "this key cannot be kept: it begins like an entry that Lumen writes itself".into(),
+            ));
+        }
         let name = SecretRef::new();
         if let Some(keychain) = &self.keychain {
             match keychain.save(&name, secret) {
@@ -245,7 +250,7 @@ impl Secrets {
         }
         match &self.keychain {
             Some(keychain) => {
-                if let Ok(Some(entry)) = keychain.read(name) {
+                if let Some(entry) = keychain.read(name)? {
                     remove_all(keychain.as_ref(), &parts_named(&entry))?;
                 }
                 keychain.remove(name).map(drop)
@@ -339,6 +344,7 @@ mod tests {
     struct Limited {
         entries: Arc<Mutex<HashMap<String, Vec<u8>>>>,
         saves_left: Arc<Mutex<Option<usize>>>,
+        reads_to_fail: Arc<Mutex<usize>>,
         name: String,
     }
 
@@ -406,6 +412,11 @@ mod tests {
         }
 
         fn get_secret(&self) -> keyring_core::Result<Vec<u8>> {
+            let mut to_fail = self.reads_to_fail.lock().unwrap();
+            if *to_fail > 0 {
+                *to_fail -= 1;
+                return Err(keyring_core::Error::NoStorageAccess("locked".into()));
+            }
             let entries = self.entries.lock().unwrap();
             entries
                 .get(&self.name)
@@ -483,6 +494,31 @@ mod tests {
         secrets.remove(&long).unwrap();
         secrets.remove(&name).unwrap();
         assert_eq!(keychain.count(), 0);
+    }
+
+    #[test]
+    fn a_sign_in_that_cannot_be_read_is_not_half_removed() {
+        let keychain = Limited::default();
+        let secrets = keychain.secrets();
+        let (name, _) = secrets.keep_sign_in(&sign_in_of(6000)).unwrap();
+        let kept = keychain.count();
+        *keychain.reads_to_fail.lock().unwrap() = 1;
+        secrets.remove(&name).unwrap_err();
+        assert_eq!(keychain.count(), kept);
+        secrets.remove(&name).unwrap();
+        assert_eq!(keychain.count(), 0);
+    }
+
+    #[test]
+    fn a_key_that_looks_like_a_list_of_parts_is_refused() {
+        let keychain = Limited::default();
+        let secrets = keychain.secrets();
+        let typed = Secret::new(format!("{PARTS}sk-marked")).unwrap();
+        let error = secrets.keep(&typed).unwrap_err();
+        assert!(matches!(error, Error::Invalid(_)), "{error}");
+        assert!(!error.to_string().contains("sk-marked"), "{error}");
+        assert_eq!(keychain.count(), 0);
+        assert!(secrets.memory.entries().is_empty());
     }
 
     #[test]

@@ -32,6 +32,7 @@ The crate `lumen-mcp-client` connects to such servers, and `lumen-actions` (ADR 
     - Of a sign-in only what is needed to renew it is kept. The short key stays in memory and is made new after a restart. Only when the sign-in server gives nothing to renew with is the short key kept itself.
     - One renewal runs at a time for each server, because many sign-in servers accept a renewal key only once. After a refused key Lumen renews once and asks once more, and then asks the user to sign in.
     - The answer of the browser comes to an address on this computer that is open only for this one sign-in, for at most 10 minutes. Another answer than the expected one is refused and changes nothing.
+    - A long sign-in is kept in several keychain entries. A missing one means signing in again, and a hard end of Lumen in the middle of saving can leave unused entries behind.
 
 ## Alternatives
 
