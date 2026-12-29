@@ -65,7 +65,7 @@ impl Engine {
             let Some(chunk) = chunks.remove(&pk) else {
                 continue;
             };
-            let read = documents.entry(chunk.document_id).or_default();
+            let read = documents.entry(chunk.document_id.clone()).or_default();
             read.vector.resize(vector.len(), 0.0);
             read.vector
                 .iter_mut()
