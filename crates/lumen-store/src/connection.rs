@@ -24,7 +24,7 @@ impl SecretRef {
         &self.0
     }
 
-    fn stored(name: String) -> Option<Self> {
+    pub fn stored(name: String) -> Option<Self> {
         let id = name.strip_prefix(SECRET_PREFIX)?;
         (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(Self(name))
     }
@@ -124,7 +124,7 @@ pub struct ConnectionUpdate {
     pub capabilities: serde_json::Value,
 }
 
-fn unreadable(column: usize, message: String) -> rusqlite::Error {
+pub(crate) fn unreadable(column: usize, message: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(
         column,
         rusqlite::types::Type::Text,
@@ -164,7 +164,7 @@ fn checked_name<'a>(what: &str, name: &'a str) -> Result<&'a str> {
     Ok(name)
 }
 
-fn checked_url(url: &str) -> Result<&str> {
+pub(crate) fn checked_url(url: &str) -> Result<&str> {
     let url = url.trim();
     let parsed = reqwest::Url::parse(url)
         .map_err(|e| Error::Invalid(format!("the address of a connection is not valid: {e}")))?;

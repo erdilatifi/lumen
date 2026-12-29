@@ -1,3 +1,4 @@
+mod action;
 mod adapter;
 mod alive;
 mod artefacts;
@@ -21,14 +22,18 @@ mod rerank;
 mod review;
 mod sampling;
 mod search;
+mod search_index;
 mod shadow;
 mod share;
+mod skill_approval;
 mod source;
+mod tool_server;
 mod upgrade;
 mod usage;
 mod vector;
 mod workspace;
 
+pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use alive::{Alive, in_use};
 pub use artefacts::{
@@ -70,7 +75,7 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
-pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputCheck, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
@@ -82,10 +87,12 @@ pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
+pub use skill_approval::SkillApproval;
 pub use source::{
     DocumentSource, ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange,
     SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
+pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
 pub use usage::{
     Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, Started, UsageTotal,
 };

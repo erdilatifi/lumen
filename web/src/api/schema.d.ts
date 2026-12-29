@@ -2358,6 +2358,8 @@ export interface components {
             workspace_id: string;
         };
         /** @enum {string} */
+        OutputCheck: "not_checked" | "partly_checked" | "checked";
+        /** @enum {string} */
         OutputKind: "document" | "table" | "checklist" | "code";
         OutputText: {
             content: string;
@@ -2365,10 +2367,12 @@ export interface components {
             version: components["schemas"]["OutputVersion"];
         };
         OutputVersion: {
+            checked: components["schemas"]["OutputCheck"];
             /** Format: int64 */
             created_at: number;
             created_by: string;
             id: string;
+            llm_policy: components["schemas"]["LlmPolicy"];
             made_by: components["schemas"]["MadeBy"];
             message_id?: string | null;
             /** Format: int32 */
@@ -2598,6 +2602,28 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            provenance?: components["schemas"]["Provenance"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+            unsearched?: string[];
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -2659,28 +2685,6 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
-        } | {
-            conversation_id?: string | null;
-            message_id?: string | null;
-            mode: components["schemas"]["AnswerMode"];
-            project_id?: string | null;
-            question_id?: string | null;
-            /** @enum {string} */
-            type: "started";
-        } | {
-            messages: number;
-            shortened?: string[];
-            summary?: string | null;
-            /** @enum {string} */
-            type: "context";
-            withheld: number;
-        } | {
-            basis: components["schemas"]["AnswerBasis"];
-            provenance?: components["schemas"]["Provenance"];
-            sections: components["schemas"]["AnswerSection"][];
-            /** @enum {string} */
-            type: "sections";
-            unsearched?: string[];
         };
         Question: {
             class: components["schemas"]["QuestionClass"];
