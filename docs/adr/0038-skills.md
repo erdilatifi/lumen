@@ -29,4 +29,5 @@ The crate `lumen-skills` reads such folders. It runs nothing and writes nothing.
 - The digest shows that a skill is the one that was approved. It does not show that it is harmless. Ordinary words can still mislead a model, and the user should read a skill before approving it.
 - Before a script runs, the part that runs it must read the skill again and compare the digest. Between that check and the start, another program of the same user could still change the file.
 - A skill that is linked into the folder has to be copied there.
-- Not built yet: storing approvals, the list the model sees, the screen, and running scripts.
+- The server keeps the approved digest of each skill, at most 20, and only the owner or an admin key in group `*` can give or take an approval. The model sees the names and descriptions of approved skills and reads them with the tool `read_skill`. What it reads counts as text from outside.
+- Not built yet: the screen, and running scripts, which waits for the tool that runs a command.

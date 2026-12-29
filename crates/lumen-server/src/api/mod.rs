@@ -17,6 +17,7 @@ pub mod review;
 pub mod routes;
 pub mod search;
 pub mod share;
+pub mod skills;
 pub mod sources;
 pub mod verify;
 
@@ -51,6 +52,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
     paths(
         background::background_work,
         background::set_background_work,
+        skills::list_skills,
+        skills::skill_file,
+        skills::approve_skill,
+        skills::forget_skill,
         backup::backup_status,
         backup::export_everything,
         backup::prepare_restore,
@@ -250,6 +255,12 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         actions::AnswerAction,
         actions::UndoAction,
         actions::UndoOutcome,
+        skills::SkillsView,
+        skills::SkillStanding,
+        skills::SkillView,
+        skills::RefusedSkill,
+        skills::SkillFile,
+        skills::ApproveSkill,
         outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
@@ -389,6 +400,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
+        )
+        .route("/v1/skills", get(skills::list_skills))
+        .route("/v1/skills/{name}/file", get(skills::skill_file))
+        .route(
+            "/v1/skills/{name}/approval",
+            axum::routing::put(skills::approve_skill).delete(skills::forget_skill),
         )
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))

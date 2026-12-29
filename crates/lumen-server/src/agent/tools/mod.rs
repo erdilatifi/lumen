@@ -1,5 +1,6 @@
 mod conversations;
 mod files;
+mod skills;
 mod sources;
 mod web;
 mod write;
@@ -27,6 +28,7 @@ use crate::engine::Engine;
 pub use conversations::{ListConversations, ReadConversation};
 pub(super) use files::read_bytes;
 pub use files::{ListProjectFolder, ProjectFolder, ReadProjectFile};
+pub use skills::ReadSkill;
 pub use sources::{ReadSource, SearchSources};
 pub use web::OpenWebPage;
 pub use write::Writer;
@@ -43,12 +45,16 @@ pub struct Scope {
 
 impl Scope {
     pub fn tools(&self) -> Vec<Arc<dyn AgentTool>> {
-        vec![
+        let mut tools: Vec<Arc<dyn AgentTool>> = vec![
             Arc::new(SearchSources(self.clone())),
             Arc::new(ReadSource(self.clone())),
             Arc::new(ListConversations(self.clone())),
             Arc::new(ReadConversation(self.clone())),
-        ]
+        ];
+        if let Some(skill) = ReadSkill::offered(self) {
+            tools.push(Arc::new(skill));
+        }
+        tools
     }
 
     fn open(&self) -> Result<(Caller, Project)> {
