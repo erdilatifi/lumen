@@ -44,16 +44,18 @@ WHEN OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL
 BEGIN
     DELETE FROM signals WHERE kind IN ('app_confirm', 'app_dispute') AND claim_id IN (SELECT e.claim_id
         FROM spans s JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = NEW.id);
-    DELETE FROM signals WHERE kind IN ('open_source', 'copy_span') AND (trace_id, chunk_id) IN
-        (SELECT trace_id, chunk_id FROM retrieval_exposures WHERE document_id = NEW.id);
+    DELETE FROM signals WHERE id IN (SELECT g.id FROM retrieval_exposures e
+        JOIN signals g ON g.trace_id = e.trace_id AND g.chunk_id = e.chunk_id
+        WHERE e.document_id = NEW.id AND g.kind IN ('open_source', 'copy_span'));
 END;
 
 CREATE TRIGGER deleted_documents_keep_no_signal BEFORE DELETE ON documents
 BEGIN
     DELETE FROM signals WHERE kind IN ('app_confirm', 'app_dispute') AND claim_id IN (SELECT e.claim_id
         FROM spans s JOIN claim_evidence e ON e.span_id = s.id WHERE s.document_id = OLD.id);
-    DELETE FROM signals WHERE kind IN ('open_source', 'copy_span') AND (trace_id, chunk_id) IN
-        (SELECT trace_id, chunk_id FROM retrieval_exposures WHERE document_id = OLD.id);
+    DELETE FROM signals WHERE id IN (SELECT g.id FROM retrieval_exposures e
+        JOIN signals g ON g.trace_id = e.trace_id AND g.chunk_id = e.chunk_id
+        WHERE e.document_id = OLD.id AND g.kind IN ('open_source', 'copy_span'));
 END;
 
 CREATE TRIGGER deleted_conversations_keep_no_signal AFTER UPDATE OF deleted_at ON conversations
