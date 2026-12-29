@@ -32,6 +32,8 @@ impl Server {
         silent: impl FnOnce() + Send + 'static,
     ) -> io::Result<Self> {
         let log = Logs::append(log)?;
+        #[cfg(unix)]
+        let _ = log.try_lock();
         let secret = Secret::new()?;
         let mut child = command(folders, port)?.stderr(log).spawn()?;
         if let Some(input) = child.stdin.as_mut() {
