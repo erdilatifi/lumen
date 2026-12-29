@@ -751,7 +751,7 @@ mod tests {
             [other.clone(), second.clone(), first.clone()]
         );
         assert_eq!(ids(None, 2), [other.clone(), second.clone()]);
-        assert_eq!(ids(Some("key:1"), 10), [other.clone()]);
+        assert_eq!(ids(Some("key:1"), 10), std::slice::from_ref(&other));
         s.advance_action(HERE, &first, Waiting, None, "").unwrap();
         assert_eq!(ids(None, 1), [first.clone(), other.clone()]);
         assert_eq!(ids(None, 0), [first]);

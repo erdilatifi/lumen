@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
+import { OtherPrograms } from "@/components/other-programs";
 import { KeyForm } from "@/components/key-prompt";
 import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
@@ -123,6 +124,8 @@ const POLICY_HELP: Record<string, string> = {
 
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
 
+const OPENAI_ADDRESS = "https://api.openai.com/v1";
+
 function keyState(provider: ProviderStatus) {
   if (provider.local) return "no key needed";
   return provider.has_key ? "key added" : "no key added";
@@ -150,6 +153,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
             <div className="w-full break-all font-mono text-[11px] text-faint">
               {developerTools ? `${p.model} · ${p.base_url} · ${keyState(p)}` : keyState(p)}
             </div>
+            {p.base_url === OPENAI_ADDRESS && <p className="w-full text-xs text-muted">Not yet tried with the real service</p>}
           </li>
         ))}
       </ul>
@@ -364,6 +368,7 @@ export default function SettingsScreen() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
+            <OtherPrograms />
             {developerTools && <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>
               <CardBody>
