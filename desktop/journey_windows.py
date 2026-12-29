@@ -14,7 +14,8 @@ from proof import servers, wait_until
 DEBUGGING_PORT = 17844
 WM_SETTEXT = 0x000C
 CLICK_BUTTON = 0x0466
-AGREE = (1004, 1000, 1)
+OFFER = (1004,)
+AGREE = (1000, 1)
 FOLDER_FIELD = 0x0480
 SELECT_FOLDER = 1
 EVALUATE = """
@@ -72,11 +73,17 @@ class WindowsDesktop:
     def questions(self) -> list[int]:
         return [window for window in dialogs() if text_of(window) == "Lumen"]
 
+    def take_offer(self) -> None:
+        self.answer(OFFER)
+
     def agree(self) -> None:
+        self.answer(AGREE)
+
+    def answer(self, buttons: tuple[int, ...]) -> None:
         wait_until("a question", 120, lambda: bool(self.questions()))
         time.sleep(0.5)
         question = self.questions()[0]
-        for button in AGREE:
+        for button in buttons:
             user32.PostMessageW(question, CLICK_BUTTON, button, 0)
         wait_until("the question to close", 20, lambda: question not in self.questions())
 

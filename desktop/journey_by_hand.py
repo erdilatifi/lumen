@@ -5,12 +5,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-from proof import servers, wait_until
-
-
-def windows_of_lumen() -> list[int]:
-    found = subprocess.run(["pgrep", "-x", "lumen-desktop"], capture_output=True).stdout.split()
-    return [int(process) for process in found]
+from proof import servers, wait_until, windows_of_lumen
 
 
 class HandInstalled:

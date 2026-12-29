@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -122,7 +123,7 @@ class Computer:
 
     def finds(self, name: str) -> bool:
         found = self.call("retrieve", {"collection": self.collection, "query": word(name), "k": 3})
-        return word(name) in json.dumps(found)
+        return word(name) in json.dumps(found["hits"])
 
     def everything(self) -> dict[str, Any]:
         documents = self.call(f"collections/{self.collection}/documents")
@@ -141,7 +142,7 @@ class Computer:
         assert not lost, f"not found {when}: {lost}"
 
     def update(self) -> None:
-        self.desktop.agree()
+        self.desktop.take_offer()
         self.desktop.agree()
 
     def start_during_the_trial(self) -> None:
@@ -160,7 +161,7 @@ class Computer:
         while self.step() not in ("returning", "returned"):
             assert time.monotonic() - started < 600, "the new version was not given up"
             server = (self.noted("server started pid=") or [""])[-1]
-            if self.step() == "trying" and server != killed:
+            if self.step() == "trying" and server.isdigit() and server != killed:
                 with contextlib.suppress(OSError):
                     os.kill(int(server), FORCE)
                 killed = server
@@ -329,10 +330,12 @@ def main() -> None:
                 print(f"{count} of {len(rounds)}, {name}: {len(names)} notes kept, {time.monotonic() - started:.0f} s")
                 sys.stdout.flush()
         except BaseException:
+            traceback.print_exc()
             show_logs(computer)
+            with contextlib.suppress(Exception):
+                computer.desktop.kill()
             raise
-        finally:
-            computer.desktop.kill()
+        computer.desktop.kill()
 
 
 if __name__ == "__main__":

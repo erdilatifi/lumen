@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from proof import servers, wait_until
+from proof import servers, wait_until, windows_of_lumen
 from tray_proof import Screen
 from update_proof import RETURN, TAB, Keyboard, pick_folder, width
 
@@ -16,11 +16,6 @@ from update_proof import RETURN, TAB, Keyboard, pick_folder, width
 def digest(image: Path) -> str:
     with image.open("rb") as opened:
         return hashlib.file_digest(opened, "sha256").hexdigest()
-
-
-def windows_of_lumen() -> list[int]:
-    found = subprocess.run(["pgrep", "-x", "lumen-desktop"], capture_output=True).stdout.split()
-    return [int(process) for process in found]
 
 
 class LinuxDesktop:
@@ -57,6 +52,9 @@ class LinuxDesktop:
             return self.known[seen]
         except (OSError, subprocess.CalledProcessError):
             return ""
+
+    def take_offer(self) -> None:
+        self.agree()
 
     def agree(self) -> None:
         wait_until("a question", 120, lambda: bool(self.questions()))
