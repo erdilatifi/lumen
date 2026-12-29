@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,13 +12,15 @@ use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, QdrantIndex, QdrantParams, Store, TraceRecord,
-    VectorIndex,
+    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
+    TraceRecord, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
+use crate::agent::tools::ProjectFolder;
+use crate::agent::{Agent, Changes};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -44,6 +47,8 @@ pub(crate) const SHIPPED_CHECKER: &str = "nli-deberta-v3-xsmall";
 pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
+    pub changes: Arc<Changes>,
+    pub agent: Arc<Agent>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -53,7 +58,6 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
     pub verify_permits: Arc<tokio::sync::Semaphore>,
-    pub text_search: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
@@ -77,13 +81,25 @@ type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
+    pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
+        let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
+        ProjectFolder::open(root, &private)
+    }
+
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
         store.set_retention_days(config.retention_days);
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
+        Store::fill_search_index(&store);
         store.save_prompt("answer", &config.prompt("answer"))?;
+        let changes = Arc::new(Changes::open(
+            &config.data_dir,
+            Arc::clone(&store),
+            LOCAL_WORKSPACE,
+        ));
+        let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
             llm: match LlmClient::new(config.providers.clone())? {
@@ -91,6 +107,8 @@ impl Engine {
                 llm => llm,
             },
             store,
+            changes,
+            agent,
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
@@ -100,7 +118,6 @@ impl Engine {
             verifiers: Default::default(),
             verifier_hashes: Default::default(),
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
-            text_search: Arc::new(tokio::sync::Semaphore::new(1)),
             readers: Default::default(),
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),

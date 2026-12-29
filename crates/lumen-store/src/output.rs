@@ -69,9 +69,9 @@ pub struct NewVersion {
     pub content: String,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
-    pub after: Option<String>,
     pub checked: OutputCheck,
     pub llm_policy: Option<LlmPolicy>,
+    pub after: Option<String>,
 }
 
 impl NewVersion {
@@ -176,9 +176,9 @@ fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Opti
                 content: r.get(0)?,
                 made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
                 message_id: r.get(2)?,
-                after: None,
                 checked: OutputCheck::parse(&r.get::<_, String>(3)?)?,
                 llm_policy: stored_policy(r.get(4)?),
+                after: None,
             })
         },
     )

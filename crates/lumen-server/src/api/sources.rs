@@ -4,7 +4,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use lumen_store::{
-    DEFAULT_PROJECT, ItemCounts, ItemState, LOCAL_WORKSPACE, Role, Source, SourceStatus,
+    DEFAULT_PROJECT, ErasedText, ItemCounts, ItemState, LOCAL_WORKSPACE, Role, Source, SourceStatus,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -189,6 +189,19 @@ pub async fn delete_source(
     let source = e.administrable_source(&caller, &id)?;
     e.delete_source(&source).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post, path = "/v1/collections/{id}/erase-removed", params(("id" = String, Path)),
+    responses((status = 200, description = "the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database", body = ErasedText),
+        (status = 403, description = "the key is not an admin", body = Problem),
+        (status = 404, description = "no collection this caller may read", body = Problem)))]
+pub async fn erase_removed_text(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ErasedText>> {
+    let collection = e.administrable(&caller, &id)?;
+    Ok(Json(e.erase_removed_text(&collection).await?))
 }
 
 #[utoipa::path(get, path = "/v1/sources/{id}/files", params(("id" = String, Path), FileQuery),
