@@ -81,7 +81,9 @@ fn checked_server_name(name: &str) -> Result<&str> {
 }
 
 fn hides_characters(text: &str) -> bool {
-    text.chars().any(|c| c.is_control() || unseen(c)) || strip_invisible(text) != text
+    text.chars()
+        .any(|c| c.is_control() || (c.is_whitespace() && c != ' ') || unseen(c))
+        || strip_invisible(text) != text
 }
 
 fn checked_address(url: &str) -> Result<&str> {
@@ -582,7 +584,8 @@ mod tests {
     fn hidden_characters_are_refused_in_a_command_and_an_address() {
         let (_dir, s) = store();
         let unseen = [
-            '\u{200d}', '\u{034f}', '\u{061c}', '\u{3164}', '\u{fe00}', '\u{fe0f}',
+            '\u{200d}', '\u{034f}', '\u{061c}', '\u{3164}', '\u{fe00}', '\u{fe0f}', '\u{2028}',
+            '\u{2029}', '\u{00a0}',
         ];
         for c in unseen {
             for route in [
@@ -594,6 +597,9 @@ mod tests {
             }
         }
         add(&s, "notes");
+        let readable = program(&["npx", "Δοκιμή 🙂"]);
+        let made = s.create_tool_server(HERE, "readable", &readable, None, "owner");
+        assert!(made.is_ok(), "{made:?}");
     }
 
     #[test]
