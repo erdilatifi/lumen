@@ -757,7 +757,7 @@ mod tests {
             )
             .unwrap();
         drop(s);
-        let before = MIGRATIONS[MIGRATIONS.len() - 3].0;
+        let before = 31;
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute_batch(&format!(
