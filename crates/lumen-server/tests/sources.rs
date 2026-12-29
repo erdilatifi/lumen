@@ -66,6 +66,8 @@ async fn engine(dir: &Path) -> Arc<Engine> {
         kind: ProviderKind::Openai,
         api_version: None,
         named_only: false,
+        openai_effort: Default::default(),
+        openai_address: None,
     };
     Engine::new(ServerConfig {
         data_dir: dir.to_path_buf(),
