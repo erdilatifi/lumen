@@ -1,14 +1,15 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use lumen_server::Engine;
-use lumen_server::secrets::Secret;
-use lumen_store::LOCAL_WORKSPACE;
+use lumen_server::secrets::{MemorySecrets, Secret, SecretStore};
+use lumen_store::{LOCAL_WORKSPACE, SecretRef};
 use reqwest::Url;
 use serde_json::{Value, json};
 
-use crate::stub::{ToolMaker, call, open, send};
+use crate::stub::{ToolMaker, call, open, open_with, send};
 use crate::{add, kept, look, path, secret_of};
 
 struct Case {
@@ -22,6 +23,10 @@ impl Case {
     async fn new(role: &'static str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let engine = open(dir.path(), false);
+        Self::with(dir, engine, role).await
+    }
+
+    async fn with(dir: tempfile::TempDir, engine: Arc<Engine>, role: &'static str) -> Self {
         let (maker, url) = ToolMaker::start(role).await;
         let body = json!({"name": "notes", "route": "local_web", "url": url});
         let server = add(&engine, body).await;
@@ -90,6 +95,122 @@ async fn answer(start: &Value, query: &str, state: Option<&str>) -> StatusCode {
     let url = format!("{}?{query}&state={state}", part("redirect_uri"));
     let sent = reqwest::get(url).await.unwrap();
     StatusCode::from_u16(sent.status().as_u16()).unwrap()
+}
+
+async fn answer_late(start: &Value) {
+    let page = Url::parse(start["page"].as_str().unwrap()).unwrap();
+    let part = |name: &str| {
+        let found = page.query_pairs().find(|(k, _)| k == name);
+        found.unwrap().1.into_owned()
+    };
+    let url = format!("{}?code=c2&state={}", part("redirect_uri"), part("state"));
+    let _ = reqwest::get(url).await;
+}
+
+async fn replace_key(case: &Case, body: Value) {
+    let key = format!("{}/key", path(&case.server));
+    let (status, changed) = call(&case.engine, "PUT", &key, body).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+}
+
+#[derive(Default)]
+struct Tracked {
+    kept: MemorySecrets,
+    names: Arc<Mutex<HashSet<SecretRef>>>,
+}
+
+impl SecretStore for Tracked {
+    fn save(&self, name: &SecretRef, secret: &Secret) -> lumen_core::Result<()> {
+        self.names.lock().unwrap().insert(name.clone());
+        self.kept.save(name, secret)
+    }
+
+    fn read(&self, name: &SecretRef) -> lumen_core::Result<Option<Secret>> {
+        self.kept.read(name)
+    }
+
+    fn remove(&self, name: &SecretRef) -> lumen_core::Result<bool> {
+        self.names.lock().unwrap().remove(name);
+        self.kept.remove(name)
+    }
+}
+
+#[tokio::test]
+async fn a_removed_key_is_not_brought_back_by_an_open_sign_in() {
+    let case = Case::new("sign-in").await;
+    case.sign_in().await;
+    let start = case.begin().await;
+    replace_key(&case, json!({})).await;
+    answer_late(&start).await;
+    assert_eq!(case.settled().await["state"], "not_started");
+    assert!(secret_of(&case.engine, &case.server).is_none());
+}
+
+#[tokio::test]
+async fn a_typed_key_is_not_replaced_by_an_open_sign_in() {
+    let case = Case::new("sign-in").await;
+    let start = case.begin().await;
+    replace_key(&case, json!({"key": "Marked-Typed-Key"})).await;
+    let typed = secret_of(&case.engine, &case.server).unwrap();
+    answer_late(&start).await;
+    assert_eq!(case.settled().await["state"], "not_started");
+    assert_eq!(secret_of(&case.engine, &case.server), Some(typed));
+}
+
+#[tokio::test]
+async fn a_code_that_is_being_exchanged_keeps_nothing_after_the_key_is_removed() {
+    let case = Case::new("sign-in").await;
+    let start = case.begin().await;
+    let exchange = case.maker.hold("/token");
+    assert_eq!(answer(&start, "code=c1", None).await, StatusCode::OK);
+    exchange.arrived.notified().await;
+    replace_key(&case, json!({})).await;
+    exchange.release.notify_one();
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(secret_of(&case.engine, &case.server).is_none());
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_that_is_being_prepared_ends_with_the_key() {
+    let case = Case::new("sign-in").await;
+    let registering = case.maker.hold("/register");
+    let (engine, route) = (case.engine.clone(), case.route());
+    let beginning = tokio::spawn(async move { call(&engine, "POST", &route, json!({})).await });
+    registering.arrived.notified().await;
+    replace_key(&case, json!({})).await;
+    registering.release.notify_one();
+    let (status, answered) = beginning.await.unwrap();
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answered}");
+    assert_eq!(case.state().await["state"], "not_started");
+}
+
+#[tokio::test]
+async fn a_server_is_not_removed_while_its_key_is_renewed() {
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = Tracked::default();
+    let names = keychain.names.clone();
+    let engine = open_with(dir.path(), false, Box::new(keychain));
+    let case = Case::with(dir, engine, "sign-in").await;
+    case.sign_in().await;
+    case.maker.ends_the_key();
+    let renewal = case.maker.hold("/token");
+    let looked = format!("{}/look", path(&case.server));
+    let engine = case.engine.clone();
+    let looking = tokio::spawn(async move { call(&engine, "POST", &looked, Value::Null).await });
+    renewal.arrived.notified().await;
+    let (engine, server) = (case.engine.clone(), path(&case.server));
+    let removing = tokio::spawn(async move { call(&engine, "DELETE", &server, Value::Null).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        !removing.is_finished(),
+        "removed in the middle of a renewal"
+    );
+    renewal.release.notify_one();
+    assert_eq!(removing.await.unwrap().0, StatusCode::NO_CONTENT);
+    looking.await.unwrap();
+    assert!(names.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -36,7 +36,7 @@ type HeldTurn = Arc<Turn<Option<Held>>>;
 
 struct Open {
     number: Uuid,
-    state: SignInState,
+    state: Option<SignInState>,
     _until_replaced: oneshot::Sender<()>,
 }
 
@@ -79,16 +79,15 @@ impl SignIns {
         entries(&self.held).entry(id.into()).or_default().clone()
     }
 
-    pub(crate) fn forget(&self, id: &str) {
-        entries(&self.held).remove(id);
+    pub(crate) fn end(&self, id: &str) {
         entries(&self.open).remove(id);
     }
 
-    fn wait(&self, id: &str) -> (Uuid, oneshot::Receiver<()>) {
+    fn start(&self, id: &str) -> (Uuid, oneshot::Receiver<()>) {
         let (until_replaced, replaced) = oneshot::channel();
         let open = Open {
             number: Uuid::now_v7(),
-            state: SignInState::Waiting,
+            state: None,
             _until_replaced: until_replaced,
         };
         let number = open.number;
@@ -96,12 +95,20 @@ impl SignIns {
         (number, replaced)
     }
 
-    fn settle(&self, id: &str, number: Uuid, state: SignInState) {
-        if let Some(open) = entries(&self.open).get_mut(id)
-            && open.number == number
-        {
-            open.state = state;
+    fn settle(&self, id: &str, number: Uuid, state: SignInState) -> bool {
+        match entries(&self.open).get_mut(id) {
+            Some(open) if open.number == number => {
+                open.state = Some(state);
+                true
+            }
+            _ => false,
         }
+    }
+
+    fn is_current(&self, id: &str, number: Uuid) -> bool {
+        entries(&self.open)
+            .get(id)
+            .is_some_and(|open| open.number == number)
     }
 }
 
@@ -257,6 +264,8 @@ impl Engine {
         own: Option<OwnClient>,
     ) -> Result<SignInStart> {
         at_this_computer(caller)?;
+        self.saved_server(id)?;
+        let (number, replaced) = self.sign_ins.start(id);
         let server = self.saved_server(id)?;
         let address = address(&server)?;
         let asked = listed(server_name(&server)?, Route::Web(address.clone())).await;
@@ -292,7 +301,11 @@ impl Engine {
             .begin(client.map_err(upstream)?, &redirect)
             .map_err(upstream)?;
         start.page = Some(sign_in.page().to_owned());
-        let (number, replaced) = self.sign_ins.wait(id);
+        if !self.sign_ins.settle(id, number, SignInState::Waiting) {
+            return Err(Error::Invalid(
+                "the key or the sign-in of this tool server changed meanwhile; start again".into(),
+            ));
+        }
         let (engine, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
             let query = tokio::select! {
@@ -301,7 +314,7 @@ impl Engine {
                 _ = replaced => return,
             };
             let state = match query {
-                Some(query) => engine.finish_sign_in(&id, sign_in, &query).await,
+                Some(query) => engine.finish_sign_in(&id, number, sign_in, &query).await,
                 None => Err(Error::Upstream("nobody signed in within 10 minutes".into())),
             };
             let state =
@@ -314,12 +327,16 @@ impl Engine {
     async fn finish_sign_in(
         self: &Arc<Self>,
         id: &str,
+        number: Uuid,
         sign_in: SignIn,
         query: &str,
     ) -> Result<Option<&'static str>> {
         let grant = sign_in.finish(query).await.map_err(upstream)?;
         let turn = self.sign_ins.held(id);
         let mut held = turn.lock().await;
+        if !self.sign_ins.is_current(id, number) {
+            return Ok(None);
+        }
         self.keep_grant(id, &mut held, grant).await
     }
 
@@ -328,6 +345,6 @@ impl Engine {
         self.saved_server(id)?;
         Ok(entries(&self.sign_ins.open)
             .get(id)
-            .map(|open| open.state.clone()))
+            .and_then(|open| open.state.clone()))
     }
 }

@@ -252,6 +252,7 @@ impl Engine {
             Some(secret) => as_entry(&saved.route, secret)?,
             None => None,
         };
+        self.sign_ins.end(id);
         let (secret_ref, notice) = self.keep_key(entry).await?;
         let replaced =
             self.store
@@ -273,12 +274,15 @@ impl Engine {
 
     pub async fn remove_tool_server(self: &Arc<Self>, caller: &Caller, id: &str) -> Result<()> {
         at_this_computer(caller)?;
+        let turn = self.sign_ins.held(id);
+        let mut held = turn.lock().await;
         let saved = self.saved_server(id)?;
         if let Some(name) = saved.secret_ref.clone() {
             self.with_secrets(move |s| s.remove(&name)).await?;
         }
         let left = self.store.delete_tool_server(LOCAL_WORKSPACE, id)?;
-        self.sign_ins.forget(id);
+        self.sign_ins.end(id);
+        *held = None;
         self.drop_tool_home(&saved);
         self.drop_key(left.filter(|left| Some(left) != saved.secret_ref.as_ref()))
             .await;
