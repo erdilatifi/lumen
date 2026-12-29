@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::error::{ApiError, ApiResult};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 
 #[derive(Serialize, ToSchema)]
@@ -137,10 +137,12 @@ pub async fn skill_file(
 pub async fn approve_skill(
     State(e): State<Arc<Engine>>,
     Extension(caller): Extension<Caller>,
+    Extension(proof): Extension<Proof>,
     Path(name): Path<String>,
     Json(body): Json<ApproveSkill>,
 ) -> ApiResult<StatusCode> {
     caller.require_everything()?;
+    proof.proven_caller()?;
     on_disk(move || e.approve_skill(&name, &body.digest)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

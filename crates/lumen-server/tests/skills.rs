@@ -71,11 +71,13 @@ async fn call(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header("content-type", "application/json")
-        .header("authorization", format!("Bearer {key}"));
+        .header("content-type", "application/json");
+    if !key.is_empty() {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
     let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
     let response = lumen_server::api::router(engine.clone())
         .oneshot(request.body(body).unwrap())
@@ -117,6 +119,20 @@ async fn approve(engine: &Arc<Engine>, key: &str, digest: &Value) -> StatusCode 
     call(engine, key, "PUT", "/v1/skills/letters/approval", body)
         .await
         .0
+}
+
+#[tokio::test]
+async fn a_caller_without_proof_cannot_approve_a_skill() {
+    let (_dir, engine) = fresh();
+    skill(&engine, "Start with a greeting.");
+
+    let first = shown(&engine, "").await;
+
+    assert_eq!(
+        approve(&engine, "", &first["digest"]).await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(engine.approved_skills().unwrap().is_empty());
 }
 
 #[tokio::test]
