@@ -284,7 +284,7 @@ async fn an_erase_stopped_after_any_step_is_finished_at_the_next_start() {
             store.erase_project_rows(&kept.project, &erasure).unwrap();
         }
         if stopped_after >= 3 {
-            store.drop_deleted_words().unwrap();
+            store.drop_deleted_words(LOCAL_WORKSPACE).unwrap();
         }
 
         kept.engine.continue_reading().unwrap();
