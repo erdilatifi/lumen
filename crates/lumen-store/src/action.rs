@@ -329,6 +329,28 @@ impl Store {
         )
     }
 
+    pub fn actions_of_project(
+        &self,
+        workspace: &str,
+        project: &str,
+        created_by: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ActionRecord>> {
+        let conn = self.read();
+        need_project(&conn, workspace, project)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{ACTION_SQL} AND project_id = ?2 AND (?3 IS NULL OR created_by = ?3)
+                 ORDER BY rowid DESC LIMIT ?4"
+            ))
+            .map_err(db)?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        collect(
+            stmt.query_map(params![workspace, project, created_by, limit], action_row)
+                .map_err(db)?,
+        )
+    }
+
     pub(crate) fn settle_actions(&self, conn: &Connection, now: i64) -> Result<usize> {
         let owners: Vec<String> = {
             let mut stmt = conn
@@ -624,5 +646,29 @@ mod tests {
                 assert!(s.advance_action(HERE, &found.id, next, None, "").is_err());
             }
         }
+    }
+
+    #[test]
+    fn the_actions_of_a_project_are_listed_newest_first_and_per_caller() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let first = add(&s).id;
+        let second = add(&s).id;
+        let other = s
+            .add_action(HERE, &task(), &write("x"), false, "key:1", None)
+            .unwrap()
+            .id;
+        let ids = |by: Option<&str>, limit| {
+            s.actions_of_project(HERE, DEFAULT_PROJECT, by, limit)
+                .unwrap()
+                .into_iter()
+                .map(|record| record.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(None, 10), [other.clone(), second.clone(), first]);
+        assert_eq!(ids(None, 2), [other.clone(), second]);
+        assert_eq!(ids(Some("key:1"), 10), [other]);
+        let unknown = s.actions_of_project(HERE, "none", None, 10);
+        assert!(matches!(unknown, Err(Error::NotFound(_))));
     }
 }
