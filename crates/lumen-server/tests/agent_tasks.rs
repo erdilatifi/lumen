@@ -1,0 +1,311 @@
+#[allow(dead_code)]
+#[path = "connections/stub.rs"]
+mod stub;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use lumen_server::Engine;
+use lumen_server::mock::{MockOptions, router};
+use lumen_store::{ConnectionStatus, LOCAL_WORKSPACE, Role};
+use serde_json::{Value, json};
+use stub::{Keychain, open, send};
+
+struct Server {
+    engine: Arc<Engine>,
+    admin: String,
+    project: String,
+    conversation: String,
+    connection: String,
+    folder: tempfile::TempDir,
+    _data: tempfile::TempDir,
+}
+
+async fn model(calls: &[(&str, &str)]) -> String {
+    let options = MockOptions {
+        calls: calls
+            .iter()
+            .map(|(name, input)| ((*name).to_string(), (*input).to_string()))
+            .collect(),
+        ..MockOptions::default()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router(options)).await.unwrap() });
+    url
+}
+
+fn key(engine: &Engine, name: &str, groups: &[&str], role: Role) -> String {
+    let key = lumen_server::api::guard::generate_key();
+    let hash = lumen_server::api::guard::hash_key(&key);
+    let groups: Vec<String> = groups.iter().map(|g| (*g).to_string()).collect();
+    engine
+        .store
+        .insert_api_key(name, &key[..12], &hash, &groups, Some(role))
+        .unwrap();
+    key
+}
+
+async fn call(
+    engine: &Arc<Engine>,
+    key: &str,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let token = (!key.is_empty()).then_some(key);
+    let (status, text) = send(engine, method, path, &body.to_string(), token).await;
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+fn can_use_tools(engine: &Engine, connection: &Value, works: &str) {
+    let mut capabilities = connection["capabilities"].clone();
+    capabilities["tools"] = json!(works);
+    engine
+        .store
+        .record_connection_check(
+            LOCAL_WORKSPACE,
+            connection["id"].as_str().unwrap(),
+            ConnectionStatus::Working,
+            &capabilities,
+        )
+        .unwrap();
+}
+
+async fn server(calls: &[(&str, &str)]) -> Server {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let engine = open(data.path(), Vec::new(), &Keychain::default(), |_| {});
+    let admin = key(&engine, "admin", &["*"], Role::Admin);
+    let body = json!({"provider": "mine", "base_url": model(calls).await, "model": "m1"});
+    let (status, connection) = call(&engine, &admin, "POST", "/v1/connections", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{connection}");
+    can_use_tools(&engine, &connection, "works");
+    let id = connection["id"].as_str().unwrap().to_string();
+    let body = json!({"name": "work", "default_connection_id": id});
+    let (status, project) = call(&engine, &admin, "POST", "/v1/projects", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let project = project["id"].as_str().unwrap().to_string();
+    let body = json!({"project_id": project});
+    let (status, conversation) = call(&engine, &admin, "POST", "/v1/conversations", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{conversation}");
+    let server = Server {
+        conversation: conversation["id"].as_str().unwrap().to_string(),
+        connection: id,
+        engine,
+        admin,
+        project,
+        folder,
+        _data: data,
+    };
+    server.use_folder(server.folder.path()).await;
+    server
+}
+
+impl Server {
+    async fn call(&self, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        call(&self.engine, &self.admin, method, path, body).await
+    }
+
+    async fn use_folder(&self, path: &Path) {
+        let body = json!({"path": path});
+        let route = format!("/v1/projects/{}/folder", self.project);
+        let (status, answer) = self.call("PUT", &route, body).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+
+    async fn switch(&self, on: bool) {
+        let (status, answer) = self
+            .call("PUT", "/v1/agent/settings", json!({"enabled": on}))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+
+    fn tasks(&self) -> String {
+        format!("/v1/conversations/{}/agent-tasks", self.conversation)
+    }
+
+    fn offer(&self) -> String {
+        format!("/v1/conversations/{}/agent-offer", self.conversation)
+    }
+
+    async fn start(&self, request: &str) -> Value {
+        let body = json!({"request_id": request, "text": "write the note"});
+        let (status, task) = self.call("POST", &self.tasks(), body).await;
+        assert_eq!(status, StatusCode::CREATED, "{task}");
+        task
+    }
+
+    async fn until(&self, task: &Value, ready: impl Fn(&Value) -> bool) -> Value {
+        let path = format!("/v1/agent-tasks/{}", task["id"].as_str().unwrap());
+        for _ in 0..600 {
+            let (status, seen) = self.call("GET", &path, Value::Null).await;
+            assert_eq!(status, StatusCode::OK, "{seen}");
+            if ready(&seen) {
+                return seen;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the task did not get there");
+    }
+
+    async fn waiting(&self, task: &Value) -> Value {
+        self.until(task, |seen| {
+            seen["waiting"].as_array().is_some_and(|w| !w.is_empty())
+        })
+        .await
+    }
+
+    async fn ended(&self, task: &Value) -> Value {
+        self.until(task, |seen| seen["state"] != "running").await
+    }
+
+    async fn answer_text(&self) -> String {
+        let path = format!("/v1/conversations/{}/messages", self.conversation);
+        let (status, messages) = self.call("GET", &path, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{messages}");
+        messages.to_string()
+    }
+
+    fn written(&self) -> bool {
+        self.folder.path().join("note.txt").exists()
+    }
+}
+
+const WRITE: &[(&str, &str)] = &[(
+    "write_project_file",
+    r#"{"path": "note.txt", "text": "hello"}"#,
+)];
+
+#[tokio::test]
+async fn switched_off_there_is_no_offer_and_no_start() {
+    let server = server(WRITE).await;
+    let (status, answer) = server.call("GET", &server.offer(), Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    assert!(answer.to_string().contains("switched off"), "{answer}");
+    let body = json!({"request_id": "a", "text": "write the note"});
+    let (status, answer) = server.call("POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+
+    let on = json!({"enabled": true});
+    let (status, _) = call(&server.engine, "", "PUT", "/v1/agent/settings", on).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    server.switch(true).await;
+    let (status, offer) = server.call("GET", &server.offer(), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{offer}");
+    assert_eq!(offer["connection_id"], server.connection.as_str());
+    assert_eq!(offer["local"], true);
+    assert!(offer["tools"].to_string().contains("write_project_file"));
+}
+
+#[tokio::test]
+async fn an_approved_write_happens_once_and_the_answer_lists_it() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let waiting = server.waiting(&task).await;
+    assert!(!server.written());
+
+    let body = json!({"request_id": "a", "text": "write the note"});
+    let (status, again) = server.call("POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["id"], task["id"]);
+
+    let action = waiting["waiting"][0]["action_id"].as_str().unwrap();
+    let path = format!("/v1/actions/{action}/answer");
+    let (status, answer) = server.call("POST", &path, json!({"answer": "once"})).await;
+    assert!(status.is_success(), "{answer}");
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["ending"], "answered", "{ended}");
+    assert!(server.written());
+    let text = server.answer_text().await;
+    assert!(text.contains("write_project_file"), "{text}");
+    assert!(text.contains("not checked against sources"), "{text}");
+}
+
+#[tokio::test]
+async fn stop_ends_a_waiting_task_and_nothing_is_written() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.waiting(&task).await;
+    let path = format!("/v1/agent-tasks/{}/stop", task["id"].as_str().unwrap());
+    let (status, answer) = server.call("POST", &path, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["ending"], "stopped", "{ended}");
+    assert!(!server.written());
+}
+
+#[tokio::test]
+async fn a_changed_folder_ends_the_task_with_the_reason() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.waiting(&task).await;
+    let other = tempfile::tempdir().unwrap();
+    server.use_folder(other.path()).await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["ending"], "changed", "{ended}");
+    assert!(
+        ended["note"].as_str().unwrap().contains("folder"),
+        "{ended}"
+    );
+    assert!(!server.written());
+    assert!(!other.path().join("note.txt").exists());
+}
+
+#[tokio::test]
+async fn switching_off_ends_a_task() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.waiting(&task).await;
+    server.switch(false).await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["ending"], "changed", "{ended}");
+    assert!(
+        ended["note"].as_str().unwrap().contains("switched off"),
+        "{ended}"
+    );
+    assert!(!server.written());
+}
+
+#[tokio::test]
+async fn others_cannot_see_or_start_and_bad_requests_are_refused() {
+    let server = server(WRITE).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    server.waiting(&task).await;
+    let id = task["id"].as_str().unwrap();
+
+    let stranger = key(&server.engine, "stranger", &["elsewhere"], Role::Editor);
+    for (method, path) in [
+        ("GET", format!("/v1/agent-tasks/{id}")),
+        ("POST", format!("/v1/agent-tasks/{id}/stop")),
+        ("GET", server.offer()),
+    ] {
+        let (status, answer) = call(&server.engine, &stranger, method, &path, Value::Null).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {answer}");
+    }
+    let body = json!({"request_id": "b", "text": "write the note"});
+    let (status, answer) = call(&server.engine, "", "POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+
+    let body = json!({"request_id": "c", "text": "go", "limits": {"steps": 101}});
+    let (status, answer) = server.call("POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+
+    let saved = server
+        .engine
+        .store
+        .connection(LOCAL_WORKSPACE, &server.connection)
+        .unwrap()
+        .unwrap();
+    let saved = json!({"id": saved.id, "capabilities": saved.capabilities});
+    can_use_tools(&server.engine, &saved, "does_not_work");
+    let (status, answer) = server.call("GET", &server.offer(), Value::Null).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+}

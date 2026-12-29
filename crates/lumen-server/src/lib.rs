@@ -1,6 +1,7 @@
 pub mod access;
 pub mod admission;
 pub mod agent;
+pub mod agent_tasks;
 pub mod answer;
 pub mod api;
 pub mod background;
