@@ -4266,6 +4266,112 @@
         }
       }
     },
+    "/v1/skills": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "list_skills",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/skills/{name}/approval": {
+      "put": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "approve_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSkill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "forget_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/v1/skills/{name}/file": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "skill_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillFile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sources": {
       "get": {
         "tags": [
@@ -5387,6 +5493,18 @@
             }
           }
         ]
+      },
+      "ApproveSkill": {
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Assignment": {
         "type": "object",
@@ -10654,6 +10772,21 @@
           "context_repeated"
         ]
       },
+      "RefusedSkill": {
+        "type": "object",
+        "required": [
+          "folder",
+          "reason"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "ReliabilityBin": {
         "type": "object",
         "required": [
@@ -12379,6 +12512,106 @@
           "top_score": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "SkillFile": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillStanding": {
+        "type": "string",
+        "enum": [
+          "new",
+          "changed",
+          "approved"
+        ]
+      },
+      "SkillView": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "instructions",
+          "files",
+          "leaves_out_git",
+          "digest",
+          "standing"
+        ],
+        "properties": {
+          "asks_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compatibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "leaves_out_git": {
+            "type": "boolean"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SkillStanding"
+          }
+        }
+      },
+      "SkillsView": {
+        "type": "object",
+        "required": [
+          "folder",
+          "skills",
+          "refused"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefusedSkill"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            }
           }
         }
       },
