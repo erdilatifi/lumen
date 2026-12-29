@@ -369,9 +369,10 @@ async fn a_long_sign_in_survives_a_restart_and_leaves_nothing_behind() {
 
     let engine = open_with(case._dir.path(), false, Box::new(keychain.clone()));
     assert_eq!(look(&engine, &case.server).await["sign_in_needed"], false);
+    assert_eq!(case.renewals(), 1);
     case.maker.ends_the_key();
     assert_eq!(look(&engine, &case.server).await["sign_in_needed"], false);
-    assert_eq!(case.renewals(), 1);
+    assert_eq!(case.renewals(), 2);
     assert_eq!(kept_entries(), 3);
 
     let head = secret_of(&engine, &case.server).unwrap();
