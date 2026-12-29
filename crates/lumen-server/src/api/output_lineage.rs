@@ -123,11 +123,14 @@ fn read(
 
 fn key(sentence: &str) -> String {
     let text = strip_citations(sentence);
-    ["[ ] ", "[x] ", "[X] "]
-        .iter()
-        .find_map(|mark| text.strip_prefix(mark))
-        .unwrap_or(&text)
-        .to_owned()
+    let mut said = text.as_str();
+    for marks in [["- ", "* ", "+ "], ["[ ] ", "[x] ", "[X] "]] {
+        said = marks
+            .iter()
+            .find_map(|mark| said.strip_prefix(mark))
+            .unwrap_or(said);
+    }
+    said.to_owned()
 }
 
 struct Sources {
