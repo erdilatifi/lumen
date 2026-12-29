@@ -428,23 +428,39 @@ pub async fn load(
     }
 }
 
-pub fn sweep_clones(scratch: &Path) -> io::Result<()> {
+pub fn sweep_clones(scratch: &Path) -> io::Result<usize> {
     let entries = match std::fs::read_dir(scratch) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(e) => return Err(e),
     };
+    let mut left = 0;
     for entry in entries {
         let entry = entry?;
-        let name = entry.file_name();
-        if !name.to_string_lossy().starts_with(CLONE_PREFIX) || !entry.file_type()?.is_dir() {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(CLONE_PREFIX)
+        {
             continue;
         }
-        if let Some(held) = hold(&entry.path())? {
-            remove_clone(&entry.path(), Some(held));
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            let removed = match hold(&path)? {
+                Some(held) => remove_clone(&path, Some(held)),
+                None => false,
+            };
+            left += usize::from(!removed);
+        } else if path.extension().is_some_and(|e| e == "lock") {
+            let clone = path.with_extension("");
+            if !clone.is_dir()
+                && let Some(held) = hold(&clone)?
+            {
+                remove_clone(&clone, Some(held));
+            }
         }
     }
-    Ok(())
+    Ok(left)
 }
 
 fn lock_of(clone: &Path) -> PathBuf {
@@ -466,12 +482,13 @@ fn hold(clone: &Path) -> io::Result<Option<File>> {
     }
 }
 
-fn remove_clone(clone: &Path, held: Option<File>) {
+fn remove_clone(clone: &Path, held: Option<File>) -> bool {
     let removed = std::fs::remove_dir_all(clone).is_ok() || !clone.exists();
     drop(held);
     if removed {
         let _ = std::fs::remove_file(lock_of(clone));
     }
+    removed
 }
 
 fn canonical_url(raw: &str) -> String {
@@ -581,13 +598,15 @@ mod tests {
             dir
         });
         let held = hold(&busy).unwrap();
+        let orphan = lock_of(&scratch.path().join("git-never-made-3"));
+        std::fs::write(&orphan, "").unwrap();
 
-        sweep_clones(scratch.path()).unwrap();
+        assert_eq!(sweep_clones(scratch.path()).unwrap(), 1);
 
-        assert!(!left.exists() && !lock_of(&left).exists());
+        assert!(!left.exists() && !lock_of(&left).exists() && !orphan.exists());
         assert!(busy.join("a.md").exists());
         drop(held);
-        sweep_clones(scratch.path()).unwrap();
+        assert_eq!(sweep_clones(scratch.path()).unwrap(), 0);
         assert!(!busy.exists());
     }
 

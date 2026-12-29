@@ -511,16 +511,21 @@ impl Engine {
     pub fn continue_reading(self: &Arc<Self>) -> Result<()> {
         let removed = self.store.unfinished_removals()?;
         let unerased = self.unfinished_erasures()?;
-        lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?;
+        if let Err(error) = lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch")) {
+            tracing::warn!(%error, "scratch copies are removed at the next start");
+        }
         let engine = self.clone();
         tokio::spawn(async move {
             for source in removed {
                 engine.finish_removal_or_warn(&source).await;
             }
             for id in unerased {
-                if let Ok(Some(collection)) = engine.store.collection(&id)
-                    && let Err(error) = engine.erase_removed_text(&collection).await
-                {
+                let retried = match engine.store.collection(&id) {
+                    Ok(Some(collection)) => engine.erase_removed_text(&collection).await.map(drop),
+                    Ok(None) => engine.note_unfinished(&id, false),
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = retried {
                     tracing::warn!(%error, collection = id, "erasing is tried again at the next start");
                 }
             }
@@ -571,6 +576,7 @@ impl Engine {
     }
 
     pub async fn erase_removed_text(&self, collection: &Collection) -> Result<ErasedText> {
+        self.note_unfinished(&collection.id, true)?;
         self.forget_removed(collection).await?;
         let mut files_gone = true;
         for info in self.store.indexes(&collection.id)? {
@@ -578,7 +584,7 @@ impl Engine {
             let index = self.index(&info.id).await?;
             files_gone &= index.keyword.compact()?;
         }
-        lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?;
+        files_gone &= lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))? == 0;
         let store = self.store.clone();
         let id = collection.id.clone();
         let mut erased =

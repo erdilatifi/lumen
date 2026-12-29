@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use lumen_core::{Error, Result, now_ms};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Params, params};
 use serde::Serialize;
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -48,7 +48,7 @@ impl Store {
         for fact in &holders.facts {
             self.forget_fact(workspace, fact)?;
         }
-        self.empty_text(collection, &holders.documents)?;
+        self.empty_text(workspace, collection, &holders.documents)?;
         let log_cleaned = self
             .write()
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
@@ -82,7 +82,7 @@ impl Store {
         Ok(copies)
     }
 
-    fn empty_text(&self, collection: &str, documents: &[String]) -> Result<()> {
+    fn empty_text(&self, workspace: &str, collection: &str, documents: &[String]) -> Result<()> {
         if documents.is_empty() {
             return Ok(());
         }
@@ -95,11 +95,11 @@ impl Store {
              AND EXISTS (SELECT 1 FROM documents d
              WHERE d.id IN (SELECT value FROM json_each(?1))
              AND (instr(eval_cases.gold_spans, d.id) OR instr(eval_cases.anchors, d.id)
-             OR instr(eval_cases.gold_spans, d.uri) OR instr(eval_cases.anchors, d.uri)))",
+             OR instr(eval_cases.gold_spans, json_quote(d.uri)) OR instr(eval_cases.anchors, json_quote(d.uri))))",
             params![ids, collection],
         )
         .map_err(db)?;
-        forget_quotes(&tx, documents, &ids)?;
+        forget_quotes(&tx, workspace, documents, &ids)?;
         for statement in EMPTY_TEXT {
             tx.execute(statement, [&ids]).map_err(db)?;
         }
@@ -113,15 +113,20 @@ impl Store {
     }
 }
 
-fn forget_quotes(conn: &Connection, documents: &[String], given: &str) -> Result<()> {
+fn forget_quotes(
+    conn: &Connection,
+    workspace: &str,
+    documents: &[String],
+    given: &str,
+) -> Result<()> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, parts FROM messages m WHERE EXISTS
+            "SELECT id, parts FROM messages m WHERE m.workspace_id = ?2 AND EXISTS
              (SELECT 1 FROM json_each(?1) d WHERE instr(m.parts, d.value))",
         )
         .map_err(db)?;
     let holding: Vec<(String, String)> = collect(
-        stmt.query_map([given], |r| Ok((r.get(0)?, r.get(1)?)))
+        stmt.query_map([given, workspace], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(db)?,
     )?;
     for (message, stored) in holding {
@@ -139,8 +144,8 @@ fn forget_quotes(conn: &Connection, documents: &[String], given: &str) -> Result
             }
         }
         conn.execute(
-            "UPDATE messages SET parts = ?2 WHERE id = ?1",
-            params![message, to_json(&parts)],
+            "UPDATE messages SET parts = ?2 WHERE id = ?1 AND workspace_id = ?3",
+            params![message, to_json(&parts), workspace],
         )
         .map_err(db)?;
     }
@@ -165,22 +170,22 @@ fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holde
     if !known {
         return Err(Error::NotFound(format!("collection {collection}")));
     }
-    let documents = ids(conn, REMOVED_HERE, collection)?;
+    let documents = ids(conn, REMOVED_HERE, [collection])?;
     let removed = to_json(&documents);
     let traces = ids(
         conn,
         "SELECT DISTINCT t.id FROM traces t JOIN json_each(?1) d
          ON instr(t.hits, d.value) OR instr(t.sources, d.value) OR instr(t.claims, d.value)",
-        &removed,
+        [&removed],
     )?;
     let facts = ids(
         conn,
-        "SELECT f.id FROM facts f WHERE EXISTS (SELECT 1 FROM fact_sources l JOIN spans s ON s.id = l.span_id
+        "SELECT f.id FROM facts f WHERE f.workspace_id = ?2 AND EXISTS (SELECT 1 FROM fact_sources l JOIN spans s ON s.id = l.span_id
          WHERE l.fact_id = f.id AND s.document_id IN (SELECT value FROM json_each(?1)))
          AND NOT EXISTS (SELECT 1 FROM fact_sources l LEFT JOIN spans s ON s.id = l.span_id
          WHERE l.fact_id = f.id AND (l.message_id IS NOT NULL
          OR s.document_id NOT IN (SELECT value FROM json_each(?1))))",
-        &removed,
+        [removed.as_str(), workspace],
     )?;
     Ok(Holders {
         documents,
@@ -189,9 +194,9 @@ fn holders(conn: &Connection, workspace: &str, collection: &str) -> Result<Holde
     })
 }
 
-fn ids(conn: &Connection, query: &str, given: &str) -> Result<Vec<String>> {
+fn ids(conn: &Connection, query: &str, given: impl Params) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(query).map_err(db)?;
-    collect(stmt.query_map([given], |r| r.get(0)).map_err(db)?)
+    collect(stmt.query_map(given, |r| r.get(0)).map_err(db)?)
 }
 
 #[cfg(test)]
@@ -269,7 +274,7 @@ mod tests {
         let cases = ids(
             &store.read(),
             "SELECT eval_set_id FROM eval_cases WHERE ?1 = ?1",
-            "",
+            [""],
         )
         .unwrap();
         assert_eq!(cases, vec!["theirs".to_string()], "{}", other.id);
@@ -277,6 +282,50 @@ mod tests {
             store.document(&stays.id).unwrap().unwrap().title,
             format!("{MARKER} title")
         );
+    }
+
+    #[test]
+    fn erasing_a_file_keeps_the_cases_of_a_file_whose_name_holds_its_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let collection = store.create_collection("notes", LlmPolicy::NoLlm).unwrap();
+        store
+            .write()
+            .execute(
+                "INSERT INTO eval_sets (id, collection_id, name, created_at)
+                 VALUES ('set', ?1, 'set', 0)",
+                [&collection.id],
+            )
+            .unwrap();
+        let [gone, _] = ["a.md", "data.md"].map(|uri| {
+            let doc = SourceDoc {
+                uri: uri.into(),
+                ..marked(MARKER)
+            };
+            let (document, _) = store.upsert_document(&collection.id, &doc).unwrap();
+            store
+                .write()
+                .execute(
+                    "INSERT INTO eval_cases (id, eval_set_id, question, gold_spans, anchors,
+                     kind, source, created_at) VALUES (?1, 'set', ?1, ?2, '[]', 'k', 's', 0)",
+                    params![uri, json!([uri]).to_string()],
+                )
+                .unwrap();
+            document
+        });
+        remove_document(&store.write(), &gone.id, now_ms()).unwrap();
+
+        store
+            .erase_removed_text(LOCAL_WORKSPACE, &collection.id)
+            .unwrap();
+
+        let cases = ids(
+            &store.read(),
+            "SELECT id FROM eval_cases WHERE ?1 = ?1",
+            [""],
+        )
+        .unwrap();
+        assert_eq!(cases, vec!["data.md".to_string()]);
     }
 
     #[test]
