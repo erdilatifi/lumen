@@ -21,6 +21,7 @@ pub mod search;
 pub mod share;
 pub mod skills;
 pub mod sources;
+pub mod starters;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -163,7 +164,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         facts::replace_fact,
         facts::forget_fact,
         facts::export_facts,
-        facts::import_facts
+        facts::import_facts,
+        starters::list_starters,
+        starters::run_starter,
+        starters::revise_output
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -470,6 +474,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
         .route("/v1/facts/{id}/replace", post(facts::replace_fact))
+        .route("/v1/outputs/{id}/revise", post(starters::revise_output))
+        .route("/v1/starters", get(starters::list_starters))
+        .route("/v1/starters/{id}/run", post(starters::run_starter))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(

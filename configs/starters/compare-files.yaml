@@ -1,0 +1,19 @@
+id: compare-files
+order: 3
+title: Compare files
+summary: Put two or more files next to each other in a table.
+way: write
+kind: table
+files: several
+max_tokens: 2000
+fields:
+  - name: aspect
+    label: What do you want to compare?
+    example: Price, notice period and who pays for repairs
+    required: true
+result: "Comparison: {aspect}"
+instructions: |
+  Compare the files on what the user asks for.
+  - The first column is named "Point". Then comes one column for each file, headed with its name.
+  - Write one row for each point of comparison.
+  - Write "Not stated" in a cell when the file does not say it.

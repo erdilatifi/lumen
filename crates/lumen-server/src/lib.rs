@@ -42,6 +42,7 @@ pub mod shadow;
 pub mod share;
 pub mod skills;
 pub mod sources;
+pub mod starters;
 pub mod symbols;
 pub mod watch;
 
