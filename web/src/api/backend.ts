@@ -480,7 +480,7 @@ export class LiveBackend implements Backend {
   };
 
   async exportOutput(id: string, version: string, format: "markdown" | "csv") {
-    const response = await fetch(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
+    const response = await reach(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "The file could not be made." });
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { name: name ?? "result", text: await response.text() };
