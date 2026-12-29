@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { privacyLabel } from "@/lib/project";
+import { STATE_LABEL } from "@/lib/standing";
 import HelpScreen from "./help";
 
 const location = { hash: "" };
@@ -55,5 +57,20 @@ describe("HelpScreen", () => {
     const questions = [...container.querySelectorAll("details")];
     expect(questions.map((question) => question.id)).toEqual(["connect", "marks", "not-found", "models", "data", "backup"]);
     expect(questions.filter((question) => question.open).map((question) => question.id)).toEqual(["not-found"]);
+  });
+
+  it("explains every mark and privacy setting by the name the screens use", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HelpScreen />
+      </QueryClientProvider>,
+    );
+    const marks = container.querySelector("#marks")?.textContent;
+    const shaken = Object.entries(STATE_LABEL).filter(([state]) => state !== "live");
+    for (const [, label] of shaken) expect(marks).toContain(`“${label}”`);
+    expect(marks).toContain("“stale”");
+    expect(container.querySelector("#models")?.textContent).toContain(`“${privacyLabel("remote_allowed")}”`);
+    expect(container.querySelector("#backup")?.textContent).toContain("Replace my data");
   });
 });

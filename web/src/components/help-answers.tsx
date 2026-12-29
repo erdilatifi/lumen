@@ -25,9 +25,13 @@ const ANSWERS: { topic: HelpTopic; question: string; answer: ReactNode }[] = [
           <li>Partly supported: the passages say only part of it.</li>
           <li>Unsupported: the passages do not say this.</li>
           <li>Contradicted: the cited source says something different.</li>
-          <li>A dashed line: the source changed or is out of date.</li>
+          <li>The small word “contradicted”: the same, also shown in words.</li>
+          <li>Two turning arrows, “To be checked again”: the source changed after this answer.</li>
+          <li>A crossed-out circle, “No longer supported”: the source changed after this answer and the sentence lost its support.</li>
+          <li>A grey line and a clock, “Supported when written”: it was supported then, and Lumen has no later check of it.</li>
+          <li>The small word “stale”: the supporting document has been replaced or is past its validity date.</li>
         </ul>
-        <p>The check can be wrong, and it does not tell you that your document is right. Open the source when it matters.</p>
+        <p>Hold the pointer over a marked sentence to read why. The check can be wrong, and it does not tell you that your document is right. Open the source when it matters.</p>
       </>
     ),
   },
@@ -45,7 +49,7 @@ const ANSWERS: { topic: HelpTopic; question: string; answer: ReactNode }[] = [
     question: "Is the AI model on this computer or online?",
     answer: (
       <p>
-        A new collection is set to “this computer only”: no online AI service reads it. If you choose “online services allowed” under Privacy in Settings and an online service is set up, that service can see your question and passages from your documents. “No AI writing” keeps every AI model from writing answers.
+        A new collection is set to “this computer only”: no online AI service reads it. An online service can read it only when one is set up and two settings both allow it: “online services allowed” for the collection, under Privacy in Settings, and “Allow online models” under Privacy on the project’s page. That service can then see your question and passages from your documents. “No AI writing” keeps every AI model from writing answers.
       </p>
     ),
   },
@@ -68,7 +72,7 @@ const ANSWERS: { topic: HelpTopic; question: string; answer: ReactNode }[] = [
     question: "How do I make a backup?",
     answer: (
       <p>
-        Open Settings. Under Backup and restore, give the full path of a folder and choose Export everything. Keys are not part of the backup. To go back to a backup, give its folder under the same heading and choose Restore.
+        Open Settings. Under Backup and restore, give the full path of a folder and choose Export everything. Keys are not part of the backup. To go back to a backup, give its folder under the same heading, choose Restore, then confirm with Replace my data. The restore is finished only after you quit Lumen and start it again. The data from before is kept in a folder, not deleted.
       </p>
     ),
   },
