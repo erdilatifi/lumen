@@ -4552,3 +4552,30 @@ async fn checks_run_at_the_same_time_all_see_a_writable_data_folder() {
     });
     assert_eq!(failed, 0);
 }
+
+#[tokio::test]
+async fn erasing_says_what_is_kept_and_old_copies_go_only_when_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let clone = dir.path().join("scratch/git-notes-1");
+    std::fs::create_dir_all(&clone).unwrap();
+    std::fs::write(clone.join("a.md"), "zanzibarquokka").unwrap();
+    let previous = dir.path().join("before-restore-1");
+    std::fs::create_dir_all(&previous).unwrap();
+    engine.continue_reading().unwrap();
+    assert!(!clone.exists());
+    let collection = engine.store.collections().unwrap().remove(0);
+
+    let uri = format!("/v1/collections/{}/erase-removed", collection.id);
+    let (status, erased) = call_json(&engine, "POST", &uri, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(erased["finished"], true);
+    let kept = erased["kept"].to_string();
+    assert!(kept.contains("Messages, tool results"), "{kept}");
+    assert!(kept.contains("/v1/backup/old-copies"), "{kept}");
+    assert!(previous.exists());
+    let (status, deleted) = call_json(&engine, "DELETE", "/v1/backup/old-copies", None).await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert!(!previous.exists());
+}

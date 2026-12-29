@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -74,6 +74,8 @@ pub(crate) struct Running {
     engine: Arc<Engine>,
     source: String,
 }
+
+const UNFINISHED_ERASURES: &str = "unfinished_erasures";
 
 impl Running {
     pub(crate) fn stopped(&self, source: &Source, error: &Error) -> bool {
@@ -508,10 +510,19 @@ impl Engine {
 
     pub fn continue_reading(self: &Arc<Self>) -> Result<()> {
         let removed = self.store.unfinished_removals()?;
+        let unerased = self.unfinished_erasures()?;
+        lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?;
         let engine = self.clone();
         tokio::spawn(async move {
             for source in removed {
                 engine.finish_removal_or_warn(&source).await;
+            }
+            for id in unerased {
+                if let Ok(Some(collection)) = engine.store.collection(&id)
+                    && let Err(error) = engine.erase_removed_text(&collection).await
+                {
+                    tracing::warn!(%error, collection = id, "erasing is tried again at the next start");
+                }
             }
         });
         for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
@@ -561,17 +572,83 @@ impl Engine {
 
     pub async fn erase_removed_text(&self, collection: &Collection) -> Result<ErasedText> {
         self.forget_removed(collection).await?;
+        let mut files_gone = true;
         for info in self.store.indexes(&collection.id)? {
             let _lock = self.lock_index(&info.id, &|_, _| {}).await?;
             let index = self.index(&info.id).await?;
-            index.keyword.compact()?;
-            index.keyword.release();
+            files_gone &= index.keyword.compact()?;
         }
+        lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?;
         let store = self.store.clone();
         let id = collection.id.clone();
-        tokio::task::spawn_blocking(move || store.erase_removed_text(LOCAL_WORKSPACE, &id))
-            .await
-            .map_err(|_| Error::Storage("erasing stopped before it was done".into()))?
+        let mut erased =
+            tokio::task::spawn_blocking(move || store.erase_removed_text(LOCAL_WORKSPACE, &id))
+                .await
+                .map_err(|_| Error::Storage("erasing stopped before it was done".into()))??;
+        erased.finished &= files_gone;
+        self.note_unfinished(&collection.id, !erased.finished)?;
+        self.say_what_is_kept(&mut erased)?;
+        Ok(erased)
+    }
+
+    fn unfinished_erasures(&self) -> Result<BTreeSet<String>> {
+        Ok(self
+            .store
+            .setting(UNFINISHED_ERASURES)?
+            .and_then(|stored| serde_json::from_str(&stored).ok())
+            .unwrap_or_default())
+    }
+
+    fn note_unfinished(&self, collection: &str, unfinished: bool) -> Result<()> {
+        let mut ids = self.unfinished_erasures()?;
+        let changed = if unfinished {
+            ids.insert(collection.to_owned())
+        } else {
+            ids.remove(collection)
+        };
+        if changed {
+            let stored = serde_json::to_string(&ids).map_err(|e| Error::Storage(e.to_string()))?;
+            self.store.set_setting(UNFINISHED_ERASURES, &stored)?;
+        }
+        Ok(())
+    }
+
+    fn say_what_is_kept(&self, erased: &mut ErasedText) -> Result<()> {
+        if !erased.finished {
+            erased.kept.push(
+                "Not finished yet: a file was in use. Lumen tries again when it next starts."
+                    .into(),
+            );
+        }
+        erased.kept.push(
+            "Messages, tool results, outputs and answer records keep the passages they quoted."
+                .into(),
+        );
+        if let Some(folder) = crate::backup::folder() {
+            let daily = crate::backup::still_holding(&self.config.data_dir, &folder)?;
+            if daily > 0 {
+                erased.kept.push(format!(
+                    "{daily} daily backups in {} may still hold the text. The last of them is removed after {} more daily backups.",
+                    folder.display(),
+                    crate::backup::KEPT,
+                ));
+            }
+        }
+        erased.copies.extend(
+            crate::restore::previous(&self.config.data_dir)?
+                .iter()
+                .map(|path| path.display().to_string()),
+        );
+        if !erased.copies.is_empty() {
+            erased.kept.push(format!(
+                "{} copies of all your data, made before an upgrade or a restore, may still hold the text and no schedule removes them. DELETE /v1/backup/old-copies deletes them.",
+                erased.copies.len(),
+            ));
+        }
+        erased
+            .kept
+            .push("Backups you exported yourself stay where you put them.".into());
+        Ok(())
     }
 
     async fn finish_removal(&self, source: &str) -> Result<()> {

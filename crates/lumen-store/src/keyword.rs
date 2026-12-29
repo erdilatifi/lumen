@@ -189,17 +189,19 @@ impl KeywordIndex {
         self.reader.reload().map_err(err)
     }
 
-    pub fn compact(&self) -> Result<()> {
+    pub fn compact(&self) -> Result<bool> {
         self.commit()?;
         self.with_writer(|w| {
             let segments = self.index.searchable_segment_ids().map_err(err)?;
             if !segments.is_empty() {
                 w.merge(&segments).wait().map_err(err)?;
             }
-            w.garbage_collect_files().wait().map_err(err)?;
             Ok(())
         })?;
-        self.commit()
+        self.commit()?;
+        let collected = self.with_writer(|w| w.garbage_collect_files().wait().map_err(err))?;
+        self.release();
+        Ok(collected.failed_to_delete_files.is_empty())
     }
 
     pub fn release(&self) {
@@ -333,8 +335,25 @@ mod tests {
         index.commit().unwrap();
         index.replace_document("gone", &[]).unwrap();
 
-        index.compact().unwrap();
+        assert!(index.compact().unwrap());
 
+        let live: Vec<String> = index
+            .index
+            .searchable_segment_ids()
+            .unwrap()
+            .iter()
+            .map(|id| id.uuid_string())
+            .collect();
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let stem = name.split('.').next().unwrap();
+            assert!(
+                stem.len() != 32 || live.iter().any(|id| id == stem),
+                "{name}"
+            );
+            let bytes = std::fs::read(dir.path().join(&name)).unwrap_or_default();
+            assert!(!bytes.windows(14).any(|w| w == b"zanzibarquokka"), "{name}");
+        }
         let searcher = index.reader.searcher();
         for segment in searcher.segment_readers() {
             let words = segment.inverted_index(index.text).unwrap();

@@ -179,6 +179,26 @@
         }
       }
     },
+    "/v1/backup/old-copies": {
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "delete_old_copies",
+        "responses": {
+          "200": {
+            "description": "the copies of all data made before an upgrade or a restore are deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldCopies"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/backup/restore": {
       "post": {
         "tags": [
@@ -6037,7 +6057,9 @@
         "required": [
           "documents",
           "log_cleaned",
-          "copies"
+          "copies",
+          "finished",
+          "kept"
         ],
         "properties": {
           "copies": {
@@ -6049,6 +6071,15 @@
           "documents": {
             "type": "integer",
             "minimum": 0
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "log_cleaned": {
             "type": "boolean"
@@ -7899,6 +7930,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "OldCopies": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Options": {
         "type": "object",

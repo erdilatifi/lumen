@@ -29,6 +29,8 @@ pub struct ErasedText {
     pub documents: usize,
     pub log_cleaned: bool,
     pub copies: Vec<String>,
+    pub finished: bool,
+    pub kept: Vec<String>,
 }
 
 struct Holders {
@@ -57,10 +59,12 @@ impl Store {
             documents: holders.documents.len(),
             log_cleaned,
             copies: self.database_copies()?,
+            finished: log_cleaned,
+            kept: Vec::new(),
         })
     }
 
-    fn database_copies(&self) -> Result<Vec<String>> {
+    pub fn database_copies(&self) -> Result<Vec<String>> {
         let Some(path) = self.read().path().map(str::to_owned) else {
             return Ok(Vec::new());
         };
@@ -86,11 +90,13 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         tx.execute(
-            "DELETE FROM eval_cases WHERE EXISTS (SELECT 1 FROM documents d
+            "DELETE FROM eval_cases
+             WHERE eval_set_id IN (SELECT id FROM eval_sets WHERE collection_id = ?2)
+             AND EXISTS (SELECT 1 FROM documents d
              WHERE d.id IN (SELECT value FROM json_each(?1))
              AND (instr(eval_cases.gold_spans, d.id) OR instr(eval_cases.anchors, d.id)
              OR instr(eval_cases.gold_spans, d.uri) OR instr(eval_cases.anchors, d.uri)))",
-            [&ids],
+            params![ids, collection],
         )
         .map_err(db)?;
         forget_quotes(&tx, documents, &ids)?;
@@ -190,8 +196,7 @@ fn ids(conn: &Connection, query: &str, given: &str) -> Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use lumen_core::types::DocKind;
-    use lumen_core::{ChunkDraft, LlmPolicy, SourceDoc};
+    use lumen_core::types::{ChunkDraft, DocKind, LlmPolicy, SourceDoc};
     use serde_json::json;
 
     use super::*;
@@ -226,6 +231,52 @@ mod tests {
                     .then(|| path.display().to_string())
             })
             .collect()
+    }
+
+    #[test]
+    fn erasing_in_one_collection_leaves_the_same_text_in_another() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let [(erased, gone), (other, stays)] = ["mine", "theirs"].map(|name| {
+            let collection = store.create_collection(name, LlmPolicy::NoLlm).unwrap();
+            let (document, _) = store
+                .upsert_document(&collection.id, &marked(MARKER))
+                .unwrap();
+            store
+                .write()
+                .execute(
+                    "INSERT INTO eval_sets (id, collection_id, name, created_at)
+                     VALUES (?1, ?2, 'set', 0)",
+                    params![name, collection.id],
+                )
+                .unwrap();
+            store
+                .write()
+                .execute(
+                    "INSERT INTO eval_cases (id, eval_set_id, question, gold_spans, anchors,
+                     kind, source, created_at) VALUES (?1, ?1, ?2, ?3, '[]', 'k', 's', 0)",
+                    params![name, MARKER, json!([document.uri]).to_string()],
+                )
+                .unwrap();
+            (collection, document)
+        });
+        remove_document(&store.write(), &gone.id, now_ms()).unwrap();
+
+        store
+            .erase_removed_text(LOCAL_WORKSPACE, &erased.id)
+            .unwrap();
+
+        let cases = ids(
+            &store.read(),
+            "SELECT eval_set_id FROM eval_cases WHERE ?1 = ?1",
+            "",
+        )
+        .unwrap();
+        assert_eq!(cases, vec!["theirs".to_string()], "{}", other.id);
+        assert_eq!(
+            store.document(&stays.id).unwrap().unwrap().title,
+            format!("{MARKER} title")
+        );
     }
 
     #[test]
