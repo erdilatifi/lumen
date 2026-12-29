@@ -10,7 +10,8 @@ const SCHEDULE_SQL: &str =
     starts_at, next_run_at, max_minutes, max_steps, enabled, running_until, last_run_at, last_note
     FROM scheduled_tasks WHERE workspace_id = ?1";
 const ACTIVE_PROJECT: &str =
-    "EXISTS (SELECT 1 FROM projects WHERE projects.id = scheduled_tasks.project_id
+    "EXISTS (SELECT 1 FROM projects WHERE projects.workspace_id = scheduled_tasks.workspace_id
+    AND projects.id = scheduled_tasks.project_id
     AND projects.status = 'active' AND projects.deleted_at IS NULL)";
 const SETTLING_MS: i64 = 60_000;
 
