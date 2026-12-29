@@ -40,3 +40,4 @@ Each significant choice is recorded as an architecture decision record in `docs/
 | 0034 | [The model proposes an action, fixed rules decide](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0034-action-rules.md) |
 | 0036 | [What is prepared for teams, and what is not built](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0036-team-boundary.md) |
 | 0037 | [Tools of others are off, checked and named by us](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0037-connected-tools.md) |
+| 0038 | [A skill is text the user approved, and it gives no rights](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0038-skills.md) |
