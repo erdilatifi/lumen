@@ -15,9 +15,10 @@ export const screens = [
   { to: "/corpus", label: "Documents", icon: Library, key: "0", developer: true, recorded: true },
 ] as const;
 
-export const screenNumber = (key: string) => (key === "0" ? "10" : `0${key}`);
-
 export const visibleScreens = (developerTools: boolean) =>
   screens.filter((s) => (developerTools || !s.developer) && (s.recorded || backend().mode === "live"));
 
-export const screenNumber = (key: string) => (/\d/.test(key) ? `0${key}` : key.toUpperCase());
+export const screenNumber = (key: string) => {
+  if (key === "0") return "10";
+  return /\d/.test(key) ? `0${key}` : key.toUpperCase();
+};
