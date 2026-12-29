@@ -19,6 +19,7 @@ lumen-models = { workspace = true, default-features = false }
 lumen-llm.workspace = true
 lumen-verify.workspace = true
 lumen-certify.workspace = true
+lumen-process.workspace = true
 async-stream.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -45,18 +46,8 @@ utoipa.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
 
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1", features = ["process"] }
-
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = { version = "1.1", default-features = false }
-windows-sys = { version = "0.61", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_JobObjects",
-    "Win32_System_Threading",
-] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
@@ -69,3 +60,6 @@ fastrand.workspace = true
 rusqlite.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1", features = ["process"] }
