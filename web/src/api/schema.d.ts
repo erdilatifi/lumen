@@ -5496,7 +5496,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description at most 200; 50 without it */
-                limit?: number | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -6093,11 +6093,11 @@ export interface operations {
     };
     list_sources: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 collection: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6293,13 +6293,14 @@ export interface operations {
     };
     list_source_files: {
         parameters: {
-            query?: never;
+            query: {
+                state: components["schemas"]["FileState"];
+                offset?: number | null;
+                limit?: number | null;
+            };
             header?: never;
             path: {
                 id: string;
-                state: components["schemas"]["FileState"];
-                offset: number | null;
-                limit: number | null;
             };
             cookie?: never;
         };
@@ -6327,11 +6328,12 @@ export interface operations {
     };
     sync_source: {
         parameters: {
-            query?: never;
+            query?: {
+                path?: string | null;
+            };
             header?: never;
             path: {
                 id: string;
-                path: string | null;
             };
             cookie?: never;
         };
