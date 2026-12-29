@@ -45,6 +45,7 @@ describe("the result panel", () => {
     const [tent, map] = await screen.findAllByRole("checkbox");
     vi.useFakeTimers();
     fireEvent.click(tent!);
+    await act(() => vi.advanceTimersByTimeAsync(TICK_WAIT_MS / 2));
     fireEvent.click(map!);
     expect(api.addOutputVersion).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(TICK_WAIT_MS));
