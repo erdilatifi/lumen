@@ -2538,6 +2538,28 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            provenance?: components["schemas"]["Provenance"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+            unsearched?: string[];
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -2599,28 +2621,6 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
-        } | {
-            conversation_id?: string | null;
-            message_id?: string | null;
-            mode: components["schemas"]["AnswerMode"];
-            project_id?: string | null;
-            question_id?: string | null;
-            /** @enum {string} */
-            type: "started";
-        } | {
-            messages: number;
-            shortened?: string[];
-            summary?: string | null;
-            /** @enum {string} */
-            type: "context";
-            withheld: number;
-        } | {
-            basis: components["schemas"]["AnswerBasis"];
-            provenance?: components["schemas"]["Provenance"];
-            sections: components["schemas"]["AnswerSection"][];
-            /** @enum {string} */
-            type: "sections";
-            unsearched?: string[];
         };
         Question: {
             class: components["schemas"]["QuestionClass"];
