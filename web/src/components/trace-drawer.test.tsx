@@ -13,6 +13,15 @@ describe("TraceBody", () => {
     vi.unstubAllGlobals();
   });
 
+  it("uses no technical word without developer tools", () => {
+    useApp.setState({ developerTools: false });
+    render(<TraceBody trace={recorded as unknown as TraceRecord} />);
+    expect(screen.queryByText(/confidence|coverage|claim/i)).toBeNull();
+    expect(screen.getByText("Backed by sources")).toBeInTheDocument();
+    expect(screen.getByText("Time taken")).toBeInTheDocument();
+    expect(screen.getByText("Sentences checked")).toBeInTheDocument();
+  });
+
   it("names the tokens a claim could not find in its evidence", () => {
     const trace = recorded as unknown as TraceRecord;
     const claims = trace.claims.map((c, i) => (i === 0 ? { ...c, unmatched: ["u64", "Rayon"] } : c));
@@ -36,7 +45,7 @@ describe("TraceBody", () => {
       show();
       expect(screen.getByText("0.87")).toBeInTheDocument();
       expect(screen.queryByText("raw score")).toBeNull();
-      expect(screen.queryByText(/chance supported|not enough labels/)).toBeNull();
+      expect(screen.queryByText(/chance supported|not enough checked/)).toBeNull();
     });
 
     it("shows a whole percentage and moves the raw score to its own row", () => {
@@ -48,14 +57,14 @@ describe("TraceBody", () => {
 
     it("says when labels are missing and gives no number", () => {
       show({ state: "not_enough_labels" });
-      expect(screen.getByText("not enough labels yet")).toBeInTheDocument();
+      expect(screen.getByText("not enough checked examples yet")).toBeInTheDocument();
       expect(screen.queryByText(/chance supported/)).toBeNull();
       expect(screen.getByText("raw score")).toBeInTheDocument();
     });
 
     it("says nothing about the chance when it is hidden", () => {
       show({ state: "hidden" });
-      expect(screen.queryByText(/chance supported|not enough labels/)).toBeNull();
+      expect(screen.queryByText(/chance supported|not enough checked/)).toBeNull();
       expect(screen.getByText("raw score")).toBeInTheDocument();
     });
 

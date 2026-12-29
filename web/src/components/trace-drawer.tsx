@@ -21,7 +21,7 @@ import { Waterfall } from "./waterfall";
 function Chance({ calibrated }: { calibrated: Calibrated }) {
   if (calibrated.state === "shown" && calibrated.percent != null)
     return <span className="tabular font-mono text-xs">{calibrated.percent}% chance supported</span>;
-  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough labels yet</span>;
+  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough checked examples yet</span>;
   return null;
 }
 
@@ -41,10 +41,10 @@ export function TraceBody({
   return (
     <div className="space-y-8 p-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />
-        <Stat label="Evidence coverage" value={percent(trace.coverage)} />
+        {developerTools && <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />}
+        <Stat label="Backed by sources" value={percent(trace.coverage)} />
         {developerTools && <Stat label="Top score" value={formatScore(trace.top_score)} />}
-        <Stat label="Total" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
+        <Stat label="Time taken" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
       </div>
 
       {developerTools && (
@@ -66,7 +66,7 @@ export function TraceBody({
 
       {trace.claims.length > 0 && (
         <section>
-          <SectionTitle>Claim checks</SectionTitle>
+          <SectionTitle>Sentences checked</SectionTitle>
           <ol className="space-y-3">
             {trace.claims.map((c) => {
               const state = stateIn(standing, c.sentence_index);
@@ -175,7 +175,7 @@ function ProvenanceButton({ id }: { id: string }) {
         disabled={save.isPending}
         onClick={() => save.mutate()}
       >
-        <FileDown /> Provenance
+        <FileDown /> Save source record
       </Button>
       <ErrorNote error={save.error} />
     </>
