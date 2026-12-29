@@ -88,6 +88,7 @@ export function follow(run: Run, event: QueryEvent): Run {
     case "done": {
       const trace_ids = [event.trace_id];
       if (event.status === "failed") return answered({ status: "failed", trace_ids, problem: run.answer.problem ?? BROKEN });
+      if (!event.trace_id) return answered({ status: "done" });
       if (run.settled) return answered({ status: "done", trace_ids });
       const final = settle(event, null);
       const checked = final.ok && final.status === "verified";
