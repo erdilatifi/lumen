@@ -4,7 +4,8 @@ use lumen_core::events::{QueryEvent, SectionLabel};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_store::{
-    AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part, PartContent, Store,
+    AnswerKind, Fact, FactKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part,
+    PartContent, Store,
 };
 use regex::Regex;
 
@@ -22,7 +23,7 @@ const START: &str = "";
 
 static BLOCK_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)<(\s*/?\s*(?:project_goal|project_instructions|earlier_messages|recent_messages|sources)\b)",
+        r"(?i)<(\s*/?\s*(?:project_goal|project_instructions|earlier_messages|recent_messages|memory|sources)\b)",
     )
     .expect("block tag regex")
 });
@@ -41,12 +42,15 @@ pub(super) struct History {
     instructions: String,
     goal: String,
     turns: Vec<Turn>,
+    facts: Vec<Fact>,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Context {
     pub(super) instructions: Option<String>,
     pub(super) blocks: String,
+    pub(super) memory: String,
+    pub(super) used: Vec<String>,
     messages: usize,
     withheld: usize,
     summary: Option<String>,
@@ -127,6 +131,34 @@ impl History {
         Ok(())
     }
 
+    pub(super) fn recall(&mut self, facts: Vec<Fact>) {
+        self.facts = facts;
+    }
+
+    fn memory(&self, run: LlmPolicy) -> (String, Vec<String>) {
+        let (lines, used): (Vec<String>, Vec<String>) = self
+            .facts
+            .iter()
+            .filter(|fact| !fact.local_only || run == LlmPolicy::LocalOnly)
+            .map(|fact| {
+                let words = fact
+                    .statement
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let mark = match fact.kind {
+                    FactKind::Instruction => "(instruction) ",
+                    _ => "",
+                };
+                (format!("- {mark}{words}"), fact.id.clone())
+            })
+            .unzip();
+        match used.is_empty() {
+            true => (String::new(), used),
+            false => (block("memory", &as_data(&lines.join("\n"))), used),
+        }
+    }
+
     pub(super) fn context(&self, run: LlmPolicy) -> Context {
         let turns: Vec<&Turn> = self
             .turns
@@ -166,9 +198,12 @@ impl History {
         if !recent.is_empty() {
             blocks.push_str(&block("recent_messages", &as_data(&recent.join("\n"))));
         }
+        let (memory, used) = self.memory(run);
         Context {
             instructions,
             blocks,
+            memory,
+            used,
             messages: recent.len(),
             withheld: self.turns.len() - turns.len(),
             summary,

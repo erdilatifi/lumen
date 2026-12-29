@@ -177,7 +177,7 @@ impl Engine {
         }
     }
 
-    fn own_facts(&self, scope: &AnswerScope) -> Result<Vec<Fact>> {
+    pub(super) fn own_facts(&self, scope: &AnswerScope) -> Result<Vec<Fact>> {
         let filter = FactFilter {
             status: Some(FactStatus::Active),
             ..FactFilter::default()

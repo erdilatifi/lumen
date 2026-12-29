@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/state/app";
 import { FOLDER_FILES } from "./backend";
 import { backend } from "./backend-context";
@@ -61,6 +61,11 @@ export function useCollection() {
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
 
 export const useFacts = () => useQuery({ queryKey: keys.facts, queryFn: () => backend().facts() });
+
+export function useRefreshFacts() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: keys.facts });
+}
 
 export const useProject = (id: string | undefined) =>
   useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });

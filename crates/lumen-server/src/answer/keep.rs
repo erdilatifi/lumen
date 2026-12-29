@@ -23,6 +23,7 @@ pub(super) struct Kept {
     searched: bool,
     summary: Option<String>,
     unsearched: Vec<String>,
+    memory: Vec<String>,
     provenance: Provenance,
     abstained: Option<String>,
     shown: Option<(AnswerBasis, Vec<AnswerSection>)>,
@@ -87,6 +88,7 @@ impl Kept {
             searched: false,
             summary: None,
             unsearched: Vec::new(),
+            memory: Vec::new(),
             provenance: Provenance::default(),
             abstained: None,
             shown: None,
@@ -143,6 +145,11 @@ impl Kept {
                 .take()
                 .map(|text| Part::Known(PartContent::Summary { text })),
         );
+        if !self.memory.is_empty() {
+            parts.push(Part::Known(PartContent::Memory {
+                facts: std::mem::take(&mut self.memory),
+            }));
+        }
         if !self.provenance.is_empty() {
             parts.push(Part::Known(PartContent::Provenance {
                 provenance: std::mem::take(&mut self.provenance),
@@ -179,6 +186,7 @@ impl Kept {
         match event {
             QueryEvent::Retrieval { .. } => self.searched = true,
             QueryEvent::Context { summary, .. } => self.summary.clone_from(summary),
+            QueryEvent::Memory { facts } => self.memory.clone_from(facts),
             QueryEvent::Token { text } => {
                 self.text.push_str(text);
                 self.dirty = true;

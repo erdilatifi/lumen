@@ -13,6 +13,7 @@ export interface Ask {
   query: string;
   mode: AnswerMode;
   parentId: string | null;
+  memory?: boolean;
   stored: number;
   again?: ChatMessage;
 }
@@ -69,7 +70,10 @@ export function begin(asked: Ask, now = Date.now()): Run {
 }
 
 export function follow(run: Run, event: QueryEvent): Run {
-  const answered = (change: Partial<ChatMessage>, rest: Partial<Run> = {}): Run => ({ ...run, ...rest, answer: { ...run.answer, ...change } });
+  const answered = (change: Partial<ChatMessage>, rest: Partial<Run> = {}): Run => {
+    const used = run.answer.parts.filter((p) => p.type === "memory");
+    return { ...run, ...rest, answer: { ...run.answer, ...change, ...(change.parts && { parts: [...change.parts, ...used] }) } };
+  };
   switch (event.type) {
     case "started": {
       const question = { ...run.question, id: event.question_id ?? run.question.id };
@@ -77,8 +81,10 @@ export function follow(run: Run, event: QueryEvent): Run {
     }
     case "retrieval":
       return { ...run, searched: true };
+    case "memory":
+      return { ...run, answer: { ...run.answer, parts: [...run.answer.parts, { type: "memory", facts: event.facts }] } };
     case "token":
-      return answered({ parts: text((run.answer.parts[0]?.text ?? "") + event.text) });
+      return answered({ parts: text((run.answer.parts.find((p) => p.type === "text")?.text ?? "") + event.text) });
     case "sections": {
       const parts: ChatPart[] = event.sections.map((s) => (event.basis === "checked" || !run.searched ? { type: "text", text: s.text } : { type: "section", ...s }));
       if (event.provenance) parts.push({ type: "provenance", provenance: event.provenance });
@@ -137,7 +143,7 @@ export async function startRun(client: QueryClient, conversation: string, asked:
   show(run);
   try {
     const events: AsyncIterable<QueryEvent> = backend().ask(
-      { collection: "", query: asked.query, conversation_id: conversation, mode: asked.mode, parent_id: asked.parentId },
+      { collection: "", query: asked.query, conversation_id: conversation, mode: asked.mode, parent_id: asked.parentId, ...(asked.memory && { memory: true }) },
       controller.signal,
     );
     for await (const event of events) {

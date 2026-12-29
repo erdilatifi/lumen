@@ -122,7 +122,9 @@ Known limits:
 
 ## Facts
 
-A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. No answer uses facts yet. Without a `project_id` a fact counts everywhere.
+A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. Without a `project_id` a fact counts everywhere.
+
+An answer uses facts only when the request says `"memory": true`, which is off by default. Only facts at level 2 or higher that are valid now and hold no secret are used: every instruction, preference and way of working, and any other fact that shares a word with the question, at most 10, the project's own first. A fact that stays on this computer is given only to a model that runs here. The model gets them as data in their own block, and the stream has a `memory` event with their ids, which is also kept on the message.
 
 In a conversation, a message such as `Remember that ...`, `Remember this`, `Forget that ...` or `Forget this` is carried out instead of answered, and no model is called. `this` means your message before it when remembering, and the newest fact from that chat when forgetting. Only these English forms are read, and a message with a question mark is always answered. When no fact matches what you ask to forget, the message is answered like any other.
 
