@@ -313,15 +313,16 @@ async fn a_task_claimed_after_a_long_one_is_claimed_at_the_later_time() {
     let second = added(&engine, &project, &daily("UTC", start), "owner", start);
     let clock = AtomicI64::new(start);
     let asked = AtomicUsize::new(0);
+    let an_hour_passes = || {
+        clock.fetch_add(HOUR_MS, Ordering::SeqCst);
+    };
     run_due(
         &engine,
         || clock.load(Ordering::SeqCst),
         |_| Says {
             text: "x",
             asked: &asked,
-            meanwhile: &|| {
-                clock.fetch_add(HOUR_MS, Ordering::SeqCst);
-            },
+            meanwhile: &an_hour_passes,
         },
     )
     .await
