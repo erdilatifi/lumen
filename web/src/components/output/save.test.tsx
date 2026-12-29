@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
 import { SaveAnswer } from "./save";
 
-const api = { mode: "live", outputs: vi.fn(), createOutput: vi.fn(), previewOutput: vi.fn(), addOutputVersion: vi.fn() };
+const api = { mode: "live", outputs: vi.fn(), createOutput: vi.fn(), previewOutput: vi.fn(), addAnswerVersion: vi.fn() };
 
 vi.mock("@/api/backend-context", () => ({ backend: () => api }));
 
@@ -19,13 +19,13 @@ const show = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.outputs.mockResolvedValue([{ id: "o1", title: "Old plan" }]);
+  api.outputs.mockResolvedValue([{ id: "o1", title: "Old plan", project_id: "p" }]);
 });
 afterEach(cleanup);
 
 describe("saving an answer", () => {
   it("sends the answer by its id and never its text", async () => {
-    api.createOutput.mockResolvedValue({ output: { id: "o2" } });
+    api.createOutput.mockResolvedValue({ output: { id: "o2", project_id: "p" }, version: {}, content: "" });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Save result" }));
     await vi.waitFor(() => expect(saved).toHaveBeenCalledWith("o2"));
@@ -34,13 +34,13 @@ describe("saving an answer", () => {
 
   it("shows the differences before it writes a new version", async () => {
     api.previewOutput.mockResolvedValue({ after: "v1", lines: [{ change: "removed", text: "Go south." }, { change: "added", text: "Go north." }] });
-    api.addOutputVersion.mockResolvedValue({ output: { id: "o1" } });
+    api.addAnswerVersion.mockResolvedValue({ output: { id: "o1", project_id: "p" }, version: {}, content: "" });
     show();
     fireEvent.change(await screen.findByRole("combobox", { name: "Or use it as a new version of" }), { target: { value: "o1" } });
-    expect(await screen.findByRole("list", { name: "Changes" })).toHaveTextContent("Removed: Go south.");
-    expect(api.addOutputVersion).not.toHaveBeenCalled();
+    expect(await screen.findByRole("region", { name: "Changed lines" })).toHaveTextContent("Removed: Go south.");
+    expect(api.addAnswerVersion).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save as new version" }));
     await vi.waitFor(() => expect(saved).toHaveBeenCalledWith("o1"));
-    expect(api.addOutputVersion).toHaveBeenCalledWith("o1", { message_id: "m1", after: "v1" });
+    expect(api.addAnswerVersion).toHaveBeenCalledWith("o1", "v1", "m1");
   });
 });

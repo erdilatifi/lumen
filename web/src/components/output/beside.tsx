@@ -44,7 +44,7 @@ export function Beside({ open, onClose, children }: { open: boolean; onClose: ()
   if (!open) return null;
   if (wide) return <Column onClose={onClose}>{children}</Column>;
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()} title="Result" description="Read, edit and export a saved result">
+    <Sheet open onOpenChange={(next) => !next && onClose()} title="Result" description="Read, edit and export a saved result" className="max-h-[85vh] overflow-y-auto">
       {children}
     </Sheet>
   );

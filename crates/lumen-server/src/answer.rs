@@ -8,6 +8,7 @@ mod keep;
 mod memory_words;
 mod origin;
 mod prepare;
+mod recall;
 mod record;
 mod relate;
 mod scope;
@@ -71,6 +72,8 @@ pub struct AnswerRequest {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub mode: Option<AnswerMode>,
+    #[serde(default)]
+    pub memory: Option<bool>,
 }
 
 pub(crate) struct Conversing {
@@ -194,6 +197,9 @@ impl Engine {
         }
         if let Some(events) = self.memory_command(&scope, req.parent_id.as_deref(), query)? {
             return Ok(events);
+        }
+        if req.memory == Some(true) {
+            history.recall(self.recall(&scope, query)?);
         }
         let exchange = match &scope.conversation {
             Some(c) => {

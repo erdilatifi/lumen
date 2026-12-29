@@ -2,24 +2,27 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
-import { useAddVersion, useCreateOutput, useOutputs } from "@/api/outputs";
-import type { OutputKind, Preview } from "@/api/types";
+import { useChange, useOutputs } from "@/api/outputs";
+import type { CreateOutput, OutputKind, Preview } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
-import { KIND_LABEL, TITLE_LIMIT, titleFrom } from "@/lib/output";
-import { Diff } from "./diff";
+import { kindName } from "@/lib/markdown";
+import { TITLE_LIMIT, titleFrom } from "@/lib/output";
+import { DEFAULT_PROJECT } from "@/lib/project";
+import { said } from "@/lib/said";
+import { ChangedLines } from "./compare";
 
 const MOVED = "The result changed meanwhile. These are the differences from its newest text.";
 
 function NewResult({ message, text, onSaved }: { message: string; text: string; onSaved: (id: string) => void }) {
   const [title, setTitle] = useState(() => titleFrom(text));
   const [kind, setKind] = useState<OutputKind>("document");
-  const create = useCreateOutput();
+  const create = useChange((body: CreateOutput) => backend().createOutput(body), (saved) => onSaved(saved.output.id));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim() && !create.isPending) create.mutate({ message_id: message, kind, title: title.trim() }, { onSuccess: (saved) => onSaved(saved.output.id) });
+    if (title.trim() && !create.isPending) create.mutate({ message_id: message, kind, title: title.trim() });
   };
   return (
     <form onSubmit={submit} className="space-y-3">
@@ -30,20 +33,20 @@ function NewResult({ message, text, onSaved }: { message: string; text: string; 
       <label className="grid gap-1.5 text-xs text-muted">
         Kind
         <Select value={kind} onChange={(e) => setKind(e.target.value as OutputKind)}>
-          {Object.entries(KIND_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(kindName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </label>
-      <ErrorNote error={create.error} />
+      <ErrorNote error={said(create.error)} />
       <Button type="submit" size="sm" disabled={!title.trim() || create.isPending}>Save result</Button>
     </form>
   );
 }
 
 function NewVersion({ message, project, onSaved }: { message: string; project?: string; onSaved: (id: string) => void }) {
-  const results = useOutputs(project);
+  const results = useOutputs(project ?? DEFAULT_PROJECT);
   const [target, setTarget] = useState("");
   const [preview, setPreview] = useState<Preview>();
-  const add = useAddVersion(target);
+  const add = useChange((after: string) => backend().addAnswerVersion(target, after, message), (saved) => onSaved(saved.output.id));
   const look = useMutation({ mutationFn: (id: string) => backend().previewOutput(id, message), onSuccess: setPreview });
   const moved = add.error instanceof ApiError && add.error.status === 409;
   const choose = (id: string) => {
@@ -54,15 +57,9 @@ function NewVersion({ message, project, onSaved }: { message: string; project?: 
   };
   const save = () => {
     if (!preview) return;
-    add.mutate(
-      { message_id: message, after: preview.after },
-      {
-        onSuccess: (saved) => onSaved(saved.output.id),
-        onError: (error) => error instanceof ApiError && error.status === 409 && look.mutate(target),
-      },
-    );
+    add.mutate(preview.after, { onError: (error) => error instanceof ApiError && error.status === 409 && look.mutate(target) });
   };
-  if (!results.data?.length) return <ErrorNote error={results.error} />;
+  if (!results.data?.length) return <ErrorNote error={said(results.error)} />;
   return (
     <section aria-label="Use as a new version" className="space-y-3 border-t border-line pt-4">
       <label className="grid gap-1.5 text-xs text-muted">
@@ -73,10 +70,10 @@ function NewVersion({ message, project, onSaved }: { message: string; project?: 
         </Select>
       </label>
       {moved && <p role="alert" className="text-xs">{MOVED}</p>}
-      <ErrorNote error={look.error ?? (moved ? undefined : add.error)} />
+      <ErrorNote error={said(look.error ?? (moved ? undefined : add.error))} />
       {preview && target && (
         <>
-          <Diff lines={preview.lines} />
+          <ChangedLines lines={preview.lines} />
           <div className="flex gap-2">
             <Button size="sm" disabled={add.isPending || look.isPending || preview.lines.every((l) => l.change === "same")} onClick={save}>Save as new version</Button>
             <Button size="sm" variant="ghost" onClick={() => choose("")}>Cancel</Button>

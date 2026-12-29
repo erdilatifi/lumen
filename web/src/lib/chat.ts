@@ -6,6 +6,7 @@ export interface ChatPart {
   label?: string;
   collections?: string[];
   provenance?: Provenance;
+  facts?: string[];
 }
 
 export interface ChatMessage {
@@ -111,6 +112,8 @@ const dateWords = ({ kind, at }: FileDate) => `${kind} ${new Date(at).toISOStrin
 
 export const originWords = ({ date, owner }: FileOrigin) =>
   [dateWords(date), owner === "mine" ? "from you" : owner === "others" ? "from others" : null].filter(Boolean).join(", ");
+
+export const usedFacts = (message: ChatMessage) => message.parts.flatMap((p) => (p.type === "memory" ? (p.facts ?? []) : []));
 
 export const provenance = (message: ChatMessage) => message.parts.find((p) => p.type === "provenance")?.provenance;
 

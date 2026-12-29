@@ -10,7 +10,7 @@ import { Composer } from "@/components/conversation/composer";
 import { ConversationList } from "@/components/conversation/list";
 import { AnswerMessage, QuestionMessage } from "@/components/conversation/message";
 import { Beside } from "@/components/output/beside";
-import { OutputPanel } from "@/components/output/panel";
+import { OutputView } from "@/components/output/output-view";
 import { SaveAnswer } from "@/components/output/save";
 import { Button } from "@/components/ui/button";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
@@ -33,6 +33,7 @@ export default function ChatScreen() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [chosen, setChosen] = useState<Record<string, Record<string, string>>>({});
   const [mode, setMode] = useState<AnswerMode>("auto");
+  const [memory, setMemory] = useState(false);
   const [keeping, setKeeping] = useState<{ id: string; text: string }>();
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -75,7 +76,7 @@ export default function ChatScreen() {
     followsEnd.current = true;
     input.current?.focus();
     setChosen((all) => ({ ...all, [conversationId]: {} }));
-    void startRun(client, conversationId, { query, mode, parentId, again, stored: messages.data?.length ?? 0 });
+    void startRun(client, conversationId, { query, mode, parentId, memory, again, stored: messages.data?.length ?? 0 });
   };
 
   const start = useMutation({
@@ -225,6 +226,8 @@ export default function ChatScreen() {
                 onDraft={(text) => setDrafts((all) => ({ ...all, [id ?? ""]: text }))}
                 mode={mode}
                 onMode={setMode}
+                memory={memory}
+                onMemory={setMemory}
                 writing={writing || start.isPending}
                 onAsk={ask}
                 onStop={stop}
@@ -236,13 +239,9 @@ export default function ChatScreen() {
       </section>
       <Beside open={!!result} onClose={() => showResult(undefined)}>
         {result && (
-          <OutputPanel
-            key={result}
-            id={result}
-            readOnly={archived}
-            onAsk={id && !writing && !gone ? ask : undefined}
-            onGone={() => showResult(undefined)}
-          />
+          <div className="p-4">
+            <OutputView key={result} id={result} beside readOnly={archived} onBack={() => showResult(undefined)} />
+          </div>
         )}
       </Beside>
       {keeping && (

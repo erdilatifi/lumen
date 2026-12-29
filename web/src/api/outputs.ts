@@ -1,53 +1,66 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backend } from "./backend-context";
-import type { AddVersion, CreateOutput, OutputText } from "./types";
+import type { OutputText, StarterResult } from "./types";
 
-const OUTPUTS = "outputs";
+const LIST = "outputs";
+const ONE = "output";
+const NOTES = "output-notes";
+
 const live = () => backend().mode === "live";
 
-export const useOutputs = (project: string | undefined, enabled = true) =>
-  useQuery({ queryKey: [OUTPUTS, "list", project], queryFn: () => backend().outputs(project), enabled: live() && enabled });
+export const useStarters = () => useQuery({ queryKey: ["starters"], queryFn: () => backend().starters(), staleTime: Infinity });
 
-export const useOutput = (id: string | undefined, version?: string) =>
-  useQuery({ queryKey: [OUTPUTS, "one", id, version ?? "newest"], queryFn: () => backend().output(id!, version), enabled: live() && !!id, retry: false });
+export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: () => backend().projects() });
 
-export const useOutputVersions = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: [OUTPUTS, "versions", id], queryFn: () => backend().outputVersions(id), enabled: live() && enabled });
+export const useOutputs = (project: string) => useQuery({ queryKey: [LIST, project], queryFn: () => backend().outputs(project) });
+
+export const useOutput = (id: string, version?: string) =>
+  useQuery({ queryKey: [ONE, id, version ?? "newest"], queryFn: () => backend().output(id, version), enabled: live(), retry: false });
+
+export const useVersions = (id: string) =>
+  useQuery({ queryKey: [ONE, id, "versions"], queryFn: () => backend().outputVersions(id), enabled: live() });
 
 export const useComparison = (id: string, from: string | undefined, to: string) =>
-  useQuery({ queryKey: [OUTPUTS, "compare", id, from, to], queryFn: () => backend().compareOutput(id, from!, to), enabled: live() && !!from });
+  useQuery({ queryKey: [ONE, id, "compare", from, to], queryFn: () => backend().compareOutput(id, from!, to), enabled: !!from, staleTime: Infinity });
 
-export function refreshOutputs(client: QueryClient, saved?: OutputText) {
-  if (saved) client.setQueryData([OUTPUTS, "one", saved.output.id, "newest"], saved);
-  return client.invalidateQueries({ queryKey: [OUTPUTS] });
+export const useNotes = (id: string) =>
+  useQuery<string[]>({ queryKey: [NOTES, id], queryFn: () => [], staleTime: Infinity, gcTime: Infinity }).data ?? [];
+
+export function useRefreshOutputs() {
+  const client = useQueryClient();
+  return (project: string) => client.invalidateQueries({ queryKey: [LIST, project] });
 }
 
-export function useCreateOutput() {
+export function useKeepResult() {
   const client = useQueryClient();
-  return useMutation({ mutationFn: (body: CreateOutput) => backend().createOutput(body), onSuccess: (saved) => refreshOutputs(client, saved) });
+  const refresh = useRefreshOutputs();
+  return (made: OutputText | StarterResult) => {
+    const { id, project_id } = made.output;
+    client.setQueryData([NOTES, id], "notes" in made ? made.notes : []);
+    client.setQueryData([ONE, id, "newest"], made);
+    void refresh(project_id);
+    void client.invalidateQueries({ queryKey: [ONE, id, "versions"] });
+  };
 }
 
-export function useAddVersion(id: string) {
-  const client = useQueryClient();
+export function useChange<T>(change: (input: T) => Promise<OutputText>, onDone: (made: OutputText) => void) {
+  const keep = useKeepResult();
   return useMutation({
-    mutationFn: (body: AddVersion) => backend().addOutputVersion(id, body),
-    onSuccess: (saved) => refreshOutputs(client, saved),
-    onError: () => refreshOutputs(client),
+    mutationFn: change,
+    onSuccess: (made) => {
+      keep(made);
+      onDone(made);
+    },
   });
 }
 
-export function useRestoreVersion(id: string) {
-  const client = useQueryClient();
-  return useMutation({ mutationFn: (version: string) => backend().restoreOutput(id, version), onSuccess: (saved) => refreshOutputs(client, saved) });
-}
-
-export function useDeleteOutput() {
+export function useDeleteOutput(onDone: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => backend().deleteOutput(id),
-    onSuccess: (_, id) => {
-      client.removeQueries({ queryKey: [OUTPUTS, "one", id] });
-      return client.invalidateQueries({ queryKey: [OUTPUTS, "list"] });
+    onSuccess: () => {
+      onDone();
+      void client.invalidateQueries({ queryKey: [LIST] });
     },
   });
 }

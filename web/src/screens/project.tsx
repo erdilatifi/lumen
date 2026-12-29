@@ -288,7 +288,7 @@ function ProjectPage({ id }: { id: string }) {
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
               <ProjectConversations project={project} />
-              <ResultsList project={project.id} readOnly={project.status === "archived"} />
+              <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>
