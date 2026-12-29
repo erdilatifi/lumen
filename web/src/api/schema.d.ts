@@ -2742,7 +2742,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description at most 200; 50 without it */
-                limit?: number | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
