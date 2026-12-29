@@ -6,13 +6,27 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Fingerprint(Hash);
 
-impl Fingerprint {
+pub struct RecordKey([u8; 32]);
+
+impl RecordKey {
+    pub fn from_secret(secret: &str) -> Self {
+        Self(blake3::derive_key(
+            "lumen-actions 2026-12-28 record key v1",
+            secret.as_bytes(),
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyedHash(Hash);
+
+impl KeyedHash {
     pub fn from_hex(text: &str) -> Option<Self> {
         Hash::from_hex(text).ok().map(Self)
     }
 }
 
-impl fmt::Display for Fingerprint {
+impl fmt::Display for KeyedHash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
     }
@@ -114,6 +128,10 @@ impl Action {
         }
         Fingerprint(hasher.finalize())
     }
+
+    pub fn keyed_hash(&self, key: &RecordKey) -> KeyedHash {
+        KeyedHash(blake3::keyed_hash(&key.0, self.fingerprint().0.as_bytes()))
+    }
 }
 
 #[cfg(test)]
@@ -178,9 +196,21 @@ mod tests {
     }
 
     #[test]
-    fn a_fingerprint_survives_being_written_down() {
-        let print = action("a", Target::Project(path("b")), "c").fingerprint();
-        assert_eq!(Fingerprint::from_hex(&print.to_string()), Some(print));
-        assert_eq!(Fingerprint::from_hex("not a fingerprint"), None);
+    fn a_keyed_hash_survives_being_written_down() {
+        let action = action("a", Target::Project(path("b")), "c");
+        let hash = action.keyed_hash(&RecordKey::from_secret("k"));
+        assert_eq!(KeyedHash::from_hex(&hash.to_string()), Some(hash));
+        assert_eq!(KeyedHash::from_hex("not a hash"), None);
+    }
+
+    #[test]
+    fn a_keyed_hash_depends_on_the_key_and_on_the_action() {
+        let first = action("a", Target::Project(path("b")), "c");
+        let second = action("a", Target::Project(path("b")), "d");
+        let (key, other) = (RecordKey::from_secret("k"), RecordKey::from_secret("l"));
+        assert_eq!(first.keyed_hash(&key), first.keyed_hash(&key));
+        assert_ne!(first.keyed_hash(&key).0, first.fingerprint().0);
+        assert_ne!(first.keyed_hash(&key), first.keyed_hash(&other));
+        assert_ne!(first.keyed_hash(&key), second.keyed_hash(&key));
     }
 }

@@ -2296,6 +2296,8 @@ export interface components {
             workspace_id: string;
         };
         /** @enum {string} */
+        OutputCheck: "not_checked" | "partly_checked" | "checked";
+        /** @enum {string} */
         OutputKind: "document" | "table" | "checklist" | "code";
         OutputText: {
             content: string;
@@ -2303,10 +2305,12 @@ export interface components {
             version: components["schemas"]["OutputVersion"];
         };
         OutputVersion: {
+            checked: components["schemas"]["OutputCheck"];
             /** Format: int64 */
             created_at: number;
             created_by: string;
             id: string;
+            llm_policy: components["schemas"]["LlmPolicy"];
             made_by: components["schemas"]["MadeBy"];
             message_id?: string | null;
             /** Format: int32 */
