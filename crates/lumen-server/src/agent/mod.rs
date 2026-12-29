@@ -20,7 +20,7 @@ use lumen_actions::{
     Action, Approval, AskedBecause, Class, Permissions, Question, RecordKey, Target, Task, Tool,
 };
 use lumen_core::{Error, Result, now_ms};
-use lumen_store::{ActionRecord, ActionState, Store};
+use lumen_store::{ActionRecord, ActionState, ProjectStatus, Store};
 use serde_json::json;
 use tokio::sync::oneshot;
 use tokio::task::spawn_blocking;
@@ -132,10 +132,13 @@ impl Agent {
             question,
             reply,
         } = waiting.remove(id).ok_or_else(gone)?;
-        if answer != Answer::No && pending.record.is_expired(now) {
-            return Err(Error::Invalid(format!(
-                "the question about action '{id}' has expired"
-            )));
+        if answer != Answer::No {
+            if pending.record.is_expired(now) {
+                return Err(Error::Invalid(format!(
+                    "the question about action '{id}' has expired"
+                )));
+            }
+            self.check_project(&pending.record.task)?;
         }
         reply
             .send(Reply {
@@ -218,6 +221,15 @@ impl Agent {
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };
         ended.map(|record| Undo::Ended(Box::new(record)))
+    }
+
+    fn check_project(&self, task: &Task) -> Result<()> {
+        let id = task.project().as_str();
+        match self.store.project(&self.workspace, id)? {
+            Some(project) if project.status == ProjectStatus::Active => Ok(()),
+            Some(_) => Err(Error::Conflict(format!("project '{id}' is archived"))),
+            None => Err(Error::NotFound(format!("project '{id}'"))),
+        }
     }
 
     async fn record_key(&self) -> Option<&RecordKey> {

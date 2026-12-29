@@ -49,6 +49,7 @@ pub struct FolderBody {
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FolderQuery {
     collection: String,
 }
@@ -62,6 +63,7 @@ pub enum FileState {
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FileQuery {
     state: FileState,
     offset: Option<usize>,
@@ -69,6 +71,7 @@ pub struct FileQuery {
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct SyncQuery {
     path: Option<String>,
 }

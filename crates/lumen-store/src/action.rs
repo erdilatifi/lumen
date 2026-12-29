@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::meta::{Store, collect, db};
 use crate::new_id;
-use crate::workspace::need_project;
+use crate::workspace::need_open_project;
 
 const ACTION_SQL: &str = "SELECT id, project_id, task_id, tool, target, class, keyed_hash, brings_outside_text, state,
     note, created_by, created_at, updated_at, expires_at, decided_by, decided_at, started_at, ended_at
@@ -213,7 +213,7 @@ impl Store {
     ) -> Result<ActionRecord> {
         let id = new_id();
         let conn = self.write();
-        need_project(&conn, workspace, task.project().as_str())?;
+        need_open_project(&conn, workspace, task.project().as_str())?;
         conn.execute(
             "INSERT INTO actions (id, workspace_id, project_id, task_id, tool, target, class, keyed_hash,
              brings_outside_text, state, owner_id, created_by, created_at, updated_at)
@@ -283,6 +283,12 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let mut record = need_action(&tx, workspace, id)?;
         step(&mut record)?;
+        if matches!(
+            record.state,
+            ActionState::Waiting | ActionState::Approved | ActionState::Running
+        ) {
+            need_open_project(&tx, workspace, record.task.project().as_str())?;
+        }
         let written = tx
             .execute(
                 "UPDATE actions SET state = ?3, note = ?4, updated_at = ?5, expires_at = ?6, decided_by = ?7,
@@ -398,7 +404,9 @@ mod tests {
 
     use super::ActionState::*;
     use super::*;
-    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE};
+    use crate::{
+        DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE, NewProject, ProjectChange, ProjectStatus,
+    };
 
     const CHILD_DATABASE: &str = "LUMEN_TEST_ACTION_DATABASE";
     const CHILD_STATE: &str = "LUMEN_TEST_ACTION_STATE";
@@ -418,6 +426,13 @@ mod tests {
             target,
             content,
         )
+    }
+
+    fn new_project(name: &str) -> NewProject {
+        NewProject {
+            name: name.into(),
+            ..NewProject::default()
+        }
     }
 
     fn key() -> RecordKey {
@@ -576,6 +591,69 @@ mod tests {
         drop(running);
         other.expire_leases(now_ms()).unwrap();
         assert_eq!(only(&other).state, Unknown);
+    }
+
+    #[test]
+    fn an_archived_project_starts_nothing_and_still_records_how_its_actions_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let project = s
+            .create_project(HERE, &new_project("Old"), "owner")
+            .unwrap();
+        let task = Task::new(ProjectId::new(&project.id), "t");
+        let add = || s.add_action(HERE, &task, &write("x"), true, "owner", None);
+        let brought = |state: ActionState| {
+            path_to(state).iter().fold(add().unwrap(), |record, next| {
+                s.advance_action(HERE, &record.id, *next, Some("owner"), "")
+                    .unwrap()
+            })
+        };
+        let proposed = brought(Proposed);
+        let waiting = brought(Waiting);
+        let approved = brought(Approved);
+        let running = brought(Running);
+        let archive = ProjectChange {
+            status: Some(ProjectStatus::Archived),
+            ..ProjectChange::default()
+        };
+        s.update_project(HERE, &project.id, &archive).unwrap();
+
+        assert!(matches!(add(), Err(Error::Conflict(_))));
+        for (record, next) in [
+            (&proposed, Waiting),
+            (&waiting, Approved),
+            (&approved, Running),
+        ] {
+            assert!(matches!(
+                s.advance_action(HERE, &record.id, next, Some("owner"), ""),
+                Err(Error::Conflict(_))
+            ));
+        }
+        for (record, next) in [(&proposed, Refused), (&running, Done)] {
+            s.advance_action(HERE, &record.id, next, None, "").unwrap();
+        }
+    }
+
+    #[test]
+    fn a_deleted_project_leaves_no_record_of_its_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let kept = add(&s);
+        let project = s
+            .create_project(HERE, &new_project("Gone"), "owner")
+            .unwrap();
+        let task = Task::new(ProjectId::new(&project.id), "t");
+        let gone = s
+            .add_action(HERE, &task, &write("x"), true, "owner", None)
+            .unwrap();
+        s.delete_project(HERE, &project.id).unwrap();
+
+        assert!(s.actions_of_task(HERE, &task).unwrap().is_empty());
+        assert!(matches!(
+            s.advance_action(HERE, &gone.id, Refused, None, ""),
+            Err(Error::NotFound(_))
+        ));
+        assert_eq!(only(&s), kept);
     }
 
     #[test]

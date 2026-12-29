@@ -7,7 +7,9 @@ use lumen_actions::{Class, ProjectId, ProjectPath, Target, Tool, WebAddress};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream, Usage,
 };
-use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, SecretRef};
+use lumen_store::{
+    DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, ProjectChange, ProjectStatus, SecretRef,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
@@ -1028,6 +1030,48 @@ async fn a_late_yes_is_refused_and_a_late_no_is_taken() {
         let report = report.unwrap();
         assert_eq!(states(&report), [ActionState::Refused]);
         assert_eq!(report.actions[0].decided_by.as_deref(), by);
+        assert_eq!(mail.runs(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_yes_for_an_archived_project_is_refused_and_a_no_is_taken() {
+    for (answer, by) in [(Answer::Once, None), (Answer::No, Some("owner"))] {
+        let mail = Fake::mail(Behaviour::Works);
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("ok")]);
+        let agent = agent();
+        let new = NewProject {
+            name: "Old".into(),
+            ..NewProject::default()
+        };
+        let project = agent
+            .store
+            .create_project(LOCAL_WORKSPACE, &new, "owner")
+            .unwrap();
+        let (mut job, mut events) = job(kit(&[&mail]));
+        job.task = Task::new(ProjectId::new(&project.id), "t");
+        let task = job.task.clone();
+        let answering = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    let archive = ProjectChange {
+                        status: Some(ProjectStatus::Archived),
+                        ..ProjectChange::default()
+                    };
+                    agent
+                        .store
+                        .update_project(LOCAL_WORKSPACE, &project.id, &archive)
+                        .unwrap();
+                    let taken = agent.answer(&pending.record.id, answer, "owner");
+                    assert_eq!(taken.is_ok(), answer == Answer::No);
+                }
+            }
+        };
+        let _ = tokio::join!(agent.run(&script, job), answering);
+        let records = agent.store.actions_of_task(LOCAL_WORKSPACE, &task).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].state, ActionState::Refused);
+        assert_eq!(records[0].decided_by.as_deref(), by);
         assert_eq!(mail.runs(), 0);
     }
 }
