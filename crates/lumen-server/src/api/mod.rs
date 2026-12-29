@@ -10,6 +10,7 @@ pub mod guard;
 pub mod help;
 pub mod learn;
 pub mod openai;
+pub mod outputs;
 pub mod projects;
 pub mod review;
 pub mod routes;
@@ -122,6 +123,15 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::update_conversation,
         conversations::delete_conversation,
         conversations::list_messages,
+        outputs::list_outputs,
+        outputs::get_output,
+        outputs::delete_output,
+        outputs::list_versions,
+        outputs::add_version,
+        outputs::get_version,
+        outputs::restore_version,
+        outputs::compare_versions,
+        outputs::export_output,
         search::search,
         facts::list_facts,
         facts::create_fact,
@@ -229,6 +239,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         Settings,
         SystemInfo,
         crate::discover::LocalServer,
+        outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
         RuntimeInfo,
@@ -368,6 +379,25 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/outputs", get(outputs::list_outputs))
+        .route(
+            "/v1/outputs/{id}",
+            get(outputs::get_output).delete(outputs::delete_output),
+        )
+        .route(
+            "/v1/outputs/{id}/versions",
+            get(outputs::list_versions).post(outputs::add_version),
+        )
+        .route(
+            "/v1/outputs/{id}/versions/{version}",
+            get(outputs::get_version),
+        )
+        .route(
+            "/v1/outputs/{id}/versions/{version}/restore",
+            post(outputs::restore_version),
+        )
+        .route("/v1/outputs/{id}/compare", get(outputs::compare_versions))
+        .route("/v1/outputs/{id}/export", get(outputs::export_output))
         .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
         .route("/v1/facts/export", get(facts::export_facts))
         .route("/v1/facts/import", post(facts::import_facts))

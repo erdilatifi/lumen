@@ -6,12 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lumen_core::{Error, Result, now_ms};
+use lumen_process::{Tree, environment};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use uuid::Uuid;
-
-use super::environment;
-use super::tree::Tree;
 
 const DRAIN: Duration = Duration::from_secs(2);
 
