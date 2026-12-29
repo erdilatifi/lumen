@@ -321,3 +321,199 @@ fn unsafe_names_and_places_are_refused() {
     assert!(f.worktrees.remove(&f.repo, "never").is_err());
     assert!(f.worktrees.create(f.repo.parent().unwrap(), "a").is_err());
 }
+
+impl Fixture {
+    fn home(&self, made: &Worktree) -> PathBuf {
+        made.path.parent().unwrap().to_path_buf()
+    }
+
+    fn store(&self, made: &Worktree) -> PathBuf {
+        self.home(made).join("repo.git")
+    }
+}
+
+#[test]
+fn a_half_made_worktree_is_made_again() {
+    for folder_left in [true, false] {
+        let fixture = Fixture::new();
+        let made = fixture.create("t");
+        std::fs::write(fixture.home(&made).join("t.making"), "").unwrap();
+        std::fs::write(
+            fixture.store(&made).join("worktrees/t/locked"),
+            "initializing",
+        )
+        .unwrap();
+        if folder_left {
+            std::fs::remove_file(made.path.join("a.txt")).unwrap();
+        } else {
+            std::fs::remove_dir_all(&made.path).unwrap();
+        }
+        let again = fixture.create("t");
+        assert!(again.path.join("a.txt").is_file());
+        assert_eq!(fixture.remove("t"), Cleanup::Removed);
+    }
+}
+
+#[test]
+fn a_removal_that_stopped_half_way_is_finished() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    let home = fixture.home(&made);
+    std::fs::write(home.join("t.removing"), "").unwrap();
+    std::fs::rename(&made.path, home.join("t.aside")).unwrap();
+    std::fs::remove_file(home.join("t.aside/a.txt")).unwrap();
+    assert_eq!(fixture.remove("t"), Cleanup::Removed);
+    assert!(!home.join("t.aside").exists());
+    assert!(!home.join("t.removing").exists());
+    fixture.create("t");
+}
+
+#[test]
+fn work_done_after_a_removal_stopped_is_still_kept() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    std::fs::write(fixture.home(&made).join("t.removing"), "").unwrap();
+    std::fs::write(made.path.join("late.txt"), "late\n").unwrap();
+    assert!(matches!(fixture.remove("t"), Cleanup::Kept(_)));
+    assert!(made.path.join("late.txt").is_file());
+}
+
+#[test]
+fn locks_left_by_a_crash_do_not_block_the_task() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    let store = fixture.store(&made);
+    for name in [
+        "config.lock",
+        "refs/heads/lumen/t.lock",
+        "refs/lumen/base/t.lock",
+    ] {
+        std::fs::write(store.join(name), "").unwrap();
+    }
+    assert_eq!(fixture.remove("t"), Cleanup::Removed);
+    fixture.create("t");
+}
+
+#[test]
+fn commits_stay_when_the_folder_was_removed_by_hand() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    git(&made.path, &["switch", "--quiet", "--detach"]);
+    let lost = commit(&made.path, "detached\n");
+    std::fs::remove_dir_all(&made.path).unwrap();
+    assert_eq!(
+        fixture.remove("t"),
+        Cleanup::Kept(vec![Unsaved::Commits(vec![lost])])
+    );
+}
+
+#[test]
+fn a_folder_lumen_did_not_make_is_not_removed() {
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    assert_eq!(fixture.remove("t"), Cleanup::Removed);
+    std::fs::create_dir(&made.path).unwrap();
+    std::fs::write(made.path.join("mine.txt"), "mine\n").unwrap();
+    assert!(fixture.worktrees.remove(&fixture.repo, "t").is_err());
+    assert!(fixture.worktrees.create(&fixture.repo, "t").is_err());
+    assert!(made.path.join("mine.txt").is_file());
+}
+
+#[test]
+fn a_task_nobody_made_is_not_found() {
+    let fixture = Fixture::new();
+    assert!(fixture.worktrees.remove(&fixture.repo, "t").is_err());
+    fixture.create("u");
+    assert!(fixture.worktrees.remove(&fixture.repo, "t").is_err());
+}
+
+#[cfg(unix)]
+fn link(to: &Path, at: &Path) {
+    std::os::unix::fs::symlink(to, at).unwrap();
+}
+
+#[cfg(windows)]
+fn link(to: &Path, at: &Path) {
+    let made = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([at, to])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+#[test]
+fn a_link_is_never_followed_out_of_the_worktree() {
+    let fixture = Fixture::new();
+    let outside = tempfile::tempdir().unwrap();
+    let precious = outside.path().join("precious.txt");
+    std::fs::write(&precious, "keep\n").unwrap();
+
+    let made = fixture.create("inside");
+    link(outside.path(), &made.path.join("away"));
+    assert!(matches!(fixture.remove("inside"), Cleanup::Kept(_)));
+
+    let made = fixture.create("instead");
+    std::fs::remove_dir_all(&made.path).unwrap();
+    link(outside.path(), &made.path);
+    assert!(fixture.worktrees.remove(&fixture.repo, "instead").is_err());
+
+    assert_eq!(std::fs::read_to_string(precious).unwrap(), "keep\n");
+}
+
+#[test]
+fn filters_and_monitors_of_the_repository_do_not_run() {
+    let fixture = Fixture::new();
+    let proof = fixture._dir.path().join("ran");
+    let run = format!("touch '{}'", proof.display().to_string().replace('\\', "/"));
+    for key in [
+        "filter.x.smudge",
+        "filter.x.clean",
+        "core.fsmonitor",
+        "uploadpack.packObjectsHook",
+    ] {
+        git(&fixture.repo, &["config", key, &run]);
+    }
+    std::fs::write(fixture.repo.join(".git/info/attributes"), "* filter=x\n").unwrap();
+    fixture.create("t");
+    assert_eq!(fixture.remove("t"), Cleanup::Removed);
+    assert!(!proof.exists());
+}
+
+#[test]
+fn long_paths_and_spaces_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("my repo");
+    std::fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    git(&repo, &["config", "core.longpaths", "true"]);
+    let deep: PathBuf = std::iter::repeat_n("a folder with spaces", 12).collect();
+    std::fs::create_dir_all(repo.join(&deep)).unwrap();
+    std::fs::write(repo.join(&deep).join("f.txt"), "deep\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "--quiet", "-m", "first"]);
+    let worktrees = Worktrees::new(&dir.path().join("lumen data")).unwrap();
+    let made = worktrees.create(&repo, "t").unwrap();
+    assert!(made.path.join(&deep).join("f.txt").is_file());
+    assert_eq!(worktrees.remove(&repo, "t").unwrap(), Cleanup::Removed);
+    assert!(!made.path.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_locked_file_keeps_the_whole_worktree() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let fixture = Fixture::new();
+    let made = fixture.create("t");
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(made.path.join("a.txt"))
+        .unwrap();
+    assert!(fixture.worktrees.remove(&fixture.repo, "t").is_err());
+    assert!(made.path.join("a.txt").is_file());
+    assert!(made.path.join(".gitignore").is_file());
+    drop(held);
+    assert_eq!(fixture.remove("t"), Cleanup::Removed);
+}

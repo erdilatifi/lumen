@@ -11,6 +11,7 @@ Lumen is to work on code: make a change in its own worktree, run the tests, and 
 3. Lumen may suggest commands it finds in the project. A suggestion allows nothing. A person confirms a command once for a repository, and only exactly those words in that folder count as confirmed. Adding a repository and confirming a command give Lumen a new power, so the caller has to show who it is.
 4. The store refuses a command, path or branch with a character that is not visible, or with any space other than the plain one, so what the person reads is what runs.
 5. Removing a repository removes its confirmations. A deleted project loses its repositories and their confirmations; an archived one takes no new repository and no new confirmation.
+6. A task's worktree lives in Lumen's own folder, on a copy of the objects the task needs, so the checkout of the person is only read. Lumen removes a worktree only when nothing in it would be lost: no changed, untracked, ignored or hidden file and no commit the person does not have. Otherwise it stays and Lumen names what holds it. A marker records a creation or a removal in progress, so either one is finished after a crash, and a folder that does not belong to that copy is left alone.
 
 ## Consequences
 
