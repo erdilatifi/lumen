@@ -112,7 +112,16 @@ pub struct NewConnection {
     pub method: ConnectionMethod,
     pub label: String,
     pub base_url: Option<String>,
+    pub model: Option<String>,
     pub secret_ref: Option<SecretRef>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConnectionUpdate {
+    pub label: Option<String>,
+    pub secret_ref: Option<SecretRef>,
+    pub status: ConnectionStatus,
+    pub capabilities: serde_json::Value,
 }
 
 pub(crate) fn unreadable(column: usize, message: String) -> rusqlite::Error {
@@ -196,6 +205,29 @@ pub(crate) fn need(conn: &rusqlite::Connection, workspace: &str, id: &str) -> Re
     find(conn, workspace, id)?.ok_or_else(|| missing(id))
 }
 
+fn checked_capabilities(capabilities: &serde_json::Value) -> Result<String> {
+    if !capabilities.is_object() {
+        return Err(Error::Invalid(
+            "the capabilities of a connection must be a JSON object".into(),
+        ));
+    }
+    Ok(to_json(capabilities))
+}
+
+impl Connection {
+    pub fn model(&self) -> Option<&str> {
+        self.capabilities["model"].as_str()
+    }
+
+    pub fn checked_label(label: &str) -> Result<&str> {
+        checked_name("name", label)
+    }
+
+    pub fn checked_model(model: &str) -> Result<&str> {
+        checked_name("model", model)
+    }
+}
+
 impl Store {
     pub fn create_connection(
         &self,
@@ -204,7 +236,12 @@ impl Store {
         created_by: &str,
     ) -> Result<Connection> {
         let provider = checked_name("provider", &new.provider)?;
-        let label = checked_name("name", &new.label)?;
+        let label = Connection::checked_label(&new.label)?;
+        let model = new.model.as_deref().map(Connection::checked_model);
+        let capabilities = match model.transpose()? {
+            Some(model) => serde_json::json!({ "model": model }),
+            None => serde_json::json!({}),
+        };
         let base_url = new.base_url.as_deref().map(checked_url).transpose()?;
         if self.workspace(workspace)?.is_none() {
             return Err(Error::NotFound(format!("workspace '{workspace}'")));
@@ -213,7 +250,7 @@ impl Store {
         let conn = self.write();
         conn.execute(
             "INSERT INTO connections (id, workspace_id, provider, method, label, base_url, secret_ref,
-             created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+             capabilities, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
             params![
                 id,
                 workspace,
@@ -222,6 +259,7 @@ impl Store {
                 label,
                 base_url,
                 new.secret_ref.as_ref().map(SecretRef::as_str),
+                to_json(&capabilities),
                 created_by,
                 now_ms()
             ],
@@ -243,7 +281,7 @@ impl Store {
     }
 
     pub fn rename_connection(&self, workspace: &str, id: &str, label: &str) -> Result<Connection> {
-        let label = checked_name("name", label)?;
+        let label = Connection::checked_label(label)?;
         let conn = self.write();
         conn.execute(
             "UPDATE connections SET label = ?3, updated_at = ?4 WHERE workspace_id = ?1 AND id = ?2",
@@ -253,23 +291,37 @@ impl Store {
         need(&conn, workspace, id)
     }
 
-    pub fn replace_connection_secret(
+    pub fn change_connection(
         &self,
         workspace: &str,
         id: &str,
-        secret_ref: Option<&SecretRef>,
-    ) -> Result<Option<SecretRef>> {
+        change: &ConnectionUpdate,
+    ) -> Result<(Connection, Option<SecretRef>)> {
+        let label = change.label.as_deref();
+        let label = label.map(Connection::checked_label).transpose()?;
+        let capabilities = checked_capabilities(&change.capabilities)?;
+        let secret_ref = change.secret_ref.as_ref();
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let old = need(&tx, workspace, id)?.secret_ref;
         tx.execute(
-            "UPDATE connections SET secret_ref = ?3, status = 'unchecked', last_checked_at = NULL,
-             capabilities = '{}', updated_at = ?4 WHERE workspace_id = ?1 AND id = ?2",
-            params![workspace, id, secret_ref.map(SecretRef::as_str), now_ms()],
+            "UPDATE connections SET label = coalesce(?3, label), secret_ref = coalesce(?4, secret_ref),
+             status = ?5, capabilities = ?6, last_checked_at = ?7, updated_at = ?7
+             WHERE workspace_id = ?1 AND id = ?2",
+            params![
+                workspace,
+                id,
+                label,
+                secret_ref.map(SecretRef::as_str),
+                change.status.as_str(),
+                capabilities,
+                now_ms()
+            ],
         )
         .map_err(db)?;
+        let changed = need(&tx, workspace, id)?;
         tx.commit().map_err(db)?;
-        Ok(old.filter(|old| Some(old) != secret_ref))
+        Ok((changed, old.filter(|_| secret_ref.is_some())))
     }
 
     pub fn record_connection_check(
@@ -279,16 +331,12 @@ impl Store {
         status: ConnectionStatus,
         capabilities: &serde_json::Value,
     ) -> Result<Connection> {
-        if !capabilities.is_object() {
-            return Err(Error::Invalid(
-                "the capabilities of a connection must be a JSON object".into(),
-            ));
-        }
+        let capabilities = checked_capabilities(capabilities)?;
         let conn = self.write();
         conn.execute(
             "UPDATE connections SET status = ?3, capabilities = ?4, last_checked_at = ?5, updated_at = ?5
              WHERE workspace_id = ?1 AND id = ?2",
-            params![workspace, id, status.as_str(), to_json(capabilities), now_ms()],
+            params![workspace, id, status.as_str(), capabilities, now_ms()],
         )
         .map_err(db)?;
         need(&conn, workspace, id)
@@ -330,7 +378,17 @@ mod tests {
             method: ConnectionMethod::ApiKey,
             label: " My key ".into(),
             base_url: Some("https://api.example.com/v1".into()),
+            model: None,
             secret_ref,
+        }
+    }
+
+    fn update(secret_ref: Option<SecretRef>) -> ConnectionUpdate {
+        ConnectionUpdate {
+            label: None,
+            secret_ref,
+            status: ConnectionStatus::Working,
+            capabilities: serde_json::json!({"model": "new", "text": "works"}),
         }
     }
 
@@ -404,38 +462,76 @@ mod tests {
     }
 
     #[test]
-    fn a_new_secret_clears_the_last_check_and_names_the_old_secret() {
+    fn a_change_is_saved_as_one_and_names_the_replaced_secret() {
         let (_dir, s) = store();
         let (first, second) = (SecretRef::new(), SecretRef::new());
         let made = s
             .create_connection(LOCAL_WORKSPACE, &new(Some(first.clone())), "owner")
             .unwrap();
-        let checked = s
-            .record_connection_check(
-                LOCAL_WORKSPACE,
-                &made.id,
-                ConnectionStatus::Working,
-                &serde_json::json!({"stream": true}),
-            )
-            .unwrap();
-        assert_eq!(checked.status, ConnectionStatus::Working);
-        assert!(checked.last_checked_at.is_some());
-        assert_eq!(checked.capabilities["stream"], true);
-
-        let old = s
-            .replace_connection_secret(LOCAL_WORKSPACE, &made.id, Some(&second))
+        let change = ConnectionUpdate {
+            label: Some(" Work ".into()),
+            ..update(Some(second.clone()))
+        };
+        let (changed, old) = s
+            .change_connection(LOCAL_WORKSPACE, &made.id, &change)
             .unwrap();
         assert_eq!(old, Some(first));
-        let now = s.connection(LOCAL_WORKSPACE, &made.id).unwrap().unwrap();
-        assert_eq!(now.secret_ref, Some(second.clone()));
-        assert_eq!(now.status, ConnectionStatus::Unchecked);
-        assert_eq!(now.last_checked_at, None);
-        assert_eq!(now.capabilities, serde_json::json!({}));
+        assert_eq!(changed.label, "Work");
+        assert_eq!(changed.secret_ref, Some(second.clone()));
+        assert_eq!(changed.status, ConnectionStatus::Working);
+        assert_eq!(changed.model(), Some("new"));
+        assert!(changed.last_checked_at.is_some());
         assert_eq!(
-            s.replace_connection_secret(LOCAL_WORKSPACE, &made.id, Some(&second))
-                .unwrap(),
-            None
+            s.connection(LOCAL_WORKSPACE, &made.id).unwrap(),
+            Some(changed)
         );
+
+        let (kept, old) = s
+            .change_connection(LOCAL_WORKSPACE, &made.id, &update(None))
+            .unwrap();
+        assert_eq!(old, None);
+        assert_eq!(kept.label, "Work");
+        assert_eq!(kept.secret_ref, Some(second));
+    }
+
+    #[test]
+    fn a_refused_change_leaves_the_connection_as_it_was() {
+        let (_dir, s) = store();
+        let made = s
+            .create_connection(LOCAL_WORKSPACE, &new(Some(SecretRef::new())), "owner")
+            .unwrap();
+        let too_long = ConnectionUpdate {
+            label: Some("x".repeat(MAX_NAME_CHARS + 1)),
+            ..update(Some(SecretRef::new()))
+        };
+        let no_record = ConnectionUpdate {
+            capabilities: serde_json::json!("works"),
+            ..update(Some(SecretRef::new()))
+        };
+        for change in [too_long, no_record] {
+            let refused = s.change_connection(LOCAL_WORKSPACE, &made.id, &change);
+            assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+        }
+        assert_eq!(s.connection(LOCAL_WORKSPACE, &made.id).unwrap(), Some(made));
+    }
+
+    #[test]
+    fn the_model_is_saved_with_the_new_connection_or_nothing_is() {
+        let (_dir, s) = store();
+        let with = |model: String| NewConnection {
+            model: Some(model),
+            ..new(None)
+        };
+        for model in [" ".into(), "m".repeat(MAX_NAME_CHARS + 1)] {
+            let refused = s.create_connection(LOCAL_WORKSPACE, &with(model), "owner");
+            assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+        }
+        assert!(s.connections(LOCAL_WORKSPACE).unwrap().is_empty());
+        let made = s
+            .create_connection(LOCAL_WORKSPACE, &with(" m1 ".into()), "owner")
+            .unwrap();
+        assert_eq!(made.model(), Some("m1"));
+        assert_eq!(made.status, ConnectionStatus::Unchecked);
     }
 
     #[test]
@@ -475,7 +571,7 @@ mod tests {
         let missing = |r: Result<()>| assert!(matches!(r, Err(Error::NotFound(_))), "{r:?}");
         missing(s.rename_connection("w2", &made.id, "x").map(drop));
         missing(
-            s.replace_connection_secret("w2", &made.id, Some(&SecretRef::new()))
+            s.change_connection("w2", &made.id, &update(Some(SecretRef::new())))
                 .map(drop),
         );
         missing(
