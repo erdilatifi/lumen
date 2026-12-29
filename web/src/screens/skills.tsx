@@ -59,8 +59,8 @@ function Contents({ skill }: { skill: SkillView }) {
       {skill.files.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={`Files of ${skill.name}`}>
           {skill.files.map((file) => (
-            <li key={file}>
-              <Button size="sm" variant={file === path ? "subtle" : "outline"} aria-pressed={file === path} onClick={() => setPath(file === path ? null : file)}>
+            <li key={file} className="max-w-full">
+              <Button className="h-auto min-h-7 max-w-full whitespace-normal break-all py-1 text-left" size="sm" variant={file === path ? "subtle" : "outline"} aria-pressed={file === path} onClick={() => setPath(file === path ? null : file)}>
                 <Exact text={file} />
               </Button>
             </li>
