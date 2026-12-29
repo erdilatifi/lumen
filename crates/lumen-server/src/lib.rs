@@ -34,6 +34,7 @@ pub mod rerank;
 pub mod restore;
 pub mod retrieve;
 pub mod review;
+pub mod schedule;
 pub mod secrets;
 pub mod serving;
 pub mod shadow;
