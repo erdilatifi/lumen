@@ -1,5 +1,6 @@
 use lumen_actions::Class;
-use lumen_core::injection::invisible;
+use lumen_core::fold::unseen;
+use lumen_core::injection::strip_invisible;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
@@ -28,8 +29,8 @@ impl ToolRoute {
     fn stored(&self) -> Result<(&'static str, String)> {
         match self {
             Self::Program { command } => Ok(("program", checked_command(command)?)),
-            Self::PublicWeb { url } => Ok(("public_web", checked_url(url)?.to_owned())),
-            Self::LocalWeb { url } => Ok(("local_web", checked_url(url)?.to_owned())),
+            Self::PublicWeb { url } => Ok(("public_web", checked_address(url)?.to_owned())),
+            Self::LocalWeb { url } => Ok(("local_web", checked_address(url)?.to_owned())),
         }
     }
 
@@ -79,6 +80,20 @@ fn checked_server_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+fn hides_characters(text: &str) -> bool {
+    text.chars().any(|c| c.is_control() || unseen(c)) || strip_invisible(text) != text
+}
+
+fn checked_address(url: &str) -> Result<&str> {
+    let url = checked_url(url)?;
+    if hides_characters(url) {
+        return Err(Error::Invalid(
+            "the address has characters that cannot be seen".into(),
+        ));
+    }
+    Ok(url)
+}
+
 fn checked_command(command: &[String]) -> Result<String> {
     if command
         .first()
@@ -86,11 +101,7 @@ fn checked_command(command: &[String]) -> Result<String> {
     {
         return Err(Error::Invalid("no program is given".into()));
     }
-    if command
-        .iter()
-        .flat_map(|part| part.chars())
-        .any(|c| c.is_control() || invisible(c))
-    {
+    if command.iter().any(|part| hides_characters(part)) {
         return Err(Error::Invalid(
             "the command has characters that cannot be seen".into(),
         ));
@@ -565,6 +576,24 @@ mod tests {
         add(&s, "notes");
         let twice = s.create_tool_server(HERE, "notes", &web("https://b.example"), None, "owner");
         assert!(matches!(twice, Err(Error::Conflict(_))));
+    }
+
+    #[test]
+    fn hidden_characters_are_refused_in_a_command_and_an_address() {
+        let (_dir, s) = store();
+        let unseen = [
+            '\u{200d}', '\u{034f}', '\u{061c}', '\u{3164}', '\u{fe00}', '\u{fe0f}',
+        ];
+        for c in unseen {
+            for route in [
+                program(&["npx", &format!("safe{c}name")]),
+                web(&format!("https://a.example/safe{c}name")),
+            ] {
+                let made = s.create_tool_server(HERE, "notes", &route, None, "owner");
+                assert!(matches!(made, Err(Error::Invalid(_))), "{route:?}");
+            }
+        }
+        add(&s, "notes");
     }
 
     #[test]

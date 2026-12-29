@@ -13,7 +13,17 @@ INVISIBLE_RANGES = (
     (0x2060, 0x2064),
     (0x2066, 0x2069),
     (0xFEFF, 0xFEFF),
-    (0xE0000, 0xE007F),
+    (0xE0000, 0xE0FFF),
+)
+IDEOGRAPH_SELECTORS = range(0xE0100, 0xE01F0)
+FORM_SELECTORS = range(0xFE00, 0xFE10)
+INFORMATION_SEPARATORS = range(0x1C, 0x20)
+IDEOGRAPHS = (
+    range(0x3007, 0x3008),
+    range(0x3400, 0x4DC0),
+    range(0x4E00, 0xA000),
+    range(0xF900, 0xFB00),
+    range(0x20000, 0x3FFFE),
 )
 
 Kind = Literal["exact", "fuzzy", "stale"]
@@ -38,8 +48,30 @@ def invisible(c: str) -> bool:
     return any(lo <= code <= hi for lo, hi in INVISIBLE_RANGES)
 
 
+def takes_no_form(c: str) -> bool:
+    if not c or (c.isascii() and c.isalpha()):
+        return True
+    code = ord(c)
+    if code in FORM_SELECTORS or code in IDEOGRAPH_SELECTORS:
+        return True
+    return c.isspace() and code not in INFORMATION_SEPARATORS
+
+
+def hidden(c: str, before: str) -> bool:
+    code, previous = ord(c), ord(before) if before else -1
+    if code in IDEOGRAPH_SELECTORS:
+        return not any(previous in block for block in IDEOGRAPHS)
+    if code in FORM_SELECTORS:
+        return takes_no_form(before)
+    return invisible(c)
+
+
 def normalize(raw: str) -> str:
-    return "".join(c for c in raw.replace("\r\n", "\n") if not invisible(c))
+    kept: list[str] = []
+    for c in raw.replace("\r\n", "\n"):
+        if not hidden(c, kept[-1] if kept else ""):
+            kept.append(c)
+    return "".join(kept)
 
 
 def capture(doc: str, start: int, end: int) -> Anchor:
