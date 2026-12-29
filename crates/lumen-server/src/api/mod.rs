@@ -13,13 +13,17 @@ pub mod help;
 pub mod learn;
 pub mod openai;
 pub mod outputs;
+pub mod project_file;
 pub mod projects;
 pub mod repositories;
 pub mod review;
 pub mod routes;
 pub mod search;
 pub mod share;
+pub mod skills;
 pub mod sources;
+pub mod starters;
+pub mod usage;
 pub mod verify;
 
 use std::net::SocketAddr;
@@ -53,6 +57,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
     paths(
         background::background_work,
         background::set_background_work,
+        skills::list_skills,
+        skills::skill_file,
+        skills::approve_skill,
+        skills::forget_skill,
         backup::backup_status,
         backup::export_everything,
         backup::delete_old_copies,
@@ -65,9 +73,14 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::test_connection,
         connections::project_models,
         connections::project_connections,
+        usage::usage,
+        usage::usage_summary,
+        usage::set_limit,
+        usage::remove_limit,
         list_collections,
         create_collection,
         get_collection,
+        organise,
         list_indexes,
         list_documents,
         get_document,
@@ -135,6 +148,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         repositories::remove_repository,
         repositories::confirm_command,
         repositories::withdraw_command,
+        project_file::export_project,
+        project_file::import_project,
         conversations::list_conversations,
         conversations::create_conversation,
         conversations::get_conversation,
@@ -161,7 +176,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         facts::replace_fact,
         facts::forget_fact,
         facts::export_facts,
-        facts::import_facts
+        facts::import_facts,
+        starters::list_starters,
+        starters::run_starter,
+        starters::revise_output
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -229,6 +247,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_core::types::Document,
         lumen_core::temporal::Validity,
         lumen_core::remap::Remap,
+        crate::organise::Disagreement,
+        crate::organise::Order,
+        crate::organise::Statement,
+        crate::organise::Topic,
         routes::RemapBody,
         routes::RemapMethod,
         routes::RemapResult,
@@ -267,6 +289,12 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         actions::AnswerAction,
         actions::UndoAction,
         actions::UndoOutcome,
+        skills::SkillsView,
+        skills::SkillStanding,
+        skills::SkillView,
+        skills::RefusedSkill,
+        skills::SkillFile,
+        skills::ApproveSkill,
         outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
@@ -324,6 +352,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/collections/{id}/erase-removed",
             post(sources::erase_removed_text),
         )
+        .route("/v1/collections/{id}/organise", get(organise))
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
         .route("/v1/collections/{id}/ingest", post(ingest))
@@ -380,6 +409,15 @@ pub fn router(engine: Arc<Engine>) -> Router {
             get(projects::list_projects).post(projects::create_project),
         )
         .route(
+            "/v1/projects/import",
+            post(project_file::import_project)
+                .layer(DefaultBodyLimit::max(lumen_store::MAX_PROJECT_FILE_BYTES)),
+        )
+        .route(
+            "/v1/projects/{id}/export",
+            get(project_file::export_project),
+        )
+        .route(
             "/v1/projects/{id}",
             get(projects::get_project)
                 .patch(projects::update_project)
@@ -427,6 +465,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/skills", get(skills::list_skills))
+        .route("/v1/skills/{name}/file", get(skills::skill_file))
+        .route(
+            "/v1/skills/{name}/approval",
+            axum::routing::put(skills::approve_skill).delete(skills::forget_skill),
+        )
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
@@ -458,6 +502,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
         .route("/v1/facts/{id}/replace", post(facts::replace_fact))
+        .route("/v1/outputs/{id}/revise", post(starters::revise_output))
+        .route("/v1/starters", get(starters::list_starters))
+        .route("/v1/starters/{id}/run", post(starters::run_starter))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(
@@ -521,6 +568,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/connections",
             get(connections::project_connections),
+        )
+        .route("/v1/usage", get(usage::usage))
+        .route("/v1/usage/summary", get(usage::usage_summary))
+        .route(
+            "/v1/connections/{id}/limits/{period}",
+            axum::routing::put(usage::set_limit).delete(usage::remove_limit),
         )
         .route("/v1/prompts", get(list_prompts))
         .route("/v1/pipelines", get(list_pipelines))

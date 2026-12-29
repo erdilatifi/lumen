@@ -386,6 +386,40 @@ mod tests {
         server.abort();
     }
 
+    #[tokio::test]
+    async fn a_download_onto_a_full_disk_says_so_and_works_after_space_is_freed() {
+        use std::io::Write;
+        let Some(disk) = std::env::var_os("LUMEN_SMALL_DISK").map(PathBuf::from) else {
+            eprintln!(
+                "skipped: LUMEN_SMALL_DISK names no small disk to fill; CI sets one on Linux"
+            );
+            return;
+        };
+        let dir = tempfile::tempdir_in(&disk).unwrap();
+        let earlier = installed(dir.path(), b"abc");
+        let target = dir.path().join("next.onnx");
+        let bytes = vec![7u8; 4 << 20];
+        let filler = dir.path().join("filler");
+        let mut file = std::fs::File::create(&filler).unwrap();
+        for size in [1 << 20, 1 << 12, 1] {
+            let block = vec![0u8; size];
+            while file.write_all(&block).is_ok() {}
+        }
+
+        let error = place(&target, &bytes).await.unwrap_err().to_string();
+
+        assert!(
+            error.contains("the disk is full: free some space"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&earlier).unwrap(), b"abc");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        drop(file);
+        std::fs::remove_file(&filler).unwrap();
+        place(&target, &bytes).await.unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), bytes);
+    }
+
     const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     const PINNED: Spec = Spec {

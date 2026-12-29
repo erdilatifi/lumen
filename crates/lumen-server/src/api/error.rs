@@ -46,7 +46,9 @@ impl From<Error> for ApiError {
             Error::NotFound(_) => StatusCode::NOT_FOUND,
             Error::Invalid(_) | Error::Config(_) => StatusCode::BAD_REQUEST,
             Error::Conflict(_) => StatusCode::CONFLICT,
-            Error::Policy(_) | Error::Forbidden(_) => StatusCode::FORBIDDEN,
+            Error::Policy(_) | Error::SpendingLimit(_) | Error::Forbidden(_) => {
+                StatusCode::FORBIDDEN
+            }
             Error::Upstream(_) => StatusCode::BAD_GATEWAY,
             Error::Model(_) | Error::Storage(_) | Error::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Error::NoModel => StatusCode::SERVICE_UNAVAILABLE,

@@ -1,6 +1,8 @@
 use std::fs::{self, File};
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -23,17 +25,44 @@ fn shows_the_key(bytes: &[u8]) -> bool {
     .any(|form| bytes.windows(form.len()).any(|w| w == form))
 }
 
-fn hits(dir: &Path) -> Vec<String> {
+const LOCK_VIOLATION: i32 = 33;
+const PATIENCE: Duration = Duration::from_secs(10);
+const PAUSE: Duration = Duration::from_millis(20);
+
+fn search(dir: &Path) -> Result<Vec<String>, (PathBuf, io::Error)> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            found.extend(hits(&path));
-        } else if shows_the_key(&fs::read(&path).unwrap()) {
+            found.extend(search(&path)?);
+            continue;
+        }
+        let bytes = fs::read(&path).map_err(|error| (path.clone(), error))?;
+        if shows_the_key(&bytes) {
             found.push(path.display().to_string());
         }
     }
-    found
+    Ok(found)
+}
+
+fn wait_only_for_a_lock(deadline: Instant, (path, error): (PathBuf, io::Error)) {
+    let locked = cfg!(windows) && error.raw_os_error() == Some(LOCK_VIOLATION);
+    assert!(
+        locked && Instant::now() < deadline,
+        "{}: {error}",
+        path.display()
+    );
+}
+
+async fn hits(dir: &Path) -> Vec<String> {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        match search(dir) {
+            Ok(found) => return found,
+            Err(failed) => wait_only_for_a_lock(deadline, failed),
+        }
+        tokio::time::sleep(PAUSE).await;
+    }
 }
 
 fn log_to(file: &Path) -> DefaultGuard {
@@ -167,7 +196,22 @@ async fn a_marked_key_is_in_no_reply_log_database_backup_or_crash_file() {
     let log = fs::read_to_string(dir.path().join("server.log")).unwrap();
     assert!(log.contains("provider failed"));
     assert!(data.join("lumen.db").metadata().unwrap().len() > 0);
-    assert_eq!(hits(dir.path()), Vec::<String>::new());
+    assert_eq!(hits(dir.path()).await, Vec::<String>::new());
     fs::write(dir.path().join("control.txt"), KEY).unwrap();
-    assert_eq!(hits(dir.path()).len(), 1);
+    assert_eq!(hits(dir.path()).await.len(), 1);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_locked_file_is_searched_once_its_lock_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("held");
+    fs::write(&path, KEY).unwrap();
+    let held = File::open(&path).unwrap();
+    held.lock().unwrap();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        drop(held);
+    });
+    assert_eq!(hits(dir.path()).await, vec![path.display().to_string()]);
 }

@@ -30,6 +30,7 @@ use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 use crate::secrets::Secrets;
 use crate::sources::SyncState;
+use crate::usage::Ledger;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -102,7 +103,10 @@ impl Engine {
         let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: match LlmClient::new(config.providers.clone())? {
+            llm: match LlmClient::new(config.providers.clone())?.with_meter(Arc::new(Ledger::new(
+                store.clone(),
+                config.configs_dir.join("model-catalogue.yaml"),
+            ))) {
                 llm if config.no_llm => llm.without_generation(),
                 llm => llm,
             },
@@ -464,12 +468,11 @@ impl Engine {
             }
             _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
         };
-        let keyword = Arc::new(
-            KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
-                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}"), ""),
-                other => other,
-            })?,
-        );
+        let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword")).map_err(|e| {
+            unless_full(e, |cause| {
+                self.damaged(&info, &format!("is damaged: {cause}"), "")
+            })
+        })?);
         let handle = Arc::new(IndexHandle {
             info,
             vector,
@@ -670,6 +673,13 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
         .and_then(|s| serde_json::from_str(&s).ok())
 }
 
+fn unless_full(error: Error, damaged: impl FnOnce(String) -> Error) -> Error {
+    match error {
+        Error::Storage(cause) if !Error::Storage(cause.clone()).is_full_disk() => damaged(cause),
+        other => other,
+    }
+}
+
 pub fn way_out(id: &str) -> String {
     match lumen_models::spec(id) {
         Some(_) => {
@@ -694,4 +704,25 @@ pub fn valid_collection_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_not_called_a_damaged_index() {
+        let damaged = |_| Error::Storage("damaged".into());
+        let full = Error::Storage("database or disk is full".into());
+
+        assert!(
+            unless_full(full, damaged)
+                .to_string()
+                .contains("free some space")
+        );
+        assert_eq!(
+            unless_full(Error::Storage("bad meta".into()), damaged).to_string(),
+            "storage: damaged"
+        );
+    }
 }

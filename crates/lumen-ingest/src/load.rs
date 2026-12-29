@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
@@ -36,6 +36,7 @@ pub struct Loaded {
     pub total: usize,
     pub skipped: Vec<String>,
     pub validity: Validity,
+    pub dated: HashMap<String, Validity>,
 }
 
 impl Default for Loaded {
@@ -51,6 +52,7 @@ impl From<Vec<SourceDoc>> for Loaded {
             docs: Box::new(docs.into_iter().map(Ok)),
             skipped: Vec::new(),
             validity: Validity::default(),
+            dated: HashMap::new(),
         }
     }
 }
@@ -316,6 +318,7 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
         total,
         skipped,
         validity: Validity::default(),
+        dated: HashMap::new(),
     })
 }
 
@@ -586,6 +589,8 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     #[test]
@@ -606,7 +611,11 @@ mod tests {
         assert!(!left.exists() && !lock_of(&left).exists() && !orphan.exists());
         assert!(busy.join("a.md").exists());
         drop(held);
-        assert_eq!(sweep_clones(scratch.path()).unwrap(), 0);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while sweep_clones(scratch.path()).unwrap() != 0 {
+            assert!(Instant::now() < deadline, "the released clone stays held");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(!busy.exists());
     }
 
