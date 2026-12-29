@@ -4552,3 +4552,55 @@ async fn checks_run_at_the_same_time_all_see_a_writable_data_folder() {
     });
     assert_eq!(failed, 0);
 }
+
+#[tokio::test]
+async fn only_an_editor_teaches_a_project_through_feedback() {
+    use lumen_store::{
+        DEFAULT_PROJECT, LOCAL_WORKSPACE, MessagePart, MessageRole, MessageStatus, NewMessage,
+        Part, PartContent, Role,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (trace, _) = captured_trace(&engine, None);
+    let viewer = key_as(&engine, "viewer", &["*"], Some(Role::Reader));
+    let editor = key_as(&engine, "editor", &["*"], Some(Role::Editor));
+    let store = &engine.store;
+    let conversation = store
+        .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Refunds", "erin")
+        .unwrap();
+    let said = NewMessage {
+        parent_id: None,
+        role: MessageRole::Assistant,
+        parts: vec![Part::from(PartContent::Text {
+            text: "Refunds take a month.".into(),
+        })],
+        answer_kind: None,
+        connection_id: None,
+        model: None,
+        status: MessageStatus::Complete,
+    };
+    let message = store
+        .add_message(LOCAL_WORKSPACE, &conversation.id, &said, "erin")
+        .unwrap();
+    store
+        .link_trace(LOCAL_WORKSPACE, &message.id, &trace)
+        .unwrap();
+    let body = json!({ "trace_id": trace, "claims": [{ "index": 0, "verdict": "confirm" }] });
+
+    for (key, expected) in [(&viewer, 0), (&editor, 1)] {
+        let (status, _) = call_as(
+            &engine,
+            key,
+            "POST",
+            "/v1/feedback/claims",
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let signals = engine
+            .store
+            .learning_signals(LOCAL_WORKSPACE, DEFAULT_PROJECT)
+            .unwrap();
+        assert_eq!(signals.len(), expected);
+    }
+}

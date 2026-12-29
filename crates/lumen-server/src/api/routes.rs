@@ -683,7 +683,8 @@ pub async fn claim_feedback(
     Json(body): Json<ClaimFeedbackBody>,
 ) -> ApiResult<(StatusCode, Json<ClaimFeedbackReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 
@@ -694,7 +695,8 @@ pub async fn source_signal(
     Json(body): Json<SourceSignalBody>,
 ) -> ApiResult<(StatusCode, Json<SourceSignalReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_signal(&e.store, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_signal(&e.store, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 
