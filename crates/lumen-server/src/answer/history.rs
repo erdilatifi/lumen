@@ -15,6 +15,7 @@ pub const INSTRUCTIONS_CHARS: usize = 6_000;
 pub const GOAL_CHARS: usize = 1_000;
 pub const RECENT_CHARS: usize = 6_000;
 pub const SUMMARY_CHARS: usize = 1_200;
+const MEMORY_CHARS: usize = 4_000;
 const RECENT_MESSAGES: usize = 12;
 const MESSAGE_CHARS: usize = 2_000;
 const NOTE_CHARS: usize = 160;
@@ -136,6 +137,7 @@ impl History {
     }
 
     fn memory(&self, run: LlmPolicy) -> (String, Vec<String>) {
+        let mut room = MEMORY_CHARS;
         let (lines, used): (Vec<String>, Vec<String>) = self
             .facts
             .iter()
@@ -146,12 +148,18 @@ impl History {
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ");
-                (format!("{}: {words}", fact.kind.as_str()), fact.id.clone())
+                let line = as_data(&format!("{}: {words}", fact.kind.as_str()));
+                (line, fact.id.clone())
+            })
+            .filter(|(line, _)| {
+                let left = room.checked_sub(line.chars().count() + 1);
+                room = left.unwrap_or(room);
+                left.is_some()
             })
             .unzip();
         match used.is_empty() {
             true => (String::new(), used),
-            false => (block("memory", &as_data(&lines.join("\n"))), used),
+            false => (block("memory", &lines.join("\n")), used),
         }
     }
 
@@ -454,6 +462,22 @@ mod tests {
             updated_at: 1,
             local_only: false,
         }
+    }
+
+    #[test]
+    fn memory_is_bounded_and_only_the_facts_given_count_as_used() {
+        let long = "oven ".repeat(300);
+        let mut statements = vec![(FactKind::Fact, long.as_str()); 5];
+        statements.push((FactKind::Fact, "Vera holds the key"));
+        let (memory, used) = given(&statements);
+        assert!(
+            memory.chars().count() <= MEMORY_CHARS + 30,
+            "{}",
+            memory.len()
+        );
+        assert_eq!(used, ["0", "1", "5"]);
+        assert_eq!(memory.matches("fact: ").count(), used.len());
+        assert!(memory.contains("fact: Vera holds the key"));
     }
 
     #[test]
