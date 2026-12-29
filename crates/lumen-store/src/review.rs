@@ -146,6 +146,22 @@ impl Store {
         Ok(())
     }
 
+    pub fn agree_on_setting(&self, key: &str, known: Option<&str>, new: &str) -> Result<String> {
+        let conn = self.write();
+        conn.execute(
+            "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value IS ?3",
+            params![key, new, known],
+        )
+        .map_err(db)?;
+        conn.query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            [key],
+            |r| r.get(0),
+        )
+        .map_err(db)
+    }
+
     pub fn raise_active_probability(&self, claim_id: &str, p: f64) -> Result<()> {
         self.write()
             .execute(
@@ -527,6 +543,15 @@ mod tests {
         s.set_setting("k", "1").unwrap();
         s.set_setting("k", "2").unwrap();
         assert_eq!(s.setting("k").unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_setting_changed_by_someone_else_is_not_replaced() {
+        let (_dir, s) = store();
+        assert_eq!(s.agree_on_setting("k", None, "1").unwrap(), "1");
+        assert_eq!(s.agree_on_setting("k", None, "2").unwrap(), "1");
+        assert_eq!(s.agree_on_setting("k", Some("0"), "2").unwrap(), "1");
+        assert_eq!(s.agree_on_setting("k", Some("1"), "2").unwrap(), "2");
     }
 
     #[test]

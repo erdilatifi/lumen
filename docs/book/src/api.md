@@ -29,22 +29,41 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
 | `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
-| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. |
+| `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. It refuses a field it does not know with `422`. |
 | `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
+| `GET /v1/outputs`, `GET, DELETE /v1/outputs/{id}` | Saved results of a project: a document, a table, a checklist or code. The list is last changed first; `?project_id=` (the default project when left out) and `?conversation_id=` narrow it. Reading one gives its newest text. |
+| `GET, POST /v1/outputs/{id}/versions`, `GET /v1/outputs/{id}/versions/{version}` | Every version of a result, oldest first. `POST` adds one from `content` (at most 1 MB) and `after`, the id of the version it was made from; `409` when a newer one was added in the meantime. |
+| `POST /v1/outputs/{id}/versions/{version}/restore` | Adds a copy of an earlier version as the newest one. No version is lost. |
+| `GET /v1/outputs/{id}/compare?from=&to=` | Every line of two versions, marked `same`, `added` or `removed`. |
+| `GET /v1/outputs/{id}/export?format=` | The result as a file: `markdown`, or `csv` for a table or a checklist. `?version=` picks an earlier one. |
+| `GET /v1/search` | Search files, conversations and results at once with `?q=`; `?project_id=` keeps to one project and `?limit=` sets how many of each kind (default 8, at most 50) ([below](#search)). |
+| `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
+| `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
+| `POST /v1/facts/{id}/confirm`, `POST /v1/facts/{id}/replace` | Confirm a suggestion, or put a new `statement` in the place of an old one, which stays in the list as `replaced`. |
+| `POST /v1/facts/import` | Take over a memory export from another assistant: `text` (1 to 500 lines) and optionally `project_id`. Each line becomes a suggestion with the origin `import`, so nothing is used before you confirm it. Lines that look like a password, key, card or ID number are left out and listed by their number in `left_out`. |
+| `GET /v1/facts/export` | Every fact you may use, with the replaced ones, as a JSON file. |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
+| `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
+| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why. Adds nothing. |
+| `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
+| `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
+| `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
+| `POST /v1/sources/{id}/sync` | Check the folder again. New, changed and unread files are read. With `?path=` only that file is read, unless the whole folder has to be checked first. Reading that Lumen's end cut off continues at the next start. Connecting, estimating, checking and deleting need the admin role. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
+| `GET /v1/answers/changed` | The stored answers with sentences whose state has changed ([below](#is-an-old-answer-still-true)). |
+| `GET /v1/answers/{id}/lineage` | For each sentence of a stored answer whether its evidence still holds ([below](#is-an-old-answer-still-true)). |
 | `GET /v1/events` | Live changes as server-sent events ([below](#live-events)). |
 | `POST /v1/retrieve` | Retrieval only. |
 | `POST /v1/query` | A cited, checked answer as server-sent events, or as a JSON array with `"stream": false`. |
-| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). `POST /v1/traces/{id}/promote` turns one into an eval case. |
-| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. |
+| `GET /v1/traces`, `/v1/traces/{id}` | Recorded queries and verify requests with every stage, and their claim rows. With `learning.display` on, each claim row of one trace has `calibrated`: a `state` of `shown`, `not_enough_labels` or `hidden`, and with `shown` the `percent` from 1 to 99 ([what it means](statistics.md#the-chance-that-a-claim-is-supported)). Each claim row also has a `state`: [whether the sentence still holds](#is-an-old-answer-still-true). `POST /v1/traces/{id}/promote` turns one into an eval case. |
+| `GET /v1/traces/{id}/provenance` | The answer's W3C PROV-O record as JSON-LD: the document revisions it read, the retrieval, generation and checking steps. `lumen:state` of a sentence says [whether it still holds](#is-an-old-answer-still-true). |
 | `POST /v1/feedback` | Record `helpful`, `wrong` or `wrong_source` on a traced answer, with an optional note. |
 | `POST /v1/claims/{id}/judgements`, `GET /v1/traces/{id}/claims` | Confirm or dispute one checked claim, with a reason (`wrong_source`, `missing_evidence`, `misread`, `outdated`, `other`) and an optional "show me where" span. The claim is then queued for blind review. The second route lists a trace's claim ids with your own judgement of each. |
 | `POST /v1/feedback/signals` | Record that a source of a traced answer was opened or copied: `{"trace_id", "kind": "open_source" or "copy_span", "source": "S1"}`. Stored locally; used for retrieval only when exploration is on. |
@@ -69,7 +88,7 @@ A key uses the projects and conversations it made, and a key in group `*` uses a
 
 An archived project takes nothing new: starting a conversation in it, and making or linking a collection, answer `409` until its `status` is `active` again. Its conversations count as archived, whatever their own `status` says, so `?status=active` leaves them out and `?status=archived` lists them. They can still be read, renamed and deleted, and links can still be removed.
 
-A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only`, `ask_each_time` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there.
+A collection may not be looser than the project it is used in. From strict to loose the policies are `no_llm`, `local_only`, `ask_each_time` and `remote_allowed`; making or linking a looser collection answers `403`. When a project becomes stricter later, its collections keep their own policy, and inside the project the stricter of the two counts. That one is the `llm_policy` of each entry in the list of its collections. The default project uses every collection that was made without a project, and the same rule counts there. The routes that answer from a collection by its name follow the collection's own policy, not the project's, so an entry of the default project can show `local_only` for a collection that those routes may send to a hosted model.
 
 `ask_each_time` means that a person agrees before anything is sent to a hosted provider. No request can carry that agreement yet, so until then nothing is sent and only local providers are used, as under `local_only`.
 
@@ -79,6 +98,54 @@ The one who made a project can always remove a link from it, also to a collectio
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
 
+A saved result follows the same rule: a key uses the results it made, in the projects it may use.
+
+## Search
+
+`GET /v1/search?q=beans` answers with three lists: `files`, `conversations` and `results`.
+
+Files are found by word and by meaning, with the default index of their collection. `by_word` is `false` when a file only has a similar meaning. A collection in `words_only` could be searched only by word, because its embedding model did not load; one in `not_searched` could not be searched at all. Conversations and results are found by word: every word of the question must be in the title or the text, the last letters of a word may be missing, and accents and case do not matter. A repeated word, or one that is the start of another word of the question, counts once, and of a longer question the first 32 words are used. Of a result only the current version is searched.
+
+Only what you may read is found, and only in active projects. An archived or deleted project hides its conversations and results, and also the files of a collection that is in no other active project. Archived and deleted conversations and deleted results are not found either. `?project_id=` with an archived project answers `409`.
+
+`text` is a short piece of plain text around the first word found. It can hold anything a file holds, also HTML, so show it as text. A search is not recorded.
+
+Known limits:
+
+- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
+- The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
+
+## Facts
+
+A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. No answer uses facts yet. Without a `project_id` a fact counts everywhere.
+
+The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confirmed by you, 3 confirmed and supported by a document. A request cannot set it. A fact with the origin `user`, the default, starts at 2. Every other origin (`conversation`, `document`, `tool`, `import`) starts at 1, and sending it again does not raise it. Only `confirm`, a new `statement` in `PATCH`, and `replace` lead to 2. No route leads to 3 yet.
+
+A key uses the facts it made, and a key in group `*` uses all of them. A fact in a project the key may not use is hidden too. Every other fact answers `404`. Changes need the editor role, and every body refuses a field it does not know with `422`.
+
+`local_only` says that a fact must not be sent to a remote model. It is `false` only for a fact with the origin `user`, when its project (if it has one) and the collection of every document it is linked to allow a remote model. Confirming or correcting a fact does not lift this. A `PATCH` that moves the fact to a place where it could be sent answers `409`, and so does `replace` with the same words.
+
+Forgetting overwrites the text in the database files. It does not change the message or document the fact came from, or copies of the database such as `backups/`. When another program is reading the database at that moment, `log_cleaned` is `false`: the fact is gone, and its text leaves the log file later, at the latest when Lumen is closed.
+
+## Is an old answer still true
+
+`GET /v1/answers/{id}/lineage` takes the `trace_id` of an answer and needs the same access as `GET /v1/traces/{id}`. Each entry of `sentences` has `sentence_index`, `sentence`, a `state`, a `reason`, `since` (milliseconds) and its `places`.
+
+| `state` | Meaning |
+| --- | --- |
+| `live` | The sentence was supported and its places still hold the same text. Only this state means supported. |
+| `dirty` | A place or its document changed, was removed or is no longer valid, and nobody has checked the sentence again. |
+| `withdrawn` | A new check did not support the sentence. |
+| `unknown` | The sentence was not supported, or its places are not known. |
+
+`reason` is `checked`, `document_changed`, `place_changed`, `place_vanished`, `document_removed` or `document_not_valid`, and `null` for `unknown`. A place names its document, `revision`, `start` and `end`, the `text` it had when the sentence was supported, and `current` with the text there now. `current` is `null` when the place or the document is gone. A place in a collection you may not read is left out.
+
+The same `state` is on each claim row of `GET /v1/traces/{id}`, on each sentence of its provenance record as `lumen:state`, and in the MCP tool `check_answer`. It is an added field: `verdict` keeps what the check said when the answer was written.
+
+`GET /v1/answers/changed` lists the answers you may read that have at least one sentence whose state has changed since it was first set, the newest change first. Each entry has `answer_id`, `collection_id`, the `question`, `answered_at` and `changed_at` (milliseconds), and in `sentences` the present state of each such sentence. A sentence that was checked again and still holds is in the list as `live`. `limit` is 50 when you leave it out, and at most 200. A document that only passed its end date is not a change here; its sentences show it in the lineage.
+
 ## Live events
 
 `GET /v1/events` stays open and sends one server-sent event for each change. Every key may listen, and it gets only the changes of collections it may read.
@@ -87,8 +154,9 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 | --- | --- | --- |
 | `resync` | `{"type":"resync"}` | Read the present state again. It is the first event of every connection, and it is sent again when a slow listener has missed events. |
 | `job` | `type`, `job_id`, `kind`, `collection_id`, `status`, `progress` | An ingest job changed. `GET /v1/jobs/{id}` has its message and report. |
+| `answer` | `type`, `answer_id`, `collection_id`, `sentences` (each `sentence_index`, `state`) | The state of these sentences changed. Read `GET /v1/answers/{id}/lineage` again. |
 
-Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. Changes made by another process that shares the database, such as `lumen ingest` on the command line, send no event.
+Skip an event whose name you do not know. When more than 100 answers change at once, one `resync` is sent instead. Events are not stored or replayed: after a lost connection, connect again and read the state on `resync`. A quiet stream carries a comment line every 15 seconds. The stream ends when the server stops or the key is revoked, and a stream opened without a key ends when the server starts to require one. A stream opened with the secret of this start stays open, because that secret works while keys exist too. A change to a key's groups applies to its open streams. One key may hold 32 streams at once; the next is refused with `429`. A browser request for the stream that another site started is refused with `403`, so another page cannot use up the streams of a server without keys. A job of another process that shares the database, such as `lumen ingest` on the command line, sends no `job` event. An `answer` event is sent within about a second, also when another process changed the document.
 
 ## Checking an answer you already have
 
@@ -157,13 +225,14 @@ curl http://127.0.0.1:7700/v1/chat/completions \
 
 ## MCP
 
-Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Five tools are read-only; `index_source` is the one write tool.
+Lumen is an MCP server (protocol `2025-06-18`) over streamable HTTP at `/mcp` and over stdio with `lumen mcp`. It lets a coding agent or chat client search and index team knowledge without opening the web app. Six tools are read-only; `index_source` is the one write tool.
 
 | Tool | Input | Returns |
 | --- | --- | --- |
 | `list_collections` | none | each collection with its document count and whether it is indexed |
 | `search_knowledge` | `query`, `collection`, `k` (1–20, default 5) | passages with document id, character span and confidence; no LLM needed |
 | `ask_knowledge` | `question`, `collection` | a cited answer with per-sentence checks, or "not found" when the evidence is weak |
+| `check_answer` | `trace_id` of an earlier answer | for each sentence whether it [still holds](#is-an-old-answer-still-true), with the text of its sources then and now; no LLM needed |
 | `get_source` | `document_id`, `start`, `end`, `revision`, `context` (default 400 characters each side) | the passage around a cited span |
 | `index_source` | `collection`, `source` (absolute folder or file path, or git URL) or `urls`, `wait_seconds` (default 0) | the job id at once, or the ingest report when indexing finishes within `wait_seconds`; an indexed collection is refreshed with the pipeline of the index that search reads |
 | `job_status` | `job_id`, `wait_seconds` (default 0) | progress of an indexing job |

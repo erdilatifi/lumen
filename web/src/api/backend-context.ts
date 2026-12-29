@@ -2,9 +2,16 @@ import { LiveBackend, ReplayBackend, type Backend } from "./backend";
 
 declare const __REPLAY__: boolean;
 
+export interface EarlierVersion {
+  version: string;
+  saved: number;
+  goBack: string;
+}
+
 declare global {
   interface Window {
     lumenStartSecret?: Promise<string>;
+    lumenEarlierVersion?: EarlierVersion;
   }
 }
 

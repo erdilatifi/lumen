@@ -42,6 +42,7 @@ async fn turn(client: &LlmClient, messages: Vec<Message>) -> lumen_core::Result<
     while let Some(event) = generation.events.next().await {
         match event? {
             TurnEvent::Text(text) => live.push_str(&text),
+            TurnEvent::Unseen(_) => {}
             TurnEvent::Done(turn) => return Ok((live, turn)),
         }
     }

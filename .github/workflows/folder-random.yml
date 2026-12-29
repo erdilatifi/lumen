@@ -1,0 +1,48 @@
+name: folder-random
+
+on:
+  pull_request:
+    paths:
+      - crates/lumen-ingest/src/folder.rs
+      - crates/lumen-server/src/background.rs
+      - crates/lumen-server/src/watch.rs
+      - crates/lumen-server/tests/folder/**
+      - crates/lumen-server/tests/watch_random.rs
+      - crates/lumen-store/src/source.rs
+      - .github/workflows/folder-random.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: folder-random-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  long-walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [100, 120, 140, 160]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      FIRST: ${{ matrix.first }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Build
+        run: cargo test --locked -p lumen-server --test watch_random --no-run
+      - name: Walk
+        run: |
+          for seed in $(seq "$FIRST" $((FIRST + 19))); do
+            LUMEN_WATCH_SEED=$seed cargo test --locked -p lumen-server --test watch_random -- --ignored --nocapture > "$RUNNER_TEMP/walk-$seed.txt" 2>&1 \
+              || { tail -n 200 "$RUNNER_TEMP/walk-$seed.txt"; echo "::error::seed $seed failed"; exit 1; }
+          done
+          changes=$(cat "$RUNNER_TEMP"/walk-*.txt | grep -cE '^(add|change|copy|delete|rename|swap) ')
+          echo "$changes file changes in 20 walks" | tee -a "$GITHUB_STEP_SUMMARY"

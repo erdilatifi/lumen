@@ -70,9 +70,10 @@ flowchart TB
 | `lumen-llm` | Streaming client for OpenAI-style, Anthropic, Gemini and Ollama APIs, provider order and failover, per-collection policy, circuit breaker, generation cache, tool definitions, tool calls and token counts |
 | `lumen-server` | Retrieval, answering, verification and abstention; HTTP API with `RFC 7807` errors; MCP; OpenAI routes; web app hosting |
 | `lumen-stats` | Clopper-Pearson bounds, reviewer miss bounds from hidden controls, fixed-sequence Learn-then-Test, grounding certificates, confidence sequences and drift alarms; pure Rust |
-| `lumen-actions` | Rules that decide whether an action proposed by a model may run, or what to ask the user first; pure logic, not called yet |
+| `lumen-actions` | Rules that decide whether an action proposed by a model may run, or what to ask the user first; pure logic, called by the tool loop in `lumen-server`, which nothing starts yet |
 | `lumen-process` | Starts programs with a cleared environment and stops them with everything they started |
 | `lumen-mcp-client` | Connects to MCP servers of others, as a local program or at a web address; reads their tools, notices changes and calls only approved ones; not connected to the server yet |
+| `lumen-skills` | Reads folders in the Agent Skills format as instructions, checks that they are the ones the user approved, and gives them no rights; not called yet |
 | `lumen-cli` | The `lumen` binary: `serve`, `ingest`, `query`, `ask`, `mcp`, `mock-llm`, keys, collections, indexes, lab tools |
 
 The Python package `lumen-lab` (in `python/`) builds test sets, runs staged experiments with paired bootstrap tests, scores external systems, fits calibration and runs the CI quality gate. Design decisions are recorded in [`docs/adr/`](https://github.com/erdilatifi/lumen/tree/main/docs/adr) and each milestone in [`docs/devlog/`](https://github.com/erdilatifi/lumen/tree/main/docs/devlog).
