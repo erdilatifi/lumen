@@ -1,0 +1,13 @@
+id: ask-documents
+order: 1
+title: Ask my documents
+summary: Get an answer from your own files, with the places it came from.
+way: answer
+kind: document
+files: required
+fields:
+  - name: question
+    label: What do you want to know?
+    example: Which notice period does the contract set?
+    required: true
+result: "{question}"

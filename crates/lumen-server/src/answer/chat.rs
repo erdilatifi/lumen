@@ -8,6 +8,7 @@ use lumen_llm::{ChatRequest, Message};
 use lumen_store::TraceRecord;
 use tokio::sync::mpsc;
 
+use super::compose::report_memory;
 use super::history::Context;
 use super::prepare::Setup;
 use super::sections::Shown;
@@ -17,6 +18,7 @@ use crate::engine::Engine;
 const CHAT_PROMPT: &str = include_str!("../../../../configs/prompts/chat.md");
 const MIXED_PROMPT: &str = include_str!("../../../../configs/prompts/conversation.md");
 const HISTORY_PROMPT: &str = include_str!("../../../../configs/prompts/history.md");
+const MEMORY_PROMPT: &str = include_str!("../../../../configs/prompts/memory.md");
 
 impl Engine {
     fn shipped_prompt(&self, name: &str, shipped: &str) -> String {
@@ -38,6 +40,13 @@ impl Engine {
                 "{}\n\n{}",
                 prompt.trim_end(),
                 self.shipped_prompt("history", HISTORY_PROMPT).trim_end()
+            );
+        }
+        if !context.memory.is_empty() {
+            prompt = format!(
+                "{}\n\n{}",
+                prompt.trim_end(),
+                self.shipped_prompt("memory", MEMORY_PROMPT).trim_end()
             );
         }
         if let Some(instructions) = &context.instructions {
@@ -79,13 +88,17 @@ impl Engine {
         let request = ChatRequest {
             messages: vec![
                 Message::system(system),
-                Message::user(format!("{}Question: {query}", context.blocks)),
+                Message::user(format!(
+                    "{}{}Question: {query}",
+                    context.memory, context.blocks
+                )),
             ],
             model: generation.model.clone(),
             max_tokens: generation.max_tokens,
             temperature: generation.temperature,
         };
         let mut stream = self.llm.stream(&provider, policy, request).await?;
+        report_memory(context.used, tx).await;
         let mut answer = String::new();
         let mut failed = None;
         let mut first_token = None;
