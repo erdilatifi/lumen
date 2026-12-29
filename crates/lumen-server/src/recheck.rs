@@ -13,6 +13,7 @@ use lumen_store::{
     CheckResult, CheckedBy, EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Store,
     VerdictState, WaitingClaim,
 };
+use lumen_verify::claims::contradiction_cited;
 use tokio::task::JoinHandle;
 
 use crate::background::{Outcome, Turn, Work};
@@ -150,6 +151,9 @@ pub(crate) async fn supports(
     statement: String,
     passage: Passage,
 ) -> Result<bool> {
+    if contradicted(&statement, &passage) {
+        return Ok(false);
+    }
     let mut checker = Checker::load(engine, &collection).await?;
     checker.remembers = false;
     let permit = engine
@@ -165,6 +169,12 @@ pub(crate) async fn supports(
     })
     .await
     .map_err(|e| Error::Io(std::io::Error::other(e)))?
+}
+
+fn contradicted(statement: &str, passage: &Passage) -> bool {
+    let (sources, chunks) = as_evidence(std::slice::from_ref(passage));
+    let cited = sources.iter().map(|s| s.tag.clone()).collect();
+    contradiction_cited(0, statement, (0, 0), &sources, &chunks, cited).is_some()
 }
 
 struct Checker {
