@@ -73,6 +73,8 @@ async fn engine(dir: &Path) -> (Arc<Engine>, Collection) {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: Default::default(),
+            openai_address: None,
         }],
         vector_backend: "flat".into(),
         qdrant_url: None,

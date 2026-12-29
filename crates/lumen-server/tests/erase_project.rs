@@ -8,8 +8,9 @@ use lumen_core::Error;
 use lumen_core::config::PipelineConfig;
 use lumen_core::types::{Collection, LlmPolicy};
 use lumen_ingest::load::load_dir;
+use lumen_server::api::guard::{generate_key, hash_key};
 use lumen_server::{Engine, ServerConfig};
-use lumen_store::{LOCAL_WORKSPACE, NewProject, NewProjectCollection};
+use lumen_store::{LOCAL_WORKSPACE, NewProject, NewProjectCollection, Role};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -105,13 +106,36 @@ async fn kept() -> Kept {
     }
 }
 
-async fn call(engine: &Arc<Engine>, method: &str, uri: &str, body: Value) -> (StatusCode, Value) {
-    let request = Request::builder()
+fn admin_key(engine: &Engine) -> String {
+    let key = generate_key();
+    engine
+        .store
+        .insert_api_key(
+            "eraser",
+            &key[..12],
+            &hash_key(&key),
+            &["*".to_string()],
+            Some(Role::Admin),
+        )
+        .unwrap();
+    key
+}
+
+async fn call(
+    engine: &Arc<Engine>,
+    key: Option<&str>,
+    method: &str,
+    uri: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
         .method(method)
         .uri(uri)
-        .header("content-type", "application/json")
-        .body(Body::from(body.to_string()))
-        .unwrap();
+        .header("content-type", "application/json");
+    if let Some(key) = key {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let request = request.body(Body::from(body.to_string())).unwrap();
     let response = lumen_server::api::router(engine.clone())
         .oneshot(request)
         .await
@@ -199,6 +223,7 @@ async fn erasing_a_project_removes_its_text_and_stops_work_on_it() {
     let uri = format!("/v1/projects/{}", kept.project);
     let (status, preview) = call(
         &kept.engine,
+        None,
         "GET",
         &format!("{uri}/erase-preview"),
         Value::Null,
@@ -210,7 +235,12 @@ async fn erasing_a_project_removes_its_text_and_stops_work_on_it() {
         "seen": preview["seen"],
         "collections": [preview["collections"][0]["id"]],
     });
-    let (status, erased) = call(&kept.engine, "POST", &format!("{uri}/erase"), body).await;
+    let erase = format!("{uri}/erase");
+    let (status, refused) = call(&kept.engine, None, "POST", &erase, body.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert!(index.exists());
+    let key = admin_key(&kept.engine);
+    let (status, erased) = call(&kept.engine, Some(&key), "POST", &erase, body).await;
     assert_eq!(status, StatusCode::OK, "{erased}");
     assert_eq!(erased["finished"], true);
     assert!(

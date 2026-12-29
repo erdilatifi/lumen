@@ -19,15 +19,25 @@ const MAX_ENTRIES: usize = 500;
 #[derive(Debug, Clone)]
 pub struct ProjectFolder {
     root: PathBuf,
+    private: Vec<PathBuf>,
 }
 
 impl ProjectFolder {
-    pub fn open(root: &Path) -> Result<Self> {
+    pub fn open(root: &Path, private: &[&Path]) -> Result<Self> {
         let root = fs::canonicalize(root)?;
         if !root.is_dir() {
             return Err(Error::Invalid("a project folder must be a folder".into()));
         }
-        Ok(Self { root })
+        let private: Vec<PathBuf> = private
+            .iter()
+            .filter_map(|folder| fs::canonicalize(folder).ok())
+            .collect();
+        if private.iter().any(|folder| root.starts_with(folder)) {
+            return Err(Error::Forbidden(
+                "a folder of Lumen itself cannot be a project folder".into(),
+            ));
+        }
+        Ok(Self { root, private })
     }
 
     pub fn root(&self) -> &Path {
@@ -68,6 +78,11 @@ impl ProjectFolder {
         place.extend(asked.as_str().split('/'));
         let real = fs::canonicalize(place)
             .map_err(|_| Error::NotFound(format!("'{path}' in the project")))?;
+        if self.private.iter().any(|folder| real.starts_with(folder)) {
+            return Err(Error::Forbidden(format!(
+                "'{path}' belongs to Lumen itself"
+            )));
+        }
         let inside = real
             .strip_prefix(&self.root)
             .map_err(|_| Error::Forbidden(format!("'{path}' leads outside the project")))?;

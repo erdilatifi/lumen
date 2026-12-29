@@ -19,7 +19,7 @@ Report vulnerabilities as described in `SECURITY.md`.
 | --- | --- |
 | A web page open in the user's browser | The API refuses any request whose `Origin` does not match its `Host`, and sends no CORS headers, so another site cannot read responses. |
 | A page using DNS rebinding to look same-origin | Until a key exists, the API answers only when `Host` is `localhost`, `*.localhost`, `127.0.0.0/8` or `::1`. A rebound name fails that check. |
-| Another program on the same machine | With `lumen serve --secret-stdin` the API refuses every request that carries neither the secret of this start nor an API key, with `401`. Without that option and without keys, any local program can use the API. |
+| Another program on the same machine | With `lumen serve --secret-stdin` the API refuses every request that carries neither the secret of this start nor an API key, with `401`. Without that option and without keys, any local program can use the API, except to give Lumen a new power (below). |
 | A client on the network | `lumen serve` binds to `127.0.0.1`. Binding elsewhere needs keys: create one with `lumen key create` or set `LUMEN_REQUIRE_AUTH=true`, and every `/v1/*` and `/mcp` request then needs `Authorization: Bearer <key>`. |
 | An admin key that uses a model connection to reach internal addresses | Addresses of connections must be public `https` addresses. The address is checked again each time its name is looked up, no proxy is used and redirects are not followed. Only the owner may connect a server on this computer. |
 | A client that floods the API | A token bucket per key, or per client address without keys, at `LUMEN_RATE_PER_MINUTE` (600). Request bodies are capped at 8 MB, uploads at 48 MB. |
@@ -52,12 +52,16 @@ What it does not cover:
 - **Other clients.** An MCP client or agent that receives Lumen's passages may send them to its own LLM. The mode governs Lumen, not what callers do with its answers.
 - **The lab.** `lumen-lab` commands that use a model judge are separate tools and do not read this setting.
 
+Saying yes to an action, undoing one and creating a key need a caller that has shown who it is: an API key or the secret of this start. A request without either gets `403`, also on a server that has no keys; saying no needs neither. Make the first key with `lumen key create <name>` on the computer the server runs on. The file tools of the agent refuse the data folder and the configuration folder, also when a project folder contains them. Commands and tool servers that Lumen starts get an environment with only the system variables they need and the secrets set for them.
+
+This does not hold against a program that runs as the same user as Lumen. It can run `lumen key create` itself, change `lumen.db` or read the user's files. That includes a command or a tool server that was allowed to run. Isolating programs is not part of this release. What protects you is that Lumen asks before it acts, that keys have limited rights and that a change Lumen made to a file can be undone. None of these stops a program that is already running as you.
+
 ## Out of scope
 
 - **Admin keys are trusted with the server's files.** `POST /v1/collections/{id}/ingest` with a server path or git repository needs an admin key and reads what the server process can read. Run Lumen as a user that can only see the documents it should index, or in the Docker image, where the process sees only the image and its data and model volumes.
 - **Git URLs are not checked against private addresses.** An admin key can make the server clone from an internal git host.
 - **Groups are per collection, not per document.** A key that can read a collection reads every document in it.
-- **Other users and processes on the same machine** can reach a keyless server on loopback that was started without `--secret-stdin`. Create a key on shared machines. The secret does not protect against a program that can read the memory of the server or of the program that started it, or the data folder itself.
+- **Other users and processes on the same machine** can reach a keyless server on loopback that was started without `--secret-stdin`. Create a key on shared machines. Neither a key nor the secret protects against a program that can read the memory of the server or of the program that started it, or read or write the data folder.
 - **Encryption at rest.** The database, indexes and vectors are plain files, protected only by file-system permissions. Put the data directory on an encrypted volume (BitLocker, LUKS or an encrypted cloud disk); backups made with `lumen backup` need the same protection.
 - **TLS.** Lumen speaks plain HTTP. Put a reverse proxy in front for anything beyond loopback.
 - `/health`, `/ready`, `/metrics` and `/openapi.json` are open. Metrics hold counts and latencies, no document text.

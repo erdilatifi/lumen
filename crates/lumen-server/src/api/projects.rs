@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 use crate::erasure::ProjectErased;
 
@@ -212,16 +212,18 @@ pub async fn preview_erase(
 #[utoipa::path(post, path = "/v1/projects/{id}/erase", params(("id" = String, Path)), request_body = EraseProject,
     responses((status = 200, description = "the project and its text are erased, or finished is false and the next start goes on", body = ProjectErased),
         (status = 400, description = "the name does not match, or the default project", body = Problem),
-        (status = 403, description = "the caller is not an admin", body = Problem),
+        (status = 403, description = "the caller is not an admin or did not show who it is", body = Problem),
         (status = 404, description = "no such project", body = Problem),
         (status = 409, description = "the project changed since the preview; nothing is erased", body = Problem)))]
 pub async fn erase_project(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(wanted): Json<EraseProject>,
 ) -> ApiResult<Json<ProjectErased>> {
     caller.require_everything()?;
+    proof.proven_caller()?;
     e.store.begin_project_erasure(
         LOCAL_WORKSPACE,
         &id,

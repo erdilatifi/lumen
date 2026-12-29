@@ -74,6 +74,8 @@ async fn build_engine(
         kind: ProviderKind::Openai,
         api_version: None,
         named_only: false,
+        openai_effort: Default::default(),
+        openai_address: None,
     };
     let configs_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs");
     let mut config = ServerConfig {
@@ -675,10 +677,7 @@ async fn projection_binary_matches_chunk_count() {
 async fn auth_is_enforced_once_a_key_exists() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path()).await;
-    let (status, created) =
-        call_json(&engine, "POST", "/v1/keys", Some(json!({ "name": "test" }))).await;
-    assert_eq!(status, StatusCode::CREATED, "{created}");
-    let key = created["key"].as_str().unwrap().to_string();
+    let key = key_in(&engine, "test", &["*"]);
     let (status, _) = call(&engine, "GET", "/v1/collections", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let app = lumen_server::api::router(engine.clone());
@@ -1818,6 +1817,8 @@ async fn recorded_engine(
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: Default::default(),
+            openai_address: None,
         }];
     })
     .await;
@@ -2508,14 +2509,7 @@ async fn verify_needs_a_key_unless_opened() {
             .is_some_and(|d| d.contains("LUMEN_VERIFY_OPEN")),
         "{problem}"
     );
-    let (_, created) = call_json(
-        &engine,
-        "POST",
-        "/v1/keys",
-        Some(json!({ "name": "verify" })),
-    )
-    .await;
-    let key = created["key"].as_str().unwrap().to_string();
+    let key = key_in(&engine, "verify", &["*"]);
     let (status, report) = verify_as(&engine, Some(&key)).await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["status"], "supported");
@@ -3049,12 +3043,6 @@ async fn requests_that_would_be_half_ignored_are_refused() {
         ),
         (
             "POST",
-            "/v1/keys",
-            json!({ "name": "  " }),
-            "key name is empty",
-        ),
-        (
-            "POST",
             "/v1/eval-sets",
             json!({ "collection": "docs", "name": " " }),
             "eval set name is empty",
@@ -3069,6 +3057,17 @@ async fn requests_that_would_be_half_ignored_are_refused() {
         );
     }
     assert!(engine.store.experiments().unwrap().is_empty());
+    let admin = key_in(&engine, "admin", &["*"]);
+    let body = Some(json!({ "name": "  " }));
+    let (status, problem) = call_as(&engine, &admin, "POST", "/v1/keys", body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert!(
+        problem["detail"]
+            .as_str()
+            .unwrap()
+            .contains("key name is empty"),
+        "{problem}"
+    );
 }
 
 #[tokio::test]
