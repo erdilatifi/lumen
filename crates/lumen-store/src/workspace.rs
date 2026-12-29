@@ -431,6 +431,11 @@ impl Store {
             [workspace, id],
         )
         .map_err(db)?;
+        tx.execute(
+            "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
+            [workspace, id],
+        )
+        .map_err(db)?;
         tx.commit().map_err(db)
     }
 

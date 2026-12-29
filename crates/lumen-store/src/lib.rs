@@ -21,6 +21,7 @@ mod records;
 mod rerank;
 mod review;
 mod sampling;
+mod schedule;
 mod search;
 mod shadow;
 mod share;
@@ -78,6 +79,7 @@ pub use rerank::{
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use schedule::{NewSchedule, Repeats, Schedule};
 pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
