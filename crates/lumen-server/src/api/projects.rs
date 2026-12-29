@@ -223,7 +223,6 @@ pub async fn erase_project(
     Json(wanted): Json<EraseProject>,
 ) -> ApiResult<Json<ProjectErased>> {
     caller.require_everything()?;
-    proof.proven_caller()?;
     e.store.begin_project_erasure(
         LOCAL_WORKSPACE,
         &id,
