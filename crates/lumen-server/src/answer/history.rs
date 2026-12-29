@@ -114,6 +114,7 @@ impl History {
             instructions: instructions.trim().to_string(),
             goal: goal.trim().to_string(),
             turns: Vec::new(),
+            facts: Vec::new(),
         }
     }
 
