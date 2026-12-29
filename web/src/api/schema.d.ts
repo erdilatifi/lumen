@@ -6845,11 +6845,12 @@ export interface operations {
     };
     skill_file: {
         parameters: {
-            query?: never;
+            query: {
+                path: string;
+            };
             header?: never;
             path: {
                 name: string;
-                path: string;
             };
             cookie?: never;
         };
