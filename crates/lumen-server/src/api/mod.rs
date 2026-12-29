@@ -123,6 +123,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::get_project,
         projects::update_project,
         projects::delete_project,
+        projects::get_project_folder,
+        projects::set_project_folder,
+        projects::clear_project_folder,
         projects::list_project_collections,
         projects::create_project_collection,
         projects::link_collection,
@@ -377,6 +380,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
             get(projects::get_project)
                 .patch(projects::update_project)
                 .delete(projects::delete_project),
+        )
+        .route(
+            "/v1/projects/{id}/folder",
+            get(projects::get_project_folder)
+                .put(projects::set_project_folder)
+                .delete(projects::clear_project_folder),
         )
         .route(
             "/v1/projects/{id}/collections",

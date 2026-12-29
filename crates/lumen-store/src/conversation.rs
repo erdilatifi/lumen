@@ -387,6 +387,11 @@ impl Store {
         let conn = self.write();
         need_conversation(&conn, workspace, id)?;
         conn.execute(
+            "UPDATE agent_tasks SET stop_requested = 1 WHERE conversation_id = ?1 AND state = 'running'",
+            [id],
+        )
+        .map_err(db)?;
+        conn.execute(
             "UPDATE conversations SET deleted_at = ?3, updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
             params![workspace, id, now_ms()],
         )
@@ -1095,6 +1100,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 31);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 38);
     }
 }
