@@ -517,7 +517,10 @@ fn silent_owners(conn: &Connection, since: i64) -> Result<Vec<String>> {
              WHERE status = 'building' AND owner_id IS NOT NULL AND COALESCE(heartbeat_at, 0) < ?1
              UNION
              SELECT owner_id FROM messages
-             WHERE status = 'streaming' AND owner_id IS NOT NULL AND COALESCE(heartbeat_at, 0) < ?1",
+             WHERE status = 'streaming' AND owner_id IS NOT NULL AND COALESCE(heartbeat_at, 0) < ?1
+             UNION
+             SELECT owner_id FROM agent_tasks
+             WHERE state = 'running' AND heartbeat_at < ?1",
         )
         .map_err(db)?;
     collect(stmt.query_map([since], |r| r.get(0)).map_err(db)?)
@@ -650,6 +653,11 @@ impl Store {
             params![now, owner],
         )
         .map_err(db)?;
+        conn.execute(
+            "UPDATE agent_tasks SET heartbeat_at = ?1 WHERE owner_id = ?2 AND state = 'running'",
+            params![now, owner],
+        )
+        .map_err(db)?;
         Ok(())
     }
 
@@ -668,6 +676,11 @@ impl Store {
         .map_err(db)?;
         tx.execute(
             "UPDATE messages SET heartbeat_at = ?1 WHERE status = 'streaming' AND heartbeat_at > ?1",
+            [now],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "UPDATE agent_tasks SET heartbeat_at = ?1 WHERE state = 'running' AND heartbeat_at > ?1",
             [now],
         )
         .map_err(db)?;
@@ -699,9 +712,16 @@ impl Store {
                 params![now, now - LEASE_MS],
             )
             .map_err(db)?;
+        let tasks = tx
+            .execute(
+                "UPDATE agent_tasks SET state = 'interrupted', updated_at = ?1, ended_at = ?1
+                 WHERE state = 'running' AND heartbeat_at < ?2",
+                params![now, now - LEASE_MS],
+            )
+            .map_err(db)?;
         let actions = self.settle_actions(&tx, now)?;
         tx.commit().map_err(db)?;
-        Ok(jobs + indexes + messages + actions)
+        Ok(jobs + indexes + messages + tasks + actions)
     }
 
     pub fn abandon_job(&self, id: &str) -> Result<()> {

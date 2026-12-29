@@ -275,7 +275,11 @@ fn find_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Opt
     .map_err(db)
 }
 
-fn need_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Conversation> {
+pub(crate) fn need_conversation(
+    conn: &Connection,
+    workspace: &str,
+    id: &str,
+) -> Result<Conversation> {
     find_conversation(conn, workspace, id)?.ok_or_else(|| missing_conversation(id))
 }
 
@@ -291,6 +295,56 @@ fn find_message(conn: &Connection, workspace: &str, id: &str) -> Result<Option<M
 
 fn need_message(conn: &Connection, workspace: &str, id: &str) -> Result<Message> {
     find_message(conn, workspace, id)?.ok_or_else(|| missing_message(id))
+}
+
+pub(crate) fn insert_message(
+    tx: &Connection,
+    owner: &str,
+    workspace: &str,
+    conversation: &str,
+    new: &NewMessage,
+    created_by: &str,
+) -> Result<String> {
+    let parts = stored_parts(&new.parts)?;
+    need_conversation(tx, workspace, conversation)?;
+    if let Some(parent) = &new.parent_id
+        && need_message(tx, workspace, parent)?.conversation_id != conversation
+    {
+        return Err(Error::Invalid(
+            "the parent message belongs to another conversation".into(),
+        ));
+    }
+    let id = new_id();
+    let now = now_ms();
+    let streaming = new.status == MessageStatus::Streaming;
+    tx.execute(
+        "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
+         connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
+        params![
+            id,
+            workspace,
+            conversation,
+            new.parent_id,
+            new.role.as_str(),
+            parts,
+            new.answer_kind.map(AnswerKind::as_str),
+            new.connection_id,
+            new.model,
+            new.status.as_str(),
+            streaming.then_some(owner),
+            streaming.then_some(now),
+            created_by,
+            now
+        ],
+    )
+    .map_err(db)?;
+    tx.execute(
+        "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, conversation, now],
+    )
+    .map_err(db)?;
+    Ok(id)
 }
 
 impl Store {
@@ -408,47 +462,9 @@ impl Store {
         new: &NewMessage,
         created_by: &str,
     ) -> Result<Message> {
-        let parts = stored_parts(&new.parts)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_conversation(&tx, workspace, conversation)?;
-        if let Some(parent) = &new.parent_id
-            && need_message(&tx, workspace, parent)?.conversation_id != conversation
-        {
-            return Err(Error::Invalid(
-                "the parent message belongs to another conversation".into(),
-            ));
-        }
-        let id = new_id();
-        let now = now_ms();
-        let streaming = new.status == MessageStatus::Streaming;
-        tx.execute(
-            "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
-             connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
-            params![
-                id,
-                workspace,
-                conversation,
-                new.parent_id,
-                new.role.as_str(),
-                parts,
-                new.answer_kind.map(AnswerKind::as_str),
-                new.connection_id,
-                new.model,
-                new.status.as_str(),
-                streaming.then_some(&self.owner),
-                streaming.then_some(now),
-                created_by,
-                now
-            ],
-        )
-        .map_err(db)?;
-        tx.execute(
-            "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
-            params![workspace, conversation, now],
-        )
-        .map_err(db)?;
+        let id = insert_message(&tx, &self.owner, workspace, conversation, new, created_by)?;
         let added = need_message(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(added)

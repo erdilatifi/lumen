@@ -36,7 +36,10 @@ mod workspace;
 
 pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
-pub use agent_task::ProjectFolderRecord;
+pub use agent_task::{
+    AgentTask, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState, NewAgentTask,
+    ProjectFolderRecord,
+};
 pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
