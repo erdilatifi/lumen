@@ -14,6 +14,7 @@ mod learning;
 mod memory;
 mod meta;
 mod output;
+mod project_file;
 mod qdrant;
 mod records;
 mod rerank;
@@ -64,6 +65,10 @@ pub use memory::{
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
+pub use project_file::{
+    FileCollection, FileConversation, FileDocument, FileMessage, FileOutput, FileVersion,
+    ImportedCollection, ImportedProject, PROJECT_FILE_FORMAT, ProjectFile,
+};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
