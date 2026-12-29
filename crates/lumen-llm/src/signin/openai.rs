@@ -7,8 +7,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use lumen_core::{Error, Result};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 use url::{Url, form_urlencoded};
 use zeroize::Zeroizing;
 
@@ -16,14 +14,13 @@ pub use responses::{PlanModel, Purpose};
 
 pub const OFFERED: bool = false;
 
-const CALLBACK_PATH: &str = "/auth/callback";
+pub const CALLBACK_PATH: &str = "/auth/callback";
 const REGISTRATION_CLIENT: &str = "dynamic_agent_client";
 const AGENT_NAME: &str = "Lumen";
 const PLAN_USAGE: &str = "chatgpt.tokens.use.direct";
 const SCOPES: &str =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 const RENEW_BEFORE_SECS: u64 = 60;
-const LONGEST_REQUEST_LINE: usize = 8192;
 const LOGIN_OVER: [&str; 6] = [
     "invalid_grant",
     "invalid_refresh_token",
@@ -72,6 +69,8 @@ pub enum Failure {
     UsageLimit,
     #[error("the answer was cut short")]
     CutShort,
+    #[error("the sign-in was removed here, but OpenAI was not told to end it")]
+    NotRevoked,
 }
 
 pub struct Pending {
@@ -89,6 +88,12 @@ pub struct Tokens {
     pub refresh: Zeroizing<String>,
     pub expires_at: u64,
     pub plan_usage: bool,
+}
+
+impl Pending {
+    pub fn state(&self) -> &str {
+        &self.state
+    }
 }
 
 pub struct SignIn {
@@ -345,39 +350,5 @@ impl Tokens {
             expires_at: 0,
             plan_usage: kept["plan_usage"].as_bool()?,
         })
-    }
-}
-
-pub async fn callback_query(listener: &TcpListener) -> Result<String> {
-    loop {
-        let (mut socket, _) = listener.accept().await?;
-        let mut head = Vec::new();
-        let mut part = [0u8; 1024];
-        while !head.contains(&b'\n') && head.len() < LONGEST_REQUEST_LINE {
-            let read = socket.read(&mut part).await?;
-            if read == 0 {
-                break;
-            }
-            head.extend_from_slice(&part[..read]);
-        }
-        let line = String::from_utf8_lossy(&head);
-        let query = line
-            .split_whitespace()
-            .nth(1)
-            .and_then(|target| target.strip_prefix(CALLBACK_PATH))
-            .and_then(|rest| rest.strip_prefix('?'))
-            .map(str::to_owned);
-        let (status, text) = match query {
-            Some(_) => ("200 OK", "You can close this window and return to Lumen."),
-            None => ("404 Not Found", "Not found."),
-        };
-        let reply = format!(
-            "HTTP/1.1 {status}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
-            text.len()
-        );
-        socket.write_all(reply.as_bytes()).await?;
-        if let Some(query) = query {
-            return Ok(query);
-        }
     }
 }

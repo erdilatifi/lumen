@@ -209,6 +209,20 @@ impl Secrets {
         Ok((name, SecretPlace::UntilClosed))
     }
 
+    pub fn replace(&self, name: &SecretRef, secret: &Secret) -> Result<SecretPlace> {
+        if let Some(keychain) = &self.keychain {
+            match keychain.save(name, secret) {
+                Ok(()) => {
+                    self.memory.remove(name)?;
+                    return Ok(SecretPlace::Keychain);
+                }
+                Err(e) => tracing::warn!("a key is kept only until Lumen closes: {e}"),
+            }
+        }
+        self.memory.save(name, secret)?;
+        Ok(SecretPlace::UntilClosed)
+    }
+
     pub fn read(&self, name: &SecretRef) -> Result<Option<Secret>> {
         if let Some(secret) = self.memory.read(name)? {
             return Ok(Some(secret));
@@ -223,11 +237,16 @@ impl Secrets {
     }
 
     pub fn remove(&self, name: &SecretRef) -> Result<()> {
-        if self.memory.remove(name)? {
-            return Ok(());
-        }
+        let in_memory = self.memory.remove(name)?;
         match &self.keychain {
-            Some(keychain) => keychain.remove(name).map(drop),
+            Some(keychain) => match keychain.remove(name) {
+                Err(e) if in_memory => {
+                    tracing::warn!("an earlier key may still be in the keychain: {e}");
+                    Ok(())
+                }
+                removed => removed.map(drop),
+            },
+            None if in_memory => Ok(()),
             None => Err(Error::Storage(
                 "the keychain of this computer cannot be used now, so a key saved in it earlier was not removed"
                     .into(),

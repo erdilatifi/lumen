@@ -3,9 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use lumen_llm::signin::openai::{
-    Endpoints, Failure, OFFERED, Pending, SignIn, Tokens, callback_query,
-};
+use lumen_llm::signin::openai::{Endpoints, Failure, OFFERED, Pending, SignIn, Tokens};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -287,25 +285,6 @@ async fn signing_out_revokes_the_refresh_token_and_says_when_it_could_not() {
     assert_eq!(value(&revocation, "client_id"), Some("oaiapp_1"));
     stub.answers(503, json!({}));
     assert!(stub.sign_in.sign_out(&tokens).await.is_err());
-}
-
-#[tokio::test]
-async fn the_listener_answers_only_the_callback_path() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let waiting = tokio::spawn(async move { callback_query(&listener).await.unwrap() });
-    for (path, status) in [
-        ("/favicon.ico", "404"),
-        ("/auth/callback?code=c1&state=s", "200"),
-    ] {
-        let mut socket = TcpStream::connect(address).await.unwrap();
-        let request = format!("GET {path} HTTP/1.1\r\nhost: x\r\n\r\n");
-        socket.write_all(request.as_bytes()).await.unwrap();
-        let mut reply = String::new();
-        socket.read_to_string(&mut reply).await.unwrap();
-        assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{reply}");
-    }
-    assert_eq!(waiting.await.unwrap(), "code=c1&state=s");
 }
 
 #[test]

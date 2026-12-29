@@ -5,6 +5,7 @@ pub mod answer;
 pub mod api;
 pub mod background;
 pub mod backup;
+pub mod callback;
 pub mod capture;
 pub mod certify;
 pub mod config;
