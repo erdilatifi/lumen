@@ -65,7 +65,7 @@ const LOCK_VIOLATION: i32 = 33;
 const PATIENCE: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(20);
 
-fn search(dir: &Path) -> Result<Vec<String>, (PathBuf, io::Error)> {
+fn search(dir: &Path) -> std::result::Result<Vec<String>, (PathBuf, io::Error)> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
