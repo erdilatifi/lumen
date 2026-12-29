@@ -8,7 +8,7 @@ export const EXAMPLE_NAME = "Example: a bike trip";
 export const EXAMPLE_FILES = "Example files";
 export const EXAMPLE_GOAL = "An invented project that Lumen made to show what it does.";
 
-const TEXTS: Record<string, string> = {
+export const EXAMPLE_TEXTS: Record<string, string> = {
   "trip-plan.md": `# Spring bike trip
 
 The group rides from the old mill to the lake and back. The trip is on Saturday 17 May.
@@ -49,7 +49,11 @@ See you soon at the lake house
 };
 
 const uploaded = (name: string) => `upload/${name}`;
-const SHIPPED = new Set(Object.keys(TEXTS).map(uploaded));
+const SHIPPED: Record<string, string> = {
+  "upload/trip-plan.md": "4c5208f57e348bf9091472117ebf6335e42c93f184f493b811334b4bb47eb93c",
+  "upload/costs.md": "91f8f22723c0ed87dfd2cd6c811b972751e84df449bd8e248ed8aa6caf98dd7f",
+  "upload/message-from-the-lake-house.md": "296b6c991b41ef9ba516a0433779ef3e8eae3ba26759ec3b0de63958df6c9771",
+};
 
 export const EXAMPLE_QUESTIONS = [
   "When do we meet, and how much does each person pay?",
@@ -68,7 +72,7 @@ export async function makeExample(signal: AbortSignal): Promise<string> {
     (await api.createProject(EXAMPLE_NAME, { goal: EXAMPLE_GOAL, llm_policy: "remote_allowed" }));
   const place = (exampleCollection(await api.projectCollections(project.id)) ?? (await api.createProjectCollection(project.id, EXAMPLE_FILES))).collection.id;
   const kept = new Set((await api.documents(place)).map((d) => d.uri));
-  const missing = Object.entries(TEXTS).flatMap(([name, text]) => (kept.has(uploaded(name)) ? [] : [{ name, text }]));
+  const missing = Object.entries(EXAMPLE_TEXTS).flatMap(([name, text]) => (kept.has(uploaded(name)) ? [] : [{ name, text }]));
   if (missing.length) {
     const job = await api.upload(place, missing);
     const failed = (await finished([job.id], signal)).find((job) => job.status !== "succeeded");
@@ -81,7 +85,7 @@ export async function removeExample(project: string, ownFilesToo: boolean): Prom
   const api = backend();
   const collection = exampleCollection(await api.projectCollections(project))?.collection.id;
   if (collection) {
-    const ownFiles = (await api.documents(collection)).filter((d) => !SHIPPED.has(d.uri)).length;
+    const ownFiles = (await api.documents(collection)).filter((d) => SHIPPED[d.uri] !== d.content_hash).length;
     if (ownFiles && !ownFilesToo) return { ownFiles };
     await api.deleteCollection(collection);
   }

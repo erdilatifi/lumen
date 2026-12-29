@@ -3,7 +3,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { EXAMPLE_FILES, EXAMPLE_GOAL, EXAMPLE_NAME, EXAMPLE_QUESTIONS } from "@/lib/example";
+import { EXAMPLE_FILES, EXAMPLE_GOAL, EXAMPLE_NAME, EXAMPLE_QUESTIONS, EXAMPLE_TEXTS } from "@/lib/example";
 import { router } from "@/router";
 import { useApp } from "@/state/app";
 
@@ -19,6 +19,8 @@ let collections: FakeCollection[];
 let connections: FakeConnection[];
 let localServers: { name: string; base_url: string; models: string[] }[];
 let works: boolean;
+let contents: Record<string, string>;
+const sha = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
 let sent: { path: string; body: Record<string, unknown> }[];
 
 const usable = ({ llm_policy }: FakeProject) => connections.filter((c) => c.status === "working" && (c.method === "local" || llm_policy === "remote_allowed"));
@@ -50,7 +52,7 @@ function answer(method: string, path: string, body: Record<string, unknown>): [n
       collections.push({ id: `c${collections.length}`, project: id, display_name: String(body.display_name), llm_policy: project!.llm_policy, files: [] });
       return [201, { collection: { id: collections.at(-1)!.id }, display_name: body.display_name, access: "write" }];
     case "GET collections/id/documents":
-      return [200, collection!.files.map((name) => ({ id: name, uri: `upload/${name}`, title: name, updated_at: 1 }))];
+      return [200, Promise.all(collection!.files.map(async (name) => ({ id: name, uri: `upload/${name}`, title: name, updated_at: 1, content_hash: await sha(contents[name] ?? "their own words") })))];
     case "DELETE collections/id":
       collections = collections.filter((c) => c !== collection);
       return [204, null];
@@ -71,7 +73,10 @@ function answer(method: string, path: string, body: Record<string, unknown>): [n
     case "GET jobs":
       return [200, [{ id: "j", status: "succeeded" }]];
     case "POST collections/id/upload":
-      collection!.files.push(...(body.files as { name: string }[]).map((f) => f.name));
+      for (const f of body.files as { name: string; text: string }[]) {
+        collection!.files.push(f.name);
+        contents[f.name] = f.text;
+      }
       return [202, { id: "j", status: "queued" }];
     default:
       return [404, null];
@@ -106,6 +111,7 @@ beforeEach(() => {
   localServers = [];
   works = true;
   sent = [];
+  contents = { ...EXAMPLE_TEXTS };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -114,7 +120,7 @@ beforeEach(() => {
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
       if (method !== "GET") sent.push({ path: `${method} ${path}`, body });
       const [status, reply] = answer(method, path, body);
-      return new Response(status === 204 ? null : JSON.stringify(reply), { status });
+      return new Response(status === 204 ? null : JSON.stringify(await reply), { status });
     }),
   );
   Element.prototype.scrollIntoView = () => {};
@@ -217,6 +223,16 @@ describe("Welcome", { timeout: 20_000 }, () => {
     expect(calls("DELETE")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Remove all of it" }));
     await waitFor(() => expect(calls("DELETE")).toEqual(["DELETE /v1/collections/cx", "DELETE /v1/projects/ex"]), slow);
+  });
+
+  it("asks before it removes a file the person wrote under the name of an example file", async () => {
+    connections = [online()];
+    example(["costs.md"]);
+    contents["costs.md"] = "What I really paid.";
+    open("/?project=ex");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove the example" }, slow));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You added a file of your own here.");
+    expect(calls("DELETE")).toEqual([]);
   });
 
   it("puts a question of the example into the chat without sending it", async () => {
