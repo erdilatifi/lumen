@@ -433,17 +433,18 @@ async fn an_offered_skill_counts_as_outside_text_from_the_start() {
         events,
     };
     let agent = Arc::clone(&engine.agent);
-    let mut asked = 0;
+    let mut offered = Vec::new();
     let answering = async {
         while let Some(event) = received.recv().await {
             if let Event::Asked(pending) = event {
-                asked += 1;
+                offered.push(pending.answers.clone());
                 agent
-                    .answer(&pending.record.id, Answer::ForTask, "owner")
+                    .answer(&pending.record.id, Answer::Once, "owner")
                     .unwrap();
             }
         }
     };
     let _ = tokio::join!(engine.agent.run(&script, job), answering);
-    assert_eq!(asked, 2);
+    assert_eq!(offered.len(), 2);
+    assert!(!offered.concat().contains(&Answer::ForTask));
 }
