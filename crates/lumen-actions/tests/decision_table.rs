@@ -165,7 +165,7 @@ fn split_given(given: &str) -> (&str, &str) {
 }
 
 fn mark_unknown(permissions: &mut Permissions, task: &Task, action: &Action) {
-    permissions.outcome_is_unknown(task, action.tool().name(), &action.target().to_string());
+    permissions.outcome_is_unknown(task, action.tool().name(), &action.target().recorded());
 }
 
 fn decide(row: &str) -> Decision {

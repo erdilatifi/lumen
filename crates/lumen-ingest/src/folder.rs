@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,9 @@ pub const LINK: &str = "It is a link to a place outside this folder.";
 pub const OTHER_DRIVE: &str = "It is another drive. Connect it as its own folder to read it.";
 pub const SYSTEM: &str = "It belongs to the system of this computer.";
 pub const BROWSER: &str = "It is a browser profile, which holds passwords and history.";
+pub const HIDDEN: &str = "It is hidden.";
+pub const BUILT: &str = "It is a folder of built or downloaded files.";
+pub const GIT_IGNORED: &str = "A .gitignore file in the folder leaves it out.";
 const OCR_FAILED: &str =
     "The PDF is a scan, and the text recognition on this computer did not work for it.";
 const NO_TEXT: &str = "The file has no text.";
@@ -233,19 +237,17 @@ pub fn drive_of(_: &Path) -> Option<u64> {
     None
 }
 
-pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
-    let root = root.canonicalize()?;
-    std::fs::read_dir(&root)?;
-    let relative = |path: &Path| {
-        let path = path.strip_prefix(&root).unwrap_or(path);
-        path.to_string_lossy().replace('\\', "/")
-    };
-    let refused = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let seen = refused.clone();
-    let drive = drive_of(&root);
-    let walk = WalkBuilder::new(&root)
+type NotEntered = std::sync::Arc<std::sync::Mutex<Vec<(PathBuf, &'static str)>>>;
+
+fn walk(root: &Path, heeds_gitignore: bool) -> (ignore::Walk, NotEntered) {
+    let not_entered = NotEntered::default();
+    let seen = not_entered.clone();
+    let drive = drive_of(root);
+    let walk = WalkBuilder::new(root)
         .hidden(false)
         .ignore(false)
+        .git_ignore(heeds_gitignore)
+        .git_exclude(heeds_gitignore)
         .git_global(false)
         .parents(false)
         .follow_links(false)
@@ -255,12 +257,12 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
                 return true;
             }
             let name = entry.file_name().to_string_lossy();
-            let refusal = folder_refusal(entry);
-            if refusal.is_none() && (name.starts_with('.') || SKIP_DIRS.contains(&name.as_ref())) {
-                return false;
-            }
             let elsewhere = drive_of(entry.path()).is_some_and(|d| Some(d) != drive);
-            let Some(reason) = refusal.or(elsewhere.then_some(OTHER_DRIVE)) else {
+            let reason = folder_refusal(entry)
+                .or_else(|| name.starts_with('.').then_some(HIDDEN))
+                .or_else(|| SKIP_DIRS.contains(&name.as_ref()).then_some(BUILT))
+                .or_else(|| elsewhere.then_some(OTHER_DRIVE));
+            let Some(reason) = reason else {
                 return true;
             };
             let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
@@ -268,6 +270,67 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
             false
         })
         .build();
+    (walk, not_entered)
+}
+
+fn taken(not_entered: &NotEntered) -> Vec<(PathBuf, &'static str)> {
+    std::mem::take(&mut *not_entered.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+fn relative_to(root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    path.to_string_lossy().replace('\\', "/")
+}
+
+pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
+    scan(&root.canonicalize()?, None)
+}
+
+pub fn survey_folder(root: &Path) -> std::io::Result<(FolderScan, Vec<LeftOut>)> {
+    let root = root.canonicalize()?;
+    let mut met = HashSet::new();
+    let scan = scan(&root, Some(&mut met))?;
+    Ok((scan, passed_over(&root, &met)))
+}
+
+fn passed_over(root: &Path, met: &HashSet<PathBuf>) -> Vec<LeftOut> {
+    let (every, not_entered) = walk(root, false);
+    let mut passed: Vec<(PathBuf, &str)> = every
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .map(DirEntry::into_path)
+        .filter_map(|path| {
+            let hidden = path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+            let reason = match (is_secret(&path), met.contains(&path)) {
+                (true, false) => SECRET,
+                (false, false) => GIT_IGNORED,
+                (false, true) if hidden => HIDDEN,
+                _ => return None,
+            };
+            Some((path, reason))
+        })
+        .collect();
+    let folders = taken(&not_entered);
+    passed.extend(
+        folders
+            .into_iter()
+            .filter(|(path, r)| [HIDDEN, BUILT].contains(r) || !met.contains(path)),
+    );
+    passed
+        .into_iter()
+        .map(|(path, reason)| LeftOut {
+            path: relative_to(root, &path),
+            reason: reason.into(),
+        })
+        .collect()
+}
+
+fn scan(root: &Path, mut met: Option<&mut HashSet<PathBuf>>) -> std::io::Result<FolderScan> {
+    std::fs::read_dir(root)?;
+    let relative = |path: &Path| relative_to(root, path);
+    let (walk, refused) = walk(root, true);
     let mut scan = FolderScan::default();
     for entry in walk {
         let entry = match entry {
@@ -290,9 +353,12 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         let Some(kind) = entry.file_type() else {
             continue;
         };
+        if let Some(met) = met.as_deref_mut().filter(|_| kind.is_file()) {
+            met.insert(entry.path().to_path_buf());
+        }
         let reason = if kind.is_symlink() {
             match entry.path().canonicalize() {
-                Ok(target) if target.starts_with(&root) => continue,
+                Ok(target) if target.starts_with(root) => continue,
                 _ => LINK.into(),
             }
         } else if !kind.is_file() {
@@ -326,8 +392,13 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         };
         scan.left_out.push(LeftOut { path, reason });
     }
-    let refused = std::mem::take(&mut *refused.lock().unwrap_or_else(|e| e.into_inner()));
-    for (path, reason) in &refused {
+    for (path, reason) in &taken(&refused) {
+        if let Some(met) = met.as_deref_mut() {
+            met.insert(path.clone());
+        }
+        if [HIDDEN, BUILT].contains(reason) {
+            continue;
+        }
         let left = LeftOut {
             path: relative(path),
             reason: (*reason).into(),
@@ -464,6 +535,17 @@ mod tests {
                 .collect();
             left.sort();
             left
+        }
+
+        fn passed_over(&self) -> Vec<(String, String)> {
+            let mut passed: Vec<_> = survey_folder(&self.root())
+                .unwrap()
+                .1
+                .into_iter()
+                .map(|l| (l.path, l.reason))
+                .collect();
+            passed.sort();
+            passed
         }
 
         fn read(&self, path: &str) -> std::result::Result<ReadFile, Unread> {
@@ -681,5 +763,49 @@ mod tests {
         assert!(scan_folder(&place.root()).is_err());
         let file = place.write("guide.md", "# Guide");
         assert!(scan_folder(&file).is_err());
+    }
+
+    #[test]
+    fn what_is_passed_over_without_a_word_can_be_counted() {
+        let place = Place::new();
+        place.write("kept.md", "text");
+        place.write(".notes.md", "text");
+        place.write(".env", "KEY=1");
+        place.write(".git/config", "text");
+        place.write("node_modules/dep/index.js", "text");
+        place.write(".gitignore", "drafts/\nscratch.md\n");
+        place.write("drafts/plan.md", "text");
+        place.write("scratch.md", "text");
+        let row = |path: &str, reason: &str| (path.to_owned(), reason.to_owned());
+        assert_eq!(
+            place.passed_over(),
+            [
+                row(".git", HIDDEN),
+                row(".gitignore", HIDDEN),
+                row(".notes.md", HIDDEN),
+                row("drafts/plan.md", GIT_IGNORED),
+                row("node_modules", BUILT),
+                row("scratch.md", GIT_IGNORED),
+            ]
+        );
+        assert_eq!(place.found(), ["kept.md"]);
+    }
+
+    #[test]
+    fn a_secret_that_gitignore_names_is_counted_once() {
+        let place = Place::new();
+        place.write(".git/config", "text");
+        place.write(".gitignore", ".env\n.ssh/\n");
+        place.write(".env", "KEY=1");
+        place.write(".ssh/config", "x");
+        place.write("prod.env", "KEY=1");
+        let mut counted = place.left_out();
+        counted.extend(place.passed_over());
+        counted.retain(|(_, reason)| reason == SECRET);
+        counted.sort();
+        assert_eq!(
+            counted,
+            pairs(&[(".env", SECRET), (".ssh", SECRET), ("prod.env", SECRET)])
+        );
     }
 }

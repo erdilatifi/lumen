@@ -69,9 +69,9 @@ pub struct NewVersion {
     pub content: String,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
-    pub after: Option<String>,
     pub checked: OutputCheck,
     pub llm_policy: Option<LlmPolicy>,
+    pub after: Option<String>,
 }
 
 impl NewVersion {
@@ -176,9 +176,9 @@ fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Opti
                 content: r.get(0)?,
                 made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
                 message_id: r.get(2)?,
-                after: None,
                 checked: OutputCheck::parse(&r.get::<_, String>(3)?)?,
                 llm_policy: stored_policy(r.get(4)?),
+                after: None,
             })
         },
     )
@@ -220,7 +220,7 @@ fn insert_version(
     Ok(())
 }
 
-fn append(
+pub(crate) fn append(
     conn: &Connection,
     workspace: &str,
     output: &str,
@@ -236,6 +236,42 @@ fn append(
     )
     .map_err(db)?;
     need_output(conn, workspace, output)
+}
+
+pub(crate) fn insert_output(
+    conn: &Connection,
+    workspace: &str,
+    new: &NewOutput,
+    title: &str,
+    created_by: &str,
+) -> Result<String> {
+    let (id, version) = (new_id(), new_id());
+    let now = now_ms();
+    let project = &new.project_id;
+    let added = conn
+        .execute(
+            "INSERT INTO outputs (id, workspace_id, project_id, conversation_id, kind, title,
+             current_version_id, created_by, created_at, updated_at)
+             SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?7, ?8, ?9, ?9 FROM projects
+             WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
+            params![
+                id,
+                workspace,
+                project,
+                new.conversation_id,
+                new.kind.as_str(),
+                title,
+                version,
+                created_by,
+                now
+            ],
+        )
+        .map_err(db)?;
+    if added == 0 {
+        return Err(Error::NotFound(format!("project '{project}'")));
+    }
+    insert_version(conn, &version, &id, &new.first, created_by, now)?;
+    Ok(id)
 }
 
 impl Store {
@@ -261,31 +297,7 @@ impl Store {
                 message,
             )?;
         }
-        let (id, version) = (new_id(), new_id());
-        let now = now_ms();
-        let added = tx
-            .execute(
-                "INSERT INTO outputs (id, workspace_id, project_id, conversation_id, kind, title,
-                 current_version_id, created_by, created_at, updated_at)
-                 SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?7, ?8, ?9, ?9 FROM projects
-                 WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
-                params![
-                    id,
-                    workspace,
-                    project,
-                    new.conversation_id,
-                    new.kind.as_str(),
-                    title,
-                    version,
-                    created_by,
-                    now
-                ],
-            )
-            .map_err(db)?;
-        if added == 0 {
-            return Err(Error::NotFound(format!("project '{project}'")));
-        }
-        insert_version(&tx, &version, &id, &new.first, created_by, now)?;
+        let id = insert_output(&tx, workspace, new, title, created_by)?;
         let made = need_output(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(made)

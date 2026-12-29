@@ -4,7 +4,7 @@
 
 ## Authentication
 
-With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. See [Security model](security.md).
+With no API keys and `LUMEN_REQUIRE_AUTH` unset, the API needs no key but answers only requests whose `Host` is a loopback name. Once a key exists, or `LUMEN_REQUIRE_AUTH=true` is set, every `/v1/*` and `/mcp` request needs `Authorization: Bearer <key>`. Creating a key, saying yes to an action and undoing one need a key or the start secret even before that, so make the first key with `lumen key create`. See [Security model](security.md).
 
 ```
 lumen key create ci
@@ -29,7 +29,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH, DELETE /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. `DELETE` removes the collection with Lumen's copies of its files and its search indexes, and answers `204`. The original files stay where they are. Answers that used the files stay in their conversations and are marked for a new check. It is a `409` while files of the collection are being read, or when more than one project uses it. Needs the owner or an admin key that may use the collection. |
-| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations with it and leaves its collections. The project `default` is always there. |
+| `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations and the record of its actions with it and leaves its collections. In an archived project no action starts, and an undo answers `409` until the project is active again. The project `default` is always there. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
 | `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. It refuses a field it does not know with `422`. |
@@ -53,7 +53,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
 | `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
-| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why. Adds nothing. |
+| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why, also hidden files, folders of built or downloaded files and what a `.gitignore` file leaves out. Adds nothing. |
 | `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
 | `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
 | `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
@@ -118,9 +118,10 @@ Only what you may read is found, and only in active projects. An archived or del
 
 Known limits:
 
-- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- Conversations and results are found through a stored index that follows every change. The first start after an upgrade from a version without it fills it in the background. A search made before that is ready waits for the rest, which can take several seconds with thousands of long conversations.
 - In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
 - The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- The order of the results counts how common a word is across the whole server, also in other workspaces and in archived conversations and results.
 - `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
 
 ## Facts

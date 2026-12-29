@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod background;
 pub mod backup;
 pub mod certify;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::Uri;
-use axum::routing::{any, get, post};
+use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
@@ -54,6 +55,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         background::set_background_work,
         backup::backup_status,
         backup::export_everything,
+        backup::delete_old_copies,
         backup::prepare_restore,
         backup::cancel_restore,
         connections::list_connections,
@@ -115,6 +117,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         sources::estimate_source,
         sources::get_source,
         sources::delete_source,
+        sources::erase_removed_text,
         sources::list_source_files,
         sources::sync_source,
         projects::list_projects,
@@ -133,6 +136,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::update_conversation,
         conversations::delete_conversation,
         conversations::list_messages,
+        actions::list_actions,
+        actions::answer_action,
+        actions::undo_action,
         outputs::list_outputs,
         outputs::get_output,
         outputs::delete_output,
@@ -252,6 +258,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         Settings,
         SystemInfo,
         crate::discover::LocalServer,
+        actions::ActionView,
+        actions::QuestionView,
+        actions::AnswerChoice,
+        actions::WhyAsked,
+        actions::AnswerAction,
+        actions::UndoAction,
+        actions::UndoOutcome,
         outputs::ExportFormat,
         HardwareInfo,
         ProfileInfo,
@@ -306,6 +319,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             get(get_collection)
                 .patch(update_collection)
                 .delete(delete_collection),
+        )
+        .route(
+            "/v1/collections/{id}/erase-removed",
+            post(sources::erase_removed_text),
         )
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
@@ -394,6 +411,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/actions", get(actions::list_actions))
+        .route("/v1/actions/{id}/answer", post(actions::answer_action))
+        .route("/v1/actions/{id}/undo", post(actions::undo_action))
         .route("/v1/outputs", get(outputs::list_outputs))
         .route(
             "/v1/outputs/{id}",
@@ -466,6 +486,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/backup", get(backup::backup_status))
         .route("/v1/backup/export", post(backup::export_everything))
+        .route("/v1/backup/old-copies", delete(backup::delete_old_copies))
         .route(
             "/v1/backup/restore",
             post(backup::prepare_restore).delete(backup::cancel_restore),
