@@ -126,8 +126,8 @@ pub(crate) const MIGRATIONS: [(i64, &str); 28] = [
         include_str!("../../../migrations/sqlite/0028_facts.sql"),
     ),
     (
-        33,
-        include_str!("../../../migrations/sqlite/0033_repositories.sql"),
+        34,
+        include_str!("../../../migrations/sqlite/0034_repositories.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;

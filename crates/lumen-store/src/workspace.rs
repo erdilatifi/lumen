@@ -414,8 +414,9 @@ impl Store {
                 "the default project cannot be deleted".into(),
             ));
         }
-        let changed = self
-            .write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let changed = tx
             .execute(
                 "UPDATE projects SET deleted_at = ?3, updated_at = ?3
                  WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
@@ -425,7 +426,18 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
-        Ok(())
+        tx.execute(
+            "DELETE FROM repository_commands WHERE repository_id IN
+             (SELECT id FROM repositories WHERE workspace_id = ?1 AND project_id = ?2)",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repositories WHERE workspace_id = ?1 AND project_id = ?2",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     pub fn project_collections(
