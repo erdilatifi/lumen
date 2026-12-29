@@ -1,9 +1,9 @@
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Row, params};
 
-use crate::{Store, new_id};
 use crate::meta::{collect, db};
 use crate::workspace::{need_open_project, need_project};
+use crate::{Store, new_id};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strength {
