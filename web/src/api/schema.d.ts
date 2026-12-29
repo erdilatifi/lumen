@@ -2476,7 +2476,7 @@ export interface components {
             after?: string | null;
             answers: components["schemas"]["AnswerChoice"][];
             before?: string | null;
-            content: string;
+            content: components["schemas"]["Shown"];
             expired: boolean;
             reason: components["schemas"]["WhyAsked"];
         };
@@ -2905,6 +2905,16 @@ export interface components {
         };
         /** @enum {string} */
         ShareState: "not_shared" | "shared" | "stale";
+        Shown: {
+            /** @enum {string} */
+            kind: "text";
+            text: string;
+        } | {
+            /** @enum {string} */
+            kind: "bytes";
+            sha256: string;
+            size: number;
+        };
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -3090,10 +3100,10 @@ export interface components {
             /** @enum {string} */
             outcome: "ended";
         } | {
-            now?: string | null;
+            now?: components["schemas"]["Shown"] | null;
             /** @enum {string} */
             outcome: "changed_since";
-            saved?: string | null;
+            saved?: components["schemas"]["Shown"] | null;
             state: string;
         };
         UpdateConversation: {
@@ -3199,7 +3209,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the newest actions this caller may see, newest first */
+            /** @description every open question this caller may see, then the newest other actions */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3250,7 +3260,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an editor */
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3312,7 +3322,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an editor */
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -29,7 +29,7 @@
         ],
         "responses": {
           "200": {
-            "description": "the newest actions this caller may see, newest first",
+            "description": "every open question this caller may see, then the newest other actions",
             "content": {
               "application/json": {
                 "schema": {
@@ -95,7 +95,7 @@
             }
           },
           "403": {
-            "description": "the key is not an editor",
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
             "content": {
               "application/json": {
                 "schema": {
@@ -175,7 +175,7 @@
             }
           },
           "403": {
-            "description": "the key is not an editor",
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
             "content": {
               "application/json": {
                 "schema": {
@@ -9165,7 +9165,7 @@
             ]
           },
           "content": {
-            "type": "string"
+            "$ref": "#/components/schemas/Shown"
           },
           "expired": {
             "type": "boolean"
@@ -10925,6 +10925,51 @@
           "stale"
         ]
       },
+      "Shown": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "sha256",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bytes"
+                ]
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
       "Signals": {
         "type": "object",
         "required": [
@@ -11646,9 +11691,13 @@
             ],
             "properties": {
               "now": {
-                "type": [
-                  "string",
-                  "null"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "outcome": {
@@ -11658,9 +11707,13 @@
                 ]
               },
               "saved": {
-                "type": [
-                  "string",
-                  "null"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "state": {
