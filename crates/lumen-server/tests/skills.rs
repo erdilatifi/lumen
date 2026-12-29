@@ -344,6 +344,10 @@ async fn an_approval_without_a_folder_does_not_count_toward_the_limit() {
 
     engine.approve_skill("one-more", &digest, "owner").unwrap();
     assert_eq!(engine.approved_skills().unwrap().len(), MAX_APPROVED);
+
+    named_skill(&engine, "skill-0");
+
+    assert!(engine.approved_skill("skill-0").is_err());
 }
 
 #[tokio::test]

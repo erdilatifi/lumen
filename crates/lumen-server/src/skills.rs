@@ -58,11 +58,11 @@ impl Engine {
                 "skill '{name}' changed since it was shown"
             )));
         }
-        let approved = self.approvals()?;
-        let folder = self.skills_folder();
-        let others = approved
+        self.withdraw_approvals_without_a_folder()?;
+        let others = self
+            .approvals()?
             .keys()
-            .filter(|other| *other != name && folder.join(other).is_dir())
+            .filter(|other| *other != name)
             .count();
         if others >= MAX_APPROVED {
             return Err(Error::Conflict(format!(
@@ -71,6 +71,16 @@ impl Engine {
         }
         self.store
             .approve_skill(LOCAL_WORKSPACE, name, digest, approved_by)
+    }
+
+    fn withdraw_approvals_without_a_folder(&self) -> Result<()> {
+        let folder = self.skills_folder();
+        for name in self.approvals()?.into_keys() {
+            if !folder.join(&name).is_dir() {
+                self.store.withdraw_skill_approval(LOCAL_WORKSPACE, &name)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn forget_skill(&self, name: &str) -> Result<()> {
