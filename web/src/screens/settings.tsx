@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
 import { OtherPrograms } from "@/components/other-programs";
@@ -281,6 +282,7 @@ function CollectionPolicy() {
         ) : (
           <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
         )}
+        <p className="text-xs"><HelpTopicLink topic="models">On this computer or online?</HelpTopicLink></p>
         <ErrorNote error={update.error} />
       </CardBody>
     </Card>

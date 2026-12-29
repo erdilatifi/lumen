@@ -7,6 +7,7 @@ import { useAnswerChanges, useCollection, useIndexes, useLineage, useTraces } fr
 import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
 import type { AnswerLineage, ClaimCheck, EventOf, Hit, RepairRecord, Source, TraceSummary } from "@/api/types";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { AnswerText } from "@/components/answer";
 import { AnswerChange, SourcesUnknown } from "@/components/evidence/answer-change";
 import { ClaimJudge } from "@/components/claim-judge";
@@ -297,6 +298,7 @@ export function AnswerPanel({
             {developerTools && (state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
               <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
             )}
+            <p className="mt-2 text-xs"><HelpTopicLink topic="not-found">Why does this happen?</HelpTopicLink></p>
           </div>
         </div>
       )}
@@ -330,6 +332,7 @@ export function AnswerPanel({
           {draft}
         </div>
       )}
+      {final?.status === "verified" && <p className="text-xs text-muted"><HelpTopicLink topic="marks">What the marks mean</HelpTopicLink></p>}
       {final?.status === "abstained" && state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
       {lost && (
         <div className="space-y-3">
