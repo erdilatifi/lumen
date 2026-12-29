@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use lumen_core::{Error, Result, now_ms};
-use lumen_llm::{Call, Catalogue, Meter, Price, Usage};
-use lumen_store::{LOCAL_WORKSPACE, LimitAction, NewUsage, Store};
+use lumen_llm::{Call, Catalogue, Meter, Outcome, Price, Usage};
+use lumen_store::{LOCAL_WORKSPACE, NewUsage, Started, Store};
 
 pub(crate) struct Ledger {
     store: Arc<Store>,
@@ -21,7 +21,7 @@ impl Ledger {
         (price.currency == "USD").then_some(price)
     }
 
-    fn priced(&self, call: &Call, usage: Usage) -> NewUsage {
+    fn priced(&self, call: &Call, usage: Usage, counted: bool) -> NewUsage {
         let rates = self.price(call).filter(|_| !call.local).map(|price| {
             match (&price.long_input, usage.input) {
                 (Some(long), Some(input)) if input > long.over_tokens => (long.input, long.output),
@@ -44,42 +44,46 @@ impl Ledger {
             price_input: rates.map(|rates| rates.0),
             price_output: rates.map(|rates| rates.1),
             cost_usd,
+            counted,
+            estimated: !call.local && (!counted || usage.cache_write),
+        }
+    }
+
+    fn refused(&self, call: &Call) -> NewUsage {
+        let nothing = Usage {
+            input: Some(0),
+            output: Some(0),
+            cache_write: false,
+        };
+        NewUsage {
+            cost_usd: Some(0.0),
+            ..self.priced(call, nothing, true)
         }
     }
 }
 
 impl Meter for Ledger {
-    fn allow(&self, call: &Call) -> Result<()> {
-        let Some(connection) = call.connection.as_ref().filter(|_| !call.local) else {
-            return Ok(());
-        };
-        let limits = self.store.spending_limits(LOCAL_WORKSPACE)?;
-        for limit in limits
-            .iter()
-            .filter(|l| &l.connection_id == connection && l.action == LimitAction::Stop)
-        {
-            if self.price(call).is_none() {
-                return Err(Error::Policy(format!(
-                    "Lumen knows no price for {}, so it cannot keep your spending limit. Change the limit to warn, or remove it.",
-                    call.model
-                )));
-            }
-            let spent = self
-                .store
-                .spent(LOCAL_WORKSPACE, connection, limit.period, now_ms())?;
-            if spent.usd >= limit.amount_usd {
-                return Err(Error::Policy(format!(
-                    "The spending limit of {} USD for this connection is reached. Raise the limit in Settings to ask it again.",
-                    limit.amount_usd
-                )));
-            }
+    fn start(&self, call: &Call, most: Usage) -> Result<i64> {
+        let record = self.priced(call, most, false);
+        match self.store.start_usage(LOCAL_WORKSPACE, &record, now_ms())? {
+            Started::Row(row) => Ok(row),
+            Started::NoPrice => Err(Error::SpendingLimit(format!(
+                "Lumen knows no price for {}, so it cannot keep your spending limit. Change the limit to warn, or remove it.",
+                call.model
+            ))),
+            Started::Reached { limit_usd } => Err(Error::SpendingLimit(format!(
+                "The spending limit of {limit_usd} USD for this connection is reached. Raise the limit in Settings to ask it again."
+            ))),
         }
-        Ok(())
     }
 
-    fn used(&self, call: &Call, usage: Usage) {
-        let record = self.priced(call, usage);
-        if let Err(error) = self.store.record_usage(LOCAL_WORKSPACE, &record, now_ms()) {
+    fn settle(&self, call: &Call, row: i64, outcome: Outcome) {
+        let record = match outcome {
+            Outcome::Counted(usage) => self.priced(call, usage, true),
+            Outcome::Estimated(usage) => self.priced(call, usage, false),
+            Outcome::Refused => self.refused(call),
+        };
+        if let Err(error) = self.store.settle_usage(row, &record) {
             tracing::warn!(%error, "the use of a model could not be recorded");
         }
     }
@@ -88,7 +92,7 @@ impl Meter for Ledger {
 #[cfg(test)]
 mod tests {
     use lumen_llm::ProviderKind;
-    use lumen_store::{ConnectionMethod, NewConnection, Period, SpendingLimit};
+    use lumen_store::{ConnectionMethod, LimitAction, NewConnection, Period, SpendingLimit};
 
     use super::*;
 
@@ -137,7 +141,12 @@ mod tests {
         Usage {
             input: Some(1_000_000),
             output: Some(1_000_000),
+            cache_write: false,
         }
+    }
+
+    fn asked(ledger: &Ledger, id: &str, model: &str) -> Result<i64> {
+        ledger.start(&call(id, model), million())
     }
 
     fn limit(ledger: &Ledger, id: &str, action: LimitAction) {
@@ -153,17 +162,48 @@ mod tests {
             .unwrap();
     }
 
+    fn day(ledger: &Ledger) -> lumen_store::UsageTotal {
+        ledger
+            .store
+            .usage_of(LOCAL_WORKSPACE, Period::Day, now_ms())
+            .unwrap()
+            .remove(0)
+    }
+
     #[test]
-    fn a_stop_limit_refuses_the_call_after_the_one_that_reached_it() {
+    fn a_second_call_is_refused_while_the_first_one_is_still_running() {
         let dir = tempfile::tempdir().unwrap();
         let (ledger, id) = ledger(dir.path());
         limit(&ledger, &id, LimitAction::Stop);
-        ledger.allow(&call(&id, "priced")).unwrap();
-        ledger.used(&call(&id, "priced"), million());
+        asked(&ledger, &id, "priced").unwrap();
         assert!(matches!(
-            ledger.allow(&call(&id, "priced")),
-            Err(Error::Policy(_))
+            asked(&ledger, &id, "priced"),
+            Err(Error::SpendingLimit(_))
         ));
+    }
+
+    #[test]
+    fn a_stopped_answer_counts_towards_the_limit_and_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ledger, id) = ledger(dir.path());
+        limit(&ledger, &id, LimitAction::Stop);
+        let row = asked(&ledger, &id, "priced").unwrap();
+        ledger.settle(&call(&id, "priced"), row, Outcome::Estimated(million()));
+        assert!(asked(&ledger, &id, "priced").is_err());
+        let day = day(&ledger);
+        assert_eq!(day.calls_without_tokens, 1);
+        assert_eq!(day.estimated_usd, 12.0);
+    }
+
+    #[test]
+    fn a_refused_request_costs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ledger, id) = ledger(dir.path());
+        limit(&ledger, &id, LimitAction::Stop);
+        let row = asked(&ledger, &id, "priced").unwrap();
+        ledger.settle(&call(&id, "priced"), row, Outcome::Refused);
+        assert_eq!(day(&ledger).cost_usd, Some(0.0));
+        asked(&ledger, &id, "priced").unwrap();
     }
 
     #[test]
@@ -171,9 +211,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (ledger, id) = ledger(dir.path());
         limit(&ledger, &id, LimitAction::Warn);
-        ledger.used(&call(&id, "priced"), million());
-        ledger.allow(&call(&id, "priced")).unwrap();
-        ledger.allow(&call(&id, "unlisted")).unwrap();
+        asked(&ledger, &id, "priced").unwrap();
+        asked(&ledger, &id, "priced").unwrap();
+        asked(&ledger, &id, "unlisted").unwrap();
     }
 
     #[test]
@@ -181,26 +221,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (ledger, id) = ledger(dir.path());
         limit(&ledger, &id, LimitAction::Stop);
-        assert!(ledger.allow(&call(&id, "unlisted")).is_err());
+        assert!(asked(&ledger, &id, "unlisted").is_err());
     }
 
     #[test]
-    fn a_cost_is_unknown_without_counts_or_a_price() {
+    fn a_cost_is_unknown_without_a_price_and_marked_after_a_cache_write() {
         let dir = tempfile::tempdir().unwrap();
         let (ledger, id) = ledger(dir.path());
-        assert_eq!(
-            ledger.priced(&call(&id, "priced"), million()).cost_usd,
-            Some(12.0)
-        );
-        assert_eq!(
-            ledger
-                .priced(&call(&id, "priced"), Usage::default())
-                .cost_usd,
-            None
-        );
-        assert_eq!(
-            ledger.priced(&call(&id, "unlisted"), million()).cost_usd,
-            None
-        );
+        let priced = ledger.priced(&call(&id, "priced"), million(), true);
+        assert_eq!((priced.cost_usd, priced.estimated), (Some(12.0), false));
+        let unlisted = ledger.priced(&call(&id, "unlisted"), million(), true);
+        assert_eq!(unlisted.cost_usd, None);
+        let wrote = Usage {
+            cache_write: true,
+            ..million()
+        };
+        assert!(ledger.priced(&call(&id, "priced"), wrote, true).estimated);
     }
 }

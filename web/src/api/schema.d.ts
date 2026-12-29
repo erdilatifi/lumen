@@ -2984,6 +2984,8 @@ export interface components {
             output_tokens?: number | null;
             /** Format: double */
             cost_usd?: number | null;
+            /** Format: double */
+            estimated_usd: number;
         };
         UsageView: {
             today: components["schemas"]["UsageTotal"][];

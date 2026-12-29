@@ -1,5 +1,5 @@
 use lumen_core::{Error, Result};
-use rusqlite::{Row, params};
+use rusqlite::{Connection, Row, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -20,6 +20,13 @@ impl Period {
         match self {
             Self::Day => "day",
             Self::Month => "month",
+        }
+    }
+
+    fn stored(text: &str) -> Self {
+        match text {
+            "day" => Self::Day,
+            _ => Self::Month,
         }
     }
 
@@ -65,6 +72,15 @@ pub struct NewUsage {
     pub price_input: Option<f64>,
     pub price_output: Option<f64>,
     pub cost_usd: Option<f64>,
+    pub counted: bool,
+    pub estimated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Started {
+    Row(i64),
+    Reached { limit_usd: f64 },
+    NoPrice,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -78,6 +94,7 @@ pub struct UsageTotal {
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
     pub cost_usd: Option<f64>,
+    pub estimated_usd: f64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -106,27 +123,117 @@ fn total(row: &Row) -> rusqlite::Result<UsageTotal> {
         input_tokens: row.get(6)?,
         output_tokens: row.get(7)?,
         cost_usd: row.get(8)?,
+        estimated_usd: row.get(9)?,
     })
 }
 
+fn insert(conn: &Connection, workspace: &str, usage: &NewUsage, at_ms: i64) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO model_usage (workspace_id, connection_id, provider, model, input_tokens,
+         output_tokens, price_input, price_output, cost_usd, counted, estimated, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![
+            workspace,
+            usage.connection_id,
+            usage.provider,
+            usage.model,
+            usage.input_tokens,
+            usage.output_tokens,
+            usage.price_input,
+            usage.price_output,
+            usage.cost_usd,
+            usage.counted,
+            usage.estimated,
+            at_ms
+        ],
+    )
+    .map_err(db)?;
+    Ok(conn.last_insert_rowid())
+}
+
+fn spent_in(
+    conn: &Connection,
+    workspace: &str,
+    connection_id: &str,
+    period: Period,
+    now_ms: i64,
+) -> Result<Spent> {
+    conn.query_row(
+        "SELECT total(cost_usd), count(*) - count(cost_usd) FROM model_usage
+         WHERE workspace_id = ?1 AND connection_id = ?2
+         AND created_at >= unixepoch(?3 / 1000, 'unixepoch', ?4) * 1000",
+        params![workspace, connection_id, now_ms, period.starts()],
+        |r| {
+            Ok(Spent {
+                usd: r.get(0)?,
+                calls_without_cost: r.get(1)?,
+            })
+        },
+    )
+    .map_err(db)
+}
+
+fn stop_limits(
+    conn: &Connection,
+    workspace: &str,
+    connection_id: &str,
+) -> Result<Vec<(Period, f64)>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT period, amount_usd FROM spending_limits
+             WHERE workspace_id = ?1 AND connection_id = ?2 AND action = 'stop'
+             ORDER BY period",
+        )
+        .map_err(db)?;
+    collect(
+        stmt.query_map(params![workspace, connection_id], |r| {
+            Ok((Period::stored(&r.get::<_, String>(0)?), r.get(1)?))
+        })
+        .map_err(db)?,
+    )
+}
+
 impl Store {
-    pub fn record_usage(&self, workspace: &str, usage: &NewUsage, at_ms: i64) -> Result<()> {
+    pub fn record_usage(&self, workspace: &str, usage: &NewUsage, at_ms: i64) -> Result<i64> {
+        insert(&self.write(), workspace, usage, at_ms)
+    }
+
+    pub fn start_usage(&self, workspace: &str, usage: &NewUsage, at_ms: i64) -> Result<Started> {
+        let mut conn = self.write();
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db)?;
+        if let Some(connection_id) = &usage.connection_id
+            && usage.cost_usd != Some(0.0)
+        {
+            for (period, limit_usd) in stop_limits(&tx, workspace, connection_id)? {
+                if usage.cost_usd.is_none() {
+                    return Ok(Started::NoPrice);
+                }
+                if spent_in(&tx, workspace, connection_id, period, at_ms)?.usd >= limit_usd {
+                    return Ok(Started::Reached { limit_usd });
+                }
+            }
+        }
+        let row = insert(&tx, workspace, usage, at_ms)?;
+        tx.commit().map_err(db)?;
+        Ok(Started::Row(row))
+    }
+
+    pub fn settle_usage(&self, row: i64, usage: &NewUsage) -> Result<()> {
         self.write()
             .execute(
-                "INSERT INTO model_usage (workspace_id, connection_id, provider, model, input_tokens,
-                 output_tokens, price_input, price_output, cost_usd, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "UPDATE model_usage SET input_tokens = ?2, output_tokens = ?3, price_input = ?4,
+                 price_output = ?5, cost_usd = ?6, counted = ?7, estimated = ?8 WHERE id = ?1",
                 params![
-                    workspace,
-                    usage.connection_id,
-                    usage.provider,
-                    usage.model,
+                    row,
                     usage.input_tokens,
                     usage.output_tokens,
                     usage.price_input,
                     usage.price_output,
                     usage.cost_usd,
-                    at_ms
+                    usage.counted,
+                    usage.estimated
                 ],
             )
             .map_err(db)?;
@@ -143,8 +250,9 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT connection_id, provider, model, count(*),
-                 sum(input_tokens IS NULL OR output_tokens IS NULL), sum(cost_usd IS NULL),
-                 sum(input_tokens), sum(output_tokens), sum(cost_usd)
+                 sum(NOT counted), sum(cost_usd IS NULL),
+                 sum(input_tokens), sum(output_tokens), sum(cost_usd),
+                 total(cost_usd) FILTER (WHERE estimated)
                  FROM model_usage
                  WHERE workspace_id = ?1 AND created_at >= unixepoch(?2 / 1000, 'unixepoch', ?3) * 1000
                  GROUP BY connection_id, provider, model
@@ -164,20 +272,7 @@ impl Store {
         period: Period,
         now_ms: i64,
     ) -> Result<Spent> {
-        self.read()
-            .query_row(
-                "SELECT total(cost_usd), count(*) - count(cost_usd) FROM model_usage
-                 WHERE workspace_id = ?1 AND connection_id = ?2
-                 AND created_at >= unixepoch(?3 / 1000, 'unixepoch', ?4) * 1000",
-                params![workspace, connection_id, now_ms, period.starts()],
-                |r| {
-                    Ok(Spent {
-                        usd: r.get(0)?,
-                        calls_without_cost: r.get(1)?,
-                    })
-                },
-            )
-            .map_err(db)
+        spent_in(&self.read(), workspace, connection_id, period, now_ms)
     }
 
     pub fn set_spending_limit(&self, workspace: &str, limit: &SpendingLimit) -> Result<()> {
@@ -232,10 +327,7 @@ impl Store {
             stmt.query_map([workspace], |r| {
                 Ok(SpendingLimit {
                     connection_id: r.get(0)?,
-                    period: match r.get::<_, String>(1)?.as_str() {
-                        "day" => Period::Day,
-                        _ => Period::Month,
-                    },
+                    period: Period::stored(&r.get::<_, String>(1)?),
                     amount_usd: r.get(2)?,
                     action: match r.get::<_, String>(3)?.as_str() {
                         "warn" => LimitAction::Warn,
@@ -321,6 +413,25 @@ mod tests {
         assert_eq!(day[0].cost_usd, None);
         assert_eq!(day[0].calls_without_tokens, 1);
         assert_eq!(day[0].calls_without_cost, 1);
+    }
+
+    #[test]
+    fn a_stop_limit_counts_the_calls_that_are_still_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let id = connected(&store);
+        let limit = SpendingLimit {
+            connection_id: id.clone(),
+            period: Period::Day,
+            amount_usd: 1.0,
+            action: LimitAction::Stop,
+        };
+        store.set_spending_limit(LOCAL_WORKSPACE, &limit).unwrap();
+        let open = call(&id, Some(10), Some(2.0));
+        let first = store.start_usage(LOCAL_WORKSPACE, &open, NOON).unwrap();
+        let second = store.start_usage(LOCAL_WORKSPACE, &open, NOON).unwrap();
+        assert!(matches!(first, Started::Row(_)));
+        assert_eq!(second, Started::Reached { limit_usd: 1.0 });
     }
 
     #[test]

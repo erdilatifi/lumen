@@ -11066,7 +11066,8 @@
           "model",
           "calls",
           "calls_without_tokens",
-          "calls_without_cost"
+          "calls_without_cost",
+          "estimated_usd"
         ],
         "properties": {
           "connection_id": {
@@ -11117,6 +11118,10 @@
               "number",
               "null"
             ],
+            "format": "double"
+          },
+          "estimated_usd": {
+            "type": "number",
             "format": "double"
           }
         }

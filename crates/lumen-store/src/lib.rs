@@ -84,7 +84,9 @@ pub use source::{
     DocumentSource, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges,
     SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
-pub use usage::{Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, UsageTotal};
+pub use usage::{
+    Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, Started, UsageTotal,
+};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

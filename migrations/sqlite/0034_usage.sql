@@ -9,6 +9,8 @@ CREATE TABLE model_usage (
     price_input REAL,
     price_output REAL,
     cost_usd REAL,
+    counted INTEGER NOT NULL,
+    estimated INTEGER NOT NULL,
     created_at INTEGER NOT NULL
 );
 CREATE INDEX model_usage_by_time ON model_usage (workspace_id, created_at);

@@ -672,6 +672,7 @@ async fn the_cost_limit_stops_the_next_call_and_the_next_turn() {
             usage: Usage {
                 input: Some(999_000),
                 output: Some(1_000),
+                ..Usage::default()
             },
             ..Script::new(vec![calls("", &[("read_note", NOTE)])])
         };

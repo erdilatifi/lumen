@@ -1,5 +1,5 @@
 use crate::decode::count_line;
-use crate::meter::{Call, Meter, Tally};
+use crate::meter::{Call, Meter, Tally, input_estimate};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -132,6 +132,7 @@ struct Provider {
     api_key: Option<Zeroizing<String>>,
     local: bool,
     has_answered: AtomicBool,
+    refuses_stream_options: AtomicBool,
     breaker: Breaker,
     permits: Arc<Semaphore>,
     http: reqwest::Client,
@@ -179,6 +180,7 @@ impl Provider {
             id: config.name.clone(),
             connection: false,
             has_answered: AtomicBool::new(false),
+            refuses_stream_options: AtomicBool::new(false),
             permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
             http,
             judge,
@@ -232,15 +234,23 @@ impl Provider {
             Ok(response) => {
                 let status = response.status();
                 let body = read_body(response).await.unwrap_or_default();
-                let problem = match refusal(status, &String::from_utf8_lossy(&body)) {
-                    Problem::Refused => "The provider refused this request.".into(),
-                    problem => problem.to_string(),
-                };
-                format!("{name}: {problem} (HTTP {})", status.as_u16())
+                return self.turned_down(status, &body);
             }
             Err(error) if error.is_timeout() => format!("{name}: {}", Problem::TooSlow),
             Err(error) => format!("{name}: {}", unsent(&error, url)),
         })
+    }
+
+    fn turned_down(&self, status: reqwest::StatusCode, body: &[u8]) -> Error {
+        let problem = match refusal(status, &String::from_utf8_lossy(body)) {
+            Problem::Refused => "The provider refused this request.".into(),
+            problem => problem.to_string(),
+        };
+        Error::Upstream(format!(
+            "{}: {problem} (HTTP {})",
+            self.config.name,
+            status.as_u16()
+        ))
     }
 
     async fn route(&self, policy: LlmPolicy, model: &str) -> Result<&reqwest::Client> {
@@ -468,7 +478,13 @@ impl LlmClient {
         }
     }
 
-    fn may_call(&self, p: &Provider, model: &str) -> Result<Option<Call>> {
+    fn tally(
+        &self,
+        p: &Provider,
+        model: &str,
+        request: &ChatRequest,
+        body: &serde_json::Value,
+    ) -> Result<Option<Tally>> {
         let Some(meter) = &self.meter else {
             return Ok(None);
         };
@@ -479,12 +495,9 @@ impl LlmClient {
             model: model.into(),
             local: p.reads_here(Some(model)),
         };
-        meter.allow(&call)?;
-        Ok(Some(call))
-    }
-
-    fn tally(&self, call: Option<Call>) -> Option<Tally> {
-        Some(Tally::new(self.meter.clone()?, call?))
+        let tools = body.get("tools").map_or(0, |tools| tools.to_string().len());
+        let input = input_estimate(request, tools);
+        Tally::start(meter.clone(), call, input, request.max_tokens).map(Some)
     }
 
     pub fn without_generation(self) -> Self {
@@ -676,8 +689,9 @@ impl LlmClient {
         p: &Provider,
         http: &reqwest::Client,
         model: &str,
-        body: &serde_json::Value,
-    ) -> Result<LineStream> {
+        request: &ChatRequest,
+        mut body: serde_json::Value,
+    ) -> Result<(LineStream, Option<Tally>)> {
         if !p.breaker.allow() {
             return Err(Error::Upstream(format!(
                 "{}: The model failed several times in a row, so Lumen waits a moment before it asks again.",
@@ -686,13 +700,20 @@ impl LlmClient {
         }
         let permit = p.permits.clone().acquire_owned().await.map_err(up)?;
         let url = p.config.kind.url(&p.config, model);
-        match self.send_with_retry(p, http, &url, body).await {
+        if p.refuses_stream_options.load(Ordering::Relaxed) {
+            drop_stream_options(&mut body);
+        }
+        let tally = self.tally(p, model, request, &body)?;
+        match self.send_with_retry(p, http, &url, &mut body).await {
             Ok(response) => {
                 p.breaker.success();
                 p.has_answered.store(true, Ordering::Relaxed);
-                Ok(lines(response.bytes_stream(), LARGEST_REPLY, permit))
+                Ok((lines(response.bytes_stream(), LARGEST_REPLY, permit), tally))
             }
-            Err(error) => {
+            Err(Unanswered { error, unread }) => {
+                if let Some(tally) = tally.filter(|_| unread) {
+                    tally.refused();
+                }
                 p.breaker.failure();
                 tracing::warn!(provider = %p.config.name, %error, "provider failed");
                 Err(error)
@@ -739,11 +760,9 @@ impl LlmClient {
             return Ok(futures::stream::iter(chunk_words(&text).into_iter().map(Ok)).boxed());
         }
         let kind = p.config.kind;
-        let call = self.may_call(p, model)?;
-        let mut lines = self
-            .open(p, http, model, &kind.body(model, request))
+        let (mut lines, mut tally) = self
+            .open(p, http, model, request, kind.body(model, request))
             .await?;
-        let mut tally = self.tally(call);
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
         let key = p.api_key.clone();
@@ -758,7 +777,13 @@ impl LlmClient {
                 if carries_call(kind, &line) {
                     Err(Error::Upstream(format!("{name}: the reply was a tool call, not text")))?;
                 }
-                match kind.parse(&line) {
+                let parsed = kind.parse(&line);
+                if let Some(tally) = tally.as_mut()
+                    && let StreamLine::Delta(text) | StreamLine::Finish(text) = &parsed
+                {
+                    tally.received += text.len();
+                }
+                match parsed {
                     StreamLine::Delta(text) => yield text,
                     StreamLine::Finish(text) => {
                         yield text;
@@ -777,6 +802,9 @@ impl LlmClient {
             }
             if !ended {
                 Err(Error::Upstream(format!("{name}: stream ended before completion")))?;
+            }
+            if let Some(tally) = tally.as_mut() {
+                tally.ended = true;
             }
             if let Some(tally) = tally.as_mut().filter(|_| counts_may_follow) {
                 let rest = async {
@@ -838,41 +866,85 @@ impl LlmClient {
         p: &Provider,
         http: &reqwest::Client,
         url: &str,
-        body: &serde_json::Value,
-    ) -> Result<reqwest::Response> {
+        body: &mut serde_json::Value,
+    ) -> std::result::Result<reqwest::Response, Unanswered> {
         let mut attempt = 0;
         loop {
             let outcome = p
                 .config
                 .kind
                 .authorize(
-                    http.post(url).json(body),
+                    http.post(url).json(&*body),
                     p.api_key.as_ref().map(|k| k.as_str()),
                 )
                 .send()
                 .await;
+            let outcome = match outcome {
+                Ok(r) if r.status().is_success() => return Ok(r),
+                Ok(r) if r.status().as_u16() == 400 && body.get("stream_options").is_some() => {
+                    let status = r.status();
+                    let told = read_body(r).await.unwrap_or_default();
+                    if !String::from_utf8_lossy(&told).contains("stream_options") {
+                        return Err(Unanswered {
+                            error: p.turned_down(status, &told),
+                            unread: true,
+                        });
+                    }
+                    p.refuses_stream_options.store(true, Ordering::Relaxed);
+                    drop_stream_options(body);
+                    continue;
+                }
+                other => other,
+            };
+            let unread = match &outcome {
+                Ok(r) => r.status().is_client_error(),
+                Err(e) => e.is_connect(),
+            };
             let retry_after = match &outcome {
-                Ok(r) if r.status().is_success() => return outcome.map_err(up),
                 Ok(r) if r.status().as_u16() == 429 || r.status().is_server_error() => r
                     .headers()
                     .get(reqwest::header::RETRY_AFTER)
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.parse::<u64>().ok())
                     .map(Duration::from_secs),
-                Ok(_) => return Err(p.explain(outcome, url).await),
+                Ok(_) => {
+                    return Err(Unanswered {
+                        error: p.explain(outcome, url).await,
+                        unread,
+                    });
+                }
                 Err(e) if (e.is_timeout() || e.is_connect()) && !(e.is_connect() && p.local) => {
                     None
                 }
-                Err(_) => return Err(p.explain(outcome, url).await),
+                Err(_) => {
+                    return Err(Unanswered {
+                        error: p.explain(outcome, url).await,
+                        unread,
+                    });
+                }
             };
             attempt += 1;
             if attempt > self.retries {
-                return Err(p.explain(outcome, url).await);
+                return Err(Unanswered {
+                    error: p.explain(outcome, url).await,
+                    unread,
+                });
             }
             let backoff = Duration::from_millis(200 * 2u64.pow(attempt))
                 + Duration::from_millis(fastrand::u64(0..250));
             tokio::time::sleep(retry_after.unwrap_or(backoff).min(Duration::from_secs(20))).await;
         }
+    }
+}
+
+struct Unanswered {
+    error: Error,
+    unread: bool,
+}
+
+fn drop_stream_options(body: &mut serde_json::Value) {
+    if let Some(body) = body.as_object_mut() {
+        body.remove("stream_options");
     }
 }
 

@@ -13,6 +13,7 @@ const total = {
   input_tokens: null,
   output_tokens: null,
   cost_usd: null,
+  estimated_usd: 0,
 };
 
 const usage = {
@@ -51,6 +52,17 @@ describe("UsageCard", () => {
     show();
     expect(await screen.findByText(/in unknown · out unknown · cost unknown/, {}, { timeout: 8000 })).toBeDefined();
     expect(await screen.findByText("limit reached")).toBeDefined();
+  });
+
+  it("says how much of a sum is estimated and that proxy questions are not stopped", async () => {
+    vi.stubGlobal("fetch", served([]));
+    const first = usage.today[0]!;
+    usage.today = [{ ...first, calls_without_cost: 0, input_tokens: 90, output_tokens: 10, cost_usd: 3, estimated_usd: 2 } as unknown as typeof total];
+    show();
+    expect(await screen.findByText("$2.00 of this is an estimate", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.getByText("2 calls sent no token counts, so their tokens are estimates")).toBeDefined();
+    expect(screen.getByText(/through the Lumen proxy are counted, but no limit stops them/)).toBeDefined();
+    usage.today = [first];
   });
 
   it("saves and removes a limit for a connection", async () => {

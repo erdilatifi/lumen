@@ -19,6 +19,10 @@ function withoutCost(calls: number) {
   return `${calls} ${calls === 1 ? "call" : "calls"} without a known cost ${calls === 1 ? "is" : "are"} not counted`;
 }
 
+function withoutTokens(calls: number) {
+  return `${calls} ${calls === 1 ? "call" : "calls"} sent no token counts, so ${calls === 1 ? "its" : "their"} tokens are estimates`;
+}
+
 function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {
   return (
     <section aria-label={title}>
@@ -31,7 +35,9 @@ function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {
               <span className="font-mono text-[11px] text-faint">
                 {t.calls} {t.calls === 1 ? "call" : "calls"} · in {known(t.input_tokens)} · out {known(t.output_tokens)} · {t.cost_usd == null ? "cost unknown" : usd(t.cost_usd)}
               </span>
-              {t.cost_usd != null && t.calls_without_cost > 0 && <span className="w-full text-xs text-muted">{withoutCost(t.calls_without_cost)}</span>}
+              {t.estimated_usd > 0 && <span className="w-full text-xs text-muted">{usd(t.estimated_usd)} of this is an estimate</span>}
+              {t.calls_without_tokens > 0 && <span className="w-full text-xs text-muted">{withoutTokens(t.calls_without_tokens)}</span>}
+              {t.calls_without_cost > 0 && <span className="w-full text-xs text-muted">{withoutCost(t.calls_without_cost)}</span>}
             </li>
           ))}
         </ul>
@@ -139,7 +145,7 @@ export function UsageCard() {
                 ))}
               </fieldset>
             ))}
-            <p className="text-xs text-muted">A limit stops the next question, not the one being answered. Days and months start at midnight UTC.</p>
+            <p className="text-xs text-muted">A limit stops the next question, not the one being answered. Days and months start at midnight UTC. Questions sent through the Lumen proxy are counted, but no limit stops them.</p>
           </>
         )}
         <ErrorNote error={usage.error ?? connections.error} />

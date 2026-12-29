@@ -7,7 +7,7 @@ use super::*;
 use crate::client::tests::{capturing_server, provider, raw_reply_server, recording_listener};
 use crate::client::{Message, Served, cache_key};
 use crate::content::{ToolChoice, ToolDef, Turn, Usage};
-use crate::meter::{Call, Meter};
+use crate::meter::{Call, Meter, Outcome};
 
 const OPENAI: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -118,7 +118,8 @@ async fn every_kind_streams_text_and_ends_with_the_whole_turn() {
             turn.usage,
             Usage {
                 input: Some(31),
-                output: Some(17)
+                output: Some(17),
+                ..Usage::default()
             },
             "{kind:?}"
         );
@@ -260,19 +261,19 @@ async fn a_turn_neither_reads_nor_writes_the_cache() {
 #[derive(Default)]
 struct Counting {
     refuse: bool,
-    used: std::sync::Mutex<Vec<(Call, Usage)>>,
+    used: std::sync::Mutex<Vec<(Call, Outcome)>>,
 }
 
 impl Meter for Counting {
-    fn allow(&self, _: &Call) -> Result<()> {
+    fn start(&self, _: &Call, _: Usage) -> Result<i64> {
         if self.refuse {
-            return Err(Error::Policy("limit reached".into()));
+            return Err(Error::SpendingLimit("limit reached".into()));
         }
-        Ok(())
+        Ok(0)
     }
 
-    fn used(&self, call: &Call, usage: Usage) {
-        self.used.lock().unwrap().push((call.clone(), usage));
+    fn settle(&self, call: &Call, _: i64, outcome: Outcome) {
+        self.used.lock().unwrap().push((call.clone(), outcome));
     }
 }
 
@@ -305,9 +306,10 @@ async fn a_text_reply_reports_the_counts_that_follow_its_end() {
     let counts = Usage {
         input: Some(12),
         output: Some(3),
+        ..Usage::default()
     };
     assert_eq!(used.len(), 1);
-    assert_eq!(used[0].1, counts);
+    assert_eq!(used[0].1, Outcome::Counted(counts));
     assert_eq!(used[0].0.name, "p");
 }
 
@@ -337,8 +339,14 @@ async fn a_tool_turn_reports_its_counts() {
     read(&counted(&url, &meter)).await;
     let used = meter.used.lock().unwrap();
     assert_eq!(used.len(), 1);
-    assert_eq!(used[0].1.input, Some(31));
-    assert_eq!(used[0].1.output, Some(17));
+    assert!(matches!(
+        used[0].1,
+        Outcome::Counted(Usage {
+            input: Some(31),
+            output: Some(17),
+            ..
+        })
+    ));
 }
 
 #[tokio::test]
@@ -350,7 +358,7 @@ async fn a_refused_call_sends_nothing() {
     });
     let client = counted(&url, &meter);
     let text = client.stream("p", LlmPolicy::LocalOnly, request()).await;
-    assert!(matches!(text, Err(Error::Policy(_))));
+    assert!(matches!(text, Err(Error::SpendingLimit(_))));
     let turn = client
         .turn(
             "p",
@@ -359,7 +367,97 @@ async fn a_refused_call_sends_nothing() {
             &tools(ToolChoice::Auto),
         )
         .await;
-    assert!(matches!(turn, Err(Error::Policy(_))));
+    assert!(matches!(turn, Err(Error::SpendingLimit(_))));
     assert!(meter.used.lock().unwrap().is_empty());
     assert_eq!(listener.load(Ordering::SeqCst), 0);
+}
+
+async fn answering(replies: Vec<String>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let mut seen = Vec::new();
+        for reply in replies {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 4096];
+            loop {
+                let n = socket.read(&mut buffer).await.unwrap();
+                request.extend_from_slice(&buffer[..n]);
+                let text = String::from_utf8_lossy(&request);
+                let complete = text.split_once("\r\n\r\n").is_some_and(|(_, body)| {
+                    serde_json::from_str::<serde_json::Value>(body).is_ok()
+                });
+                if complete || n == 0 {
+                    break;
+                }
+            }
+            seen.push(String::from_utf8_lossy(&request).into_owned());
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        }
+        seen
+    });
+    (url, server)
+}
+
+#[tokio::test]
+async fn a_server_that_refuses_stream_options_is_asked_again_without_them() {
+    let refused = reply(
+        "400 Bad Request",
+        r#"{"error":{"message":"unknown field stream_options"}}"#,
+    );
+    let answer = reply(
+        "200 OK",
+        &said(&[json!({"choices": [{"delta": {"content": "Hi"}}]})]),
+    );
+    let (url, server) = answering(vec![refused, answer.clone(), answer]).await;
+    let meter = Arc::new(Counting::default());
+    let client = counted(&url, &meter);
+    let first = client.complete("p", LlmPolicy::LocalOnly, request()).await;
+    assert_eq!(first.unwrap(), "Hi");
+    let other = ChatRequest {
+        max_tokens: request().max_tokens + 1,
+        ..request()
+    };
+    client
+        .complete("p", LlmPolicy::LocalOnly, other)
+        .await
+        .unwrap();
+    let asked = server.await.unwrap();
+    let with: Vec<bool> = asked.iter().map(|a| a.contains("stream_options")).collect();
+    assert_eq!(with, [true, false, false]);
+}
+
+#[tokio::test]
+async fn a_request_the_server_turns_down_is_settled_as_refused() {
+    let (url, _server) = answering(vec![reply("404 Not Found", "{}")]).await;
+    let meter = Arc::new(Counting::default());
+    let asked = counted(&url, &meter)
+        .complete("p", LlmPolicy::LocalOnly, request())
+        .await;
+    assert!(asked.is_err());
+    assert_eq!(meter.used.lock().unwrap()[0].1, Outcome::Refused);
+}
+
+#[tokio::test]
+async fn an_answer_stopped_midway_is_settled_as_an_estimate_of_what_arrived() {
+    let body = said(&[
+        json!({"choices": [{"delta": {"content": "Hello there"}}]}),
+        json!({"choices": [{"delta": {"content": " and more"}}]}),
+    ]);
+    let (url, _server) = answering(vec![reply("200 OK", &body)]).await;
+    let meter = Arc::new(Counting::default());
+    let mut answer = counted(&url, &meter)
+        .stream("p", LlmPolicy::LocalOnly, request())
+        .await
+        .unwrap();
+    answer.tokens.next().await.unwrap().unwrap();
+    drop(answer);
+    let used = meter.used.lock().unwrap();
+    let Outcome::Estimated(usage) = used[0].1 else {
+        panic!("{:?}", used[0].1);
+    };
+    assert!(usage.input > Some(0));
+    assert_eq!(usage.output, Some(4));
 }
