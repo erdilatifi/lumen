@@ -9,6 +9,7 @@ use crate::engine::Engine;
 use crate::redaction::lines_with_a_secret;
 
 const MOST_FACTS: usize = 10;
+const MOST_WAYS: usize = 5;
 const CONFIRMED: u8 = 2;
 
 fn topics(text: &str) -> HashSet<String> {
@@ -48,11 +49,14 @@ fn choose(facts: Vec<Fact>, question: &str, now: i64) -> Vec<Fact> {
             fact.updated_at,
         ))
     });
-    found
+    let (mut ways, others): (Vec<Fact>, Vec<Fact>) = found
         .into_iter()
-        .take(MOST_FACTS)
         .map(|(_, fact)| fact)
-        .collect()
+        .partition(|fact| always_bears(fact.kind));
+    ways.truncate(MOST_WAYS);
+    let room = MOST_FACTS - ways.len();
+    ways.extend(others.into_iter().take(room));
+    ways
 }
 
 impl Engine {

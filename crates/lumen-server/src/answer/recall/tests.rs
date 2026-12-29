@@ -1,6 +1,6 @@
 use lumen_store::{Fact, FactKind, FactOrigin, FactStatus};
 
-use super::{MOST_FACTS, choose};
+use super::{MOST_FACTS, MOST_WAYS, choose};
 
 const NOW: i64 = 1_000;
 
@@ -93,6 +93,38 @@ fn at_most_ten_are_used_with_the_project_and_the_newest_first() {
     let found = chosen(facts, "oven");
     assert_eq!(found.len(), MOST_FACTS);
     assert_eq!(found[..2], ["Oven of this project", "Oven note 11"]);
+}
+
+fn instructions(count: usize) -> Vec<Fact> {
+    (0..count)
+        .map(|n| Fact {
+            kind: FactKind::Instruction,
+            ..fact(&format!("Rule {n}"))
+        })
+        .collect()
+}
+
+fn notes(count: usize) -> Vec<Fact> {
+    (0..count)
+        .map(|n| fact(&format!("Oven note {n}")))
+        .collect()
+}
+
+fn rules(found: &[String]) -> usize {
+    found.iter().filter(|s| s.starts_with("Rule")).count()
+}
+
+#[test]
+fn facts_about_the_question_do_not_push_out_instructions() {
+    let found = chosen([instructions(2), notes(12)].concat(), "oven");
+    assert_eq!((found.len(), rules(&found)), (MOST_FACTS, 2));
+    assert!(found[0].starts_with("Rule"), "{found:?}");
+}
+
+#[test]
+fn instructions_do_not_push_out_facts_about_the_question() {
+    let found = chosen([instructions(12), notes(12)].concat(), "oven");
+    assert_eq!((found.len(), rules(&found)), (MOST_FACTS, MOST_WAYS));
 }
 
 #[test]
