@@ -1,0 +1,59 @@
+name: proof agent checked
+on:
+  push:
+    branches: [test/agent-checked]
+permissions:
+  contents: read
+jobs:
+  green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo test -p lumen-server --test agent_tasks
+      - run: cargo test -p lumen-server --lib -- agent answer
+        if: always()
+      - run: cargo test -p lumen-store agent_task
+        if: always()
+      - run: cargo test -p lumen-server --test actions --test conversations
+        if: always()
+      - run: cargo clippy -p lumen-core -p lumen-store -p lumen-server --all-targets -- -D warnings
+        if: always()
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: unchecked
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py unchecked
+          cargo test -p lumen-server --test agent_tasks marked_by_what
+      - name: read
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py read
+          cargo test -p lumen-server --test agent_tasks marked_by_what
+      - name: view
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py view
+          cargo test -p lumen-server --test agent_tasks marked_by_what
+      - name: acted
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py acted
+          cargo test -p lumen-server --lib -- every_change_is_shown
