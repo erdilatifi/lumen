@@ -49,6 +49,7 @@ pub struct Engine {
     pub metrics: Metrics,
     pub admission: Admission,
     pub events: EventHub,
+    pub(crate) erasing: tokio::sync::Mutex<()>,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
@@ -103,6 +104,7 @@ impl Engine {
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
+            erasing: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             clusters: Mutex::new(HashMap::new()),
             syncs: Default::default(),
@@ -531,15 +533,24 @@ impl Engine {
             _ => None,
         };
         let info = self.store.remove_index(id)?;
-        self.indexes.lock().await.remove(id);
-        let dir = self.config.index_dir(id);
+        self.drop_index_files(&info, qdrant.as_deref()).await?;
+        Ok(info)
+    }
+
+    pub(crate) async fn drop_index_files(
+        &self,
+        info: &IndexInfo,
+        qdrant: Option<&str>,
+    ) -> Result<()> {
+        self.indexes.lock().await.remove(&info.id);
+        let dir = self.config.index_dir(&info.id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
         }
         if let Some(url) = qdrant {
             QdrantIndex::create(
-                &url,
-                &format!("lumen_{id}"),
+                url,
+                &format!("lumen_{}", info.id),
                 info.dim,
                 QdrantParams::default(),
             )
@@ -547,7 +558,7 @@ impl Engine {
             .drop_collection()
             .await?;
         }
-        Ok(info)
+        Ok(())
     }
 
     pub async fn refresh_index(&self, id: &str) -> Result<()> {

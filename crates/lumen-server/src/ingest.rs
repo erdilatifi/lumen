@@ -273,6 +273,11 @@ impl Engine {
         let mut pending: Vec<Prepared> = Vec::new();
         let (mut pending_chunks, mut uncommitted, mut flushed, mut read) = (0, 0, 0, 0);
         for i in 0.. {
+            if self.store.collection_is_erased(&collection.id)? {
+                return Err(lumen_core::Error::Conflict(
+                    "the collection is being erased".into(),
+                ));
+            }
             let (next, rest) = tokio::task::spawn_blocking(move || (docs.next(), docs))
                 .await
                 .map_err(|e| lumen_core::Error::Io(std::io::Error::other(e)))?;

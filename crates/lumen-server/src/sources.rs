@@ -531,6 +531,7 @@ impl Engine {
                 }
             }
         });
+        self.continue_erasing()?;
         for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
             self.start_source_sync(&source, None);
         }

@@ -29,6 +29,10 @@ import type {
   Passage,
   Problem,
   Project,
+  DeletedProject,
+  ErasePreview,
+  EraseProject,
+  ProjectErased,
   ProjectCollections,
   SearchResults,
   ProjectStatus,
@@ -83,6 +87,9 @@ export interface Backend {
   project(id: string): Promise<Project>;
   createProject(name: string): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  deletedProjects(): Promise<DeletedProject[]>;
+  erasePreview(id: string): Promise<ErasePreview>;
+  eraseProject(id: string, body: EraseProject): Promise<ProjectErased>;
   projectCollections(id: string): Promise<ProjectCollections>;
   projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
   search(query: string, project?: string): Promise<SearchResults>;
@@ -218,6 +225,10 @@ export class LiveBackend implements Backend {
   createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
+  deletedProjects = () => this.request<DeletedProject[]>("GET", "/v1/deleted-projects");
+  erasePreview = (id: string) => this.request<ErasePreview>("GET", `/v1/projects/${encodeURIComponent(id)}/erase-preview`);
+  eraseProject = (id: string, body: EraseProject) =>
+    this.request<ProjectErased>("POST", `/v1/projects/${encodeURIComponent(id)}/erase`, body);
   projectCollections = (id: string) =>
     this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
   projectConversations = (id: string, status: ProjectStatus) =>
@@ -479,6 +490,13 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   updateProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  deletedProjects = async (): Promise<DeletedProject[]> => [];
+  erasePreview = async (): Promise<ErasePreview> => {
+    throw new ReadOnlyError();
+  };
+  eraseProject = async (): Promise<ProjectErased> => {
     throw new ReadOnlyError();
   };
   search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });

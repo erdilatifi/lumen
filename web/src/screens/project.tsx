@@ -7,6 +7,7 @@ import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
+import { EraseProject } from "@/components/erase-project";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -239,7 +240,13 @@ function ProjectConversations({ project }: { project: Project }) {
 
 function ArchiveProject({ project }: { project: Project }) {
   const keep = useKeepProject();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const archived = project.status === "archived";
+  const onErased = () => {
+    void client.invalidateQueries({ queryKey: keys.projects, exact: true });
+    return navigate({ to: "/projects" });
+  };
   const move = useMutation({
     mutationFn: () => backend().updateProject(project.id, { status: archived ? "active" : "archived" }),
     onSuccess: keep,
@@ -253,6 +260,8 @@ function ArchiveProject({ project }: { project: Project }) {
         {archived ? <Undo2 /> : <Archive />} {archived ? "Bring back" : "Archive project"}
       </Button>
       <ErrorNote error={move.error} />
+      <p className="text-xs text-muted">Erasing removes the project and its text for good.</p>
+      <EraseProject id={project.id} name={project.name} onGone={onErased} />
     </section>
   );
 }
