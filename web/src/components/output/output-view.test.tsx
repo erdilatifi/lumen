@@ -74,6 +74,16 @@ describe("a saved result", () => {
     expect(client.getQueryData(["output-draft", "o-document"])).toBeUndefined();
   });
 
+  it("shows two sources with the same tag", async () => {
+    const errors = vi.spyOn(console, "error");
+    api.output.mockResolvedValue({ ...result("document", "Take a tent."), sources: [{ tag: "[S1]", name: "Plans" }, { tag: "[S1]", name: "Prices" }] });
+    show("o-document");
+    expect(await screen.findByText("[S1] Plans")).toBeInTheDocument();
+    expect(screen.getByText("[S1] Prices")).toBeInTheDocument();
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   it("saves two quick ticks as one version", async () => {
     api.output.mockResolvedValue(result("checklist", "- [ ] tent\n- [ ] map"));
     api.addOutputVersion.mockResolvedValue(result("checklist", "- [x] tent\n- [x] map", 2));

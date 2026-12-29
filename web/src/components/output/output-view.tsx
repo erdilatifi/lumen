@@ -131,7 +131,7 @@ function Sources({ shown }: { shown: OutputText }) {
     <section aria-label="Sources" className="space-y-1">
       <h2 className="label-mono">Sources</h2>
       <ul className="text-xs text-muted">
-        {shown.sources.map((s) => <li key={s.tag}>{s.tag} {s.name ?? "this source is no longer known"}</li>)}
+        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? "this source is no longer known"}`}</li>)}
       </ul>
     </section>
   );
