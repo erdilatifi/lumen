@@ -1025,6 +1025,16 @@ impl Store {
         .map_err(db)
     }
 
+    pub fn first_added(&self, id: &str) -> Result<Option<i64>> {
+        self.read()
+            .query_row(
+                "SELECT MIN(created_at) FROM document_revisions WHERE document_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
     pub fn document_revisions(&self, id: &str) -> Result<Vec<DocumentRevision>> {
         let conn = self.read();
         let mut stmt = conn
@@ -2747,6 +2757,18 @@ new",
             .unwrap();
         assert_eq!(got["h"], vec![0.5, -1.0]);
         assert_eq!(got.len(), 1);
+    }
+
+    #[test]
+    fn a_changed_file_keeps_the_day_it_was_first_added() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "first")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let (changed, _) = s.upsert_document(&c.id, &src("a.md", "second")).unwrap();
+        assert!(changed.updated_at > doc.updated_at);
+        assert_eq!(s.first_added(&doc.id).unwrap(), Some(doc.updated_at));
+        assert_eq!(s.first_added("unknown").unwrap(), None);
     }
 
     #[test]

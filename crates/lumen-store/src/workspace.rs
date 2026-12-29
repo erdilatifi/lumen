@@ -342,6 +342,10 @@ impl Store {
         find_project(&self.read(), workspace, id)
     }
 
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
+    }
+
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {
         let conn = self.read();
         let mut stmt = conn
@@ -862,6 +866,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

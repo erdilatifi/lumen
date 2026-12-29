@@ -817,6 +817,213 @@
         }
       }
     },
+    "/v1/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "list_connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "add_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}": {
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "remove_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRemoved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "change_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}/test": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "test_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations": {
       "get": {
         "tags": [
@@ -3219,6 +3426,49 @@
         }
       }
     },
+    "/v1/projects/{id}/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_connections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectConnection"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/erase": {
       "post": {
         "tags": [
@@ -3381,6 +3631,47 @@
           },
           "404": {
             "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/models": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_models",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4445,6 +4736,16 @@
           }
         }
       },
+      "AnswerBasis": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "mixed",
+          "model",
+          "not_found",
+          "incomplete"
+        ]
+      },
       "AnswerChanges": {
         "type": "object",
         "required": [
@@ -4513,6 +4814,14 @@
           }
         }
       },
+      "AnswerMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "sources",
+          "chat"
+        ]
+      },
       "AnswerRequest": {
         "allOf": [
           {
@@ -4527,6 +4836,12 @@
                   "null"
                 ]
               },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "evidence": {
                 "oneOf": [
                   {
@@ -4537,9 +4852,31 @@
                   }
                 ]
               },
+              "mode": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AnswerMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parent_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "partial": {
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -4594,6 +4931,27 @@
             }
           }
         ]
+      },
+      "AnswerSection": {
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/SectionLabel"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "AnswerStatus": {
         "type": "string",
@@ -5732,6 +6090,151 @@
           }
         }
       },
+      "Connection": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "provider",
+          "method",
+          "label",
+          "status",
+          "capabilities",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "last_checked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/ConnectionMethod"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectionChangeBody": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectionMethod": {
+        "type": "string",
+        "enum": [
+          "sign_in",
+          "api_key",
+          "local",
+          "external_program"
+        ]
+      },
+      "ConnectionRemoved": {
+        "type": "object",
+        "properties": {
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectionStatus": {
+        "type": "string",
+        "enum": [
+          "unchecked",
+          "working",
+          "failed"
+        ]
+      },
+      "ConnectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Connection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "Conversation": {
         "type": "object",
         "required": [
@@ -6036,6 +6539,14 @@
           }
         }
       },
+      "DateKind": {
+        "type": "string",
+        "enum": [
+          "dated",
+          "changed",
+          "added"
+        ]
+      },
       "DeletedProject": {
         "type": "object",
         "required": [
@@ -6044,15 +6555,15 @@
           "deleted_at"
         ],
         "properties": {
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "type": "string"
-          },
-          "deleted_at": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -6263,17 +6774,17 @@
           "seen"
         ],
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "seen": {
-            "type": "string"
-          },
           "collections": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "name": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "string"
           }
         }
       },
@@ -6866,6 +7377,73 @@
           }
         }
       },
+      "FileDate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DateKind"
+          }
+        }
+      },
+      "FileDisagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/FileStatement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/FileStatement"
+          }
+        }
+      },
+      "FileOrigin": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FileOwner": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "others"
+        ]
+      },
       "FileState": {
         "type": "string",
         "enum": [
@@ -6873,6 +7451,29 @@
           "skipped",
           "failed"
         ]
+      },
+      "FileStatement": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date",
+          "text"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "FolderBody": {
         "type": "object",
@@ -7256,15 +7857,15 @@
           "only_by_deleted_projects"
         ],
         "properties": {
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "type": "string"
-          },
-          "documents": {
-            "type": "integer",
-            "minimum": 0
           },
           "only_by_deleted_projects": {
             "type": "boolean"
@@ -8145,6 +8746,29 @@
           "failed"
         ]
       },
+      "ModelOffer": {
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "model",
+          "local"
+        ],
+        "properties": {
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
       "MonitorInfo": {
         "type": "object",
         "required": [
@@ -8175,6 +8799,43 @@
             ]
           },
           "state": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewConnectionBody": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
             "type": "string"
           }
         },
@@ -8515,6 +9176,85 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/components/schemas/SectionLabel"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "section"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "collections",
+              "type"
+            ],
+            "properties": {
+              "collections": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unsearched"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "provenance",
+              "type"
+            ],
+            "properties": {
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "provenance"
+                ]
+              }
+            }
           }
         ]
       },
@@ -8809,6 +9549,37 @@
           }
         }
       },
+      "ProjectConnection": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "provider",
+          "model",
+          "local",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          }
+        }
+      },
       "ProjectErased": {
         "type": "object",
         "required": [
@@ -8848,22 +9619,21 @@
           "seen"
         ],
         "properties": {
-          "name": {
-            "type": "string"
+          "actions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
           },
           "conversations": {
             "type": "integer",
             "minimum": 0
           },
-          "outputs": {
-            "type": "integer",
-            "minimum": 0
-          },
           "facts": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "actions": {
             "type": "integer",
             "minimum": 0
           },
@@ -8873,20 +9643,21 @@
               "type": "string"
             }
           },
-          "collections": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HeldCollection"
-            }
+          "name": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seen": {
+            "type": "string"
           },
           "used_elsewhere": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HeldCollection"
             }
-          },
-          "seen": {
-            "type": "string"
           }
         }
       },
@@ -8969,6 +9740,29 @@
           }
         }
       },
+      "Provenance": {
+        "type": "object",
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileDisagreement"
+            }
+          },
+          "only_from_others": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileOrigin"
+            }
+          }
+        }
+      },
       "QualityInfo": {
         "type": "object",
         "required": [
@@ -8997,6 +9791,118 @@
       },
       "QueryEvent": {
         "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "type"
+            ],
+            "properties": {
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "$ref": "#/components/schemas/AnswerMode"
+              },
+              "project_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "question_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages",
+              "withheld",
+              "type"
+            ],
+            "properties": {
+              "messages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shortened": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              "withheld": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "basis",
+              "sections",
+              "type"
+            ],
+            "properties": {
+              "basis": {
+                "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnswerSection"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sections"
+                ]
+              },
+              "unsearched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           {
             "type": "object",
             "required": [
@@ -9057,6 +9963,34 @@
                 "type": "string",
                 "enum": [
                   "retrieval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "next": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "model_failed"
                 ]
               }
             }
@@ -10711,6 +11645,13 @@
             }
           }
         }
+      },
+      "SectionLabel": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "unchecked"
+        ]
       },
       "SentenceLineage": {
         "type": "object",
