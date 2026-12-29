@@ -103,7 +103,7 @@ fn read(
             let state = match &found {
                 Some(checked) => checked.state,
                 None if sources.written.contains(&key) => ResultSentenceState::NotChecked,
-                None => ResultSentenceState::Edited,
+                None => ResultSentenceState::NotChecked,
             };
             (!key.is_empty()).then(|| ResultSentence {
                 start: map.to_char(start),
