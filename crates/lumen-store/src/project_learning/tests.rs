@@ -2,9 +2,8 @@ use super::*;
 use crate::meta::tests::answer_trace;
 use crate::{
     ClaimDraft, ClaimRecord, ClaimRef, ClaimVerdict, DEFAULT_PROJECT, Exposure, FactKind,
-    FactOrigin, LOCAL_WORKSPACE, MadeBy, MessagePart, MessageRole, MessageStatus, NewArtefact,
-    NewFact, NewMessage, NewOutput, NewProject, NewVersion, OutputKind, Part, PartContent,
-    Sampling,
+    FactOrigin, LOCAL_WORKSPACE, MadeBy, MessageRole, MessageStatus, NewArtefact, NewFact,
+    NewMessage, NewOutput, NewProject, NewVersion, OutputKind, Part, Sampling, Signal,
 };
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use rusqlite::Connection;
@@ -66,13 +65,11 @@ impl Desk {
         let new = NewMessage {
             parent_id: None,
             role: MessageRole::Assistant,
-            parts: vec![Part::from(PartContent::Text {
-                text: "Refunds take a month.".into(),
-            })],
+            parts: vec![Part::text("Refunds take a month.")],
             answer_kind: None,
             connection_id: None,
             model: None,
-            status: MessageStatus::Complete,
+            status: MessageStatus::Done,
         };
         let message = self
             .store

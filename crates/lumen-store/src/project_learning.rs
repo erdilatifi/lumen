@@ -1,7 +1,7 @@
-use lumen_core::{Error, Result, new_id, now_ms};
+use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Row, params};
 
-use crate::Store;
+use crate::{Store, new_id};
 use crate::meta::{collect, db};
 use crate::workspace::{need_open_project, need_project};
 
