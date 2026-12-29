@@ -29,6 +29,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
+| `POST /v1/collections/{id}/erase-removed` | Admin key. Erase the stored text of documents that are no longer in the collection. The reply says what is still kept and where. |
 | `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations and the record of its actions with it and leaves its collections. In an archived project no action starts, and an undo answers `409` until the project is active again. The project `default` is always there. |
 | `GET /v1/projects/{id}/export`, `POST /v1/projects/import` | Move a project to another computer as one JSON file, for a caller who sees everything. The answer of an export lists what is left out. An import makes a new project with local models only and starts one indexing job per set of documents. It keeps a mark until the next start of Lumen, which reads the imported documents once more, also when the job ended well. If a job cannot start, the answer is still a success without it, and the next start indexes the documents. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
@@ -77,6 +78,8 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
+| `GET /v1/backup`, `POST /v1/backup/export`, `POST, DELETE /v1/backup/restore` | The daily backup's state, a backup on request, and preparing or cancelling a restore. Admin key of every group. |
+| `DELETE /v1/backup/old-copies` | Delete the copies of the data that were made before an upgrade or a restore. Admin key of every group. |
 | `/v1/keys` | Create, list and revoke API keys. Needs the owner or an admin key in group `*`. |
 | `/v1/audit` | Latest changes, newest first: `id`, `at` (ms), `actor` (key id or `owner`), `method`, `path`, `status`. `?limit=` (default 100, at most 1000) and `?before=<id>` page back. Needs the owner or an admin key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
