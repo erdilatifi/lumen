@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
+use crate::erase_project::link_answer;
 use crate::evidence::{find_places, link_claims};
 use crate::meta::{Store, collect, db, insert_trace_row, to_json};
 use crate::new_id;
@@ -582,6 +583,24 @@ impl Store {
         trace: &TraceRecord,
         claims: &[ClaimRecord],
     ) -> Result<()> {
+        self.insert_claimed_trace(trace, claims, None)
+    }
+
+    pub fn insert_answer_trace(
+        &self,
+        trace: &TraceRecord,
+        claims: &[ClaimRecord],
+        message: &str,
+    ) -> Result<()> {
+        self.insert_claimed_trace(trace, claims, Some(message))
+    }
+
+    fn insert_claimed_trace(
+        &self,
+        trace: &TraceRecord,
+        claims: &[ClaimRecord],
+        message: Option<&str>,
+    ) -> Result<()> {
         let claims = &self.raised_audit(claims)?;
         let places = find_places(&self.read(), &trace.claims, claims)?;
         let mut conn = self.write();
@@ -589,6 +608,9 @@ impl Store {
         insert_trace_row(&tx, trace)?;
         insert_claim_rows(&tx, claims)?;
         link_claims(&tx, &places)?;
+        if let Some(message) = message {
+            link_answer(&tx, message, &trace.id)?;
+        }
         tx.commit().map_err(db)
     }
 

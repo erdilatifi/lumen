@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/deleted-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_deleted_projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/{id}": {
         parameters: {
             query?: never;
@@ -1052,6 +1068,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["erase_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/erase-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview_erase"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2106,6 +2154,12 @@ export interface components {
         };
         /** @enum {string} */
         DateKind: "dated" | "changed" | "added";
+        DeletedProject: {
+            /** Format: int64 */
+            deleted_at: number;
+            id: string;
+            name: string;
+        };
         Disagreement: {
             first: components["schemas"]["Statement"];
             second: components["schemas"]["Statement"];
@@ -2153,6 +2207,14 @@ export interface components {
             document_id: string;
             /** Format: int32 */
             revision: number;
+        };
+        ErasePreview: components["schemas"]["ProjectHoldings"] & {
+            kept: string[];
+        };
+        EraseProject: {
+            collections?: string[];
+            name: string;
+            seen: string;
         };
         ErasedText: {
             copies: string[];
@@ -2430,6 +2492,12 @@ export interface components {
             physical_cores: number;
             /** Format: int64 */
             total_ram_mb?: number | null;
+        };
+        HeldCollection: {
+            documents: number;
+            id: string;
+            name: string;
+            only_by_deleted_projects: boolean;
         };
         HelpCheck: {
             fix?: string | null;
@@ -2931,6 +2999,22 @@ export interface components {
             model: string;
             provider: string;
             status: components["schemas"]["ConnectionStatus"];
+        };
+        ProjectErased: {
+            finished: boolean;
+            kept: string[];
+            shared_records: string[];
+        };
+        ProjectHoldings: {
+            actions: number;
+            collections: components["schemas"]["HeldCollection"][];
+            conversations: number;
+            facts: number;
+            folders: string[];
+            name: string;
+            outputs: number;
+            seen: string;
+            used_elsewhere: components["schemas"]["HeldCollection"][];
         };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
@@ -5238,6 +5322,35 @@ export interface operations {
             };
         };
     };
+    list_deleted_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description deleted projects whose text is still stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedProject"][];
+                };
+            };
+            /** @description the caller is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_document: {
         parameters: {
             query?: never;
@@ -6652,7 +6765,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the project and its conversations are gone; its collections stay */
+            /** @description the project is no longer listed; its text stays stored until the project is erased; its collections stay */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -6983,6 +7096,108 @@ export interface operations {
                 };
             };
             /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    erase_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseProject"];
+            };
+        };
+        responses: {
+            /** @description the project and its text are erased, or finished is false and the next start goes on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectErased"];
+                };
+            };
+            /** @description the name does not match, or the default project */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the caller is not an admin or did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project changed since the preview; nothing is erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_erase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what erasing the project removes and what keeps the text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasePreview"];
+                };
+            };
+            /** @description the caller is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
             404: {
                 headers: {
                     [name: string]: unknown;

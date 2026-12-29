@@ -235,10 +235,11 @@ pub(crate) fn busy(e: &rusqlite::Error) -> bool {
 }
 
 pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()> {
-    conn.execute(
+    let written = conn.execute(
             "INSERT OR REPLACE INTO traces (id, collection_id, index_id, kind, origin, query, answer, abstained, confidence,
              coverage, top_score, generator, timings, hits, sources, claims, abstain, created_at, status, shown_answer, repairs, completeness_note)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22
+             WHERE NOT EXISTS (SELECT 1 FROM app_settings s, json_each(s.value) j WHERE s.key = ?23 AND j.value = ?2)",
             params![
                 t.id,
                 t.collection_id,
@@ -261,10 +262,14 @@ pub(crate) fn insert_trace_row(conn: &Connection, t: &TraceRecord) -> Result<()>
                 t.status.map(|s| s.as_str()),
                 t.shown_answer,
                 (!t.repairs.is_empty()).then(|| to_json(&t.repairs)),
-                t.completeness_note
+                t.completeness_note,
+                crate::erase_project::ERASED_COLLECTIONS
             ],
         )
         .map_err(db)?;
+    if written == 0 {
+        return Err(Error::NotFound("the collection was erased".into()));
+    }
     Ok(())
 }
 

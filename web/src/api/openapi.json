@@ -1712,6 +1712,39 @@
         }
       }
     },
+    "/v1/deleted-projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "list_deleted_projects",
+        "responses": {
+          "200": {
+            "description": "deleted projects whose text is still stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedProject"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/documents/{id}": {
       "get": {
         "tags": [],
@@ -3509,7 +3542,7 @@
         ],
         "responses": {
           "204": {
-            "description": "the project and its conversations are gone; its collections stay"
+            "description": "the project is no longer listed; its text stays stored until the project is erased; its collections stay"
           },
           "400": {
             "description": "the default project cannot be deleted",
@@ -3923,6 +3956,136 @@
           },
           "404": {
             "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/erase": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "erase_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the project and its text are erased, or finished is false and the next start goes on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectErased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the name does not match, or the default project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project changed since the preview; nothing is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/erase-preview": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "preview_erase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what erasing the project removes and what keeps the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasePreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
             "content": {
               "application/json": {
                 "schema": {
@@ -7756,6 +7919,26 @@
           "added"
         ]
       },
+      "DeletedProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deleted_at"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Disagreement": {
         "type": "object",
         "required": [
@@ -7947,6 +8130,48 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "ErasePreview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectHoldings"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kept"
+            ],
+            "properties": {
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "EraseProject": {
+        "type": "object",
+        "required": [
+          "name",
+          "seen"
+        ],
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "string"
           }
         }
       },
@@ -9021,6 +9246,30 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "HeldCollection": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "documents",
+          "only_by_deleted_projects"
+        ],
+        "properties": {
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "only_by_deleted_projects": {
+            "type": "boolean"
           }
         }
       },
@@ -10863,6 +11112,87 @@
           },
           "status": {
             "$ref": "#/components/schemas/ConnectionStatus"
+          }
+        }
+      },
+      "ProjectErased": {
+        "type": "object",
+        "required": [
+          "finished",
+          "kept",
+          "shared_records"
+        ],
+        "properties": {
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shared_records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProjectHoldings": {
+        "type": "object",
+        "required": [
+          "name",
+          "conversations",
+          "outputs",
+          "facts",
+          "actions",
+          "folders",
+          "collections",
+          "used_elsewhere",
+          "seen"
+        ],
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
+          },
+          "conversations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "facts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seen": {
+            "type": "string"
+          },
+          "used_elsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
           }
         }
       },

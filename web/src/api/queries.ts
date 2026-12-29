@@ -8,6 +8,7 @@ export const keys = {
   health: ["health"] as const,
   collections: ["collections"] as const,
   projects: ["projects"] as const,
+  deletedProjects: ["deleted-projects"] as const,
   project: (id: string) => ["projects", id] as const,
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
   projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
