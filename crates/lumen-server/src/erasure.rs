@@ -99,7 +99,9 @@ impl Engine {
                 }
             }
         }
-        let repositories = self.store.repositories_of_project(project)?;
+        let repositories = self
+            .store
+            .repositories_of_project(&erasure.workspace, project)?;
         files_gone &= !lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?
             .iter()
             .any(|clone| {

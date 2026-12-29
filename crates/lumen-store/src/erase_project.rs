@@ -17,26 +17,36 @@ const LEASE_MS: i64 = 60_000;
 const OF_PROJECT: [(&str, &str); 4] = [
     (
         "conversations",
-        "SELECT id FROM conversations WHERE project_id = ?1",
+        "SELECT id FROM conversations WHERE project_id = ?1 AND workspace_id = ?2",
     ),
-    ("outputs", "SELECT id FROM outputs WHERE project_id = ?1"),
-    ("facts", "SELECT id FROM facts WHERE project_id = ?1"),
-    ("actions", "SELECT id FROM actions WHERE project_id = ?1"),
+    (
+        "outputs",
+        "SELECT id FROM outputs WHERE project_id = ?1 AND workspace_id = ?2",
+    ),
+    (
+        "facts",
+        "SELECT id FROM facts WHERE project_id = ?1 AND workspace_id = ?2",
+    ),
+    (
+        "actions",
+        "SELECT id FROM actions WHERE project_id = ?1 AND workspace_id = ?2",
+    ),
 ];
 
 const TRACES: &str = "SELECT t.id FROM traces t
      WHERE t.collection_id IN (SELECT value FROM json_each(?2))
      OR t.id IN (SELECT l.trace_id FROM message_traces l JOIN messages m ON m.id = l.message_id
-         JOIN conversations c ON c.id = m.conversation_id WHERE c.project_id = ?1)
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE c.project_id = ?1 AND c.workspace_id = ?4)
      OR EXISTS (SELECT 1 FROM json_each(?3) d
          WHERE instr(t.hits, d.value) OR instr(t.sources, d.value) OR instr(t.claims, d.value))";
 
-const FACTS: &str = "SELECT f.id FROM facts f WHERE f.project_id = ?1
+const FACTS: &str = "SELECT f.id FROM facts f WHERE f.workspace_id = ?3 AND (f.project_id = ?1
      OR (EXISTS (SELECT 1 FROM fact_sources l JOIN spans s ON s.id = l.span_id
              WHERE l.fact_id = f.id AND s.document_id IN (SELECT value FROM json_each(?2)))
          AND NOT EXISTS (SELECT 1 FROM fact_sources l LEFT JOIN spans s ON s.id = l.span_id
              WHERE l.fact_id = f.id AND (l.message_id IS NOT NULL
-                 OR s.document_id NOT IN (SELECT value FROM json_each(?2)))))";
+                 OR s.document_id NOT IN (SELECT value FROM json_each(?2))))))";
 
 const OF_COLLECTIONS: [&str; 4] = [
     "DELETE FROM jobs WHERE collection_id IN (SELECT value FROM json_each(?1))",
@@ -165,11 +175,12 @@ impl Store {
         is_erased(&self.read(), collection)
     }
 
-    pub fn repositories_of_project(&self, project: &str) -> Result<Vec<String>> {
+    pub fn repositories_of_project(&self, workspace: &str, project: &str) -> Result<Vec<String>> {
         ids(
             &self.read(),
-            "SELECT location FROM sources WHERE project_id = ?1 AND kind = 'git'",
-            [project],
+            "SELECT location FROM sources WHERE workspace_id = ?1 AND project_id = ?2
+             AND kind = 'git'",
+            [workspace, project],
         )
     }
 
@@ -206,7 +217,12 @@ impl Store {
             let traces = ids(
                 &conn,
                 TRACES,
-                [project, collections.as_str(), to_json(&documents).as_str()],
+                [
+                    project,
+                    collections.as_str(),
+                    to_json(&documents).as_str(),
+                    erasure.workspace.as_str(),
+                ],
             )?;
             (documents, traces)
         };
@@ -241,15 +257,30 @@ impl Store {
         tx.execute_batch("PRAGMA defer_foreign_keys = ON;")
             .map_err(db)?;
         forget_quotes(&tx, &erasure.workspace, documents, &documents_json)?;
-        let facts = to_json(&ids(&tx, FACTS, [project, documents_json.as_str()])?);
+        let workspace = erasure.workspace.as_str();
+        let facts = to_json(&ids(
+            &tx,
+            FACTS,
+            [project, documents_json.as_str(), workspace],
+        )?);
+        tx.execute(
+            "UPDATE facts SET replaced_by = NULL
+             WHERE replaced_by IN (SELECT value FROM json_each(?1)) AND workspace_id = ?2",
+            [facts.as_str(), workspace],
+        )
+        .map_err(db)?;
         for statement in [
-            "UPDATE facts SET replaced_by = NULL WHERE replaced_by IN (SELECT value FROM json_each(?1))",
             "DELETE FROM fact_sources WHERE fact_id IN (SELECT value FROM json_each(?1))",
             "DELETE FROM fact_events WHERE fact_id IN (SELECT value FROM json_each(?1))",
-            "DELETE FROM facts WHERE id IN (SELECT value FROM json_each(?1))",
         ] {
             tx.execute(statement, [&facts]).map_err(db)?;
         }
+        tx.execute(
+            "DELETE FROM facts
+             WHERE id IN (SELECT value FROM json_each(?1)) AND workspace_id = ?2",
+            [facts.as_str(), workspace],
+        )
+        .map_err(db)?;
         rename_in_audit(&tx, &collections)?;
         for statement in OF_SCOPES {
             tx.execute(statement, [to_json(&scopes)]).map_err(db)?;
@@ -258,12 +289,12 @@ impl Store {
             tx.execute(statement, [&collections]).map_err(db)?;
         }
         for statement in [
-            "DELETE FROM actions WHERE project_id = ?1",
-            "DELETE FROM outputs WHERE project_id = ?1",
-            "DELETE FROM conversations WHERE project_id = ?1",
-            "DELETE FROM projects WHERE id = ?1",
+            "DELETE FROM actions WHERE project_id = ?1 AND workspace_id = ?2",
+            "DELETE FROM outputs WHERE project_id = ?1 AND workspace_id = ?2",
+            "DELETE FROM conversations WHERE project_id = ?1 AND workspace_id = ?2",
+            "DELETE FROM projects WHERE id = ?1 AND workspace_id = ?2",
         ] {
-            tx.execute(statement, [project]).map_err(db)?;
+            tx.execute(statement, [project, workspace]).map_err(db)?;
         }
         tx.execute("DELETE FROM embedding_cache", []).map_err(db)?;
         tx.commit().map_err(db)
@@ -339,19 +370,20 @@ fn holdings(conn: &Connection, workspace: &str, project: &str) -> Result<Project
         .ok_or_else(|| Error::NotFound(format!("project '{project}'")))?;
     let mut counts = BTreeMap::new();
     for (kind, query) in OF_PROJECT {
-        counts.insert(kind, ids(conn, query, [project])?.len());
+        counts.insert(kind, ids(conn, query, [project, workspace])?.len());
     }
-    let (collections, used_elsewhere) = linked_collections(conn, project)?;
+    let (collections, used_elsewhere) = linked_collections(conn, workspace, project)?;
     let folders = ids(
         conn,
-        "SELECT location FROM sources WHERE project_id = ?1 ORDER BY location",
-        [project],
+        "SELECT location FROM sources WHERE workspace_id = ?1 AND project_id = ?2
+         ORDER BY location",
+        [workspace, project],
     )?;
     let messages = ids(
         conn,
         "SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id
-         WHERE c.project_id = ?1",
-        [project],
+         WHERE c.project_id = ?1 AND c.workspace_id = ?2",
+        [project, workspace],
     )?
     .len();
     let candidates: BTreeSet<&str> = collections.iter().map(|c| c.id.as_str()).collect();
@@ -363,8 +395,9 @@ fn holdings(conn: &Connection, workspace: &str, project: &str) -> Result<Project
                      JOIN documents d ON d.id = r.document_id
                      WHERE d.collection_id IN (SELECT value FROM json_each(?1)))
                  || '.' || (SELECT count(*) FROM output_versions v
-                     JOIN outputs o ON o.id = v.output_id WHERE o.project_id = ?2)",
-            [to_json(&candidates).as_str(), project],
+                     JOIN outputs o ON o.id = v.output_id
+                     WHERE o.project_id = ?2 AND o.workspace_id = ?3)",
+            [to_json(&candidates).as_str(), project, workspace],
             |r| r.get(0),
         )
         .map_err(db)?;
@@ -392,6 +425,7 @@ fn holdings(conn: &Connection, workspace: &str, project: &str) -> Result<Project
 
 fn linked_collections(
     conn: &Connection,
+    workspace: &str,
     project: &str,
 ) -> Result<(Vec<HeldCollection>, Vec<HeldCollection>)> {
     let mut stmt = conn
@@ -404,11 +438,13 @@ fn linked_collections(
              NOT EXISTS (SELECT 1 FROM project_collections o JOIN projects p ON p.id = o.project_id
                  WHERE o.collection_id = c.id AND o.project_id <> ?1 AND p.deleted_at IS NULL)
              FROM project_collections l JOIN collections c ON c.id = l.collection_id
-             WHERE l.project_id = ?1 ORDER BY c.name",
+             WHERE l.project_id = ?1
+                 AND l.project_id IN (SELECT id FROM projects WHERE workspace_id = ?2)
+             ORDER BY c.name",
         )
         .map_err(db)?;
     let linked: Vec<(HeldCollection, bool)> = collect(
-        stmt.query_map([project], |r| {
+        stmt.query_map([project, workspace], |r| {
             let display: Option<String> = r.get(1)?;
             let shared: bool = r.get(4)?;
             Ok((
@@ -489,7 +525,7 @@ mod tests {
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 42] = [
+    const ERASED: [&str; 43] = [
         "actions",
         "artefacts",
         "champions",
@@ -522,6 +558,7 @@ mod tests {
         "probe_attempts",
         "probes",
         "project_collections",
+        "project_tool_servers",
         "projections",
         "regression_cases",
         "retrieval_exposures",
