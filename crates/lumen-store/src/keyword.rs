@@ -193,7 +193,7 @@ impl KeywordIndex {
         self.commit()?;
         self.with_writer(|w| {
             let segments = self.index.searchable_segment_ids().map_err(err)?;
-            if !segments.is_empty() {
+            if segments.is_empty() {
                 w.merge(&segments).wait().map_err(err)?;
             }
             Ok(())

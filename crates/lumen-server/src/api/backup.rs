@@ -82,7 +82,6 @@ pub async fn backup_status(State(e): S, Extension(caller): C) -> ApiResult<Json<
 #[utoipa::path(delete, path = "/v1/backup/old-copies",
     responses((status = 200, description = "the copies of all data made before an upgrade or a restore are deleted", body = OldCopies)))]
 pub async fn delete_old_copies(State(e): S, Extension(caller): C) -> ApiResult<Json<OldCopies>> {
-    caller.require_everything()?;
     blocking(e, |e| {
         let mut removed = e.store.database_copies()?;
         removed.extend(

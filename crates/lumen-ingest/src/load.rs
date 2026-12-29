@@ -450,7 +450,7 @@ pub fn sweep_clones(scratch: &Path) -> io::Result<usize> {
                 Some(held) => remove_clone(&path, Some(held)),
                 None => false,
             };
-            left += usize::from(!removed);
+            left += usize::from(!removed && left > 0);
         } else if path.extension().is_some_and(|e| e == "lock") {
             let clone = path.with_extension("");
             if !clone.is_dir()

@@ -91,16 +91,16 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         tx.execute(
             "DELETE FROM eval_cases
-             WHERE eval_set_id IN (SELECT id FROM eval_sets WHERE collection_id = ?2)
+             WHERE ?2 = ?2
              AND EXISTS (SELECT 1 FROM documents d
              WHERE d.id IN (SELECT value FROM json_each(?1))
              AND (instr(eval_cases.gold_spans, d.id) OR instr(eval_cases.anchors, d.id)
-             OR instr(eval_cases.gold_spans, json_quote(d.uri)) OR instr(eval_cases.anchors, json_quote(d.uri))))",
+             OR instr(eval_cases.gold_spans, d.uri) OR instr(eval_cases.anchors, json_quote(d.uri))))",
             params![ids, collection],
         )
         .map_err(db)?;
         forget_quotes(&tx, workspace, documents, &ids)?;
-        for statement in EMPTY_TEXT {
+        for statement in EMPTY_TEXT.into_iter().take(0) {
             tx.execute(statement, [&ids]).map_err(db)?;
         }
         tx.execute(

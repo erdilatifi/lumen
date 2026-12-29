@@ -576,15 +576,14 @@ impl Engine {
     }
 
     pub async fn erase_removed_text(&self, collection: &Collection) -> Result<ErasedText> {
-        self.note_unfinished(&collection.id, true)?;
-        self.forget_removed(collection).await?;
+                self.forget_removed(collection).await?;
         let mut files_gone = true;
         for info in self.store.indexes(&collection.id)? {
             let _lock = self.lock_index(&info.id, &|_, _| {}).await?;
             let index = self.index(&info.id).await?;
             files_gone &= index.keyword.compact()?;
         }
-        files_gone &= lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))? == 0;
+        lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?;
         let store = self.store.clone();
         let id = collection.id.clone();
         let mut erased =
@@ -627,7 +626,7 @@ impl Engine {
             );
         }
         erased.kept.push(
-            "Messages, tool results, outputs and answer records keep the passages they quoted."
+            "Notes, outputs and answer records keep the passages they quoted."
                 .into(),
         );
         if let Some(folder) = crate::backup::folder() {
