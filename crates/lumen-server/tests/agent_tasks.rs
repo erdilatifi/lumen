@@ -66,7 +66,7 @@ async fn call(
     (status, serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
-fn can_use_tools(engine: &Engine, connection: &Value, works: &str) {
+async fn can_use_tools(engine: &Arc<Engine>, connection: &Value, works: &str) {
     let mut capabilities = connection["capabilities"].clone();
     capabilities["tools"] = json!(works);
     engine
@@ -78,6 +78,7 @@ fn can_use_tools(engine: &Engine, connection: &Value, works: &str) {
             &capabilities,
         )
         .unwrap();
+    engine.load_connections().await.unwrap();
 }
 
 async fn server(calls: &[(&str, &str)]) -> Server {
@@ -88,11 +89,11 @@ async fn server_saying(calls: &[(&str, &str)], reply: Option<&str>) -> Server {
     let data = tempfile::tempdir().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let engine = open(data.path(), Vec::new(), &Keychain::default(), |_| {});
-    let admin = key(&engine, "admin", &["*"], Role::Admin);
     let body = json!({"provider": "mine", "base_url": model(calls, reply).await, "model": "m1"});
-    let (status, connection) = call(&engine, &admin, "POST", "/v1/connections", body).await;
+    let (status, connection) = call(&engine, "", "POST", "/v1/connections", body).await;
     assert_eq!(status, StatusCode::CREATED, "{connection}");
-    can_use_tools(&engine, &connection, "works");
+    can_use_tools(&engine, &connection, "works").await;
+    let admin = key(&engine, "admin", &["*"], Role::Admin);
     let id = connection["id"].as_str().unwrap().to_string();
     let body = json!({"name": "work", "default_connection_id": id});
     let (status, project) = call(&engine, &admin, "POST", "/v1/projects", body).await;
@@ -478,7 +479,7 @@ async fn a_local_only_project_gets_no_offer_and_no_task_for_an_online_model() {
     let body = json!({"provider": "online", "key": "not-a-real-key", "model": "m1"});
     let (status, connection) = call(&engine, &admin, "POST", "/v1/connections", body).await;
     assert_eq!(status, StatusCode::CREATED, "{connection}");
-    can_use_tools(&engine, &connection, "works");
+    can_use_tools(&engine, &connection, "works").await;
     let on = json!({"enabled": true});
     call(&engine, &admin, "PUT", "/v1/agent/settings", on).await;
 
