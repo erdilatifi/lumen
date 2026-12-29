@@ -24,6 +24,7 @@ import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
 import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
+import { plainError } from "@/text/errors";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
@@ -157,7 +158,7 @@ function Feedback({ traceId }: { traceId: string }) {
       <Button size="sm" variant="ghost" onClick={() => send.mutate("helpful")} aria-label="Helpful"><ThumbsUp /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong")} aria-label="Wrong"><ThumbsDown /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong_source")} aria-label="Wrong source"><FileX /></Button>
-      {send.error && <span className="text-xs text-unsupported">{send.error.message}</span>}
+      {send.error && <span className="text-xs text-unsupported">{plainError(send.error)}</span>}
     </div>
   );
 }
