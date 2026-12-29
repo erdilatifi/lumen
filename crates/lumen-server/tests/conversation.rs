@@ -1459,10 +1459,10 @@ async fn memory_is_used_only_when_asked_for_and_the_answer_says_how_much() {
     assert_eq!(used(&with), Some(1), "{with:?}");
     let prompt = rig.last_prompt();
     assert!(
-        prompt.contains("<memory>\\n- the oven runs hot"),
+        prompt.contains("<memory>\\nfact: the oven runs hot"),
         "{prompt}"
     );
-    assert!(!prompt.contains("- Vera feeds"), "{prompt}");
+    assert!(!prompt.contains("fact: Vera feeds"), "{prompt}");
     let answer = rig.messages().pop().unwrap();
     assert!(
         answer
