@@ -11,8 +11,7 @@ use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
-    TraceRecord, VectorIndex,
+    FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
@@ -319,22 +318,6 @@ impl Engine {
             entries.push(model_entry(role, id, sha256.as_deref()));
         }
         entries.join(";")
-    }
-
-    pub fn write_trace(
-        self: &Arc<Self>,
-        trace: TraceRecord,
-        claims: Vec<ClaimRecord>,
-        exposures: Vec<lumen_store::Exposure>,
-    ) -> tokio::task::JoinHandle<()> {
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
-                tracing::warn!(error = %e, "failed to write trace");
-            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
-                tracing::warn!(error = %e, "failed to write retrieval features");
-            }
-        })
     }
 
     pub async fn strict_verifier(

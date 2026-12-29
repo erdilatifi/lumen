@@ -405,6 +405,22 @@ fn linked_collections(
     Ok((plain(own), plain(elsewhere)))
 }
 
+pub(crate) fn link_answer(conn: &Connection, message: &str, trace: &str) -> Result<()> {
+    let linked = conn
+        .execute(
+            "INSERT OR IGNORE INTO message_traces (message_id, trace_id)
+             SELECT m.id, ?2 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+             WHERE m.id = ?1 AND c.project_id NOT IN
+                 (SELECT e.key FROM app_settings s, json_each(s.value) e WHERE s.key = ?3)",
+            [message, trace, UNFINISHED],
+        )
+        .map_err(db)?;
+    if linked == 0 {
+        return Err(Error::NotFound("the conversation was erased".into()));
+    }
+    Ok(())
+}
+
 fn unfinished(conn: &Connection) -> Result<BTreeMap<String, Erasure>> {
     let stored: Option<String> = conn
         .query_row(
@@ -854,6 +870,39 @@ mod tests {
         assert!(store.insert_trace(&late).is_err());
         store.close().unwrap();
         assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_answer_that_ends_after_the_erase_began_leaves_no_trace_in_a_kept_collection() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let message: String = store
+            .read()
+            .query_row("SELECT id FROM messages", [], |r| r.get(0))
+            .unwrap();
+        let mut late = store.trace("trace-gone").unwrap().unwrap();
+        late.id = "in-time".into();
+        store.insert_answer_trace(&late, &[], &message).unwrap();
+        assert_eq!(
+            store.message_traces(LOCAL_WORKSPACE, &message).unwrap(),
+            vec!["trace-gone".to_owned(), "in-time".to_owned()]
+        );
+
+        mark(&store, &gone, &[]);
+        late.id = "too-late".into();
+
+        assert!(store.insert_answer_trace(&late, &[], &message).is_err());
+        assert!(store.trace("too-late").unwrap().is_none());
+        run(&store, &gone.project);
+        assert!(store.insert_answer_trace(&late, &[], &message).is_err());
+        assert!(store.trace("too-late").unwrap().is_none());
+        assert!(
+            store
+                .trace("in-time")
+                .unwrap()
+                .is_none_or(|t| t.query != MARKER)
+        );
     }
 
     fn run_twice_is_safe(store: &Store, made: &Made) {
