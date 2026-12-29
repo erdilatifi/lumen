@@ -249,19 +249,22 @@ impl ProviderConfig {
     }
 
     pub(crate) fn fitted(&self, mut body: Value) -> Value {
-        let (Some(effort), Some(fields)) = (&self.openai_effort, body.as_object_mut()) else {
+        let Some(fields) = body.as_object_mut().filter(|_| self.is_at_openai()) else {
             return body;
         };
-        if !self.is_at_openai() {
-            return body;
+        let effort = fields
+            .get("model")
+            .and_then(Value::as_str)
+            .and_then(|model| self.openai_effort.get(model));
+        if effort.is_none_or(|effort| effort != "none") {
+            fields.remove("temperature");
+        }
+        if let Some(effort) = effort {
+            fields.insert("reasoning_effort".into(), json!(effort));
         }
         if let Some(limit) = fields.remove("max_tokens") {
             fields.insert("max_completion_tokens".into(), limit);
         }
-        if effort != "none" {
-            fields.remove("temperature");
-        }
-        fields.insert("reasoning_effort".into(), json!(effort));
         fields.insert("store".into(), json!(false));
         body
     }
@@ -279,7 +282,7 @@ mod tests {
     fn openai_fields_go_only_to_openai_at_its_own_address() {
         let at = |url: &str| {
             let config = ProviderConfig {
-                openai_effort: Some("none".into()),
+                openai_effort: [("m".into(), "none".into())].into(),
                 ..ProviderConfig::openai("openai".into(), url.into(), "m".into())
             };
             config.fitted(json!({"max_tokens": 1}))

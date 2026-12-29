@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -47,7 +48,7 @@ pub struct ProviderConfig {
     #[serde(default)]
     pub named_only: bool,
     #[serde(default)]
-    pub openai_effort: Option<String>,
+    pub openai_effort: BTreeMap<String, String>,
     #[serde(default)]
     pub openai_address: Option<String>,
 }
@@ -65,7 +66,7 @@ impl ProviderConfig {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
-            openai_effort: None,
+            openai_effort: BTreeMap::new(),
             openai_address: None,
         }
     }
@@ -929,7 +930,7 @@ pub(super) mod tests {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
-            openai_effort: None,
+            openai_effort: BTreeMap::new(),
             openai_address: None,
         }
     }

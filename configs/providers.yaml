@@ -33,4 +33,6 @@ providers:
     base_url: https://api.openai.com/v1
     model: gpt-6-luna
     api_key_env: OPENAI_API_KEY
-    openai_effort: none
+    named_only: true
+    openai_effort:
+      gpt-6-luna: none

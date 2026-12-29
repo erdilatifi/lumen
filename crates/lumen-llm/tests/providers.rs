@@ -69,7 +69,7 @@ fn shipped(name: &str) -> ProviderConfig {
 fn pointed(name: &str, url: String) -> ProviderConfig {
     ProviderConfig {
         base_url: url.clone(),
-        openai_address: Some(url),
+        openai_address: (name == "openai").then_some(url),
         api_key_env: Some(KEY_VARIABLE.into()),
         ..shipped(name)
     }
@@ -188,11 +188,62 @@ async fn anthropic_is_asked_in_its_own_form() {
     assert_eq!(sent.body["max_tokens"], 64);
 }
 
+fn without_an_effort(model: &str) -> Value {
+    json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "q"}],
+        "max_completion_tokens": 64,
+        "store": false,
+        "stream": true,
+    })
+}
+
+#[tokio::test]
+async fn a_model_named_in_the_request_does_not_get_the_effort_of_another_model() {
+    let (url, seen) = answering(OPENAI_STYLE).await;
+    let named = ChatRequest {
+        model: Some("gpt-6.2-sol".into()),
+        ..request()
+    };
+    LlmClient::new(vec![pointed("openai", url)])
+        .unwrap()
+        .complete("openai", LlmPolicy::RemoteAllowed, named)
+        .await
+        .unwrap();
+    assert_eq!(seen.await.unwrap().body, without_an_effort("gpt-6.2-sol"));
+}
+
+#[tokio::test]
+async fn a_connection_to_another_model_does_not_get_the_effort_of_the_shipped_one() {
+    let (url, seen) = answering(OPENAI_STYLE).await;
+    let config = ProviderConfig {
+        model: "gpt-6.2-sol".into(),
+        ..pointed("openai", url)
+    };
+    LlmClient::new(vec![config])
+        .unwrap()
+        .complete("openai", LlmPolicy::RemoteAllowed, request())
+        .await
+        .unwrap();
+    assert_eq!(seen.await.unwrap().body, without_an_effort("gpt-6.2-sol"));
+}
+
+#[tokio::test]
+async fn a_key_alone_never_sends_a_default_request_to_openai() {
+    let (url, mut seen) = answering(OPENAI_STYLE).await;
+    let client = LlmClient::new(vec![pointed("openai", url)]).unwrap();
+    client
+        .complete("default", LlmPolicy::RemoteAllowed, request())
+        .await
+        .unwrap_err();
+    assert!(seen.try_recv().is_err());
+}
+
 #[tokio::test]
 async fn a_reasoning_effort_other_than_none_leaves_the_temperature_out() {
     let (url, seen) = answering(OPENAI_STYLE).await;
     let config = ProviderConfig {
-        openai_effort: Some("low".into()),
+        openai_effort: [("gpt-6-luna".into(), "low".into())].into(),
         ..pointed("openai", url)
     };
     LlmClient::new(vec![config])
