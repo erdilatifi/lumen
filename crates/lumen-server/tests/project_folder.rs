@@ -90,6 +90,12 @@ struct Setup {
 }
 
 fn setup() -> Setup {
+    let mut s = open_server();
+    s.admin = key(&s.engine, "admin", &["*"], Role::Admin);
+    s
+}
+
+fn open_server() -> Setup {
     let data = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     let engine = engine(data.path());
@@ -102,13 +108,12 @@ fn setup() -> Setup {
         .create_project(LOCAL_WORKSPACE, &new, "owner")
         .unwrap()
         .id;
-    let admin = key(&engine, "admin", &["*"], Role::Admin);
     Setup {
         engine,
         data,
         work,
         project,
-        admin,
+        admin: String::new(),
     }
 }
 
@@ -167,11 +172,15 @@ async fn a_lower_role_or_a_group_admin_cannot_touch_the_folder() {
 
 #[tokio::test]
 async fn a_caller_without_proof_changes_no_folder() {
-    let s = setup();
+    let s = open_server();
     let (status, _) = s.call("", "PUT", Some(s.folder())).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(s.stored(), None);
-    s.call(&s.admin, "PUT", Some(s.folder())).await;
+    let path = s.work.path().to_string_lossy();
+    s.engine
+        .store
+        .set_project_folder(LOCAL_WORKSPACE, &s.project, &path, "owner")
+        .unwrap();
     let (status, _) = s.call("", "DELETE", None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(s.stored().is_some());
