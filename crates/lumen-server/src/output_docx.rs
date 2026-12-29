@@ -69,7 +69,11 @@ fn indented(line: &str) -> Option<String> {
     let numbered =
         digits > 0 && (text[digits..].starts_with(". ") || text[digits..].starts_with(") "));
     let said = item(text).or_else(|| numbered.then(|| text.to_owned()))?;
-    let spaces = line.chars().take_while(|c| c.is_whitespace()).count();
+    let spaces: usize = line
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .map(|c| if c == '\t' { 2 } else { 1 })
+        .sum();
     let depth = (spaces / 2).min(4);
     Some(match depth {
         0 => paragraph(&said, None),
@@ -230,6 +234,7 @@ mod tests {
             assert!(made.contains(number), "{made}");
         }
         assert_eq!(made.matches("<w:ind w:left=\"360\"/>").count(), 1, "{made}");
+        assert!(body("- a\n\t- b").contains("<w:ind w:left=\"360\"/>"));
     }
 
     #[test]
