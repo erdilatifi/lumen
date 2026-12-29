@@ -50,6 +50,7 @@ pub use evidence::{
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
     WaitingClaim, WaitingDocument,
 };
+pub use fact::SHORTEST_WORDING_WIPED_EVERYWHERE;
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
     FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,

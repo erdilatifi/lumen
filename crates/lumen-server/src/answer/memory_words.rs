@@ -2,7 +2,7 @@ use lumen_core::events::{AnswerStatus, QueryEvent, StageTimings};
 use lumen_core::{Error, Result};
 use lumen_store::{
     Fact, FactFilter, FactSource, FactStatus, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus,
-    NewFact, Part,
+    NewFact, Part, SHORTEST_WORDING_WIPED_EVERYWHERE,
 };
 use tokio::sync::mpsc;
 
@@ -14,6 +14,12 @@ use crate::redaction::lines_with_a_secret;
 
 const SHORTEST_PART_OF_A_FACT: usize = 8;
 const FORGET_WITHOUT_THE_WORDS: &str = "Forget that.";
+const NOTHING_MATCHED: &str = "Nothing in memory matched, so nothing was forgotten. \
+     The Memory screen lists what is remembered.";
+const NOTHING_FROM_THIS_CHAT: &str = "Nothing in memory came from this chat, so nothing was forgotten. \
+     The Memory screen lists what is remembered.";
+const UNCHANGED: &str = "Documents, saved results, answers asked outside a chat and backups made before now \
+     are not changed.";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Command<'a> {
@@ -131,9 +137,7 @@ impl Engine {
                 (exchange, text)
             }
             Command::Forget(named) => {
-                let Some((question, text)) = self.forget(scope, query, named)? else {
-                    return Ok(None);
-                };
+                let (question, text) = self.forget(scope, query, named)?;
                 (open(question)?, text)
             }
         };
@@ -199,7 +203,7 @@ impl Engine {
         scope: &AnswerScope,
         query: &'a str,
         named: Option<&str>,
-    ) -> Result<Option<(&'a str, String)>> {
+    ) -> Result<(&'a str, String)> {
         let facts = self.own_facts(scope)?;
         let found: Vec<&Fact> = match named {
             Some(named) => {
@@ -208,14 +212,10 @@ impl Engine {
                     .iter()
                     .filter(|fact| words(&fact.statement) == named)
                     .collect();
-                if exact.is_empty() && named.chars().count() >= SHORTEST_PART_OF_A_FACT {
-                    facts
-                        .iter()
-                        .filter(|fact| words(&fact.statement).contains(&named))
-                        .collect()
-                } else {
-                    exact
+                if exact.is_empty() {
+                    return Ok((query, longer_facts(&facts, &named)));
                 }
+                exact
             }
             None => self
                 .last_from_this_chat(scope, &facts)?
@@ -223,23 +223,12 @@ impl Engine {
                 .collect(),
         };
         match found.as_slice() {
-            [] => Ok(None),
+            [] => Ok((query, NOTHING_FROM_THIS_CHAT.into())),
             [fact] => {
                 self.store.forget_fact(LOCAL_WORKSPACE, &fact.id)?;
-                Ok(Some((
-                    FORGET_WITHOUT_THE_WORDS,
-                    "Forgotten: it is removed from memory and its words are taken out of your chats. \
-                     Documents, saved results and backups made before now are not changed."
-                        .into(),
-                )))
+                Ok((FORGET_WITHOUT_THE_WORDS, forgotten(fact)))
             }
-            many => Ok(Some((
-                query,
-                format!(
-                    "{} facts in memory match, so nothing was forgotten. Choose one on the Memory screen.",
-                    many.len()
-                ),
-            ))),
+            many => Ok((query, several(many.len()))),
         }
     }
 
@@ -268,6 +257,42 @@ impl Engine {
         }
         Ok(newest)
     }
+}
+
+fn longer_facts(facts: &[Fact], named: &str) -> String {
+    if named.chars().count() < SHORTEST_PART_OF_A_FACT {
+        return NOTHING_MATCHED.into();
+    }
+    let longer: Vec<&Fact> = facts
+        .iter()
+        .filter(|fact| words(&fact.statement).contains(named))
+        .collect();
+    match longer.as_slice() {
+        [] => NOTHING_MATCHED.into(),
+        [fact] => format!(
+            "Nothing was forgotten. Memory holds \"{}\", which says more than that. \
+             To forget all of it, say it in full or remove it on the Memory screen.",
+            fact.statement
+        ),
+        many => several(many.len()),
+    }
+}
+
+fn several(count: usize) -> String {
+    format!(
+        "{count} facts in memory match, so nothing was forgotten. Choose one on the Memory screen."
+    )
+}
+
+fn forgotten(fact: &Fact) -> String {
+    let reached = if fact.statement.chars().count() < SHORTEST_WORDING_WIPED_EVERYWHERE {
+        "and from the message it came from. It is so short that its words stay elsewhere in your chats"
+    } else if fact.project_id.is_some() {
+        "and its words are taken out of the chats you started in this project"
+    } else {
+        "and its words are taken out of the chats you started"
+    };
+    format!("Forgotten: it is removed from memory {reached}. {UNCHANGED}")
 }
 
 fn said_last(earlier: &[Message]) -> Option<(String, String)> {

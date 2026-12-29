@@ -280,6 +280,19 @@ describe("Memory", { timeout: 20_000 }, () => {
     expect(screen.getByRole("status")).toHaveTextContent("Forgotten. 1 in memory");
   });
 
+  it("says where the words stay before it forgets", async () => {
+    stored = [fact("Likes tea"), fact("Tea")];
+    await open();
+    fireEvent.click(button("Forget: Likes tea"));
+    const long = await screen.findByRole("alertdialog");
+    expect(long).toHaveTextContent("taken out of the chats of whoever saved it");
+    expect(long).toHaveTextContent("answers asked outside a chat and backups made before now still hold them");
+    fireEvent.click(within(long).getByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    fireEvent.click(button("Forget: Tea"));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("only taken out of the message it came from");
+  });
+
   it("says when the last copy goes later", async () => {
     stored = [fact("Likes tea")];
     cleaned = false;

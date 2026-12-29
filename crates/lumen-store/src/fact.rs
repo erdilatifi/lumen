@@ -848,5 +848,7 @@ mod wipe;
 
 use wipe::Wording;
 
+pub use wipe::SHORTEST_WORDING_WIPED_EVERYWHERE;
+
 #[cfg(test)]
 mod tests;

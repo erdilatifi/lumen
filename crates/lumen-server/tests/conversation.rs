@@ -1399,13 +1399,32 @@ async fn remember_this_takes_the_message_before_and_forget_this_takes_it_back() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_secret_is_not_remembered_and_an_unknown_thing_to_forget_is_answered() {
+async fn a_secret_is_not_remembered_and_an_unknown_thing_to_forget_is_said_to_be_unknown() {
     let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
     let events = rig.ask("Remember that my password: hunter2", None).await;
     assert!(said(&events).starts_with("Not remembered"), "{events:?}");
     assert!(facts(&rig.engine).is_empty());
-    let events = rig
-        .ask("Forget that customers can return cakes", None)
-        .await;
-    assert!(searched(&events), "{events:?}");
+    for message in ["Forget that customers can return cakes", "forget this"] {
+        let events = rig.ask(message, None).await;
+        assert!(said(&events).contains("Nothing in memory"), "{events:?}");
+        assert!(!searched(&events), "{events:?}");
+    }
+    assert!(rig.prompts.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_part_of_a_fact_forgets_nothing_and_a_short_fact_says_what_stays() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    rig.ask("Remember that I like tea with milk", None).await;
+    let events = rig.ask("Forget that I like tea", None).await;
+    assert!(said(&events).contains("I like tea with milk"), "{events:?}");
+    assert!(
+        said(&events).starts_with("Nothing was forgotten"),
+        "{events:?}"
+    );
+    assert_eq!(facts(&rig.engine), ["I like tea with milk"]);
+    rig.ask("Remember that use vim", None).await;
+    let events = rig.ask("Forget that use vim", None).await;
+    assert!(said(&events).contains("stay elsewhere"), "{events:?}");
+    assert_eq!(facts(&rig.engine), ["I like tea with milk"]);
 }
