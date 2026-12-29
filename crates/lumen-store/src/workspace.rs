@@ -384,7 +384,7 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
         check_connection(&tx, workspace, new.default_connection_id.as_deref())?;
-        let id = insert_project(&tx, workspace, &name, new, created_by)?;
+        let id = insert_project(&tx, workspace, name, new, created_by)?;
         let created = need_project(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(created)
@@ -506,7 +506,7 @@ impl Store {
             &tx,
             workspace,
             project,
-            &display_name,
+            display_name,
             new.llm_policy,
             &groups,
         )?;

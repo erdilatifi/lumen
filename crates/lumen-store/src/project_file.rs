@@ -296,7 +296,7 @@ impl Store {
         let name = checked_name(&new.name)?;
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
         check_length("instructions", &file.instructions, MAX_INSTRUCTIONS_CHARS)?;
-        let project = insert_project(&tx, workspace, &name, &new, by)?;
+        let project = insert_project(&tx, workspace, name, &new, by)?;
         let documents = fill_project(&tx, workspace, &project, file, by)?;
         tx.commit().map_err(db)?;
         Ok(ImportedProject {
@@ -319,7 +319,7 @@ fn fill_project(
             conn,
             workspace,
             project,
-            &checked_name(&collection.name)?,
+            checked_name(&collection.name)?,
             LlmPolicy::LocalOnly,
             &normalize_groups(&collection.read_groups)?,
         )?;
@@ -348,7 +348,7 @@ fn fill_project(
             title: output.title.clone(),
             first: versions.next().unwrap_or_default(),
         };
-        let id = insert_output(conn, workspace, &new, &checked_name(&new.title)?, by)?;
+        let id = insert_output(conn, workspace, &new, checked_name(&new.title)?, by)?;
         for version in versions {
             append(conn, workspace, &id, &version, by)?;
         }

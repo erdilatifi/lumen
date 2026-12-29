@@ -256,7 +256,7 @@ impl Store {
                 message,
             )?;
         }
-        let id = insert_output(&tx, workspace, new, &title, created_by)?;
+        let id = insert_output(&tx, workspace, new, title, created_by)?;
         let made = need_output(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(made)
