@@ -274,6 +274,17 @@ async fn sentences(engine: &Arc<Engine>, id: &str) -> Vec<Value> {
 }
 
 fn stored(engine: &Engine, collection: &str, id: &str, uri: &str, quotes: &[&str]) -> Vec<String> {
+    saved(engine, collection, id, uri, quotes, None)
+}
+
+fn saved(
+    engine: &Engine,
+    collection: &str,
+    id: &str,
+    uri: &str,
+    quotes: &[&str],
+    message: Option<&str>,
+) -> Vec<String> {
     let documents = engine.store.documents(collection).unwrap();
     let document = documents.iter().find(|d| d.uri == uri).unwrap();
     let text = engine.store.document_text(&document.id).unwrap().unwrap();
@@ -306,10 +317,11 @@ fn stored(engine: &Engine, collection: &str, id: &str, uri: &str, quotes: &[&str
         &Default::default(),
         &Default::default(),
     );
-    engine
-        .store
-        .insert_trace_with_claims(&trace, &records)
-        .unwrap();
+    match message {
+        Some(message) => engine.store.insert_answer_trace(&trace, &records, message),
+        None => engine.store.insert_trace_with_claims(&trace, &records),
+    }
+    .unwrap();
     records.into_iter().map(|c| c.id).collect()
 }
 
@@ -422,7 +434,6 @@ async fn the_lineage_says_whether_an_answer_belongs_to_a_chat() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, docs) = engine(dir.path()).await;
     let store = &engine.store;
-    stored(&engine, &docs.id, "said", "prices.md", &[SEATS]);
     stored(&engine, &docs.id, "asked", "prices.md", &[SEATS]);
     let chat = store
         .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Prices", "owner")
@@ -434,9 +445,14 @@ async fn the_lineage_says_whether_an_answer_belongs_to_a_chat() {
     let message = store
         .add_message(LOCAL_WORKSPACE, &chat.id, &new, "owner")
         .unwrap();
-    store
-        .link_trace(LOCAL_WORKSPACE, &message.id, "said")
-        .unwrap();
+    saved(
+        &engine,
+        &docs.id,
+        "said",
+        "prices.md",
+        &[SEATS],
+        Some(&message.id),
+    );
     assert_eq!(lineage(&engine, None, "said").await.1["in_chat"], true);
     assert_eq!(lineage(&engine, None, "asked").await.1["in_chat"], false);
 }

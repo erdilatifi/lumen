@@ -268,6 +268,60 @@ async fn an_erase_stopped_after_any_step_is_finished_at_the_next_start() {
 }
 
 #[tokio::test]
+async fn another_projects_running_clone_does_not_hold_up_the_erase() {
+    let kept = kept().await;
+    let scratch = kept.data.path().join("scratch");
+    std::fs::create_dir_all(scratch.join("git-other-1")).unwrap();
+    let running = std::fs::File::create(scratch.join("git-other-1.lock")).unwrap();
+    running.try_lock().unwrap();
+    let held = kept
+        .engine
+        .store
+        .project_holdings(LOCAL_WORKSPACE, &kept.project)
+        .unwrap();
+    kept.engine
+        .store
+        .begin_project_erasure(LOCAL_WORKSPACE, &kept.project, &held.name, &[], &held.seen)
+        .unwrap();
+
+    let erased = kept.engine.finish_erasing(&kept.project).await.unwrap();
+
+    assert!(erased.finished, "{:?}", erased.kept);
+}
+
+#[tokio::test]
+async fn an_erase_goes_on_when_the_caller_stops_waiting() {
+    let kept = kept().await;
+    let store = &kept.engine.store;
+    let held = store
+        .project_holdings(LOCAL_WORKSPACE, &kept.project)
+        .unwrap();
+    store
+        .begin_project_erasure(
+            LOCAL_WORKSPACE,
+            &kept.project,
+            &held.name,
+            std::slice::from_ref(&kept.collection.id),
+            &held.seen,
+        )
+        .unwrap();
+
+    let mut request = Box::pin(kept.engine.finish_erasing(&kept.project));
+    tokio::select! {
+        biased;
+        _ = &mut request => {}
+        () = std::future::ready(()) => {}
+    }
+    drop(request);
+
+    until("the erase was not finished", || {
+        store.unfinished_project_erasures().unwrap().is_empty()
+    })
+    .await;
+    kept.assert_gone();
+}
+
+#[tokio::test]
 async fn only_one_of_two_on_a_data_folder_erases() {
     let kept = kept().await;
     let store = &kept.engine.store;

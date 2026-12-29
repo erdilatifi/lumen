@@ -12,4 +12,4 @@ pub mod symbols;
 mod untrusted;
 
 pub use chunk::build_chunker;
-pub use load::{IngestSource, Loaded, load, supported, sweep_clones, uploaded};
+pub use load::{IngestSource, Loaded, is_clone_of, load, supported, sweep_clones, uploaded};

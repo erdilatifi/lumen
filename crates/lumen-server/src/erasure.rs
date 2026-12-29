@@ -44,6 +44,13 @@ impl Engine {
     }
 
     pub async fn finish_erasing(self: &Arc<Self>, project: &str) -> Result<ProjectErased> {
+        let (engine, project) = (self.clone(), project.to_owned());
+        tokio::spawn(async move { engine.erase_alone(&project).await })
+            .await
+            .map_err(|_| Error::Storage("erasing stopped before it was done".into()))?
+    }
+
+    async fn erase_alone(self: &Arc<Self>, project: &str) -> Result<ProjectErased> {
         let _one_at_a_time = self.erasing.lock().await;
         if !self.store.claim_project_erasure(project)? {
             return Err(Error::Conflict(
@@ -92,7 +99,14 @@ impl Engine {
                 }
             }
         }
-        files_gone &= lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))? == 0;
+        let repositories = self.store.repositories_of_project(project)?;
+        files_gone &= !lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?
+            .iter()
+            .any(|clone| {
+                repositories
+                    .iter()
+                    .any(|url| lumen_ingest::is_clone_of(clone, url))
+            });
         if !files_gone {
             return Ok((false, Vec::new()));
         }

@@ -536,8 +536,7 @@ async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() 
         collection_id: Some(collection.clone()),
         ..trace("t1")
     };
-    store.insert_trace(&trace).unwrap();
-    store.link_trace(LOCAL_WORKSPACE, &quoted, "t1").unwrap();
+    store.insert_answer_trace(&trace, &[], &quoted).unwrap();
     let refused = reads(remote.clone()).await.unwrap_err();
     assert!(!refused.contains("Each value"), "{refused}");
     assert!(reads(library.scope.clone()).await.is_ok());

@@ -162,14 +162,15 @@ impl Store {
     }
 
     pub fn collection_is_erased(&self, collection: &str) -> Result<bool> {
-        self.read()
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM app_settings s, json_each(s.value) j
-                 WHERE s.key = ?1 AND j.value = ?2)",
-                [ERASED_COLLECTIONS, collection],
-                |r| r.get(0),
-            )
-            .map_err(db)
+        is_erased(&self.read(), collection)
+    }
+
+    pub fn repositories_of_project(&self, project: &str) -> Result<Vec<String>> {
+        ids(
+            &self.read(),
+            "SELECT location FROM sources WHERE project_id = ?1 AND kind = 'git'",
+            [project],
+        )
     }
 
     pub fn claim_project_erasure(&self, project: &str) -> Result<bool> {
@@ -287,6 +288,16 @@ fn lease(project: &str) -> String {
     format!("erase-project:{project}")
 }
 
+pub(crate) fn is_erased(conn: &Connection, collection: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM app_settings s, json_each(s.value) j
+         WHERE s.key = ?1 AND j.value = ?2)",
+        [ERASED_COLLECTIONS, collection],
+        |r| r.get(0),
+    )
+    .map_err(db)
+}
+
 fn add_erased(conn: &Connection, collections: &[String]) -> Result<()> {
     conn.execute(
         "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
@@ -300,9 +311,11 @@ fn add_erased(conn: &Connection, collections: &[String]) -> Result<()> {
 
 fn rename_in_audit(conn: &Connection, collections: &str) -> Result<()> {
     conn.execute(
-        "UPDATE audit_events SET path = replace(path, '/' || c.name, '/' || c.id)
+        "UPDATE audit_events SET path = substr(
+             replace(path || '/', '/collections/' || c.name || '/', '/collections/' || c.id || '/'),
+             1, length(replace(path || '/', '/collections/' || c.name || '/', '/collections/' || c.id || '/')) - 1)
          FROM collections c WHERE c.id IN (SELECT value FROM json_each(?1))
-         AND instr(audit_events.path, '/' || c.name)",
+         AND instr(audit_events.path || '/', '/collections/' || c.name || '/')",
         [collections],
     )
     .map_err(db)?;
@@ -342,8 +355,21 @@ fn holdings(conn: &Connection, workspace: &str, project: &str) -> Result<Project
     )?
     .len();
     let candidates: BTreeSet<&str> = collections.iter().map(|c| c.id.as_str()).collect();
+    let contents: String = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM documents WHERE removed_at IS NULL
+                     AND collection_id IN (SELECT value FROM json_each(?1)))
+                 || '.' || (SELECT count(*) FROM document_revisions r
+                     JOIN documents d ON d.id = r.document_id
+                     WHERE d.collection_id IN (SELECT value FROM json_each(?1)))
+                 || '.' || (SELECT count(*) FROM output_versions v
+                     JOIN outputs o ON o.id = v.output_id WHERE o.project_id = ?2)",
+            [to_json(&candidates).as_str(), project],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
     let seen = format!(
-        "{updated_at}:{messages}:{}:{}:{}:{}:{}:{}",
+        "{updated_at}:{messages}:{contents}:{}:{}:{}:{}:{}:{}",
         counts["conversations"],
         counts["outputs"],
         counts["facts"],
@@ -606,8 +632,12 @@ mod tests {
         let message = store
             .add_message(LOCAL_WORKSPACE, &conversation.id, &said(word), "owner")
             .unwrap();
+        let answered = TraceRecord {
+            id: format!("answer-{name}"),
+            ..trace
+        };
         store
-            .link_trace(LOCAL_WORKSPACE, &message.id, &trace.id)
+            .insert_answer_trace(&answered, &[], &message.id)
             .unwrap();
         store
             .create_output(
@@ -698,8 +728,10 @@ mod tests {
         let message = store
             .add_message(LOCAL_WORKSPACE, &conversation, &quoted, "owner")
             .unwrap();
+        let mut borrowed = store.trace("trace-gone").unwrap().unwrap();
+        borrowed.id = "borrowed".into();
         store
-            .link_trace(LOCAL_WORKSPACE, &message.id, "trace-gone")
+            .insert_answer_trace(&borrowed, &[], &message.id)
             .unwrap();
         conversation
     }
@@ -734,7 +766,7 @@ mod tests {
 
         let shown = store.messages(LOCAL_WORKSPACE, &elsewhere).unwrap();
         assert_eq!(shown.len(), 2);
-        assert!(store.trace("trace-gone").unwrap().is_none());
+        assert!(store.trace("borrowed").unwrap().is_none());
         assert!(store.trace("trace-stays").unwrap().is_some());
         let left = store
             .project_holdings(LOCAL_WORKSPACE, &stays.project)
@@ -881,12 +913,13 @@ mod tests {
             .read()
             .query_row("SELECT id FROM messages", [], |r| r.get(0))
             .unwrap();
+        let before = store.message_traces(LOCAL_WORKSPACE, &message).unwrap();
         let mut late = store.trace("trace-gone").unwrap().unwrap();
         late.id = "in-time".into();
         store.insert_answer_trace(&late, &[], &message).unwrap();
         assert_eq!(
             store.message_traces(LOCAL_WORKSPACE, &message).unwrap(),
-            vec!["trace-gone".to_owned(), "in-time".to_owned()]
+            [before, vec!["in-time".to_owned()]].concat()
         );
 
         mark(&store, &gone, &[]);
@@ -902,6 +935,97 @@ mod tests {
                 .trace("in-time")
                 .unwrap()
                 .is_none_or(|t| t.query != MARKER)
+        );
+    }
+
+    #[test]
+    fn documents_or_versions_added_since_the_preview_ask_for_a_new_look() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let held = store
+            .project_holdings(LOCAL_WORKSPACE, &gone.project)
+            .unwrap();
+        store
+            .upsert_document(
+                &gone.collection,
+                &SourceDoc {
+                    uri: "synced.md".into(),
+                    title: "synced".into(),
+                    kind: DocKind::Markdown,
+                    language: None,
+                    text: "A file that a sync brought in.".into(),
+                },
+            )
+            .unwrap();
+
+        let refused = store.begin_project_erasure(
+            LOCAL_WORKSPACE,
+            &gone.project,
+            &held.name,
+            std::slice::from_ref(&gone.collection),
+            &held.seen,
+        );
+
+        assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_collection_being_erased_cannot_be_linked_elsewhere() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let stays = filled(&store, "stays", "heron");
+        mark(&store, &gone, std::slice::from_ref(&gone.collection));
+
+        let refused = store.link_collection(
+            LOCAL_WORKSPACE,
+            &stays.project,
+            &gone.collection,
+            ProjectAccess::Read,
+        );
+
+        assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn only_the_collection_segment_of_an_audit_path_is_renamed() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let named = store.create_collection("v1", LlmPolicy::NoLlm).unwrap().id;
+        store
+            .link_collection(LOCAL_WORKSPACE, &gone.project, &named, ProjectAccess::Write)
+            .unwrap();
+        store
+            .unlink_collection(LOCAL_WORKSPACE, DEFAULT_PROJECT, &named)
+            .unwrap();
+        for path in [
+            "/v1/collections/v1/ingest",
+            "/v1/collections/v1",
+            "/v1/collections/v1-old",
+            "/v1/documents",
+        ] {
+            store.record_audit("owner", "POST", path, 200).unwrap();
+        }
+
+        mark(&store, &gone, std::slice::from_ref(&named));
+        run(&store, &gone.project);
+
+        let paths = ids(
+            &store.read(),
+            "SELECT path FROM audit_events ORDER BY rowid",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            paths,
+            [
+                format!("/v1/collections/{named}/ingest"),
+                format!("/v1/collections/{named}"),
+                "/v1/collections/v1-old".into(),
+                "/v1/documents".into(),
+            ]
         );
     }
 
