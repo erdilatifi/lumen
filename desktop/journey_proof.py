@@ -84,8 +84,9 @@ class Computer:
     def serves(self, version: str) -> None:
         def works() -> bool:
             address = self.address()
-            shown = address and f"{address}/" in self.noted("page ")
-            return bool(shown) and healthy(address) and self.desktop.version() == version
+            if not address or not healthy(address) or self.address() != address:
+                return False
+            return f"{address}/" in self.noted("page ") and self.desktop.version() == version
 
         wait_until(f"Lumen {version} in its window", 240, works)
 
