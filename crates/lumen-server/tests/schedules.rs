@@ -250,6 +250,7 @@ async fn a_caller_without_proof_switches_off_and_deletes_nothing() {
     let engine = engine(dir.path());
     let task = saved(&engine);
     for (method, uri) in [
+        ("POST", format!("/v1/schedules/{}/enable", task.id)),
         ("POST", format!("/v1/schedules/{}/disable", task.id)),
         ("DELETE", format!("/v1/schedules/{}", task.id)),
     ] {
