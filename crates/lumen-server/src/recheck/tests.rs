@@ -422,7 +422,7 @@ fn a_check_nobody_asked_for_never_reaches_a_hosted_model() {
     let engine = open(dir.path(), true);
     for (name, set, expected) in [
         ("a", LlmPolicy::RemoteAllowed, LlmPolicy::LocalOnly),
-        ("b", LlmPolicy::AskEachTime, LlmPolicy::AskEachTime),
+        ("b", LlmPolicy::AskEachTime, LlmPolicy::LocalOnly),
         ("c", LlmPolicy::LocalOnly, LlmPolicy::LocalOnly),
         ("d", LlmPolicy::NoLlm, LlmPolicy::NoLlm),
     ] {
