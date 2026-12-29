@@ -29,6 +29,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | --- | --- |
 | `GET, POST /v1/collections` | List or create collections. |
 | `GET, PATCH /v1/collections/{id}` | Read a collection, or change its LLM policy or default index. `{id}` takes an id or a name. |
+| `POST /v1/collections/{id}/erase-removed` | Admin key. Erase the stored text of documents that are no longer in the collection. The reply says what is still kept and where. |
 | `GET, POST /v1/projects`, `GET, PATCH, DELETE /v1/projects/{id}` | Projects: `name`, `goal`, `instructions`, `llm_policy`, `default_connection_id` and `status` (`active` or `archived`). `POST` and `PATCH` refuse a field they do not know with `422`, and a change without any field changes nothing. A deleted project takes its conversations and the record of its actions with it and leaves its collections. In an archived project no action starts, and an undo answers `409` until the project is active again. The project `default` is always there. |
 | `GET, POST /v1/projects/{id}/collections`, `PUT, DELETE /v1/projects/{id}/collections/{collection}` | The collections a project uses. The list has `collections`, those you may read, and `hidden`, how many more are linked. `POST` makes a new one for this project only from a `display_name` and an optional `llm_policy` (that of the project when left out). `PUT` links one with `{"access": "read" or "write"}`; `DELETE` removes the link, not the collection. |
 | `DELETE /v1/projects/{id}/hidden-collections` | Remove the links to all collections you may not read. The collections stay. |
@@ -52,8 +53,6 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
 | `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why, also hidden files, folders of built or downloaded files and what a `.gitignore` file leaves out. Adds nothing. |
 | `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
-| `POST /v1/collections/{id}/erase-removed` | Admin key. Erase the stored text of documents that are no longer in the collection. The reply says what is still kept and where. |
-| `DELETE /v1/backup/old-copies` | Delete the copies of the data that were made before an upgrade or a restore. |
 | `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
 | `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
 | `POST /v1/sources/{id}/sync` | Check the folder again. New, changed and unread files are read. With `?path=` only that file is read, unless the whole folder has to be checked first. Reading that Lumen's end cut off continues at the next start. Connecting, estimating, checking and deleting need the admin role. |
@@ -75,6 +74,8 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `/v1/eval-sets`, `/v1/eval-cases/{id}`, `/v1/eval-sets/{id}/reanchor` | Test sets, case edits, re-anchoring after documents change. |
 | `/v1/experiments`, `/v1/calibration` | Lab results and the abstention threshold. |
 | `/v1/indexes/{id}/chunks`, `/vectors`, `/projection`, `/embed` | Index contents for the Observatory and the lab. |
+| `GET /v1/backup`, `POST /v1/backup/export`, `POST, DELETE /v1/backup/restore` | The daily backup's state, a backup on request, and preparing or cancelling a restore. Admin key of every group. |
+| `DELETE /v1/backup/old-copies` | Delete the copies of the data that were made before an upgrade or a restore. Admin key of every group. |
 | `/v1/keys` | Create, list and revoke API keys. Needs the owner or an admin key in group `*`. |
 | `/v1/audit` | Latest changes, newest first: `id`, `at` (ms), `actor` (key id or `owner`), `method`, `path`, `status`. `?limit=` (default 100, at most 1000) and `?before=<id>` page back. Needs the owner or an admin key in group `*`. |
 | `GET /v1/settings`, `/v1/prompts`, `/v1/pipelines` | Server settings and available configurations. |
