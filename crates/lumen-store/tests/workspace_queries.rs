@@ -12,7 +12,7 @@ const FOR_EVERY_WORKSPACE: [&str; 13] = [
     "UPDATE messages SET heartbeat_at = ?1 WHERE status = 'streaming' AND heartbeat_at > ?1",
     "UPDATE messages SET status = 'stopped', updated_at = ?1",
     "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)",
-    "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
+    "INSERT OR IGNORE INTO message_traces (message_id, trace_id)",
     "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)",
     "DELETE FROM app_settings WHERE key LIKE ?1 || '%'",
     "CREATE TEMP TABLE kept_facts AS SELECT * FROM facts",
