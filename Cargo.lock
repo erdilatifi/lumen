@@ -2128,9 +2128,11 @@ name = "lumen-llm"
 version = "0.1.2"
 dependencies = [
  "async-stream",
+ "base64 0.23.1",
  "bytes",
  "fastrand",
  "futures",
+ "getrandom 0.4.3",
  "hex",
  "lumen-core",
  "reqwest",
@@ -2138,10 +2140,12 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "sha2 0.11.1",
+ "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
  "url",
+ "zeroize",
 ]
 
 [[package]]

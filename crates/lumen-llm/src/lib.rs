@@ -7,6 +7,7 @@ mod content;
 mod decode;
 mod external;
 mod same_machine;
+pub mod signin;
 mod wire;
 
 pub use breaker::{Breaker, BreakerState};
