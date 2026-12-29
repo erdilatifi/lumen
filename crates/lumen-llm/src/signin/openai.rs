@@ -1,3 +1,5 @@
+mod responses;
+
 use std::time::Duration;
 
 use base64::Engine;
@@ -9,6 +11,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use url::{Url, form_urlencoded};
 use zeroize::Zeroizing;
+
+pub use responses::{PlanModel, Purpose};
 
 pub const OFFERED: bool = false;
 
@@ -60,6 +64,14 @@ pub enum Failure {
     Refused(&'static str),
     #[error("OpenAI could not be reached: {0}")]
     Unreachable(String),
+    #[error("a ChatGPT sign-in is not used for {0}")]
+    NotFor(&'static str),
+    #[error("this sign-in does not include use of your plan")]
+    NoPlanUsage,
+    #[error("the usage limit of your plan is reached: https://chatgpt.com/settings/usage")]
+    UsageLimit,
+    #[error("the answer was cut short")]
+    CutShort,
 }
 
 pub struct Pending {
@@ -309,6 +321,31 @@ fn tokens(
         expires_at: now.saturating_add(lasts),
         plan_usage,
     })
+}
+
+impl Tokens {
+    pub fn to_keep(&self) -> Zeroizing<String> {
+        Zeroizing::new(
+            serde_json::json!({
+                "client_id": self.client_id,
+                "refresh": self.refresh.as_str(),
+                "plan_usage": self.plan_usage,
+            })
+            .to_string(),
+        )
+    }
+
+    pub fn from_kept(kept: &str) -> Option<Self> {
+        let kept: Value = serde_json::from_str(kept).ok()?;
+        let text = |name: &str| kept[name].as_str().map(str::to_owned);
+        Some(Self {
+            client_id: text("client_id")?,
+            access: Zeroizing::default(),
+            refresh: Zeroizing::new(text("refresh")?),
+            expires_at: 0,
+            plan_usage: kept["plan_usage"].as_bool()?,
+        })
+    }
 }
 
 pub async fn callback_query(listener: &TcpListener) -> Result<String> {
