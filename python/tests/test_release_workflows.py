@@ -277,14 +277,16 @@ def test_image_build_stage_copies_every_file_the_crates_embed() -> None:
     dockerfile = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
     stage = dockerfile.split("RUN cargo build", 1)[0]
     copied = {line.split()[1] for line in stage.splitlines() if line.startswith("COPY ")}
-    include = re.compile(r'include_(?:str|bytes)!\("(\.\./\.\./\.\./[^"]+)"\)')
+    include = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
     embedded = {
-        Path(match).parts[3]
+        (source.parent / match).resolve().relative_to(ROOT)
         for source in (ROOT / "crates").glob("*/src/**/*.rs")
+        if source.name != "tests.rs"
         for match in include.findall(source.read_text(encoding="utf-8"))
     }
-    assert embedded
-    assert embedded <= copied
+    assert {"configs", "migrations"} <= {path.parts[0] for path in embedded}
+    assert [path for path in sorted(embedded) if not (ROOT / path).is_file()] == []
+    assert {path.parts[0] for path in embedded} <= copied
 
 
 def folder(workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]) -> str:
