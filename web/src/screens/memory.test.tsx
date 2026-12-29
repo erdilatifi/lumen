@@ -33,6 +33,7 @@ let stored: Fact[] = [];
 let sent: { method: string; path: string; body?: unknown }[] = [];
 let refuse: string | null = null;
 let cleaned = true;
+let answers = 0;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -55,7 +56,7 @@ async function answer(url: string, init?: RequestInit) {
   }
   if (method === "DELETE") {
     stored = stored.filter((f) => f.id !== id);
-    return json({ ids: [id], log_cleaned: cleaned });
+    return json({ ids: [id], log_cleaned: cleaned, answers });
   }
   stored = stored.map((f) => (f.id === id ? { ...f, ...(path.endsWith("/confirm") ? { level: 2 } : { ...body, ...(body?.expires_at === null && { status: "active" }) }) } : f));
   return json(stored.find((f) => f.id === id));
@@ -105,6 +106,7 @@ describe("Memory", { timeout: 20_000 }, () => {
     sent = [];
     refuse = null;
     cleaned = true;
+    answers = 0;
     vi.stubGlobal("fetch", vi.fn(answer));
   });
   afterEach(cleanup);
@@ -280,6 +282,26 @@ describe("Memory", { timeout: 20_000 }, () => {
     expect(screen.getByRole("status")).toHaveTextContent("Forgotten. 1 in memory");
   });
 
+  it("says where the words stay before it forgets", async () => {
+    stored = [fact("Likes tea"), fact("Tea")];
+    await open();
+    fireEvent.click(button("Forget: Likes tea"));
+    const long = await screen.findByRole("alertdialog");
+    expect(long).toHaveTextContent("taken out of the chats of whoever saved it");
+    expect(long).toHaveTextContent("answers asked outside a chat and backups made before now still hold them");
+    fireEvent.click(within(long).getByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    fireEvent.click(button("Forget: Tea"));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("only taken out of the message it came from");
+  });
+
+  it("counts an emoji as one letter, as the store does", async () => {
+    stored = [fact("Tea 🍵🍵🍵")];
+    await open();
+    fireEvent.click(button("Forget: Tea 🍵🍵🍵"));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("only taken out of the message it came from");
+  });
+
   it("says when the last copy goes later", async () => {
     stored = [fact("Likes tea")];
     cleaned = false;
@@ -287,6 +309,15 @@ describe("Memory", { timeout: 20_000 }, () => {
     fireEvent.click(button("Forget: Likes tea"));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("the last copy goes when Lumen is closed"));
+  });
+
+  it("says how many answers may still say what was forgotten", async () => {
+    stored = [fact("Likes tea")];
+    answers = 2;
+    await open();
+    fireEvent.click(button("Forget: Likes tea"));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Forgotten. 2 answers used it and may still say it in other words."));
   });
 
   it("saves a copy as a file", async () => {

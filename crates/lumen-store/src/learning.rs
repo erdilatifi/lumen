@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
+use crate::erase_project::link_answer;
 use crate::evidence::{find_places, link_claims};
 use crate::meta::{Store, collect, db, insert_trace_row, to_json};
 use crate::new_id;
@@ -582,6 +583,24 @@ impl Store {
         trace: &TraceRecord,
         claims: &[ClaimRecord],
     ) -> Result<()> {
+        self.insert_claimed_trace(trace, claims, None)
+    }
+
+    pub fn insert_answer_trace(
+        &self,
+        trace: &TraceRecord,
+        claims: &[ClaimRecord],
+        message: &str,
+    ) -> Result<()> {
+        self.insert_claimed_trace(trace, claims, Some(message))
+    }
+
+    fn insert_claimed_trace(
+        &self,
+        trace: &TraceRecord,
+        claims: &[ClaimRecord],
+        message: Option<&str>,
+    ) -> Result<()> {
         let claims = &self.raised_audit(claims)?;
         let places = find_places(&self.read(), &trace.claims, claims)?;
         let mut conn = self.write();
@@ -589,6 +608,9 @@ impl Store {
         insert_trace_row(&tx, trace)?;
         insert_claim_rows(&tx, claims)?;
         link_claims(&tx, &places)?;
+        if let Some(message) = message {
+            link_answer(&tx, message, &trace.id)?;
+        }
         tx.commit().map_err(db)
     }
 
@@ -1056,7 +1078,7 @@ mod tests {
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE repository_commands; DROP TABLE repositories; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers; DROP TABLE tool_servers; DROP TABLE actions; DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE search_words; DROP TABLE search_entries; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
+            "DROP TABLE repository_commands; DROP TABLE repositories; DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers; DROP TABLE tool_servers; DROP TABLE actions; DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE search_words; DROP TABLE search_entries; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; DROP TABLE label_runs; DROP TABLE claim_labels; DROP TABLE labeller_reliability; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts;
              DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts;
              DROP TABLE shadow_scores; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE near_vectors; DROP TABLE probes; DROP TABLE retrieval_exposures; DROP TABLE chunk_support; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 10;",
         )

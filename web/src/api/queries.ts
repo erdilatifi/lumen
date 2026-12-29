@@ -8,6 +8,7 @@ export const keys = {
   health: ["health"] as const,
   collections: ["collections"] as const,
   projects: ["projects"] as const,
+  deletedProjects: ["deleted-projects"] as const,
   project: (id: string) => ["projects", id] as const,
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
   projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
@@ -62,6 +63,11 @@ export function useCollection() {
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => backend().projects() });
 
 export const useFacts = () => useQuery({ queryKey: keys.facts, queryFn: () => backend().facts() });
+
+export function useRefreshFacts() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: keys.facts });
+}
 
 export const useProject = (id: string | undefined) =>
   useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });

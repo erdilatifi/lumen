@@ -113,7 +113,7 @@ async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
         .verifier(&engine.config.pipeline.verify.model, LlmPolicy::NoLlm)
         .await
     {
-        Err(Error::Policy(_)) => return Ok(()),
+        Err(Error::Policy(_) | Error::SpendingLimit(_)) => return Ok(()),
         champion => champion?,
     };
     if champion.id() == "lexical" {
@@ -125,7 +125,7 @@ async fn tick(engine: &Arc<Engine>, loaded: &mut Option<Loaded>) -> Result<()> {
         return Ok(());
     };
     let candidate = match engine.bind_verifier(candidate, LlmPolicy::NoLlm).await {
-        Err(Error::Policy(_)) => return Ok(()),
+        Err(Error::Policy(_) | Error::SpendingLimit(_)) => return Ok(()),
         candidate => candidate?,
     };
     loop {

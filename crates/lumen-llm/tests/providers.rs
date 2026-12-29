@@ -95,6 +95,7 @@ async fn a_persons_own_address_gets_no_field_only_openai_knows() {
             "max_tokens": 64,
             "temperature": 0.5,
             "stream": true,
+            "stream_options": {"include_usage": true},
         })
     );
 }
@@ -134,6 +135,7 @@ async fn openai_gets_its_own_token_limit_and_is_asked_to_keep_nothing() {
             "temperature": 0.5,
             "store": false,
             "stream": true,
+            "stream_options": {"include_usage": true},
         })
     );
 }
@@ -195,6 +197,7 @@ fn without_an_effort(model: &str) -> Value {
         "max_completion_tokens": 64,
         "store": false,
         "stream": true,
+        "stream_options": {"include_usage": true},
     })
 }
 

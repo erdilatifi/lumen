@@ -33,7 +33,7 @@ function Actions({ answer, inChat }: { answer: Answer; inChat: boolean }) {
           onClick={() => {
             openTrace(null);
             askAgain({ collection, query: answer.query });
-            void navigate({ to: "/" });
+            void navigate({ to: "/ask" });
           }}
         >
           <RefreshCw /> Update this answer

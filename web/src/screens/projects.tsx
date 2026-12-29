@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useProjects } from "@/api/queries";
 import type { Project } from "@/api/types";
+import { DeletedProjects } from "@/components/erase-project";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -98,6 +99,7 @@ export default function ProjectsScreen() {
               {showArchived && <ProjectList projects={archived} label="Archived projects" />}
             </section>
           )}
+          <DeletedProjects />
         </>
       )}
     </div>

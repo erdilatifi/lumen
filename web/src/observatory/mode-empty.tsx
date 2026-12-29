@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 const COPY = {
-  replay: { lead: "No recorded questions for this collection yet.", to: "/", action: "Ask one", tail: "to replay it here." },
+  replay: { lead: "No recorded questions for this collection yet.", to: "/ask", action: "Ask one", tail: "to replay it here." },
   eval: { lead: "No experiments for this collection yet.", to: "/lab", action: "Run one in the Lab", tail: "to overlay its gold evidence here." },
 } as const;
 
