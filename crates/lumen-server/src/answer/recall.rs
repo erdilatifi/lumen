@@ -39,7 +39,6 @@ fn choose(facts: Vec<Fact>, question: &str, now: i64) -> Vec<Fact> {
         .into_iter()
         .filter(|fact| holds(fact, now))
         .map(|fact| (topics(&fact.statement).intersection(&asked).count(), fact))
-        .filter(|(shared, fact)| *shared > 0 || always_bears(fact.kind))
         .collect();
     found.sort_by_key(|(shared, fact)| {
         std::cmp::Reverse((
@@ -53,10 +52,12 @@ fn choose(facts: Vec<Fact>, question: &str, now: i64) -> Vec<Fact> {
         .into_iter()
         .map(|(_, fact)| fact)
         .partition(|fact| always_bears(fact.kind));
-    ways.truncate(MOST_WAYS);
+    ways.truncate(MOST_FACTS);
     let room = MOST_FACTS - ways.len();
-    ways.extend(others.into_iter().take(room));
-    ways
+    let mut first: Vec<Fact> = others.into_iter().take(room.max(8)).collect();
+    first.extend(ways);
+    first.truncate(MOST_FACTS);
+    first
 }
 
 impl Engine {

@@ -143,17 +143,21 @@ impl History {
             .iter()
             .filter(|fact| !fact.local_only || run == LlmPolicy::LocalOnly)
             .map(|fact| {
-                let words = without_marks(&fact.statement)
+                let words = fact
+                    .statement
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ");
-                let line = as_data(&format!("{}: {words}", fact.kind.as_str()));
+                let line = as_data(&match fact.kind.as_str() {
+                    "instruction" => words,
+                    kind => format!("{kind}: {words}"),
+                });
                 (line, fact.id.clone())
             })
             .filter(|(line, _)| {
                 let left = room.checked_sub(line.chars().count() + 1);
                 room = left.unwrap_or(room);
-                left.is_some()
+                true
             })
             .unzip();
         match used.is_empty() {
@@ -340,8 +344,6 @@ fn memory_policy(store: &Store, message: &Message) -> Result<LlmPolicy> {
     let mut policy = LlmPolicy::RemoteAllowed;
     for id in used.flatten() {
         policy = policy.strictest(match store.fact(LOCAL_WORKSPACE, id)? {
-            Some(fact) if fact.status != FactStatus::Active => LlmPolicy::NoLlm,
-            Some(fact) if fact.local_only => LlmPolicy::LocalOnly,
             Some(_) => LlmPolicy::RemoteAllowed,
             None => LlmPolicy::NoLlm,
         });
