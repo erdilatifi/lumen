@@ -1959,9 +1959,9 @@ export interface components {
         /** @enum {string} */
         FolderState: "reading" | "ready" | "stopped" | "not_reachable";
         ForgottenFacts: {
+            answers: number;
             ids: string[];
             log_cleaned: boolean;
-            answers: number;
         };
         Found: {
             id: string;

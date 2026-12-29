@@ -10,6 +10,7 @@ use lumen_store::{
 use regex::Regex;
 
 use super::scope::may_read;
+use super::sections::without_marks;
 
 pub const INSTRUCTIONS_CHARS: usize = 6_000;
 pub const GOAL_CHARS: usize = 1_000;
@@ -28,8 +29,6 @@ static BLOCK_TAG: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("block tag regex")
 });
-static SOURCE_TAG: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[ \t]*\[S\d+\]").expect("source tag regex"));
 
 #[derive(Debug, Clone, PartialEq)]
 struct Turn {
@@ -143,8 +142,7 @@ impl History {
             .iter()
             .filter(|fact| !fact.local_only || run == LlmPolicy::LocalOnly)
             .map(|fact| {
-                let words = SOURCE_TAG
-                    .replace_all(&fact.statement, "")
+                let words = without_marks(&fact.statement)
                     .split_whitespace()
                     .collect::<Vec<_>>()
                     .join(" ");
@@ -326,7 +324,7 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
     };
     Ok(Some(Turn {
         speaker,
-        text: SOURCE_TAG.replace_all(&text, "").into_owned(),
+        text: without_marks(&text),
         policy: policy
             .strictest(project)
             .strictest(memory_policy(store, message)?),
@@ -482,11 +480,25 @@ mod tests {
 
     #[test]
     fn a_remembered_line_carries_no_citation_mark() {
-        let (memory, _) = given(&[(FactKind::Fact, "The oven runs hot [S1] on Fridays [S12].")]);
+        let marked = "The oven runs hot [S[S1]1] on Fridays [S2, S12].";
+        let (memory, _) = given(&[(FactKind::Fact, marked)]);
         assert!(
             memory.contains("fact: The oven runs hot on Fridays."),
             "{memory}"
         );
+    }
+
+    #[test]
+    fn an_earlier_answer_is_read_without_citation_marks() {
+        let (_dir, store) = memory_store();
+        let mut answer = answered_with("gone");
+        answer.parts = vec![Part::Known(PartContent::Text {
+            text: "The oven runs hot [S[S1]1] on Fridays [S1, S2].".into(),
+        })];
+        let read = turn(&store, &answer, LlmPolicy::RemoteAllowed)
+            .unwrap()
+            .unwrap();
+        assert_eq!(read.text, "The oven runs hot on Fridays.");
     }
 
     #[test]

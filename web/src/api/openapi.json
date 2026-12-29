@@ -7237,6 +7237,10 @@
           "answers"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "minimum": 0
+          },
           "ids": {
             "type": "array",
             "items": {
@@ -7245,10 +7249,6 @@
           },
           "log_cleaned": {
             "type": "boolean"
-          },
-          "answers": {
-            "type": "integer",
-            "minimum": 0
           }
         }
       },
