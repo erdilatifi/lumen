@@ -71,7 +71,8 @@ pub use meta::{DocumentChange, Replay, Store, normalize_groups};
 pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
 pub use project_file::{
     FileCollection, FileConversation, FileDocument, FileMessage, FileOutput, FileVersion,
-    ImportedCollection, ImportedProject, PROJECT_FILE_FORMAT, ProjectFile,
+    ImportedCollection, ImportedProject, LEFT_OUT, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE,
+    PROJECT_FILE_FORMAT, ProjectFile,
 };
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;

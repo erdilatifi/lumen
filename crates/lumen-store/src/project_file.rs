@@ -3,21 +3,42 @@ use std::collections::HashMap;
 use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_core::{Error, Result};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::conversation::{
-    AnswerKind, ConversationChange, ConversationSearch, ConversationStatus, MessageRole,
-    MessageStatus, NewMessage, Part, PartContent,
+    AnswerKind, ConversationSearch, ConversationStatus, MessageRole, MessageStatus, NewMessage,
+    Part, PartContent, checked_title, insert_conversation, insert_message, set_conversation_status,
+    stored_parts,
 };
-use crate::meta::Store;
-use crate::output::{MadeBy, NewOutput, NewVersion, OutputKind};
-use crate::workspace::{NewProject, NewProjectCollection, ProjectChange, ProjectStatus};
+use crate::meta::{Store, db, normalize_groups};
+use crate::output::{MadeBy, NewOutput, NewVersion, OutputKind, append, insert_output};
+use crate::workspace::{
+    MAX_GOAL_CHARS, MAX_INSTRUCTIONS_CHARS, NewProject, ProjectStatus, check_length, checked_name,
+    find_workspace, insert_project, insert_project_collection, missing_workspace,
+    set_project_status,
+};
 
 pub const PROJECT_FILE_FORMAT: u32 = 1;
+
+pub const MAX_PROJECT_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+pub const NOT_IN_THE_FILE: &str = "A part that is not in the project file.";
+
+pub const LEFT_OUT: [&str; 7] = [
+    "Files and pictures attached to messages.",
+    "Earlier revisions of documents.",
+    "Facts and the record of what supports them.",
+    "Watched folders and other sources, and traces of answers.",
+    "Who wrote what and when, and which message made a result version.",
+    "Connections and the permission to use remote models.",
+    "Everything that belongs to the whole server rather than to this project.",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectFile {
     pub format: u32,
+    pub left_out: Vec<String>,
     pub name: String,
     pub goal: String,
     pub instructions: String,
@@ -97,6 +118,7 @@ impl ProjectFile {
                 self.format
             )));
         }
+        within_limit(self.text_bytes())?;
         let broken = || Error::Invalid("the project file is damaged".into());
         for conversation in &self.conversations {
             let ordered = conversation
@@ -118,6 +140,29 @@ impl ProjectFile {
         }
         Ok(())
     }
+
+    fn text_bytes(&self) -> usize {
+        let documents = self.collections.iter().flat_map(|c| &c.documents);
+        let messages = self.conversations.iter().flat_map(|c| &c.messages);
+        let versions = self.outputs.iter().flat_map(|o| &o.versions);
+        documents.map(|d| d.text.len()).sum::<usize>()
+            + messages.map(|m| parts_bytes(&m.parts)).sum::<usize>()
+            + versions.map(|v| v.content.len()).sum::<usize>()
+    }
+}
+
+fn parts_bytes(parts: &[Part]) -> usize {
+    stored_parts(parts).map_or(usize::MAX, |p| p.len())
+}
+
+fn within_limit(bytes: usize) -> Result<()> {
+    if bytes > MAX_PROJECT_TEXT_BYTES {
+        return Err(Error::Invalid(format!(
+            "the project holds more than {} MB of text, the limit for a project file",
+            MAX_PROJECT_TEXT_BYTES / (1024 * 1024)
+        )));
+    }
+    Ok(())
 }
 
 impl Store {
@@ -125,6 +170,7 @@ impl Store {
         let found = self
             .project(workspace, project)?
             .ok_or_else(|| Error::NotFound(format!("project '{project}'")))?;
+        let mut bytes = 0;
         let mut collections = Vec::new();
         let mut linked = self.project_collections(workspace, project)?;
         linked.sort_by(|a, b| a.collection.id.cmp(&b.collection.id));
@@ -134,6 +180,8 @@ impl Store {
                 let text = self
                     .document_text(&document.id)?
                     .ok_or_else(|| Error::Storage(format!("no text for '{}'", document.id)))?;
+                bytes += text.len();
+                within_limit(bytes)?;
                 documents.push(FileDocument {
                     uri: document.uri,
                     title: document.title,
@@ -159,6 +207,11 @@ impl Store {
         let mut conversations = Vec::new();
         for conversation in &listed {
             let messages = self.messages(workspace, &conversation.id)?;
+            bytes += messages
+                .iter()
+                .map(|m| parts_bytes(&m.parts))
+                .sum::<usize>();
+            within_limit(bytes)?;
             let places: HashMap<&str, usize> = messages
                 .iter()
                 .enumerate()
@@ -192,6 +245,8 @@ impl Store {
                 let content = self
                     .output_text(workspace, &output.id, &version.id)?
                     .ok_or_else(|| Error::Storage(format!("no text for '{}'", version.id)))?;
+                bytes += content.len();
+                within_limit(bytes)?;
                 versions.push(FileVersion {
                     content,
                     made_by: version.made_by,
@@ -209,6 +264,7 @@ impl Store {
         }
         Ok(ProjectFile {
             format: PROJECT_FILE_FORMAT,
+            left_out: LEFT_OUT.map(str::to_owned).to_vec(),
             name: found.name,
             goal: found.goal,
             instructions: found.instructions,
@@ -226,6 +282,9 @@ impl Store {
         by: &str,
     ) -> Result<ImportedProject> {
         file.check()?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
         let new = NewProject {
             name: file.name.clone(),
             goal: file.goal.clone(),
@@ -233,91 +292,91 @@ impl Store {
             llm_policy: LlmPolicy::LocalOnly,
             default_connection_id: None,
         };
-        let project = self.create_project(workspace, &new, by)?.id;
-        match self.fill_project(workspace, &project, file, by) {
-            Ok(documents) => Ok(ImportedProject {
-                project_id: project,
-                documents,
-            }),
-            Err(error) => {
-                self.delete_project(workspace, &project)?;
-                Err(error)
-            }
-        }
+        let name = checked_name(&new.name)?;
+        check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
+        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
+        let project = insert_project(&tx, workspace, &name, &new, by)?;
+        let documents = fill_project(&tx, workspace, &project, file, by)?;
+        tx.commit().map_err(db)?;
+        Ok(ImportedProject {
+            project_id: project,
+            documents,
+        })
     }
+}
 
-    fn fill_project(
-        &self,
-        workspace: &str,
-        project: &str,
-        file: &ProjectFile,
-        by: &str,
-    ) -> Result<Vec<ImportedCollection>> {
-        let mut collections = Vec::new();
-        for collection in &file.collections {
-            let new = NewProjectCollection {
-                display_name: collection.name.clone(),
-                llm_policy: LlmPolicy::LocalOnly,
-                read_groups: collection.read_groups.clone(),
-            };
-            let made = self.create_project_collection(workspace, project, &new)?;
-            collections.push(ImportedCollection {
-                collection_id: made.collection.id,
-                documents: collection.documents.iter().map(incoming).collect(),
-            });
-        }
-        let mut outputs = HashMap::new();
-        let mut conversations = Vec::new();
-        for conversation in &file.conversations {
-            let made = self.create_conversation(workspace, project, &conversation.title, by)?;
-            conversations.push(made.id);
-        }
-        for output in &file.outputs {
-            let mut versions = output.versions.iter().map(|v| NewVersion {
-                content: v.content.clone(),
-                made_by: v.made_by,
-                message_id: None,
-            });
-            let new = NewOutput {
-                project_id: project.to_owned(),
-                conversation_id: output.conversation.map(|at| conversations[at].clone()),
-                kind: output.kind,
-                title: output.title.clone(),
-                first: versions.next().unwrap_or_default(),
-            };
-            let made = self.create_output(workspace, &new, by)?;
-            for version in versions {
-                self.add_output_version(workspace, &made.id, &version, by)?;
-            }
-            outputs.insert(output.id.as_str(), made.id);
-        }
-        for (conversation, id) in file.conversations.iter().zip(&conversations) {
-            let mut messages: Vec<String> = Vec::new();
-            for message in &conversation.messages {
-                let new = NewMessage {
-                    parent_id: message.parent.map(|at| messages[at].clone()),
-                    role: message.role,
-                    parts: message.parts.iter().map(|p| renamed(p, &outputs)).collect(),
-                    answer_kind: message.answer_kind,
-                    connection_id: None,
-                    model: message.model.clone(),
-                    status: message.status,
-                };
-                messages.push(self.add_message(workspace, id, &new, by)?.id);
-            }
-            let change = ConversationChange {
-                status: Some(conversation.status),
-                ..Default::default()
-            };
-            self.update_conversation(workspace, id, &change)?;
-        }
-        let change = ProjectChange {
-            status: Some(file.status),
-            ..Default::default()
-        };
-        self.update_project(workspace, project, &change)?;
-        Ok(collections)
+fn fill_project(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    file: &ProjectFile,
+    by: &str,
+) -> Result<Vec<ImportedCollection>> {
+    let mut collections = Vec::new();
+    for collection in &file.collections {
+        let id = insert_project_collection(
+            conn,
+            workspace,
+            project,
+            &checked_name(&collection.name)?,
+            LlmPolicy::LocalOnly,
+            &normalize_groups(&collection.read_groups)?,
+        )?;
+        collections.push(ImportedCollection {
+            collection_id: id,
+            documents: collection.documents.iter().map(incoming).collect(),
+        });
     }
+    let mut conversations = Vec::new();
+    for conversation in &file.conversations {
+        let title = checked_title(&conversation.title)?;
+        conversations.push(insert_conversation(conn, workspace, project, title, by)?);
+    }
+    let mut outputs = HashMap::new();
+    for output in &file.outputs {
+        let mut versions = output.versions.iter().map(|v| NewVersion {
+            content: v.content.clone(),
+            made_by: MadeBy::Model,
+            message_id: None,
+        });
+        let new = NewOutput {
+            project_id: project.to_owned(),
+            conversation_id: output.conversation.map(|at| conversations[at].clone()),
+            kind: output.kind,
+            title: output.title.clone(),
+            first: versions.next().unwrap_or_default(),
+        };
+        let id = insert_output(conn, workspace, &new, &checked_name(&new.title)?, by)?;
+        for version in versions {
+            append(conn, workspace, &id, &version, by)?;
+        }
+        outputs.insert(output.id.as_str(), id);
+    }
+    for (conversation, id) in file.conversations.iter().zip(&conversations) {
+        let mut messages: Vec<String> = Vec::new();
+        for message in &conversation.messages {
+            let parts: Vec<Part> = message.parts.iter().map(|p| local(p, &outputs)).collect();
+            let new = NewMessage {
+                parent_id: message.parent.map(|at| messages[at].clone()),
+                role: message.role,
+                answer_kind: message.answer_kind.map(|_| AnswerKind::Model),
+                connection_id: None,
+                model: message.model.clone(),
+                status: match message.status {
+                    MessageStatus::Streaming => MessageStatus::Stopped,
+                    ended => ended,
+                },
+                parts: Vec::new(),
+            };
+            let stored = stored_parts(&parts)?;
+            messages.push(insert_message(
+                conn, workspace, id, &new, &stored, None, by,
+            )?);
+        }
+        set_conversation_status(conn, workspace, id, conversation.status)?;
+    }
+    set_project_status(conn, workspace, project, file.status)?;
+    Ok(collections)
 }
 
 fn incoming(document: &FileDocument) -> (SourceDoc, Validity) {
@@ -331,11 +390,17 @@ fn incoming(document: &FileDocument) -> (SourceDoc, Validity) {
     (doc, document.validity.clone())
 }
 
-fn renamed(part: &Part, outputs: &HashMap<&str, String>) -> Part {
+fn local(part: &Part, outputs: &HashMap<&str, String>) -> Part {
+    let missing = || Part::text(NOT_IN_THE_FILE);
     match part {
-        Part::Known(PartContent::Output { id }) => Part::Known(PartContent::Output {
-            id: outputs.get(id.as_str()).unwrap_or(id).clone(),
-        }),
+        Part::Known(PartContent::Output { id }) => {
+            outputs.get(id.as_str()).map_or_else(missing, |id| {
+                Part::Known(PartContent::Output { id: id.clone() })
+            })
+        }
+        Part::Known(PartContent::Image { .. } | PartContent::File { .. }) | Part::Newer(_) => {
+            missing()
+        }
         other => other.clone(),
     }
 }
