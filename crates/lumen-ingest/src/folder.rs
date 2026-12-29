@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,9 @@ const NO_TEXT: &str = "The file has no text.";
 const DAMAGED: &str = "The file is damaged, or it is not the kind of file its name says.";
 const GONE: &str = "The file was moved or deleted while Lumen was reading.";
 const UNREADABLE: &str = "The computer could not read this.";
+pub const HIDDEN: &str = "Its name starts with a dot, so it is treated as hidden.";
+pub const BUILD_FOLDER: &str = "It is a folder that tools fill, such as built or downloaded code.";
+pub const IGNORED: &str = "The Git rules of this folder leave it out.";
 
 const PASSWORD_WORDS: &[&str] = &[
     "credential",
@@ -269,6 +273,8 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         })
         .build();
     let mut scan = FolderScan::default();
+    let mut kept = HashSet::new();
+    let mut folders = Vec::new();
     for entry in walk {
         let entry = match entry {
             Ok(entry) => entry,
@@ -290,6 +296,10 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         let Some(kind) = entry.file_type() else {
             continue;
         };
+        kept.insert(entry.path().to_path_buf());
+        if kind.is_dir() {
+            folders.push(entry.path().to_path_buf());
+        }
         let reason = if kind.is_symlink() {
             match entry.path().canonicalize() {
                 Ok(target) if target.starts_with(&root) => continue,
@@ -300,7 +310,7 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         } else if is_secret(entry.path()) {
             SECRET.into()
         } else if entry.file_name().to_string_lossy().starts_with('.') {
-            continue;
+            HIDDEN.into()
         } else if classify(entry.path()).is_none() {
             UNKNOWN_FORMAT.into()
         } else {
@@ -327,6 +337,15 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         scan.left_out.push(LeftOut { path, reason });
     }
     let refused = std::mem::take(&mut *refused.lock().unwrap_or_else(|e| e.into_inner()));
+    kept.extend(refused.iter().map(|(path, _)| path.clone()));
+    for folder in &folders {
+        let passed_over = passed_over(folder, &kept).into_iter();
+        scan.left_out
+            .extend(passed_over.map(|(path, reason, is_folder)| LeftOut {
+                path: relative(&path) + if is_folder { "/" } else { "" },
+                reason: reason.into(),
+            }));
+    }
     for (path, reason) in &refused {
         let left = LeftOut {
             path: relative(path),
@@ -339,6 +358,30 @@ pub fn scan_folder(root: &Path) -> std::io::Result<FolderScan> {
         }
     }
     Ok(scan)
+}
+
+fn passed_over(folder: &Path, kept: &HashSet<PathBuf>) -> Vec<(PathBuf, &'static str, bool)> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut passed: Vec<_> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| !kept.contains(&entry.path()))
+        .map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_folder = entry.file_type().is_ok_and(|t| t.is_dir());
+            let reason = if is_folder && SKIP_DIRS.contains(&name.as_str()) {
+                BUILD_FOLDER
+            } else if name.starts_with('.') {
+                HIDDEN
+            } else {
+                IGNORED
+            };
+            (entry.path(), reason, is_folder)
+        })
+        .collect();
+    passed.sort();
+    passed
 }
 
 fn bytes_of(root: &Path, file: &Path) -> std::result::Result<Vec<u8>, Unread> {
@@ -483,6 +526,32 @@ mod tests {
     }
 
     #[test]
+    fn what_the_scan_passes_over_is_named_with_the_reason() {
+        let place = Place::new();
+        place.write("guide.md", "# Guide");
+        place.write(".env.md", "x");
+        place.write(".cache/a.md", "x");
+        place.write("node_modules/a.md", "x");
+        place.write(".git/HEAD", "x");
+        place.write(".gitignore", "drafts/\nold.md");
+        place.write("drafts/a.md", "x");
+        place.write("old.md", "x");
+        assert_eq!(place.found(), ["guide.md"]);
+        assert_eq!(
+            place.left_out(),
+            pairs(&[
+                (".cache/", HIDDEN),
+                (".env.md", SECRET),
+                (".git/", HIDDEN),
+                (".gitignore", HIDDEN),
+                ("drafts/", IGNORED),
+                ("node_modules/", BUILD_FOLDER),
+                ("old.md", IGNORED),
+            ])
+        );
+    }
+
+    #[test]
     fn files_that_cannot_be_read_say_why() {
         let place = Place::new();
         let pdf = crate::pdf::sample_pages(&[Some("Borrowing rules")]);
@@ -538,12 +607,14 @@ mod tests {
         assert_eq!(
             place.left_out(),
             pairs(&[
+                (".DS_Store", HIDDEN),
                 ("Makefile", UNKNOWN_FORMAT),
                 ("empty.txt", EMPTY),
                 (
                     "large.txt",
                     "It is larger than 1 MB, the limit for this kind of file."
                 ),
+                ("node_modules/", BUILD_FOLDER),
                 ("photo.heic", UNKNOWN_FORMAT),
             ])
         );
