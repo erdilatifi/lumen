@@ -4,8 +4,8 @@ use lumen_core::events::{QueryEvent, SectionLabel};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_store::{
-    AnswerKind, Fact, FactKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, Part,
-    PartContent, Store,
+    AnswerKind, Fact, FactKind, FactStatus, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus,
+    Part, PartContent, Store,
 };
 use regex::Regex;
 
@@ -336,12 +336,12 @@ fn memory_policy(store: &Store, message: &Message) -> Result<LlmPolicy> {
     });
     let mut policy = LlmPolicy::RemoteAllowed;
     for id in used.flatten() {
-        if store
-            .fact(LOCAL_WORKSPACE, id)?
-            .is_some_and(|fact| fact.local_only)
-        {
-            policy = LlmPolicy::LocalOnly;
-        }
+        policy = policy.strictest(match store.fact(LOCAL_WORKSPACE, id)? {
+            Some(fact) if fact.status != FactStatus::Active => LlmPolicy::NoLlm,
+            Some(fact) if fact.local_only => LlmPolicy::LocalOnly,
+            Some(_) => LlmPolicy::RemoteAllowed,
+            None => LlmPolicy::NoLlm,
+        });
     }
     Ok(policy)
 }
@@ -433,6 +433,37 @@ mod tests {
         let private = remembered(&store, "Vera holds the key", FactOrigin::Conversation);
         assert_eq!(read_as(&store, &open), LlmPolicy::RemoteAllowed);
         assert_eq!(read_as(&store, &private), LlmPolicy::LocalOnly);
+    }
+
+    #[test]
+    fn an_answer_that_used_a_forgotten_fact_is_not_read_again() {
+        let (_dir, store) = memory_store();
+        let fact = remembered(&store, "The oven runs hot", FactOrigin::User);
+        store.forget_fact(LOCAL_WORKSPACE, &fact).unwrap();
+        assert_eq!(read_as(&store, &fact), LlmPolicy::NoLlm);
+    }
+
+    #[test]
+    fn an_answer_that_used_a_replaced_or_expired_fact_is_not_read_again() {
+        let (_dir, store) = memory_store();
+        let old = remembered(&store, "The oven runs hot", FactOrigin::User);
+        let new = NewFact {
+            statement: "The oven runs cold".into(),
+            ..NewFact::default()
+        };
+        store
+            .replace_fact(LOCAL_WORKSPACE, &old, &new, "owner")
+            .unwrap();
+        let over = NewFact {
+            statement: "The oven is new".into(),
+            expires_at: Some(1),
+            ..NewFact::default()
+        };
+        let (over, _) = store
+            .remember_fact(LOCAL_WORKSPACE, &over, "owner")
+            .unwrap();
+        assert_eq!(read_as(&store, &old), LlmPolicy::NoLlm);
+        assert_eq!(read_as(&store, &over.id), LlmPolicy::NoLlm);
     }
 
     fn said(n: usize, text: &str) -> History {
