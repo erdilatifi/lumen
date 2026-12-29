@@ -6,6 +6,7 @@ mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
+mod erase;
 mod evidence;
 mod fact;
 mod forget;
@@ -23,9 +24,12 @@ mod rerank;
 mod review;
 mod sampling;
 mod search;
+mod search_index;
 mod shadow;
 mod share;
+mod skill_approval;
 mod source;
+mod tool_server;
 mod upgrade;
 mod vector;
 mod workspace;
@@ -41,11 +45,14 @@ pub use artefacts::{
 };
 pub use background::BackgroundJob;
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
-pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
+pub use connection::{
+    Connection, ConnectionMethod, ConnectionStatus, ConnectionUpdate, NewConnection, SecretRef,
+};
 pub use conversation::{
     AnswerKind, Conversation, ConversationChange, ConversationSearch, ConversationStatus, Message,
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
+pub use erase::ErasedText;
 pub use evidence::{
     AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
@@ -88,10 +95,12 @@ pub use sampling::{Draw, Priority, Sampling, drawn, unit};
 pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
+pub use skill_approval::SkillApproval;
 pub use source::{
-    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
-    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
+    DocumentSource, ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange,
+    SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
+pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

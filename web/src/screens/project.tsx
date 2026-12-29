@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArrowLeft, Files, Undo2 } from "lucide-react";
+import { Archive, ArrowLeft, Files, Plus, Undo2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
@@ -219,20 +219,31 @@ function ProjectFiles({ project }: { project: Project }) {
 }
 
 function ProjectConversations({ project }: { project: Project }) {
+  const chat = useApp((s) => s.developerTools);
   const conversations = useProjectConversations(project.id, project.status);
-  if (!conversations.error && !conversations.data?.length) return null;
+  const startable = chat && project.status === "active";
+  if (!conversations.error && !conversations.data?.length && !startable) return null;
   return (
     <section aria-labelledby="project-conversations" className="space-y-3">
       <SectionTitle><span id="project-conversations">Conversations</span></SectionTitle>
       <ErrorNote error={conversations.error} />
-      <ul aria-label="Conversations in this project" className="border-t border-line">
+      <ul aria-label="Conversations in this project" className="border-t border-line empty:hidden">
         {(conversations.data ?? []).map((c) => (
           <li key={c.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
-            <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            {chat ? (
+              <Link to="/chat" search={{ c: c.id, project: project.id }} className="min-w-0 flex-1 truncate text-sm hover:underline hover:underline-offset-4">{c.title || "Untitled"}</Link>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            )}
             <span className="text-xs text-muted">{timeAgo(c.updated_at)}</span>
           </li>
         ))}
       </ul>
+      {startable && (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/chat" search={{ project: project.id }}><Plus /> New chat</Link>
+        </Button>
+      )}
     </section>
   );
 }
