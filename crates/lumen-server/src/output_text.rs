@@ -1,4 +1,4 @@
-use lumen_store::{Output, OutputKind};
+use lumen_store::{Output, OutputCheck, OutputKind};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -83,7 +83,7 @@ pub fn compare(old: &str, new: &str) -> Vec<ComparedLine> {
     lines
 }
 
-fn cells(row: &str) -> Vec<String> {
+pub fn table_cells(row: &str) -> Vec<String> {
     let row = row.trim();
     let row = row.strip_prefix('|').unwrap_or(row);
     let mut cells = vec![String::new()];
@@ -113,7 +113,7 @@ pub fn table_rows(text: &str) -> Vec<Vec<String>> {
         .map(str::trim)
         .skip_while(|row| !row.starts_with('|'))
         .take_while(|row| row.starts_with('|'))
-        .map(cells)
+        .map(table_cells)
         .enumerate()
         .filter(|(i, row)| *i != 1 || !divides(row))
         .map(|(_, row)| row)
@@ -144,8 +144,35 @@ fn csv_cell(cell: &str) -> String {
     }
 }
 
-pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
-    let rows = match kind {
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+pub struct OutputSource {
+    pub tag: String,
+    pub name: Option<String>,
+}
+
+impl OutputSource {
+    fn said(&self) -> &str {
+        self.name
+            .as_deref()
+            .unwrap_or("this source is no longer known")
+    }
+}
+
+pub fn notice(checked: OutputCheck) -> Option<&'static str> {
+    match checked {
+        OutputCheck::Checked => None,
+        OutputCheck::PartlyChecked => Some("Only partly checked against sources."),
+        OutputCheck::NotChecked => Some("Not checked against sources."),
+    }
+}
+
+pub fn to_csv(
+    kind: OutputKind,
+    text: &str,
+    notice: Option<&str>,
+    sources: &[OutputSource],
+) -> Option<String> {
+    let mut rows = match kind {
         OutputKind::Table => table_rows(text),
         OutputKind::Checklist => std::iter::once(vec!["Done".to_owned(), "Item".to_owned()])
             .chain(checklist_items(text).into_iter().map(|(done, item)| {
@@ -155,6 +182,15 @@ pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
             .collect(),
         OutputKind::Document | OutputKind::Code => return None,
     };
+    rows.extend(notice.map(|notice| vec![notice.to_owned()]));
+    if !sources.is_empty() {
+        rows.push(vec!["Sources".to_owned()]);
+        rows.extend(
+            sources
+                .iter()
+                .map(|s| vec![s.tag.clone(), s.said().to_owned()]),
+        );
+    }
     let lines: Vec<String> = rows
         .iter()
         .map(|row| {
@@ -165,7 +201,12 @@ pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
     Some(lines.concat())
 }
 
-pub fn to_markdown(output: &Output, text: &str) -> String {
+pub fn to_markdown(
+    output: &Output,
+    text: &str,
+    notice: Option<&str>,
+    sources: &[OutputSource],
+) -> String {
     let body = match output.kind {
         OutputKind::Code => {
             let mut fence = "```".to_owned();
@@ -176,10 +217,26 @@ pub fn to_markdown(output: &Output, text: &str) -> String {
         }
         _ => text.trim().to_owned(),
     };
-    match body.starts_with("# ") {
-        true => format!("{body}\n"),
-        false => format!("# {}\n\n{body}\n", output.title),
-    }
+    let (heading, body) = match body.starts_with("# ") {
+        true => match body.split_once('\n') {
+            Some((heading, rest)) => (heading.to_owned(), rest.trim_start().to_owned()),
+            None => (body, String::new()),
+        },
+        false => (format!("# {}", output.title), body),
+    };
+    let listed: String = sources
+        .iter()
+        .map(|s| format!("\n- {} {}", s.tag, s.said()))
+        .collect();
+    let listed = match listed.is_empty() {
+        true => listed,
+        false => format!("## Sources\n{listed}"),
+    };
+    let parts: Vec<&str> = [&heading, notice.unwrap_or_default(), &body, &listed]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    format!("{}\n", parts.join("\n\n"))
 }
 
 pub fn file_name(title: &str, ending: &str) -> String {
@@ -242,7 +299,7 @@ mod tests {
     fn a_table_becomes_csv_and_a_formula_stays_text() {
         let table = "Costs:\n\n| Item | Price |\n| --- | ---: |\n| Rent, flat | -5 |\n| a \\| \"b\" | =1+1 |\n\nEnd";
         assert_eq!(
-            to_csv(OutputKind::Table, table).unwrap(),
+            to_csv(OutputKind::Table, table, None, &[]).unwrap(),
             "Item,Price\r\n\"Rent, flat\",-5\r\n\"a | \"\"b\"\"\",'=1+1\r\n"
         );
     }
@@ -257,13 +314,15 @@ mod tests {
         assert_eq!(
             to_csv(
                 OutputKind::Checklist,
-                "## Week 1\n- [ ] Book, pay\n* [x] Pack"
+                "## Week 1\n- [ ] Book, pay\n* [x] Pack",
+                None,
+                &[]
             )
             .unwrap(),
             "Done,Item\r\nno,\"Book, pay\"\r\nyes,Pack\r\n"
         );
-        assert_eq!(to_csv(OutputKind::Document, "text"), None);
-        assert_eq!(to_csv(OutputKind::Code, "text"), None);
+        assert_eq!(to_csv(OutputKind::Document, "text", None, &[]), None);
+        assert_eq!(to_csv(OutputKind::Code, "text", None, &[]), None);
     }
 
     #[test]

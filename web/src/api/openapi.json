@@ -2652,6 +2652,64 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "create_output",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "a new result, from a finished answer or from the text given; saving the same answer twice gives the same result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request names both `message_id` and `content`, another project than the answer's, or an unfinished answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project, conversation or answer this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/outputs/{id}": {
@@ -2829,7 +2887,7 @@
         ],
         "responses": {
           "200": {
-            "description": "the text as a file",
+            "description": "the text as a file, with its sources and a line saying when it is not checked",
             "content": {
               "text/markdown": {
                 "schema": {
@@ -2837,6 +2895,11 @@
                 }
               },
               "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
                 "schema": {
                   "type": "string"
                 }
@@ -2855,6 +2918,66 @@
           },
           "404": {
             "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/preview": {
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "preview_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "how the newest text would change if this answer became the next version; nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the answer is unfinished or has no text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or answer this caller may use",
             "content": {
               "application/json": {
                 "schema": {
@@ -2945,7 +3068,7 @@
             }
           },
           "400": {
-            "description": "the text is longer than 1 MB",
+            "description": "the text is longer than 1 MB, or both or neither of `content` and `message_id` are given",
             "content": {
               "application/json": {
                 "schema": {
@@ -4929,7 +5052,6 @@
       "AddVersion": {
         "type": "object",
         "required": [
-          "content",
           "after"
         ],
         "properties": {
@@ -4937,7 +5059,16 @@
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6715,6 +6846,45 @@
         },
         "additionalProperties": false
       },
+      "CreateOutput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CreateProject": {
         "type": "object",
         "required": [
@@ -7371,7 +7541,8 @@
         "type": "string",
         "enum": [
           "markdown",
-          "csv"
+          "csv",
+          "word"
         ]
       },
       "Exported": {
@@ -9198,19 +9369,49 @@
           "code"
         ]
       },
+      "OutputSource": {
+        "type": "object",
+        "required": [
+          "tag"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          }
+        }
+      },
       "OutputText": {
         "type": "object",
         "required": [
           "output",
           "version",
-          "content"
+          "content",
+          "sources"
         ],
         "properties": {
           "content": {
             "type": "string"
           },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "output": {
             "$ref": "#/components/schemas/Output"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutputSource"
+            }
           },
           "version": {
             "$ref": "#/components/schemas/OutputVersion"
@@ -9638,6 +9839,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "Preview": {
+        "type": "object",
+        "required": [
+          "after",
+          "lines"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparedLine"
+            }
+          }
+        }
+      },
+      "PreviewAnswer": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
       },
       "Problem": {
         "type": "object",

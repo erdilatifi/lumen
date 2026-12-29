@@ -152,6 +152,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         outputs::restore_version,
         outputs::compare_versions,
         outputs::export_output,
+        outputs::create_output,
+        outputs::preview_version,
         search::search,
         facts::list_facts,
         facts::create_fact,
@@ -430,7 +432,11 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
-        .route("/v1/outputs", get(outputs::list_outputs))
+        .route(
+            "/v1/outputs",
+            get(outputs::list_outputs).post(outputs::create_output),
+        )
+        .route("/v1/outputs/{id}/preview", post(outputs::preview_version))
         .route(
             "/v1/outputs/{id}",
             get(outputs::get_output).delete(outputs::delete_output),

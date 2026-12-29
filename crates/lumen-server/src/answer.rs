@@ -347,3 +347,11 @@ impl Engine {
         Ok(())
     }
 }
+
+pub(crate) fn taken_from(
+    store: &lumen_store::Store,
+    message: &lumen_store::Message,
+    project: lumen_core::types::LlmPolicy,
+) -> lumen_core::Result<Option<(String, lumen_core::types::LlmPolicy)>> {
+    history::taken_from(store, message, project)
+}

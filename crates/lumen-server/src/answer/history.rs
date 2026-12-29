@@ -292,6 +292,14 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
     }))
 }
 
+pub(super) fn taken_from(
+    store: &Store,
+    message: &Message,
+    project: LlmPolicy,
+) -> Result<Option<(String, LlmPolicy)>> {
+    Ok(turn(store, message, project)?.map(|turn| (message_text(&message.parts), turn.policy)))
+}
+
 fn names_unsearched(message: &Message) -> bool {
     message.answer_kind.is_none()
         && message
