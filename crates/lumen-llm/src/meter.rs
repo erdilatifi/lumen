@@ -74,7 +74,7 @@ impl Tally {
         let most = Usage {
             input: Some(input_estimate),
             output: Some(max_tokens.into()),
-            cache_write: false,
+            cache_write: 0,
         };
         let row = meter.start(&call, most)?;
         Ok(Self {

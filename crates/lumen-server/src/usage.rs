@@ -5,6 +5,8 @@ use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{Call, Catalogue, Meter, Outcome, Price, Usage};
 use lumen_store::{LOCAL_WORKSPACE, NewUsage, Started, Store};
 
+const HIGHEST_CACHE_WRITE_RATE: f64 = 2.0;
+
 pub(crate) struct Ledger {
     store: Arc<Store>,
     catalogue: PathBuf,
@@ -31,7 +33,8 @@ impl Ledger {
         let cost_usd = match (call.local, rates, usage.input, usage.output) {
             (true, ..) => Some(0.0),
             (false, Some((per_in, per_out)), Some(input), Some(output)) => {
-                Some((input as f64 * per_in + output as f64 * per_out) / 1_000_000.0)
+                let surcharge = usage.cache_write as f64 * (HIGHEST_CACHE_WRITE_RATE - 1.0);
+                Some(((input as f64 + surcharge) * per_in + output as f64 * per_out) / 1_000_000.0)
             }
             _ => None,
         };
@@ -45,7 +48,7 @@ impl Ledger {
             price_output: rates.map(|rates| rates.1),
             cost_usd,
             counted,
-            estimated: !call.local && (!counted || usage.cache_write),
+            estimated: !call.local && (!counted || usage.cache_write > 0),
         }
     }
 
@@ -53,7 +56,7 @@ impl Ledger {
         let nothing = Usage {
             input: Some(0),
             output: Some(0),
-            cache_write: false,
+            cache_write: 0,
         };
         NewUsage {
             cost_usd: Some(0.0),
@@ -141,7 +144,7 @@ mod tests {
         Usage {
             input: Some(1_000_000),
             output: Some(1_000_000),
-            cache_write: false,
+            cache_write: 0,
         }
     }
 
@@ -149,11 +152,22 @@ mod tests {
         ledger.start(&call(id, model), million())
     }
 
+    fn written() -> Usage {
+        Usage {
+            cache_write: 1_000_000,
+            ..million()
+        }
+    }
+
     fn limit(ledger: &Ledger, id: &str, action: LimitAction) {
+        limit_of(ledger, id, 12.0, action);
+    }
+
+    fn limit_of(ledger: &Ledger, id: &str, amount_usd: f64, action: LimitAction) {
         let limit = SpendingLimit {
             connection_id: id.into(),
             period: Period::Day,
-            amount_usd: 12.0,
+            amount_usd,
             action,
         };
         ledger
@@ -232,10 +246,19 @@ mod tests {
         assert_eq!((priced.cost_usd, priced.estimated), (Some(12.0), false));
         let unlisted = ledger.priced(&call(&id, "unlisted"), million(), true);
         assert_eq!(unlisted.cost_usd, None);
-        let wrote = Usage {
-            cache_write: true,
-            ..million()
-        };
-        assert!(ledger.priced(&call(&id, "priced"), wrote, true).estimated);
+        let written = ledger.priced(&call(&id, "priced"), written(), true);
+        assert_eq!((written.cost_usd, written.estimated), (Some(14.0), true));
+    }
+
+    #[test]
+    fn a_cache_write_counts_towards_the_limit_at_the_higher_price() {
+        for (usage, stopped) in [(million(), false), (written(), true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (ledger, id) = ledger(dir.path());
+            limit_of(&ledger, &id, 13.0, LimitAction::Stop);
+            let row = asked(&ledger, &id, "priced").unwrap();
+            ledger.settle(&call(&id, "priced"), row, Outcome::Counted(usage));
+            assert_eq!(asked(&ledger, &id, "priced").is_err(), stopped);
+        }
     }
 }

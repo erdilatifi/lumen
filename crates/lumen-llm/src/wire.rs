@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn a_plain_text_body_keeps_its_exact_bytes() {
-        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"temperature":0.20000000298023224}"#;
+        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"stream_options":{"include_usage":true},"temperature":0.20000000298023224}"#;
         for (kind, expected) in [
             (ProviderKind::Openai, openai),
             (ProviderKind::Azure, openai),

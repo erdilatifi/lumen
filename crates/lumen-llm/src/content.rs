@@ -122,7 +122,7 @@ pub struct Tools {
 pub struct Usage {
     pub input: Option<u64>,
     pub output: Option<u64>,
-    pub cache_write: bool,
+    pub cache_write: u64,
 }
 
 #[derive(Debug, Clone)]

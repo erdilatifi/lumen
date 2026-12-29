@@ -357,7 +357,7 @@ pub(crate) fn count(kind: ProviderKind, value: &Value, usage: &mut Usage) {
                         .filter_map(|field| told[*field].as_u64())
                         .sum::<u64>();
                     usage.input = Some(input + cached);
-                    usage.cache_write = told["cache_creation_input_tokens"].as_u64() > Some(0);
+                    usage.cache_write = told["cache_creation_input_tokens"].as_u64().unwrap_or(0);
                 }
             }
             Some("message_delta") => {

@@ -8291,12 +8291,12 @@
           "action"
         ],
         "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
           "amount_usd": {
             "type": "number",
             "format": "double"
-          },
-          "action": {
-            "$ref": "#/components/schemas/LimitAction"
           }
         },
         "additionalProperties": false
@@ -8314,10 +8314,6 @@
               "reached"
             ],
             "properties": {
-              "spent_usd": {
-                "type": "number",
-                "format": "double"
-              },
               "calls_without_cost": {
                 "type": "integer",
                 "format": "int64",
@@ -8325,6 +8321,10 @@
               },
               "reached": {
                 "type": "boolean"
+              },
+              "spent_usd": {
+                "type": "number",
+                "format": "double"
               }
             }
           }
@@ -11966,18 +11966,18 @@
           "action"
         ],
         "properties": {
-          "connection_id": {
-            "type": "string"
-          },
-          "period": {
-            "$ref": "#/components/schemas/Period"
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
           },
           "amount_usd": {
             "type": "number",
             "format": "double"
           },
-          "action": {
-            "$ref": "#/components/schemas/LimitAction"
+          "connection_id": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
           }
         }
       },
@@ -12592,24 +12592,7 @@
           "estimated_usd"
         ],
         "properties": {
-          "connection_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
           "calls": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "calls_without_tokens": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -12619,21 +12602,16 @@
             "format": "int64",
             "minimum": 0
           },
-          "input_tokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
+          "calls_without_tokens": {
+            "type": "integer",
             "format": "int64",
             "minimum": 0
           },
-          "output_tokens": {
+          "connection_id": {
             "type": [
-              "integer",
+              "string",
               "null"
-            ],
-            "format": "int64",
-            "minimum": 0
+            ]
           },
           "cost_usd": {
             "type": [
@@ -12645,6 +12623,28 @@
           "estimated_usd": {
             "type": "number",
             "format": "double"
+          },
+          "input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
           }
         }
       },
@@ -12656,10 +12656,10 @@
           "limits"
         ],
         "properties": {
-          "today": {
+          "limits": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/UsageTotal"
+              "$ref": "#/components/schemas/LimitView"
             }
           },
           "month": {
@@ -12668,10 +12668,10 @@
               "$ref": "#/components/schemas/UsageTotal"
             }
           },
-          "limits": {
+          "today": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LimitView"
+              "$ref": "#/components/schemas/UsageTotal"
             }
           }
         }

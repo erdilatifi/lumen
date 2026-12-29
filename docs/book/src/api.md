@@ -262,7 +262,7 @@ A connection is refused with `400` when its address is inside a private network 
 
 ### Spending limits
 
-A call is written down with an upper bound, the estimated input plus `max_tokens`, before it is sent. When the model reports its counts, they replace the bound. A call that was stopped, failed or sent no counts keeps an estimate, and `estimated_usd` and `calls_without_tokens` say how much of a sum that is. A request the server refused with a 4xx status costs nothing.
+A call is written down with an upper bound, the estimated input plus `max_tokens`, before it is sent. When the model reports its counts, they replace the bound. A call that was stopped, failed or sent no counts keeps an estimate, and `estimated_usd` and `calls_without_tokens` say how much of a sum that is. A request the server refused with a 4xx status costs nothing. Tokens a provider writes to its cache are priced at twice the input price, the highest rate for a cache write, so such a sum may be higher than the bill.
 
 A `stop` limit refuses the next call when the recorded sum, open calls included, has reached it, so at most one call passes it. The answer is then `extractive (spending_limit)`. A limit belongs to a connection. Requests through `lumen proxy` are counted but have no connection, so no limit stops them.
 

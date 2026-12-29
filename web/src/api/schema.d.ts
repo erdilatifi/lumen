@@ -2242,16 +2242,16 @@ export interface components {
         /** @enum {string} */
         LimitAction: "stop" | "warn";
         LimitBody: {
+            action: components["schemas"]["LimitAction"];
             /** Format: double */
             amount_usd: number;
-            action: components["schemas"]["LimitAction"];
         };
         LimitView: components["schemas"]["SpendingLimit"] & {
-            /** Format: double */
-            spent_usd: number;
             /** Format: int64 */
             calls_without_cost: number;
             reached: boolean;
+            /** Format: double */
+            spent_usd: number;
         };
         /** @enum {string} */
         LineChange: "same" | "added" | "removed";
@@ -3169,11 +3169,11 @@ export interface components {
             start: number;
         };
         SpendingLimit: {
-            connection_id: string;
-            period: components["schemas"]["Period"];
+            action: components["schemas"]["LimitAction"];
             /** Format: double */
             amount_usd: number;
-            action: components["schemas"]["LimitAction"];
+            connection_id: string;
+            period: components["schemas"]["Period"];
         };
         StageTimings: {
             /** Format: double */
@@ -3324,28 +3324,28 @@ export interface components {
             text: string;
         };
         UsageTotal: {
-            connection_id?: string | null;
-            provider: string;
-            model: string;
             /** Format: int64 */
             calls: number;
             /** Format: int64 */
-            calls_without_tokens: number;
-            /** Format: int64 */
             calls_without_cost: number;
             /** Format: int64 */
-            input_tokens?: number | null;
-            /** Format: int64 */
-            output_tokens?: number | null;
+            calls_without_tokens: number;
+            connection_id?: string | null;
             /** Format: double */
             cost_usd?: number | null;
             /** Format: double */
             estimated_usd: number;
+            /** Format: int64 */
+            input_tokens?: number | null;
+            model: string;
+            /** Format: int64 */
+            output_tokens?: number | null;
+            provider: string;
         };
         UsageView: {
-            today: components["schemas"]["UsageTotal"][];
-            month: components["schemas"]["UsageTotal"][];
             limits: components["schemas"]["LimitView"][];
+            month: components["schemas"]["UsageTotal"][];
+            today: components["schemas"]["UsageTotal"][];
         };
         Validity: {
             supersedes?: string | null;
