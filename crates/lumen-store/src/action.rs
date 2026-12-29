@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::meta::{Store, collect, db};
 use crate::new_id;
-use crate::workspace::need_open_project;
+use crate::workspace::{need_open_project, need_project};
 
 const ACTION_SQL: &str = "SELECT id, project_id, task_id, tool, target, class, keyed_hash, brings_outside_text, state,
     note, created_by, created_at, updated_at, expires_at, decided_by, decided_at, started_at, ended_at
