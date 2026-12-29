@@ -1,6 +1,8 @@
+use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::conversation::stored_names;
 use crate::meta::{Store, collect, db};
@@ -20,8 +22,13 @@ stored_names!(OutputKind {
     Code = "code"
 });
 stored_names!(MadeBy { User = "user", Model = "model" });
+stored_names!(OutputCheck {
+    NotChecked = "not_checked",
+    PartlyChecked = "partly_checked",
+    Checked = "checked"
+});
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Output {
     pub id: String,
     pub workspace_id: String,
@@ -35,13 +42,15 @@ pub struct Output {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct OutputVersion {
     pub id: String,
     pub output_id: String,
     pub number: u32,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
+    pub checked: OutputCheck,
+    pub llm_policy: LlmPolicy,
     pub created_by: String,
     pub created_at: i64,
 }
@@ -60,6 +69,28 @@ pub struct NewVersion {
     pub content: String,
     pub made_by: MadeBy,
     pub message_id: Option<String>,
+    pub checked: OutputCheck,
+    pub llm_policy: Option<LlmPolicy>,
+    pub after: Option<String>,
+}
+
+impl NewVersion {
+    fn edited_from(&self, before: &Self) -> Self {
+        let checked = if self.content == before.content {
+            before.checked
+        } else {
+            OutputCheck::NotChecked
+        };
+        Self {
+            checked,
+            llm_policy: before.llm_policy,
+            ..self.clone()
+        }
+    }
+}
+
+fn stored_policy(name: Option<String>) -> Option<LlmPolicy> {
+    name.map(|name| LlmPolicy::parse(&name))
 }
 
 fn output_row(r: &Row) -> rusqlite::Result<Output> {
@@ -84,8 +115,10 @@ fn version_row(r: &Row) -> rusqlite::Result<OutputVersion> {
         number: r.get(2)?,
         made_by: MadeBy::parse(&r.get::<_, String>(3)?)?,
         message_id: r.get(4)?,
-        created_by: r.get(5)?,
-        created_at: r.get(6)?,
+        checked: OutputCheck::parse(&r.get::<_, String>(5)?)?,
+        llm_policy: stored_policy(r.get(6)?).unwrap_or(LlmPolicy::NoLlm),
+        created_by: r.get(7)?,
+        created_at: r.get(8)?,
     })
 }
 
@@ -136,18 +169,26 @@ fn need_message(
 
 fn stored_version(conn: &Connection, output: &str, version: &str) -> Result<Option<NewVersion>> {
     conn.query_row(
-        "SELECT content, made_by, message_id FROM output_versions WHERE output_id = ?1 AND id = ?2",
+        "SELECT content, made_by, message_id, checked, llm_policy FROM output_versions WHERE output_id = ?1 AND id = ?2",
         [output, version],
         |r| {
             Ok(NewVersion {
                 content: r.get(0)?,
                 made_by: MadeBy::parse(&r.get::<_, String>(1)?)?,
                 message_id: r.get(2)?,
+                checked: OutputCheck::parse(&r.get::<_, String>(3)?)?,
+                llm_policy: stored_policy(r.get(4)?),
+                after: None,
             })
         },
     )
     .optional()
     .map_err(db)
+}
+
+fn need_version(conn: &Connection, output: &str, version: &str) -> Result<NewVersion> {
+    stored_version(conn, output, version)?
+        .ok_or_else(|| Error::NotFound(format!("version '{version}'")))
 }
 
 fn insert_version(
@@ -159,8 +200,9 @@ fn insert_version(
     now: i64,
 ) -> Result<()> {
     conn.execute(
-        "INSERT INTO output_versions (id, output_id, number, content, made_by, message_id, created_by, created_at)
-         SELECT ?1, ?2, COALESCE(MAX(number), 0) + 1, ?3, ?4, ?5, ?6, ?7
+        "INSERT INTO output_versions (id, output_id, number, content, made_by, message_id, checked, llm_policy,
+         created_by, created_at)
+         SELECT ?1, ?2, COALESCE(MAX(number), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9
          FROM output_versions WHERE output_id = ?2",
         params![
             id,
@@ -168,6 +210,8 @@ fn insert_version(
             new.content,
             new.made_by.as_str(),
             new.message_id,
+            new.checked.as_str(),
+            new.llm_policy.map(LlmPolicy::as_str),
             created_by,
             now
         ],
@@ -257,10 +301,24 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let found = need_output(&tx, workspace, output)?;
+        if let Some(after) = &new.after
+            && *after != found.current_version_id
+        {
+            return Err(Error::Conflict(
+                "a newer version was added in the meantime".into(),
+            ));
+        }
         if let Some(message) = &new.message_id {
             need_message(&tx, workspace, &found.project_id, None, message)?;
         }
-        let changed = append(&tx, workspace, output, new, created_by)?;
+        let changed = match new.made_by {
+            MadeBy::Model => append(&tx, workspace, output, new, created_by)?,
+            MadeBy::User => {
+                let before = need_version(&tx, output, &found.current_version_id)?;
+                let edited = new.edited_from(&before);
+                append(&tx, workspace, output, &edited, created_by)?
+            }
+        };
         tx.commit().map_err(db)?;
         Ok(changed)
     }
@@ -279,8 +337,7 @@ impl Store {
                 "this version is already the current one".into(),
             ));
         }
-        let again = stored_version(&tx, output, version)?
-            .ok_or_else(|| Error::NotFound(format!("version '{version}'")))?;
+        let again = need_version(&tx, output, version)?;
         let changed = append(&tx, workspace, output, &again, created_by)?;
         tx.commit().map_err(db)?;
         Ok(changed)
@@ -314,7 +371,7 @@ impl Store {
         need_output(&conn, workspace, output)?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, output_id, number, made_by, message_id, created_by, created_at
+                "SELECT id, output_id, number, made_by, message_id, checked, llm_policy, created_by, created_at
                  FROM output_versions WHERE output_id = ?1 ORDER BY number",
             )
             .map_err(db)?;
@@ -503,6 +560,30 @@ mod tests {
             None
         );
         assert_eq!(texts(&s, &made.id).len(), 3);
+    }
+
+    #[test]
+    fn a_version_made_from_an_older_text_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let made = make(&s, &plan(DEFAULT_PROJECT));
+        let after = |version: &str, content| NewVersion {
+            after: Some(version.into()),
+            ..text(content)
+        };
+        let first = made.current_version_id;
+        let second = s
+            .add_output_version(HERE, &made.id, &after(&first, "two"), "owner")
+            .unwrap()
+            .current_version_id;
+        assert!(matches!(
+            s.add_output_version(HERE, &made.id, &after(&first, "lost"), "owner"),
+            Err(Error::Conflict(_))
+        ));
+        s.add_output_version(HERE, &made.id, &after(&second, "three"), "owner")
+            .unwrap();
+        let kept: Vec<String> = texts(&s, &made.id).into_iter().map(|(_, t)| t).collect();
+        assert_eq!(kept, ["one", "two", "three"]);
     }
 
     #[test]
@@ -718,6 +799,111 @@ mod tests {
                 s.create_output(HERE, &new, "owner"),
                 Err(Error::Invalid(_))
             ));
+        }
+    }
+
+    fn by_model(content: &str, checked: OutputCheck, llm_policy: Option<LlmPolicy>) -> NewVersion {
+        NewVersion {
+            made_by: MadeBy::Model,
+            checked,
+            llm_policy,
+            ..text(content)
+        }
+    }
+
+    fn origins(s: &Store, output: &str) -> Vec<(OutputCheck, LlmPolicy)> {
+        s.output_versions(HERE, output)
+            .unwrap()
+            .into_iter()
+            .map(|v| (v.checked, v.llm_policy))
+            .collect()
+    }
+
+    #[test]
+    fn a_version_keeps_whether_it_was_checked_and_its_strictest_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let made = make(&s, &plan(DEFAULT_PROJECT));
+        let told = [
+            (OutputCheck::Checked, LlmPolicy::RemoteAllowed),
+            (OutputCheck::PartlyChecked, LlmPolicy::AskEachTime),
+            (OutputCheck::NotChecked, LlmPolicy::LocalOnly),
+            (OutputCheck::Checked, LlmPolicy::NoLlm),
+        ];
+        for (checked, policy) in told {
+            let new = by_model("again", checked, Some(policy));
+            s.add_output_version(HERE, &made.id, &new, "owner").unwrap();
+        }
+        let unknown = by_model("again", OutputCheck::Checked, None);
+        s.add_output_version(HERE, &made.id, &unknown, "owner")
+            .unwrap();
+        let kept = origins(&s, &made.id);
+        assert_eq!(kept[0], (OutputCheck::NotChecked, LlmPolicy::NoLlm));
+        assert_eq!(kept[1..5], told);
+        assert_eq!(kept[5], (OutputCheck::Checked, LlmPolicy::NoLlm));
+    }
+
+    #[test]
+    fn an_edit_takes_over_the_rule_and_is_no_longer_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let first = by_model(
+            "From my files",
+            OutputCheck::Checked,
+            Some(LlmPolicy::LocalOnly),
+        );
+        let new = NewOutput {
+            first,
+            ..plan(DEFAULT_PROJECT)
+        };
+        let made = make(&s, &new);
+        let claims_more = |content| NewVersion {
+            made_by: MadeBy::User,
+            ..by_model(
+                content,
+                OutputCheck::Checked,
+                Some(LlmPolicy::RemoteAllowed),
+            )
+        };
+        for content in ["From my files", "From my files, edited"] {
+            s.add_output_version(HERE, &made.id, &claims_more(content), "owner")
+                .unwrap();
+        }
+        s.restore_output_version(HERE, &made.id, &made.current_version_id, "owner")
+            .unwrap();
+        let checked = (OutputCheck::Checked, LlmPolicy::LocalOnly);
+        let edited = (OutputCheck::NotChecked, LlmPolicy::LocalOnly);
+        assert_eq!(origins(&s, &made.id), [checked, checked, edited, checked]);
+    }
+
+    #[test]
+    fn a_version_from_an_older_database_is_not_checked_and_no_model_may_read_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = older_database(dir.path(), 27);
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "BEGIN;
+                 INSERT INTO outputs (id, workspace_id, project_id, kind, title, current_version_id, created_by, created_at, updated_at)
+                 VALUES ('o1', 'local', 'default', 'document', 'Report', 'n1', 'owner', 1, 1);
+                 INSERT INTO output_versions (id, output_id, number, content, made_by, created_by, created_at)
+                 VALUES ('n1', 'o1', 1, 'Old text', 'model', 'owner', 1);
+                 COMMIT;",
+            )
+            .unwrap();
+        let before = dump(&path);
+        let s = Store::open(&path).unwrap();
+        assert_rows_kept(&path, &before);
+        s.add_output_version(HERE, "o1", &text("Old text, edited"), "owner")
+            .unwrap();
+        let unknown = (OutputCheck::NotChecked, LlmPolicy::NoLlm);
+        assert_eq!(origins(&s, "o1"), [unknown, unknown]);
+        assert_eq!(texts(&s, "o1")[0], (1, "Old text".into()));
+        s.close().unwrap();
+        let conn = Connection::open(&path).unwrap();
+        for wrong in ["checked = 'yes'", "llm_policy = 'any'"] {
+            let sql = format!("UPDATE output_versions SET {wrong}");
+            assert!(conn.execute(&sql, []).is_err(), "{wrong}");
         }
     }
 

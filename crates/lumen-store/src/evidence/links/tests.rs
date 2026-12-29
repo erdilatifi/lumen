@@ -9,17 +9,17 @@ use crate::meta::tests::answer_trace;
 use crate::records::TraceRecord;
 use crate::{ClaimDraft, LOCAL_WORKSPACE, Sampling, Store};
 
-const RULE: &str = "Refunds take 30 days.";
-const NOON: &str = "Parcels leave at noon.";
-const TEXT: &str = "# Räume 🏠\n\nRefunds take 30 days.\n\nParcels leave at noon.\n";
+pub(crate) const RULE: &str = "Refunds take 30 days.";
+pub(crate) const NOON: &str = "Parcels leave at noon.";
+pub(crate) const TEXT: &str = "# Räume 🏠\n\nRefunds take 30 days.\n\nParcels leave at noon.\n";
 
-struct Desk {
-    _dir: tempfile::TempDir,
-    store: Store,
-    collection: String,
+pub(crate) struct Desk {
+    pub(crate) dir: tempfile::TempDir,
+    pub(crate) store: Store,
+    pub(crate) collection: String,
 }
 
-fn desk() -> Desk {
+pub(crate) fn desk() -> Desk {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("lumen.db")).unwrap();
     let collection = store
@@ -27,13 +27,13 @@ fn desk() -> Desk {
         .unwrap()
         .id;
     Desk {
-        _dir: dir,
+        dir,
         store,
         collection,
     }
 }
 
-fn write(store: &Store, collection: &str, uri: &str, text: &str) -> Document {
+pub(crate) fn write(store: &Store, collection: &str, uri: &str, text: &str) -> Document {
     let doc = SourceDoc {
         uri: uri.into(),
         title: uri.into(),
@@ -44,7 +44,7 @@ fn write(store: &Store, collection: &str, uri: &str, text: &str) -> Document {
     store.upsert_document(collection, &doc).unwrap().0
 }
 
-fn span(document: &Document, text: &str, part: &str) -> EvidenceSpan {
+pub(crate) fn span(document: &Document, text: &str, part: &str) -> EvidenceSpan {
     let start = text[..text.find(part).unwrap()].chars().count();
     EvidenceSpan {
         source_tag: "S1".into(),
@@ -57,7 +57,7 @@ fn span(document: &Document, text: &str, part: &str) -> EvidenceSpan {
     }
 }
 
-fn sentence(index: usize, verdict: Shown, evidence: Vec<EvidenceSpan>) -> ClaimCheck {
+pub(crate) fn sentence(index: usize, verdict: Shown, evidence: Vec<EvidenceSpan>) -> ClaimCheck {
     ClaimCheck {
         sentence_index: index,
         sentence: format!("Sentence {index}."),
@@ -75,7 +75,7 @@ fn sentence(index: usize, verdict: Shown, evidence: Vec<EvidenceSpan>) -> ClaimC
     }
 }
 
-fn answer(
+pub(crate) fn answer(
     id: &str,
     collection: Option<&str>,
     sentences: Vec<ClaimCheck>,
@@ -135,11 +135,11 @@ fn stored(desk: &Desk, id: &str, sentences: Vec<ClaimCheck>) -> Vec<ClaimRecord>
     claims
 }
 
-fn support(store: &Store, claim: &ClaimRecord) -> Support {
+pub(crate) fn support(store: &Store, claim: &ClaimRecord) -> Support {
     store.support(LOCAL_WORKSPACE, &claim.id).unwrap()
 }
 
-fn count(store: &Store, table: &str) -> i64 {
+pub(crate) fn count(store: &Store, table: &str) -> i64 {
     store
         .read()
         .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))

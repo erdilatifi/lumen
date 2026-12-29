@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_core::Error;
 use lumen_core::types::LlmPolicy;
 use lumen_store::{
     LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
@@ -19,6 +20,7 @@ type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateProject {
     pub name: String,
     #[serde(default)]
@@ -30,7 +32,9 @@ pub struct CreateProject {
     pub default_connection_id: Option<String>,
 }
 
-fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<String>>, D::Error> {
+pub(super) fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    value: D,
+) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(value).map(Some)
 }
 
@@ -48,12 +52,14 @@ pub struct UpdateProject {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateProjectCollection {
     pub display_name: String,
     pub llm_policy: Option<LlmPolicy>,
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LinkCollection {
     pub access: ProjectAccess,
 }
@@ -74,7 +80,7 @@ pub async fn list_projects(State(e): S, Extension(caller): C) -> ApiResult<Json<
         (status = 400, description = "the body is not JSON, or a field is empty or too long", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no connection this caller may use", body = Problem),
-        (status = 422, description = "a field is missing or has a value it cannot have", body = Problem)))]
+        (status = 422, description = "a field is missing, unknown, or has a value it cannot have", body = Problem)))]
 pub async fn create_project(
     State(e): S,
     Extension(caller): C,
@@ -154,6 +160,9 @@ pub async fn delete_project(
 ) -> ApiResult<StatusCode> {
     let project = e.writable_project(&caller, &id)?;
     e.store.delete_project(LOCAL_WORKSPACE, &project.id)?;
+    tokio::task::spawn_blocking(move || e.changes.clean_up())
+        .await
+        .map_err(|error| Error::Storage(error.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -183,7 +192,7 @@ pub async fn list_project_collections(
         (status = 403, description = "the key is not an editor, or the LLM policy is looser than that of the project", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem),
         (status = 409, description = "the project is archived", body = Problem),
-        (status = 422, description = "a field is missing or has a value it cannot have", body = Problem)))]
+        (status = 422, description = "a field is missing, unknown, or has a value it cannot have", body = Problem)))]
 pub async fn create_project_collection(
     State(e): S,
     Extension(caller): C,
@@ -209,7 +218,7 @@ pub async fn create_project_collection(
         (status = 403, description = "the key is not an editor, or the LLM policy of the collection is looser than that of the project", body = Problem),
         (status = 404, description = "no project or collection this caller may use", body = Problem),
         (status = 409, description = "the project is archived", body = Problem),
-        (status = 422, description = "`access` is missing or is neither `read` nor `write`", body = Problem)))]
+        (status = 422, description = "`access` is missing or is neither `read` nor `write`, or a field is unknown", body = Problem)))]
 pub async fn link_collection(
     State(e): S,
     Extension(caller): C,

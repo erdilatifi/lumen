@@ -7,6 +7,7 @@ pub mod fold;
 pub mod fusion;
 pub mod injection;
 pub mod lexical;
+pub mod net;
 pub mod pack;
 pub mod question;
 pub mod remap;
@@ -22,8 +23,12 @@ pub use error::{Error, Result};
 pub const TROUBLESHOOTING: &str = "https://erdilatifi.github.io/lumen/troubleshooting.html";
 
 pub fn content_hash(text: &str) -> String {
+    bytes_hash(text.as_bytes())
+}
+
+pub fn bytes_hash(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    hex::encode(Sha256::digest(text.as_bytes()))
+    hex::encode(Sha256::digest(bytes))
 }
 
 pub fn now_ms() -> i64 {

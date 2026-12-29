@@ -1,10 +1,13 @@
+mod action;
 mod adapter;
 mod alive;
 mod artefacts;
+mod background;
 mod claim_feedback;
 mod connection;
 mod conversation;
 mod evidence;
+mod fact;
 mod forget;
 mod influence;
 mod keyword;
@@ -18,6 +21,7 @@ mod records;
 mod rerank;
 mod review;
 mod sampling;
+mod search;
 mod shadow;
 mod share;
 mod source;
@@ -25,6 +29,7 @@ mod upgrade;
 mod vector;
 mod workspace;
 
+pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use alive::{Alive, in_use};
 pub use artefacts::{
@@ -33,6 +38,7 @@ pub use artefacts::{
     LoopRecipe, NewArtefact, RECIPE, RECIPE_FORMAT, ReliabilityBin, SHADOW_CLAIMS, SHADOW_DAYS,
     ScopeStatus, StoredArtefact, THRESHOLD, artefact_id, displayed, fixed_knobs, scope_of,
 };
+pub use background::BackgroundJob;
 pub use claim_feedback::{APP_CONFIRM, APP_DISPUTE, ClaimRef, ClaimVerdict};
 pub use connection::{Connection, ConnectionMethod, ConnectionStatus, NewConnection, SecretRef};
 pub use conversation::{
@@ -40,8 +46,13 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use evidence::{
-    CheckResult, CheckedBy, EvidenceRole, Place, Support, Verdict, VerdictEvent, VerdictReason,
-    VerdictState,
+    AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
+    OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
+    WaitingClaim, WaitingDocument,
+};
+pub use fact::{
+    Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
+    FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
@@ -58,7 +69,7 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
-pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputCheck, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{
@@ -67,11 +78,12 @@ pub use rerank::{
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use source::{
-    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
-    SourceListing, SourceStatus, SyncRun, Trust,
+    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
+    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{

@@ -2145,6 +2145,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-mcp-client"
+version = "0.1.2"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "blake3",
+ "futures",
+ "lumen-actions",
+ "lumen-core",
+ "lumen-process",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "lumen-models"
 version = "0.1.2"
 dependencies = [
@@ -2165,6 +2186,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-process"
+version = "0.1.2"
+dependencies = [
+ "rustix",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lumen-server"
 version = "0.1.2"
 dependencies = [
@@ -2178,11 +2209,13 @@ dependencies = [
  "futures",
  "hex",
  "keyring-core",
+ "lumen-actions",
  "lumen-certify",
  "lumen-core",
  "lumen-ingest",
  "lumen-llm",
  "lumen-models",
+ "lumen-process",
  "lumen-stats",
  "lumen-store",
  "lumen-verify",
@@ -2212,6 +2245,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-skills"
+version = "0.1.2"
+dependencies = [
+ "blake3",
+ "lumen-core",
+ "serde",
+ "serde_yaml_ng",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "lumen-stats"
 version = "0.1.2"
 dependencies = [
@@ -2229,6 +2274,7 @@ dependencies = [
  "blake3",
  "fs4",
  "futures",
+ "lumen-actions",
  "lumen-core",
  "lumen-stats",
  "regex",
