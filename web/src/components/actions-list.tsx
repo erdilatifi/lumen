@@ -1,0 +1,159 @@
+import { useState } from "react";
+import { useActions, useAnswerAction, useUndoAction } from "@/api/queries";
+import type { ActionView, AnswerChoice, QuestionView } from "@/api/types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ErrorNote, SectionTitle } from "@/components/ui/misc";
+import { timeAgo } from "@/lib/utils";
+import { visible } from "@/lib/visible";
+
+const ANSWER_LABEL: Record<AnswerChoice, string> = {
+  no: "No",
+  once: "Yes, once",
+  for_task: "Yes, for this task",
+  for_project: "Yes, for this project",
+};
+
+const REASON_LABEL: Record<QuestionView["reason"], string> = {
+  not_allowed_yet: "Not allowed yet",
+  allowance_expired: "An earlier yes has expired",
+  outside_text_was_read: "Text from outside was read in this task",
+  outcome_unknown: "An earlier try may or may not have happened",
+  always_asked: "This is always asked",
+  tool_has_no_class: "Nobody has said how risky this tool is",
+};
+
+function Exact({ text }: { text: string }) {
+  return visible(text).map((piece, i) =>
+    piece.hidden ? (
+      <mark key={i} title="A character you cannot see" className="mx-px rounded-sm bg-unsupported/20 px-0.5 text-unsupported">
+        {piece.text}
+      </mark>
+    ) : (
+      piece.text
+    ),
+  );
+}
+
+function Content({ label, text }: { label: string; text: string }) {
+  return (
+    <figure className="min-w-0 flex-1 basis-60">
+      <figcaption className="label-mono mb-1 text-muted">{label}</figcaption>
+      <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto whitespace-pre-wrap break-all border border-line p-2 text-xs">
+        <Exact text={text} />
+      </pre>
+    </figure>
+  );
+}
+
+function Question({ id, question }: { id: string; question: QuestionView }) {
+  const answer = useAnswerAction();
+  const changes = question.before != null || question.after != null;
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted">{REASON_LABEL[question.reason]}</p>
+      <div className="flex flex-wrap gap-3">
+        {changes ? (
+          <>
+            <Content label="Now" text={question.before ?? "(no file)"} />
+            <Content label="After" text={question.after ?? "(no file)"} />
+          </>
+        ) : (
+          <Content label="Exact content" text={question.content} />
+        )}
+      </div>
+      {question.expired && <p className="text-xs text-unsupported">This question has expired. Only No can be given.</p>}
+      <div className="flex flex-wrap gap-2">
+        {question.answers.map((choice) => (
+          <Button
+            key={choice}
+            size="sm"
+            variant={choice === "no" ? "outline" : "subtle"}
+            disabled={answer.isPending || (question.expired && choice !== "no")}
+            onClick={() => answer.mutate({ id, answer: choice })}
+          >
+            {ANSWER_LABEL[choice]}
+          </Button>
+        ))}
+      </div>
+      <ErrorNote error={answer.error} />
+    </div>
+  );
+}
+
+function UndoControls({ id }: { id: string }) {
+  const undo = useUndoAction();
+  const [dismissed, setDismissed] = useState(false);
+  const told = !dismissed && undo.data?.outcome === "changed_since" ? undo.data : null;
+  const run = (seen?: string) => {
+    setDismissed(false);
+    undo.mutate({ id, seen });
+  };
+  return (
+    <div className="space-y-2">
+      {told ? (
+        <div className="space-y-2">
+          <p role="status" className="text-xs">
+            The file changed after this action. Undoing replaces what is there now.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Content label="There now" text={told.now ?? "(no file)"} />
+            <Content label="Would be restored" text={told.saved ?? "(no file)"} />
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="danger" disabled={undo.isPending} onClick={() => run(told.state)}>
+              Undo anyway
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>
+              Keep the file
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="outline" disabled={undo.isPending} onClick={() => run()}>
+          Undo
+        </Button>
+      )}
+      <ErrorNote error={undo.error} />
+    </div>
+  );
+}
+
+function Item({ action }: { action: ActionView }) {
+  return (
+    <li className="space-y-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="min-w-0 flex-1 basis-60">
+          <span className="block break-all text-sm">
+            <Exact text={action.target} />
+          </span>
+          <span className="mt-1 block text-xs text-muted">
+            <Exact text={action.tool} />, asked by {action.asked_by}
+          </span>
+        </span>
+        <Badge tone={action.state === "waiting" ? "partial" : action.state === "done" ? "supported" : "neutral"}>{action.state}</Badge>
+        <span className="font-mono text-[11px] text-faint">{timeAgo(action.created_at)}</span>
+      </div>
+      {action.note && <p className="text-xs text-muted">{action.note}</p>}
+      {action.question && <Question id={action.id} question={action.question} />}
+      {action.can_undo && <UndoControls id={action.id} />}
+    </li>
+  );
+}
+
+export function ActionsList() {
+  const actions = useActions();
+  if (!actions.data?.length) return <ErrorNote error={actions.error} />;
+  const waitingFirst = [...actions.data].sort((a, b) => Number(!a.question) - Number(!b.question));
+  return (
+    <section aria-label="Actions">
+      <SectionTitle>Actions</SectionTitle>
+      <ErrorNote error={actions.error} />
+      <ul className="brackets panel divide-y divide-line">
+        {waitingFirst.map((action) => (
+          <Item key={action.id} action={action} />
+        ))}
+      </ul>
+    </section>
+  );
+}
