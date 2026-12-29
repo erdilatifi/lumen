@@ -38,6 +38,7 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
 | `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
 | `POST /v1/facts/{id}/confirm`, `POST /v1/facts/{id}/replace` | Confirm a suggestion, or put a new `statement` in the place of an old one, which stays in the list as `replaced`. |
+| `POST /v1/facts/{id}/verify`, `GET /v1/facts/{id}/history` | Support a confirmed fact with a place in a document (`document_id`, `revision`, `start`, `end`), which gives level 3, and read every change of level with its reason. |
 | `POST /v1/facts/import` | Take over a memory export from another assistant: `text` (1 to 500 lines) and optionally `project_id`. Each line becomes a suggestion with the origin `import`, so nothing is used before you confirm it. Lines that look like a password, key, card or ID number are left out and listed by their number in `left_out`. |
 | `GET /v1/facts/export` | Every fact you may use, with the replaced ones, as a JSON file. |
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
@@ -90,7 +91,7 @@ A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`,
 
 A fact is something Lumen remembers about you: a `fact`, `preference`, `decision`, `instruction` or `way_of_working`. No answer uses facts yet. Without a `project_id` a fact counts everywhere.
 
-The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confirmed by you, 3 confirmed and supported by a document. A request cannot set it. A fact with the origin `user`, the default, starts at 2. Every other origin (`conversation`, `document`, `tool`, `import`) starts at 1, and sending it again does not raise it. Only `confirm`, a new `statement` in `PATCH`, and `replace` lead to 2. No route leads to 3 yet.
+The `level` says how far a fact can be trusted: 0 observed, 1 suggested, 2 confirmed by you, 3 confirmed and supported by a document. A request cannot set it. A fact with the origin `user`, the default, starts at 2. Every other origin (`conversation`, `document`, `tool`, `import`) starts at 1, and sending it again does not raise it. Only `confirm`, a new `statement` in `PATCH`, and `replace` lead to 2. No route leads to 3 yet. Level 3 falls back to 2 by itself when the supporting place changes or goes, or its document is removed; the history says which (`place_changed`, `place_vanished` or `document_removed`).
 
 A key uses the facts it made, and a key in group `*` uses all of them. A fact in a project the key may not use is hidden too. Every other fact answers `404`. Changes need the editor role, and every body refuses a field it does not know with `422`.
 

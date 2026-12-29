@@ -115,6 +115,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         facts::correct_fact,
         facts::confirm_fact,
         facts::replace_fact,
+        facts::verify_fact,
+        facts::fact_history,
         facts::forget_fact,
         facts::export_facts,
         facts::import_facts
@@ -351,6 +353,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
         .route("/v1/facts/{id}/replace", post(facts::replace_fact))
+        .route("/v1/facts/{id}/verify", post(facts::verify_fact))
+        .route("/v1/facts/{id}/history", get(facts::fact_history))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(

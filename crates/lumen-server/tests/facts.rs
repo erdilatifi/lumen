@@ -4,6 +4,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
+use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{DEFAULT_PROJECT, Role};
 use serde_json::{Value, json};
@@ -486,4 +487,74 @@ async fn an_import_without_text_with_too_much_or_by_a_reader_is_refused() {
     let (status, _) = call(&e, Some(&reader), "POST", "/v1/facts/import", Some(body)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(statements(&e, Some(&reader), "").await.is_empty());
+}
+
+const RULE: &str = "Refunds are possible within 30 days.";
+
+fn rules(e: &Arc<Engine>, collection: &str, text: &str) -> Value {
+    let doc = SourceDoc {
+        uri: "rules.md".into(),
+        title: "rules".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: text.into(),
+    };
+    let (document, _) = e.store.upsert_document(collection, &doc).unwrap();
+    json!({ "document_id": document.id, "revision": document.revision, "start": 0, "end": RULE.len() })
+}
+
+#[tokio::test]
+async fn a_verified_fact_falls_back_when_its_source_changes_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    let id = remember(&e, None, json!({ "statement": "Refunds need a month" })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+    let history = format!("/v1/facts/{id}/history");
+
+    let fact = ok(&e, None, "POST", &verify, place).await;
+    assert_eq!(fact["level"], 3);
+    rules(&e, &docs.id, "Refunds are possible within 60 days.");
+
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+    let events = ok(&e, None, "GET", &history, Value::Null).await;
+    let last = events.as_array().unwrap().last().unwrap();
+    assert_eq!(
+        (&last["old_level"], &last["new_level"], &last["reason"]),
+        (&json!(3), &json!(2), &json!("place_changed"))
+    );
+}
+
+#[tokio::test]
+async fn a_fact_is_verified_only_by_an_editor_who_may_read_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let hr = e
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap();
+    e.store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
+    let place = rules(&e, &hr.id, RULE);
+    let outsider = key(&e, "outsider", &["sales"], Role::Editor);
+    let reader = key(&e, "reader", &["*"], Role::Viewer);
+    let id = remember(
+        &e,
+        Some(&outsider),
+        json!({ "statement": "Refunds need a month" }),
+    )
+    .await;
+    let verify = format!("/v1/facts/{id}/verify");
+
+    let (status, _) = call(&e, Some(&outsider), "POST", &verify, Some(place.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(&e, Some(&reader), "POST", &verify, Some(place)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let history = format!("/v1/facts/{id}/history");
+    let events = ok(&e, Some(&reader), "GET", &history, Value::Null).await;
+    assert_eq!(events.as_array().unwrap().len(), 1);
 }

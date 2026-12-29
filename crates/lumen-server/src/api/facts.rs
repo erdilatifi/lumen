@@ -5,8 +5,8 @@ use axum::http::{HeaderName, StatusCode, header};
 use axum::{Extension, Json};
 use lumen_core::{Error, now_ms};
 use lumen_store::{
-    Fact, FactChange, FactFilter, FactKind, FactOrigin, FactScope, FactStatus, ForgottenFacts,
-    LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
+    Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace, FactScope,
+    FactStatus, ForgottenFacts, LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -192,7 +192,7 @@ impl Engine {
         Ok(facts)
     }
 
-    fn writable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
+    fn readable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
         let missing = || Error::NotFound(format!("fact '{id}'"));
         let fact = self
             .store
@@ -203,6 +203,11 @@ impl Engine {
             self.readable_project(caller, project)
                 .map_err(|_| missing())?;
         }
+        Ok(fact)
+    }
+
+    fn writable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
+        let fact = self.readable_fact(caller, id)?;
         caller.require(Role::Editor)?;
         Ok(fact)
     }
@@ -332,6 +337,47 @@ pub async fn confirm_fact(
         &fact.id,
         &by,
     )?))
+}
+
+#[utoipa::path(post, path = "/v1/facts/{id}/verify", params(("id" = String, Path)), request_body = FactPlace,
+    responses((status = 200, description = "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes", body = Fact),
+        (status = 400, description = "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact or no document this caller may use", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked, or has expired", body = Problem),
+        (status = 422, description = "an unknown field, a missing one, or a value a field cannot have", body = Problem)))]
+pub async fn verify_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(place): Json<FactPlace>,
+) -> ApiResult<Json<Fact>> {
+    let fact = e.writable_fact(&caller, &id)?;
+    let readable: Vec<String> = e
+        .readable_collections(&caller)?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let by = caller.principal();
+    Ok(Json(e.store.verify_fact(
+        LOCAL_WORKSPACE,
+        &fact.id,
+        &place,
+        &readable,
+        &by,
+    )?))
+}
+
+#[utoipa::path(get, path = "/v1/facts/{id}/history", params(("id" = String, Path)),
+    responses((status = 200, description = "what happened to the fact, oldest first: each change of level with its reason", body = Vec<FactEvent>),
+        (status = 404, description = "no fact this caller may use", body = Problem)))]
+pub async fn fact_history(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<FactEvent>>> {
+    let fact = e.readable_fact(&caller, &id)?;
+    Ok(Json(e.store.fact_events(LOCAL_WORKSPACE, &fact.id)?))
 }
 
 #[utoipa::path(post, path = "/v1/facts/{id}/replace", params(("id" = String, Path)), request_body = ReplaceFact,
