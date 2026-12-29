@@ -31,6 +31,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult};
+use super::evidence::{SentenceState, sentence_state};
 use super::guard::{admit, generate_key, hash_key};
 use crate::access::Caller;
 use crate::answer::AnswerRequest;
@@ -561,6 +562,7 @@ pub struct ClaimRow {
     pub claim: ClaimRecord,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calibrated: Option<Calibrated>,
+    pub state: SentenceState,
 }
 
 fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
@@ -572,17 +574,20 @@ fn claim_rows(e: &Engine, trace: &TraceRecord) -> ApiResult<Vec<ClaimRow>> {
         ),
         None => (None, None),
     };
-    Ok(e.store
+    e.store
         .claims_for_trace(&trace.id)?
         .into_iter()
-        .map(|claim| ClaimRow {
-            calibrated: on.then(|| match trace.collection_id {
-                Some(_) => displayed(fit.as_ref(), newest.as_ref(), &claim).into(),
-                None => Displayed::Hidden.into(),
-            }),
-            claim,
+        .map(|claim| {
+            Ok(ClaimRow {
+                calibrated: on.then(|| match trace.collection_id {
+                    Some(_) => displayed(fit.as_ref(), newest.as_ref(), &claim).into(),
+                    None => Displayed::Hidden.into(),
+                }),
+                state: sentence_state(&e.store, &claim.id)?,
+                claim,
+            })
         })
-        .collect())
+        .collect()
 }
 
 #[derive(Serialize, ToSchema)]
@@ -636,7 +641,11 @@ pub async fn trace_provenance(
         Some(id) => e.store.index(id)?,
         None => None,
     };
-    let body = crate::provenance::record(&trace, &documents, &revisions, index.as_ref());
+    let mut states = std::collections::BTreeMap::new();
+    for claim in e.store.claims_for_trace(&trace.id)? {
+        states.insert(claim.sentence_index, sentence_state(&e.store, &claim.id)?);
+    }
+    let body = crate::provenance::record(&trace, &documents, &revisions, index.as_ref(), &states);
     Ok(([(header::CONTENT_TYPE, "application/ld+json")], Json(body)).into_response())
 }
 
@@ -1417,7 +1426,7 @@ fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Exper
         .ok_or_else(|| ApiError::not_found("experiment"))
 }
 
-fn owner_only(caller: &Caller) -> ApiResult<()> {
+pub(super) fn owner_only(caller: &Caller) -> ApiResult<()> {
     Ok(caller.require_everything()?)
 }
 
@@ -1599,6 +1608,8 @@ pub struct Settings {
 
 #[utoipa::path(get, path = "/v1/settings", responses((status = 200, body = Settings)))]
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
+    let mut providers = e.llm.statuses();
+    providers.retain(|p| !p.connection);
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
         auth_required: e.config.require_auth
@@ -1606,7 +1617,7 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
             || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
-        providers: e.llm.statuses(),
+        providers,
         calibration: e.calibration(),
         uptime_s: e.started_at.elapsed().as_secs(),
     }))
@@ -1825,7 +1836,7 @@ pub async fn metrics(State(e): S) -> Response {
     ];
     for p in e.llm.statuses() {
         extra.push((
-            format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
+            format!("llm_breaker_open{{provider=\"{}\"}}", p.id),
             f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
         ));
     }

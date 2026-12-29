@@ -12,10 +12,10 @@ pub use breaker::{Breaker, BreakerState};
 pub use capability::{Ability, LimitSource, LongestInput, ModelAbilities, Problem, test_abilities};
 pub use catalogue::{Catalogue, CatalogueEntry, Day, LongInputPrice, Price, PriceUnit};
 pub use client::{
-    ChatRequest, Generation, LlmClient, Message, ProviderConfig, ProviderStatus, TokenStream,
-    TurnGeneration, TurnStream, is_local_url,
+    ChatRequest, Connection, Generation, LlmClient, Message, ProviderConfig, ProviderStatus, Reach,
+    Served, TokenStream, TurnGeneration, TurnStream, is_local_url,
 };
 pub use content::{
     Content, Part, ToolCall, ToolChoice, ToolDef, ToolResult, Tools, Turn, TurnEvent, Usage,
 };
-pub use wire::{ProviderKind, StreamLine, parse_sse_line};
+pub use wire::{CUT_AT_LIMIT, ProviderKind, StreamLine, parse_sse_line};

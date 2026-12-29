@@ -185,6 +185,10 @@ fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
     .map_err(db)
 }
 
+pub(crate) fn need_workspace(conn: &Connection, id: &str) -> Result<Workspace> {
+    find_workspace(conn, id)?.ok_or_else(|| missing_workspace(id))
+}
+
 fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<Project>> {
     conn.query_row(
         &format!("{PROJECT_SQL} AND id = ?2"),
@@ -861,6 +865,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

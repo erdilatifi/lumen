@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::client::tests::{capturing_server, provider, raw_reply_server, recording_listener};
-use crate::client::{Message, cache_key};
+use crate::client::{Message, Served, cache_key};
 use crate::content::{ToolChoice, ToolDef, Turn, Usage};
 
 const OPENAI: &str = include_str!(concat!(
@@ -67,6 +67,7 @@ fn reply(status: &str, body: &str) -> String {
 
 struct Read {
     live: String,
+    unseen: usize,
     turn: Option<Turn>,
     failure: Option<String>,
 }
@@ -83,12 +84,14 @@ async fn read(client: &LlmClient) -> Read {
         .unwrap();
     let mut read = Read {
         live: String::new(),
+        unseen: 0,
         turn: None,
         failure: None,
     };
     while let Some(event) = generation.events.next().await {
         match event {
             Ok(TurnEvent::Text(text)) => read.live.push_str(&text),
+            Ok(TurnEvent::Unseen(size)) => read.unseen += size,
             Ok(TurnEvent::Done(turn)) => read.turn = Some(turn),
             Err(error) => read.failure = Some(error.to_string()),
         }
@@ -105,6 +108,7 @@ async fn every_kind_streams_text_and_ends_with_the_whole_turn() {
         assert!(body.contains(r#""tools""#), "{kind:?}: {body}");
         assert_eq!(read.failure, None, "{kind:?}");
         assert_eq!(read.live, "Looking.", "{kind:?}");
+        assert!(read.unseen > 0, "{kind:?}");
         let turn = read.turn.unwrap();
         let names: Vec<_> = turn.calls().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["read_file", "list_dir"], "{kind:?}");
@@ -211,29 +215,29 @@ async fn a_refused_request_names_the_provider_and_the_status() {
         )
         .await;
     assert!(
-        matches!(&refused, Err(Error::Upstream(m)) if m.contains("p: HTTP 400") && !m.contains("no tools here"))
+        matches!(&refused, Err(Error::Upstream(m)) if m.starts_with("p: The provider refused this request.") && m.contains("HTTP 400") && !m.contains("no tools here"))
     );
 }
 
 #[tokio::test]
-async fn a_turn_falls_over_to_the_next_provider() {
+async fn a_failed_turn_does_not_move_to_the_next_provider() {
     let refusing = raw_reply_server(reply("400 Bad Request", "")).await;
-    let (url, _server) = capturing_server(OPENAI).await;
+    let (url, seen) = recording_listener().await;
     let client = LlmClient::new(vec![
         provider("first", &refusing, None),
         provider("second", &url, None),
     ])
     .unwrap();
-    let generation = client
+    let refused = client
         .turn(
-            "default",
+            "first",
             LlmPolicy::LocalOnly,
             request(),
             &tools(ToolChoice::Auto),
         )
-        .await
-        .unwrap();
-    assert_eq!(generation.label(), "second/m");
+        .await;
+    assert!(matches!(&refused, Err(Error::Upstream(m)) if m.starts_with("first: ")));
+    assert_eq!(seen.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -241,7 +245,8 @@ async fn a_turn_neither_reads_nor_writes_the_cache() {
     let answer = "data: {\"choices\":[{\"delta\":{\"content\":\"fresh\"}}]}\n\ndata: [DONE]\n\n";
     let url = raw_reply_server(reply("200 OK", answer)).await;
     let client = client(ProviderKind::Openai, &url);
-    client.remember("p", LlmPolicy::LocalOnly, &request(), "stored");
+    let served = Served::by(&client.providers[0], "m");
+    client.remember(&served, &request(), "stored");
     assert_eq!(read(&client).await.live, "fresh");
     assert_eq!(client.cache_stats(), (0, 0));
     assert_eq!(

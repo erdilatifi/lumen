@@ -1,5 +1,5 @@
-import type { TraceRecord } from "@/api/types";
-import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, pieces, questionText, unsearchedNote, type ChatMessage } from "./chat";
+import type { FileOrigin, TraceRecord } from "@/api/types";
+import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, originWords, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage } from "./chat";
 
 const SHOWN = { model: NOT_CHECKED, checked: CHECKED, not_found: NOT_FOUND };
 
@@ -7,11 +7,14 @@ const UNREAD_SOURCES = "The sources of this answer could not be read, so they ar
 
 type Cited = Pick<TraceRecord, "hits" | "sources">;
 
-export function sourceLines(trace: Cited | undefined, answer: string): string[] {
+export function sourceLines(trace: Cited | undefined, answer: string, origins: FileOrigin[] = []): string[] {
   const names = new Map((trace?.hits ?? []).map((h) => [h.chunk.document_id, h.document_uri]));
   return (trace?.sources ?? [])
     .filter((s) => answer.includes(`[${s.tag}]`))
-    .map((s) => `- ${s.tag}: ${names.get(s.document_id) ?? s.document_id}`);
+    .map((s) => {
+      const origin = origins.find((o) => o.document_id === s.document_id);
+      return `- ${s.tag}: ${names.get(s.document_id) ?? s.document_id}${origin ? ` (${originWords(origin)})` : ""}`;
+    });
 }
 
 const inert = (text: string) =>
@@ -50,9 +53,10 @@ export function toMarkdown(title: string, messages: ChatMessage[], traces: Recor
     out.push(spoken("Lumen", text));
     if (m.status !== "done") out.push("*This answer was not finished and not checked.*");
     else if (m.answer_kind && !mixed) out.push(`*${SHOWN[m.answer_kind]}*`);
+    out.push(...provenanceNotes(m).map(inert));
     const note = unsearchedNote(m);
     if (note) out.push(`*${inert(note)}*`);
-    const sources = m.trace_ids.flatMap((id) => sourceLines(traces[id], text));
+    const sources = m.trace_ids.flatMap((id) => sourceLines(traces[id], text, provenance(m)?.origins));
     if (sources.length) out.push(`Sources:\n${sources.map(inert).join("\n")}`);
     if (m.trace_ids.some((id) => !traces[id]) && /\[S\d+\]/.test(text)) out.push(`*${UNREAD_SOURCES}*`);
   }

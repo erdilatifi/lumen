@@ -5,6 +5,7 @@ mod decide;
 mod find;
 mod history;
 mod keep;
+mod origin;
 mod prepare;
 mod record;
 mod relate;
@@ -17,6 +18,7 @@ use std::time::Instant;
 use lumen_core::Error;
 use lumen_core::abstain::AbstainReason;
 use lumen_core::events::{AnswerMode, AnswerStatus, QueryEvent, StageTimings};
+use lumen_core::provenance::{FileOrigin, Provenance};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
@@ -75,6 +77,7 @@ pub(crate) struct Conversing {
     history: History,
     message: Option<String>,
     unsearched: Vec<String>,
+    origins: Vec<FileOrigin>,
 }
 
 fn ms(since: Instant) -> f64 {
@@ -107,6 +110,7 @@ async fn no_sources(setup: Setup, tx: &mpsc::Sender<QueryEvent>) {
             basis,
             sections,
             unsearched: Vec::new(),
+            provenance: Provenance::default(),
         },
         QueryEvent::Done {
             trace_id: setup.trace_id,
@@ -216,6 +220,7 @@ impl Engine {
             history,
             message,
             unsearched: Vec::new(),
+            origins: Vec::new(),
         };
         let (tx, rx) = mpsc::channel(256);
         let (inner, events) = mpsc::channel(256);
@@ -320,12 +325,8 @@ impl Engine {
         timings.reader_ms = checked.reader_ms;
         draft.failed = draft.failed.or_else(|| checked.failed.take());
         if let (Some(served), None) = (&generation.served, &draft.failed) {
-            self.llm.remember(
-                served,
-                generation.policy,
-                &generation.request,
-                &draft.answer,
-            );
+            self.llm
+                .remember(served, &generation.request, &draft.answer);
         }
         let verdicts = self
             .decide_answer(

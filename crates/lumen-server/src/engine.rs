@@ -25,6 +25,8 @@ use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
+use crate::secrets::Secrets;
+use crate::sources::SyncState;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -51,15 +53,20 @@ pub struct Engine {
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
     pub verify_permits: Arc<tokio::sync::Semaphore>,
+    pub text_search: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
     pub(crate) clusters: Mutex<HashMap<String, Clusters>>,
+    pub(crate) syncs: Mutex<HashMap<String, SyncState>>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub start_secret: std::sync::OnceLock<StartSecret>,
+    pub secrets: std::sync::OnceLock<Secrets>,
+    pub(crate) connecting: Mutex<()>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
+    pub background: crate::background::Signals,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -93,15 +100,20 @@ impl Engine {
             verifiers: Default::default(),
             verifier_hashes: Default::default(),
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
+            text_search: Arc::new(tokio::sync::Semaphore::new(1)),
             readers: Default::default(),
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             clusters: Mutex::new(HashMap::new()),
+            syncs: Default::default(),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             start_secret: std::sync::OnceLock::new(),
+            secrets: std::sync::OnceLock::new(),
+            connecting: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
+            background: Default::default(),
         }))
     }
 

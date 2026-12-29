@@ -10,12 +10,18 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::conversation::stored_names;
-use crate::meta::{Store, collect, db};
+use crate::meta::{Store, collect, db, to_json};
 use crate::new_id;
 
+mod lineage;
 mod links;
+mod older;
+mod waiting;
 
+pub use lineage::{AnswerChange, ChangedAnswer, LinkedDocument};
 pub(crate) use links::{find_places, link_claims};
+pub use older::OLDER_ANSWERS;
+pub use waiting::{WaitingClaim, WaitingDocument};
 
 const SUPPORTED: &str = "supported";
 const CLAIM_IN_WORKSPACE: &str = "((c.collection_id IS NULL AND ?1 = 'local')
@@ -155,7 +161,7 @@ fn first_verdict(conn: &Connection, workspace: &str, claim: &str) -> Result<Stri
     .ok_or_else(|| missing_claim(claim))
 }
 
-fn add_span(
+pub(crate) fn add_span(
     conn: &Connection,
     workspace: &str,
     document: &str,
@@ -186,6 +192,47 @@ fn add_span(
         |r| r.get(0),
     )
     .map_err(db)
+}
+
+fn current_anchor(
+    conn: &Connection,
+    workspace: &str,
+    document: &str,
+    checked_revision: u32,
+    (start, end): (usize, usize),
+) -> Result<Anchor> {
+    let (revision, removed, text): (u32, bool, String) = conn
+        .query_row(
+            "SELECT d.revision, d.removed_at IS NOT NULL, d.text FROM documents d
+             JOIN collections k ON k.id = d.collection_id WHERE k.workspace_id = ?1 AND d.id = ?2",
+            [workspace, document],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| Error::NotFound(format!("document '{document}'")))?;
+    if removed || revision != checked_revision {
+        return Err(Error::Invalid(format!(
+            "document '{document}' has changed since the check"
+        )));
+    }
+    if start >= end || end > CharMap::new(&text).char_len() {
+        return Err(Error::Invalid(format!(
+            "{start}..{end} is not a place in document '{document}'"
+        )));
+    }
+    Ok(Anchor::capture(&text, start, end))
+}
+
+pub(crate) fn current_span(
+    conn: &Connection,
+    workspace: &str,
+    document: &str,
+    checked_revision: u32,
+    range: (usize, usize),
+) -> Result<String> {
+    let anchor = current_anchor(conn, workspace, document, checked_revision, range)?;
+    add_span(conn, workspace, document, checked_revision, range, &anchor)
 }
 
 fn add_place(
@@ -228,29 +275,13 @@ fn link_places(
     conn.execute("DELETE FROM claim_evidence WHERE claim_id = ?1", [claim])
         .map_err(db)?;
     for place in places {
-        let (revision, removed, text): (u32, bool, String) = conn
-            .query_row(
-                "SELECT d.revision, d.removed_at IS NOT NULL, d.text FROM documents d
-                 JOIN collections k ON k.id = d.collection_id WHERE k.workspace_id = ?1 AND d.id = ?2",
-                [workspace, &place.document_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(db)?
-            .ok_or_else(|| Error::NotFound(format!("document '{}'", place.document_id)))?;
-        if removed || revision != place.revision {
-            return Err(Error::Invalid(format!(
-                "document '{}' has changed since the check",
-                place.document_id
-            )));
-        }
-        if place.start >= place.end || place.end > CharMap::new(&text).char_len() {
-            return Err(Error::Invalid(format!(
-                "{}..{} is not a place in document '{}'",
-                place.start, place.end, place.document_id
-            )));
-        }
-        let anchor = Anchor::capture(&text, place.start, place.end);
+        let anchor = current_anchor(
+            conn,
+            workspace,
+            &place.document_id,
+            place.revision,
+            (place.start, place.end),
+        )?;
         add_place(conn, workspace, claim, place, &anchor, checker)?;
     }
     Ok(())
@@ -398,7 +429,8 @@ pub(crate) fn follow_revision(
 
 pub(crate) fn drop_unused_spans(conn: &Connection) -> Result<()> {
     conn.execute(
-        "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)",
+        "DELETE FROM spans WHERE NOT EXISTS (SELECT 1 FROM claim_evidence e WHERE e.span_id = spans.id)
+         AND NOT EXISTS (SELECT 1 FROM fact_sources l WHERE l.span_id = spans.id)",
         [],
     )
     .map_err(db)?;
@@ -465,67 +497,85 @@ impl Store {
     }
 
     pub fn support(&self, workspace: &str, claim: &str) -> Result<Support> {
-        let found: Option<(String, bool)> = self
-            .read()
-            .query_row(
-                &format!(
-                    "SELECT v.state,
+        let claims = [claim.to_string()];
+        let found = self.supports(workspace, &claims)?.remove(claim);
+        Ok(found.unwrap_or(Support::Unknown))
+    }
+
+    pub fn supports(&self, workspace: &str, claims: &[String]) -> Result<HashMap<String, Support>> {
+        let found: Vec<(String, String, bool)> = {
+            let conn = self.read();
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT v.claim_id, v.state,
                      EXISTS (SELECT 1 FROM claim_evidence e WHERE e.claim_id = v.claim_id AND e.role = 'support')
                      AND NOT EXISTS (SELECT 1 FROM claim_evidence e JOIN spans s ON s.id = e.span_id
                          JOIN documents d ON d.id = s.document_id
                          WHERE e.claim_id = v.claim_id
                          AND s.workspace_id = ?1 AND (d.revision <> s.revision OR d.removed_at IS NOT NULL))
                      FROM verdict_state v JOIN claims c ON c.id = v.claim_id
-                     WHERE {CLAIM_IN_WORKSPACE} AND v.claim_id = ?2"
-                ),
-                [workspace, claim],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(db)?;
-        let Some((state, current)) = found else {
-            return Ok(Support::Unknown);
+                     WHERE {CLAIM_IN_WORKSPACE} AND v.claim_id IN (SELECT value FROM json_each(?2))"
+                ))
+                .map_err(db)?;
+            collect(
+                stmt.query_map(params![workspace, to_json(&claims)], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .map_err(db)?,
+            )?
         };
-        Ok(match VerdictState::parse(&state).map_err(db)? {
-            VerdictState::Live if current && self.places_are_valid(workspace, claim)? => {
-                Support::Supported
-            }
-            VerdictState::Withdrawn => Support::Withdrawn,
-            _ => Support::NeedsCheck,
-        })
+        let mut supports = HashMap::new();
+        let mut holding = Vec::new();
+        for (claim, state, current) in found {
+            let support = match VerdictState::parse(&state).map_err(db)? {
+                VerdictState::Live if current => {
+                    holding.push(claim.clone());
+                    Support::Supported
+                }
+                VerdictState::Withdrawn => Support::Withdrawn,
+                _ => Support::NeedsCheck,
+            };
+            supports.insert(claim, support);
+        }
+        for claim in self.claims_past_their_date(workspace, &holding)? {
+            supports.insert(claim, Support::NeedsCheck);
+        }
+        Ok(supports)
     }
 
-    fn places_are_valid(&self, workspace: &str, claim: &str) -> Result<bool> {
-        let documents: Vec<(String, String, String)> = {
+    fn claims_past_their_date(&self, workspace: &str, claims: &[String]) -> Result<Vec<String>> {
+        let documents: Vec<(String, String, String, String)> = {
             let conn = self.read();
             let mut stmt = conn
                 .prepare(
-                    "SELECT DISTINCT d.collection_id, d.id, d.uri FROM claim_evidence e
+                    "SELECT DISTINCT e.claim_id, d.collection_id, d.id, d.uri FROM claim_evidence e
                      JOIN spans s ON s.id = e.span_id JOIN documents d ON d.id = s.document_id
-                     WHERE e.claim_id = ?1 AND s.workspace_id = ?2",
+                     WHERE e.claim_id IN (SELECT value FROM json_each(?1)) AND s.workspace_id = ?2",
                 )
                 .map_err(db)?;
             collect(
-                stmt.query_map([claim, workspace], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                stmt.query_map(params![to_json(&claims), workspace], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
                 })
                 .map_err(db)?,
             )?
         };
         let now = now_ms();
         let mut timelines = HashMap::new();
-        for (collection, id, uri) in &documents {
+        let mut past = Vec::new();
+        for (claim, collection, id, uri) in documents {
             let timeline = match timelines.entry(collection) {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(new) => {
-                    new.insert(Timeline::valid_at(&self.dated(collection, None)?, now))
+                    let dated = self.dated(new.key(), None)?;
+                    new.insert(Timeline::valid_at(&dated, now))
                 }
             };
-            if timeline.absent.contains(id) || timeline.stale(id, uri) {
-                return Ok(false);
+            if timeline.absent.contains(&id) || timeline.stale(&id, &uri) {
+                past.push(claim);
             }
         }
-        Ok(true)
+        Ok(past)
     }
 
     pub fn dirty_claims(&self, workspace: &str, limit: usize) -> Result<Vec<Verdict>> {

@@ -459,7 +459,7 @@ impl Engine {
         })
     }
 
-    fn question_time(&self, collection_id: &str, query: &str) -> Result<Option<i64>> {
+    pub(crate) fn question_time(&self, collection_id: &str, query: &str) -> Result<Option<i64>> {
         let Some(word) = time_word(query) else {
             return Ok(None);
         };

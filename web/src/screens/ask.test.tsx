@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClaimCheck, EventOf, QueryEvent } from "@/api/types";
+import type { ClaimCheck, EventOf, QueryEvent, SentenceLineage } from "@/api/types";
 import { PROVISIONAL_PREFIX } from "@/lib/final-answer";
 import { finish, reduce, type AskState } from "@/lib/use-ask";
 import { AnswerPanel } from "./ask";
@@ -44,6 +44,32 @@ describe("AnswerPanel", () => {
     expect(screen.getByText(/Dropped sentence/)).toBeInTheDocument();
   });
 
+  const checked = run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "supported"), done({ status: "verified", verified_answer: draft })]);
+  const line = (sentence_index: number, state: SentenceLineage["state"]): SentenceLineage => ({ sentence_index, sentence: "", state, reason: null, since: 1, places: [] });
+
+  it("does not count a sentence as supported once its source changed", () => {
+    render(
+      <AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", in_chat: false, sentences: [line(0, "live"), line(1, "dirty")] }} />,
+    );
+    expect(screen.getByText("1 supported")).toBeInTheDocument();
+    expect(screen.getByText("1 with a changed source")).toBeInTheDocument();
+    expect(screen.getByLabelText("to be checked again")).toBeInTheDocument();
+  });
+
+  it("does not call a sentence supported when nothing is known about its source", () => {
+    render(<AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineage={{ answer_id: "t", in_chat: false, sentences: [line(0, "live")] }} />);
+    expect(screen.getByText("1 supported")).toBeInTheDocument();
+    expect(screen.getByText("1 supported when written")).toBeInTheDocument();
+    expect(screen.getByLabelText("supported when written")).toBeInTheDocument();
+  });
+
+  it("says so and calls nothing supported when it cannot find out whether the sources changed", () => {
+    render(<AnswerPanel state={checked} activeTag={null} setActiveTag={() => {}} setFocus={() => {}} onRetry={() => {}} lineageFailed />);
+    expect(screen.getByRole("note")).toHaveTextContent("could not find out");
+    expect(screen.getByText("2 supported when written")).toBeInTheDocument();
+    expect(screen.queryByText(/^\d supported$/)).toBeNull();
+  });
+
   it("marks a sentence corrected from the source and keeps the original behind a control", () => {
     const repair = { sentence_index: 1, outcome: "repaired", original: "Dropped sentence.", text: "Right sentence [S1]." };
     show(
@@ -69,6 +95,24 @@ describe("AnswerPanel", () => {
     show(run([retrieval, tokens, done({ status: "provisional" })]));
     expect(screen.getByText("provisional: not checked")).toBeInTheDocument();
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
+  });
+
+  it("says what happened to a failed model and asks the next one only when told to", () => {
+    const next = { provider: "c2", name: "mine", model: "m", local: true };
+    const failed: QueryEvent = { type: "model_failed", message: "first: The provider did not accept this key.", next };
+    const onRetry = vi.fn();
+    show(run([retrieval, failed, { type: "error", message: "upstream: first" }]), onRetry);
+    expect(screen.getByTestId("failed-model")).toHaveTextContent("first: The provider did not accept this key.");
+    expect(screen.queryByText(/upstream/)).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask mine (m, on this computer)" }));
+    expect(onRetry).toHaveBeenCalledWith("c2");
+  });
+
+  it("offers no model when there is no other one", () => {
+    show(run([retrieval, { type: "model_failed", message: "first: gone" }, done({ status: "verified", verified_answer: draft })]));
+    expect(screen.getByText("first: gone")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ask / })).not.toBeInTheDocument();
   });
 
   it("shows the refusal and hides the draft of an abstained answer", () => {

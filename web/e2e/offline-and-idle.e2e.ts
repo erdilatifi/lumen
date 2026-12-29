@@ -23,8 +23,8 @@ test("the app keeps reading from and writing to the local server while the compu
   await loseTheNetwork(page);
   local.requests.length = 0;
 
-  await page.getByRole("link", { name: "Documents" }).click();
-  await expect.poll(() => local.requests).toContainEqual(expect.stringMatching(/^GET .v1.collections.[^/]+.documents$/));
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  await expect.poll(() => local.requests).toContain("GET /v1/sources");
   await expect(page.getByRole("button", { name: "live" })).toBeVisible();
 
   await page.getByRole("textbox", { name: /collection/i }).fill("notes");

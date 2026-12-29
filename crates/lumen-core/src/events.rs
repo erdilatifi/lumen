@@ -3,8 +3,9 @@ use utoipa::ToSchema;
 
 use crate::abstain::{AbstainReason, Signals};
 use crate::pack::Source;
+use crate::provenance::Provenance;
 use crate::question::{Question, Slot};
-use crate::types::{Hit, Verdict};
+use crate::types::{Hit, ModelOffer, Verdict};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct StageTimings {
@@ -338,6 +339,8 @@ pub enum QueryEvent {
         sections: Vec<AnswerSection>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unsearched: Vec<String>,
+        #[serde(default, skip_serializing_if = "Provenance::is_empty")]
+        provenance: Provenance,
     },
     Retrieval {
         trace_id: String,
@@ -351,6 +354,11 @@ pub enum QueryEvent {
         question: Option<Question>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         suspect: Vec<String>,
+    },
+    ModelFailed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<ModelOffer>,
     },
     Token {
         text: String,
@@ -403,6 +411,7 @@ impl QueryEvent {
             Self::Context { .. } => "context",
             Self::Sections { .. } => "sections",
             Self::Retrieval { .. } => "retrieval",
+            Self::ModelFailed { .. } => "model_failed",
             Self::Token { .. } => "token",
             Self::Citation { .. } => "citation",
             Self::ClaimCheck(_) => "claim_check",
@@ -424,6 +433,17 @@ pub enum AppEvent {
         status: String,
         progress: f64,
     },
+    Answer {
+        answer_id: String,
+        collection_id: Option<String>,
+        sentences: Vec<ChangedSentence>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChangedSentence {
+    pub sentence_index: usize,
+    pub state: String,
 }
 
 impl AppEvent {
@@ -431,6 +451,7 @@ impl AppEvent {
         match self {
             Self::Resync => "resync",
             Self::Job { .. } => "job",
+            Self::Answer { .. } => "answer",
         }
     }
 }

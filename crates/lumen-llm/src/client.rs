@@ -1,25 +1,29 @@
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
+mod connection;
 mod turn;
 
+pub use connection::{Connection, Reach};
 pub use turn::{TurnGeneration, TurnStream};
 
 use bytes::{Bytes, BytesMut};
 use futures::stream::{BoxStream, FuturesUnordered, Stream, StreamExt};
-use lumen_core::types::LlmPolicy;
+use lumen_core::types::{LlmPolicy, ModelOffer};
 use lumen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
+use zeroize::Zeroizing;
 
 use crate::breaker::{Breaker, BreakerState};
 use crate::cache::GenerationCache;
+use crate::capability::{Problem, read_body, refusal, unsent};
 use crate::content::Content;
 use crate::decode::carries_call;
-use crate::same_machine::{Lookup, LoopbackOnly, is_same_machine, system_lookup};
+use crate::same_machine::{Lookup, Only, is_same_machine, loopback, system_lookup};
 use crate::wire::{ProviderKind, StreamLine};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,6 +46,27 @@ pub struct ProviderConfig {
     pub api_version: Option<String>,
     #[serde(default)]
     pub named_only: bool,
+}
+
+impl ProviderConfig {
+    pub fn openai(name: String, base_url: String, model: String) -> Self {
+        Self {
+            name,
+            base_url,
+            model,
+            api_key_env: None,
+            local: None,
+            max_concurrency: default_concurrency(),
+            timeout_secs: default_timeout(),
+            kind: ProviderKind::Openai,
+            api_version: None,
+            named_only: false,
+        }
+    }
+
+    pub fn is_local(&self) -> bool {
+        self.local.unwrap_or_else(|| is_local_url(&self.base_url))
+    }
 }
 
 fn default_concurrency() -> usize {
@@ -84,6 +109,10 @@ pub struct ChatRequest {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProviderStatus {
+    #[serde(skip)]
+    pub id: String,
+    #[serde(skip)]
+    pub connection: bool,
     pub name: String,
     pub base_url: String,
     pub model: String,
@@ -95,9 +124,12 @@ pub struct ProviderStatus {
 }
 
 struct Provider {
+    id: String,
+    connection: bool,
     config: ProviderConfig,
-    api_key: Option<String>,
+    api_key: Option<Zeroizing<String>>,
     local: bool,
+    has_answered: AtomicBool,
     breaker: Breaker,
     permits: Arc<Semaphore>,
     http: reqwest::Client,
@@ -115,7 +147,8 @@ impl Provider {
             .api_key_env
             .as_deref()
             .and_then(|v| std::env::var(v).ok())
-            .filter(|k| !k.is_empty());
+            .filter(|k| !k.is_empty())
+            .map(Zeroizing::new);
         let builder = || http_builder(local).timeout(Duration::from_secs(config.timeout_secs));
         let http = if local {
             builder().no_proxy()
@@ -128,7 +161,10 @@ impl Provider {
             .map(|lookup| {
                 builder()
                     .no_proxy()
-                    .dns_resolver(Arc::new(LoopbackOnly(lookup)))
+                    .dns_resolver(Arc::new(Only {
+                        allowed: loopback,
+                        lookup,
+                    }))
                     .build()
                     .map(|same_machine| JudgeRoute {
                         same_machine,
@@ -138,6 +174,9 @@ impl Provider {
             })
             .transpose()?;
         Ok(Self {
+            id: config.name.clone(),
+            connection: false,
+            has_answered: AtomicBool::new(false),
             permits: Arc::new(Semaphore::new(config.max_concurrency.max(1))),
             http,
             judge,
@@ -149,24 +188,69 @@ impl Provider {
     }
 
     fn connected_unprobed(&self) -> bool {
-        match self.config.api_key_env {
-            Some(_) => self.api_key.is_some(),
-            None => !self.local,
-        }
+        self.api_key.is_some() || (self.config.api_key_env.is_none() && !self.local)
     }
 
     fn needs_probe(&self) -> bool {
-        self.local && self.config.api_key_env.is_none()
+        self.local && self.config.api_key_env.is_none() && self.api_key.is_none()
     }
 
-    async fn route(&self, policy: LlmPolicy) -> Result<&reqwest::Client> {
+    fn lacks_key(&self) -> bool {
+        self.config.api_key_env.is_some() && self.api_key.is_none()
+    }
+
+    fn answers_to(&self, name: &str) -> bool {
+        self.id == name
+            || (!self.config.named_only && (name == "default" || self.config.name == name))
+    }
+
+    async fn is_there(&self) -> bool {
+        self.connection
+            || !self.needs_probe()
+            || self.has_answered.load(Ordering::Relaxed)
+            || listening(&self.config.base_url).await
+    }
+
+    fn reads_here(&self, model: Option<&str>) -> bool {
+        self.local && !runs_in_the_cloud(model.unwrap_or(&self.config.model))
+    }
+
+    fn offer(&self) -> ModelOffer {
+        ModelOffer {
+            provider: self.id.clone(),
+            name: self.config.name.clone(),
+            model: self.config.model.clone(),
+            local: self.reads_here(None),
+        }
+    }
+
+    async fn explain(&self, outcome: reqwest::Result<reqwest::Response>, url: &str) -> Error {
+        let name = &self.config.name;
+        Error::Upstream(match outcome {
+            Ok(response) => {
+                let status = response.status();
+                let body = read_body(response).await.unwrap_or_default();
+                let problem = match refusal(status, &String::from_utf8_lossy(&body)) {
+                    Problem::Refused => "The provider refused this request.".into(),
+                    problem => problem.to_string(),
+                };
+                format!("{name}: {problem} (HTTP {})", status.as_u16())
+            }
+            Err(error) if error.is_timeout() => format!("{name}: {}", Problem::TooSlow),
+            Err(error) => format!("{name}: {}", unsent(&error, url)),
+        })
+    }
+
+    async fn route(&self, policy: LlmPolicy, model: &str) -> Result<&reqwest::Client> {
         let Some(judge) = &self.judge else {
             return Ok(&self.http);
         };
-        if is_same_machine(&self.config.base_url, judge.lookup).await {
+        let same_machine = is_same_machine(&self.config.base_url, judge.lookup).await;
+        let may_leave = policy == LlmPolicy::RemoteAllowed;
+        if same_machine && (may_leave || !runs_in_the_cloud(model)) {
             return Ok(&judge.same_machine);
         }
-        if policy == LlmPolicy::RemoteAllowed {
+        if may_leave {
             return Ok(&self.http);
         }
         Err(Error::Policy(format!(
@@ -185,6 +269,11 @@ pub(crate) fn http_builder(local: bool) -> reqwest::ClientBuilder {
         } else {
             Duration::from_secs(5)
         })
+}
+
+fn runs_in_the_cloud(model: &str) -> bool {
+    let model = model.to_ascii_lowercase();
+    model.ends_with("-cloud") || model.ends_with(":cloud")
 }
 
 fn unknown_provider(name: &str) -> Error {
@@ -225,18 +314,35 @@ pub type TokenStream = BoxStream<'static, Result<String>>;
 
 pub struct Generation {
     pub tokens: TokenStream,
-    pub provider: String,
-    pub model: String,
+    pub served: Served,
 }
 
-impl Generation {
+#[derive(Debug, Clone, Default)]
+pub struct Served {
+    id: String,
+    connection: bool,
+    name: String,
+    model: String,
+}
+
+impl Served {
+    fn by(provider: &Provider, model: &str) -> Self {
+        Self {
+            id: provider.id.clone(),
+            connection: provider.connection,
+            name: provider.config.name.clone(),
+            model: model.into(),
+        }
+    }
+
     pub fn label(&self) -> String {
-        format!("{}/{}", self.provider, self.model)
+        format!("{}/{}", self.name, self.model)
     }
 }
 
 pub struct LlmClient {
-    providers: Vec<Provider>,
+    providers: Vec<Arc<Provider>>,
+    connections: RwLock<Vec<Arc<Provider>>>,
     cache: GenerationCache,
     retries: u32,
     no_llm: bool,
@@ -259,6 +365,8 @@ pub fn is_local_url(url: &str) -> bool {
 fn up(e: impl std::fmt::Display) -> Error {
     Error::Upstream(e.to_string())
 }
+
+const MAX_LINE_BYTES: usize = 32 * 1024 * 1024;
 
 pub(crate) type LineStream = BoxStream<'static, Result<String>>;
 
@@ -285,6 +393,9 @@ pub(crate) fn lines<E: std::fmt::Display + Send>(
                 yield String::from_utf8_lossy(&line).into_owned();
             }
             searched = buffer.len();
+            if searched > MAX_LINE_BYTES {
+                Err(Error::Upstream("the reply has a line that does not end".into()))?;
+            }
             tokio::task::consume_budget().await;
         }
         if !buffer.is_empty() {
@@ -309,11 +420,6 @@ fn hide_key(message: &str, key: Option<&str>) -> String {
     shown + &message[end..]
 }
 
-fn pass_over(p: &Provider, error: Error, failed: &mut Vec<String>) {
-    tracing::warn!(provider = %p.config.name, error = %error, "provider failed");
-    failed.push(error.to_string());
-}
-
 pub(crate) fn client_error(error: reqwest::Error) -> Error {
     let cause = std::error::Error::source(&error).map_or_else(String::new, |c| format!(": {c}"));
     Error::Config(format!("cannot build the HTTP client: {error}{cause}"))
@@ -324,9 +430,7 @@ impl LlmClient {
         let providers = configs
             .into_iter()
             .map(|config| {
-                let local = config
-                    .local
-                    .unwrap_or_else(|| is_local_url(&config.base_url));
+                let local = config.is_local();
                 Provider::new(config, local, None)
             })
             .collect::<Result<_>>()?;
@@ -344,7 +448,8 @@ impl LlmClient {
 
     fn of(providers: Vec<Provider>) -> Self {
         Self {
-            providers,
+            providers: providers.into_iter().map(Arc::new).collect(),
+            connections: RwLock::default(),
             cache: GenerationCache::new(512),
             retries: 3,
             no_llm: false,
@@ -366,7 +471,7 @@ impl LlmClient {
             ));
         }
         for provider in &self.providers {
-            provider.route(policy).await?;
+            provider.route(policy, &provider.config.model).await?;
         }
         Ok(())
     }
@@ -375,26 +480,31 @@ impl LlmClient {
         !self.no_llm && policy != LlmPolicy::NoLlm
     }
 
-    fn named(&self, name: &str) -> impl Iterator<Item = &Provider> {
-        self.providers
-            .iter()
-            .filter(move |p| p.config.name == name || (name == "default" && !p.config.named_only))
+    fn all(&self) -> Vec<Arc<Provider>> {
+        let connections = self
+            .connections
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        connections.iter().chain(&self.providers).cloned().collect()
+    }
+
+    fn named(&self, name: &str) -> Vec<Arc<Provider>> {
+        let mut all = self.all();
+        all.retain(|p| p.answers_to(name));
+        all
     }
 
     pub async fn require_connected(&self, name: &str) -> Result<()> {
-        if name != "default" && self.named(name).next().is_none() {
+        if name != "default" && self.named(name).is_empty() {
             return Err(unknown_provider(name));
         }
-        let others = self
-            .providers
-            .iter()
-            .filter(|p| !p.config.named_only && p.config.name != name);
-        let usable: Vec<&Provider> = self.named(name).chain(others).collect();
+        let mut usable = self.all();
+        usable.retain(|p| p.answers_to(name) || !p.config.named_only);
         if usable.iter().any(|p| p.connected_unprobed()) {
             return Ok(());
         }
         let mut probes: FuturesUnordered<_> = usable
-            .into_iter()
+            .iter()
             .filter(|p| p.needs_probe())
             .map(|p| listening(&p.config.base_url))
             .collect();
@@ -407,19 +517,25 @@ impl LlmClient {
     }
 
     pub fn statuses(&self) -> Vec<ProviderStatus> {
-        self.providers
+        self.all()
             .iter()
             .map(|p| ProviderStatus {
+                id: p.id.clone(),
+                connection: p.connection,
                 name: p.config.name.clone(),
                 base_url: p.config.base_url.clone(),
                 model: p.config.model.clone(),
-                local: p.local,
+                local: p.reads_here(None),
                 named_only: p.config.named_only,
                 has_key: p.api_key.is_some(),
-                available: p.api_key.is_some() || p.config.api_key_env.is_none(),
+                available: !p.lacks_key(),
                 breaker: p.breaker.state(),
             })
             .collect()
+    }
+
+    pub fn has_connection(&self, id: &str) -> bool {
+        self.all().iter().any(|p| p.connection && p.id == id)
     }
 
     pub fn cache_stats(&self) -> (u64, u64) {
@@ -429,7 +545,22 @@ impl LlmClient {
         )
     }
 
-    fn candidates(&self, name: &str, policy: LlmPolicy) -> Result<Vec<&Provider>> {
+    fn candidates(
+        &self,
+        name: &str,
+        policy: LlmPolicy,
+        model: Option<&str>,
+    ) -> Result<Vec<Arc<Provider>>> {
+        self.permitted(self.named(name), name, policy, model)
+    }
+
+    fn permitted(
+        &self,
+        mut candidates: Vec<Arc<Provider>>,
+        name: &str,
+        policy: LlmPolicy,
+        model: Option<&str>,
+    ) -> Result<Vec<Arc<Provider>>> {
         if self.no_llm {
             return Err(Error::Policy(
                 "LUMEN_NO_LLM is set, so no LLM may read document text".into(),
@@ -440,58 +571,73 @@ impl LlmClient {
                 "collection policy is no_llm, so no LLM may read its text".into(),
             ));
         }
-        let candidates: Vec<&Provider> = self.named(name).collect();
-        if candidates.is_empty() && name == "default" {
-            return Err(Error::NoModel);
-        }
         if candidates.is_empty() {
-            return Err(unknown_provider(name));
+            return Err(match name {
+                "default" => Error::NoModel,
+                _ => unknown_provider(name),
+            });
         }
-        let usable = |p: &&Provider| {
-            (p.api_key.is_some() || p.config.api_key_env.is_none())
-                && p.breaker.state() != BreakerState::Open
-        };
-        let allowed: Vec<&Provider> = candidates
-            .iter()
-            .copied()
-            .filter(|p| p.local || p.judge.is_some() || policy == LlmPolicy::RemoteAllowed)
-            .collect();
-        if allowed.is_empty() {
+        candidates.retain(|p| {
+            policy == LlmPolicy::RemoteAllowed || p.judge.is_some() || p.reads_here(model)
+        });
+        if candidates.is_empty() {
             return Err(Error::Policy(format!(
                 "collection policy is {} and provider '{name}' is remote",
                 policy.as_str()
             )));
         }
-        let usable: Vec<&Provider> = allowed.into_iter().filter(usable).collect();
-        if usable.is_empty() {
-            return Err(Error::Upstream(format!(
-                "no available provider for '{name}' (missing key or circuit open)"
-            )));
+        candidates.retain(|p| !p.lacks_key());
+        if candidates.is_empty() {
+            return Err(Error::Upstream(format!("provider '{name}' has no key")));
         }
-        Ok(usable)
+        Ok(candidates)
     }
 
-    fn pick(&self, name: &str, policy: LlmPolicy) -> Result<&Provider> {
-        self.candidates(name, policy).map(|c| c[0])
-    }
-
-    fn choices(
+    async fn choose(
         &self,
         name: &str,
         policy: LlmPolicy,
-        request: &ChatRequest,
-    ) -> Result<Vec<(&Provider, String)>> {
-        let mut candidates = self.candidates(name, policy)?;
-        if request.model.is_some() {
-            candidates.truncate(1);
+        model: Option<&str>,
+    ) -> Result<Arc<Provider>> {
+        let mut candidates = self.candidates(name, policy, model)?;
+        let last = candidates.pop().ok_or(Error::NoModel)?;
+        for p in candidates {
+            if p.is_there().await {
+                return Ok(p);
+            }
         }
-        Ok(candidates
+        Ok(last)
+    }
+
+    pub async fn offers(&self, policy: LlmPolicy) -> Vec<ModelOffer> {
+        let mut usable = self.candidates("default", policy, None).unwrap_or_default();
+        usable.retain(|p| p.breaker.state() != BreakerState::Open);
+        let there = usable.iter().map(async |p| {
+            (p.connected_unprobed() || listening(&p.config.base_url).await).then(|| p.offer())
+        });
+        futures::future::join_all(there)
+            .await
             .into_iter()
-            .map(|p| {
-                let model = request.model.clone();
-                (p, model.unwrap_or_else(|| p.config.model.clone()))
-            })
-            .collect())
+            .flatten()
+            .collect()
+    }
+
+    pub async fn next_after(&self, failed: &str, policy: LlmPolicy) -> Option<ModelOffer> {
+        let failed = self.choose(failed, policy, None).await.ok()?;
+        self.offer_except(&failed.id, policy).await
+    }
+
+    pub async fn next_after_served(
+        &self,
+        failed: &Served,
+        policy: LlmPolicy,
+    ) -> Option<ModelOffer> {
+        self.offer_except(&failed.id, policy).await
+    }
+
+    async fn offer_except(&self, id: &str, policy: LlmPolicy) -> Option<ModelOffer> {
+        let offers = self.offers(policy).await;
+        offers.into_iter().find(|offer| offer.provider != id)
     }
 
     async fn open(
@@ -503,7 +649,7 @@ impl LlmClient {
     ) -> Result<LineStream> {
         if !p.breaker.allow() {
             return Err(Error::Upstream(format!(
-                "circuit open for provider '{}'",
+                "{}: The model failed several times in a row, so Lumen waits a moment before it asks again.",
                 p.config.name
             )));
         }
@@ -512,11 +658,13 @@ impl LlmClient {
         match self.send_with_retry(p, http, &url, body).await {
             Ok(response) => {
                 p.breaker.success();
+                p.has_answered.store(true, Ordering::Relaxed);
                 Ok(lines(response.bytes_stream(), LARGEST_REPLY, permit))
             }
-            Err(e) => {
+            Err(error) => {
                 p.breaker.failure();
-                Err(e)
+                tracing::warn!(provider = %p.config.name, %error, "provider failed");
+                Err(error)
             }
         }
     }
@@ -527,21 +675,25 @@ impl LlmClient {
         policy: LlmPolicy,
         request: ChatRequest,
     ) -> Result<Generation> {
-        let mut failed = Vec::new();
-        for (p, model) in self.choices(provider, policy, &request)? {
-            let http = p.route(policy).await?;
-            match self.stream_from(p, http, &model, &request).await {
-                Ok(tokens) => {
-                    return Ok(Generation {
-                        tokens,
-                        provider: p.config.name.clone(),
-                        model,
-                    });
-                }
-                Err(error) => pass_over(p, error, &mut failed),
-            }
-        }
-        Err(Error::Upstream(failed.join("; ")))
+        let p = self
+            .choose(provider, policy, request.model.as_deref())
+            .await?;
+        let model = request.model.as_ref().unwrap_or(&p.config.model);
+        self.generate(&p, model, policy, &request).await
+    }
+
+    async fn generate(
+        &self,
+        p: &Provider,
+        model: &str,
+        policy: LlmPolicy,
+        request: &ChatRequest,
+    ) -> Result<Generation> {
+        let http = p.route(policy, model).await?;
+        Ok(Generation {
+            tokens: self.stream_from(p, http, model, request).await?,
+            served: Served::by(p, model),
+        })
     }
 
     async fn stream_from(
@@ -551,7 +703,7 @@ impl LlmClient {
         model: &str,
         request: &ChatRequest,
     ) -> Result<TokenStream> {
-        let key = cache_key(&p.config.name, model, request);
+        let key = cache_key(&p.id, model, request);
         if let Some(text) = self.cache.get(&key) {
             return Ok(futures::stream::iter(chunk_words(&text).into_iter().map(Ok)).boxed());
         }
@@ -581,7 +733,7 @@ impl LlmClient {
                         break;
                     }
                     StreamLine::Fail(_) if judge => Err(Error::Upstream(format!("{name}: the reply ended with an error or was cut")))?,
-                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_deref()))))?,
+                    StreamLine::Fail(message) => Err(Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_ref().map(|k| k.as_str())))))?,
                     StreamLine::Skip => {}
                 }
             }
@@ -592,15 +744,11 @@ impl LlmClient {
         Ok(stream.boxed())
     }
 
-    pub fn remember(&self, provider: &str, policy: LlmPolicy, request: &ChatRequest, text: &str) {
-        if let Ok(p) = self.pick(provider, policy) {
-            let model = request
-                .model
-                .clone()
-                .unwrap_or_else(|| p.config.model.clone());
-            self.cache
-                .put(cache_key(&p.config.name, &model, request), text.to_string());
-        }
+    pub fn remember(&self, served: &Served, request: &ChatRequest, text: &str) {
+        self.cache.put(
+            cache_key(&served.id, &served.model, request),
+            text.to_string(),
+        );
     }
 
     pub async fn complete(
@@ -609,12 +757,30 @@ impl LlmClient {
         policy: LlmPolicy,
         request: ChatRequest,
     ) -> Result<String> {
-        let mut generation = self.stream(provider, policy, request.clone()).await?;
+        let generation = self.stream(provider, policy, request.clone()).await?;
+        self.read_all(generation, &request).await
+    }
+
+    pub async fn complete_again(
+        &self,
+        served: &Served,
+        policy: LlmPolicy,
+        request: ChatRequest,
+    ) -> Result<String> {
+        let mut same = self.all();
+        same.retain(|p| p.id == served.id && p.connection == served.connection);
+        let permitted = self.permitted(same, &served.name, policy, Some(&served.model))?;
+        let p = permitted.first().ok_or(Error::NoModel)?;
+        let generation = self.generate(p, &served.model, policy, &request).await?;
+        self.read_all(generation, &request).await
+    }
+
+    async fn read_all(&self, mut generation: Generation, request: &ChatRequest) -> Result<String> {
         let mut out = String::new();
         while let Some(piece) = generation.tokens.next().await {
             out.push_str(&piece?);
         }
-        self.remember(&generation.provider, policy, &request, &out);
+        self.remember(&generation.served, request, &out);
         Ok(out)
     }
 
@@ -630,7 +796,10 @@ impl LlmClient {
             let outcome = p
                 .config
                 .kind
-                .authorize(http.post(url).json(body), p.api_key.as_deref())
+                .authorize(
+                    http.post(url).json(body),
+                    p.api_key.as_ref().map(|k| k.as_str()),
+                )
                 .send()
                 .await;
             let retry_after = match &outcome {
@@ -641,28 +810,15 @@ impl LlmClient {
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.parse::<u64>().ok())
                     .map(Duration::from_secs),
-                Ok(r) => {
-                    return Err(Error::Upstream(format!(
-                        "{}: HTTP {}",
-                        p.config.name,
-                        r.status()
-                    )));
-                }
+                Ok(_) => return Err(p.explain(outcome, url).await),
                 Err(e) if (e.is_timeout() || e.is_connect()) && !(e.is_connect() && p.local) => {
                     None
                 }
-                Err(e) => return Err(up(e)),
+                Err(_) => return Err(p.explain(outcome, url).await),
             };
             attempt += 1;
             if attempt > self.retries {
-                return match outcome {
-                    Ok(r) => Err(Error::Upstream(format!(
-                        "{}: HTTP {} after retries",
-                        p.config.name,
-                        r.status()
-                    ))),
-                    Err(e) => Err(up(e)),
-                };
+                return Err(p.explain(outcome, url).await);
             }
             let backoff = Duration::from_millis(200 * 2u64.pow(attempt))
                 + Duration::from_millis(fastrand::u64(0..250));
@@ -770,17 +926,21 @@ pub(super) mod tests {
         }
     }
 
+    fn pick(client: &LlmClient, name: &str, policy: LlmPolicy) -> Result<Arc<Provider>> {
+        client.candidates(name, policy, None).map(|c| c[0].clone())
+    }
+
     #[test]
     fn local_only_blocks_remote_providers() {
         let client =
             LlmClient::new(vec![provider("hosted", "https://api.example.com/v1", None)]).unwrap();
         for policy in [LlmPolicy::LocalOnly, LlmPolicy::AskEachTime] {
             assert!(matches!(
-                client.pick("default", policy),
+                pick(&client, "default", policy),
                 Err(Error::Policy(_))
             ));
         }
-        assert!(client.pick("default", LlmPolicy::RemoteAllowed).is_ok());
+        assert!(pick(&client, "default", LlmPolicy::RemoteAllowed).is_ok());
     }
 
     #[test]
@@ -791,8 +951,7 @@ pub(super) mod tests {
         ])
         .unwrap();
         assert_eq!(
-            client
-                .pick("default", LlmPolicy::LocalOnly)
+            pick(&client, "default", LlmPolicy::LocalOnly)
                 .unwrap()
                 .config
                 .name,
@@ -811,11 +970,11 @@ pub(super) mod tests {
             Err(Error::NoModel)
         ));
         assert!(matches!(
-            client.pick("default", LlmPolicy::LocalOnly),
+            pick(&client, "default", LlmPolicy::LocalOnly),
             Err(Error::NoModel)
         ));
         assert!(client.require_connected("stand-in").await.is_ok());
-        assert!(client.pick("stand-in", LlmPolicy::LocalOnly).is_ok());
+        assert!(pick(&client, "stand-in", LlmPolicy::LocalOnly).is_ok());
         assert!(client.statuses()[0].named_only);
     }
 
@@ -947,7 +1106,7 @@ pub(super) mod tests {
         )])
         .unwrap();
         assert!(matches!(
-            client.pick("hosted", LlmPolicy::RemoteAllowed),
+            pick(&client, "hosted", LlmPolicy::RemoteAllowed),
             Err(Error::Upstream(_))
         ));
         assert!(!client.statuses()[0].available);
@@ -1053,7 +1212,7 @@ connection: close
             .stream("default", LlmPolicy::LocalOnly, request)
             .await
             .unwrap();
-        assert_eq!(generation.label(), "up/m");
+        assert_eq!(generation.served.label(), "up/m");
         assert_eq!(generation.tokens.next().await.unwrap().unwrap(), "hello");
     }
 
@@ -1103,12 +1262,37 @@ connection: close
         (format!("http://{address}"), server)
     }
 
+    pub(super) async fn streaming_server() -> (String, tokio::sync::oneshot::Sender<()>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (more, wanted) = tokio::sync::oneshot::channel();
+        let piece = |text| {
+            format!(
+                "data: {}\n\n",
+                json!({"choices": [{"delta": {"content": text}}]})
+            )
+        };
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 4096]).await;
+            let head = "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n";
+            let first = format!("{head}{}", piece("first "));
+            socket.write_all(first.as_bytes()).await.unwrap();
+            wanted.await.unwrap();
+            let last = format!("{}data: [DONE]\n\n", piece("second"));
+            socket.write_all(last.as_bytes()).await.unwrap();
+        });
+        (url, more)
+    }
+
     async fn exchange(kind: ProviderKind, stream: &str) -> Exchange {
         let (url, server) = capturing_server(stream).await;
         let mut config = provider("p", &url, Some("LUMEN_TEST_UNSET_KEY"));
         config.kind = kind;
         let mut client = LlmClient::new(vec![config]).unwrap();
-        client.providers[0].api_key = Some("secret-key".into());
+        Arc::get_mut(&mut client.providers[0]).unwrap().api_key =
+            Some(Zeroizing::new("secret-key".into()));
         let request = ChatRequest {
             messages: vec![Message::system("cite"), Message::user("q")],
             model: None,

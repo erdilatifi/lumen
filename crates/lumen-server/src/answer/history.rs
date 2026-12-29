@@ -72,7 +72,7 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{}…", kept.trim_end())
 }
 
-fn as_data(text: &str) -> String {
+pub(super) fn as_data(text: &str) -> String {
     BLOCK_TAG.replace_all(text, "&lt;$1").into_owned()
 }
 
@@ -278,7 +278,9 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
             message.answer_kind,
             Some(AnswerKind::Checked | AnswerKind::NotFound)
         );
-    let policy = if from_sources {
+    let policy = if names_unsearched(message) {
+        LlmPolicy::NoLlm
+    } else if from_sources {
         source_policy(store, &message.id)?.unwrap_or(LlmPolicy::NoLlm)
     } else {
         project
@@ -288,6 +290,14 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
         text: SOURCE_TAG.replace_all(&text, "").into_owned(),
         policy: policy.strictest(project),
     }))
+}
+
+fn names_unsearched(message: &Message) -> bool {
+    message.answer_kind.is_none()
+        && message
+            .parts
+            .iter()
+            .any(|p| matches!(p, Part::Known(PartContent::Unsearched { .. })))
 }
 
 fn source_policy(store: &Store, message: &str) -> Result<Option<LlmPolicy>> {

@@ -2142,6 +2142,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -2178,6 +2179,7 @@ dependencies = [
  "futures",
  "hex",
  "keyring-core",
+ "lumen-actions",
  "lumen-certify",
  "lumen-core",
  "lumen-ingest",
