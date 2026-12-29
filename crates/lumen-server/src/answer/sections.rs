@@ -9,7 +9,7 @@ use regex::Regex;
 use super::not_searched;
 
 static TAG: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[ \t]*\[S\d+(?:\s*,\s*S\d+)*\]").expect("source tag regex"));
+    LazyLock::new(|| Regex::new(r"[ \t]*\[S\d+\]").expect("source tag regex"));
 static LEADING_LABEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(\s*(?:(?:[-*+]|\d+[.)])\s+)?)[#>*_\s✅✓✔☑\u{fe0f}]*(?:from\s+(?:the|your)\s+(?:sources?|files?|documents?|model)\s*,?\s*)?(?:(?:not|un|source|fact|fully|lumen)[-\s]*)?(?:checked|verified)(?:\s+(?:by|against|from|with)\s+[^:\n]{1,40})?\s*[*_]*\s*(?::|—|–)\s*[*_]*\s*",
@@ -25,7 +25,7 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(super) fn without_marks(text: &str) -> String {
     let mut kept = text.to_string();
-    while TAG.is_match(&kept) {
+    if TAG.is_match(&kept) {
         kept = TAG.replace_all(&kept, "").into_owned();
     }
     kept
