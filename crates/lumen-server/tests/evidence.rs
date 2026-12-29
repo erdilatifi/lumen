@@ -814,11 +814,6 @@ async fn a_report_keeps_its_links_through_editing_by_hand() {
         ])
     );
 
-    let outsider = key(&engine, "outsider", &["eng"]);
-    let uri = format!("/v1/outputs/{}/lineage", output.id);
-    let refused = open(&engine, Some(&outsider), &uri).await;
-    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
-
     edited(&engine, &output, &format!("{SUPPORT} {SEATS}"));
     assert_eq!(
         states(&engine, &output).await,
@@ -848,4 +843,9 @@ async fn a_report_keeps_its_links_through_editing_by_hand() {
     };
     engine.store.upsert_document(&docs.id, &doc).unwrap();
     assert_eq!(states(&engine, &copy).await, said(&[(SEATS, "dirty")]));
+
+    let outsider = key(&engine, "outsider", &["eng"]);
+    let uri = format!("/v1/outputs/{}/lineage", output.id);
+    let refused = open(&engine, Some(&outsider), &uri).await;
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
 }
