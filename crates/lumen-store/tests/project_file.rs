@@ -49,6 +49,7 @@ fn filled(store: &Store) -> String {
             content: "first".into(),
             made_by: MadeBy::Model,
             message_id: None,
+            after: None,
         },
     };
     let output = store.create_output("local", &output, "owner").unwrap().id;
@@ -56,6 +57,7 @@ fn filled(store: &Store) -> String {
         content: "second".into(),
         made_by: MadeBy::User,
         message_id: None,
+        after: None,
     };
     store
         .add_output_version("local", &output, &second, "owner")

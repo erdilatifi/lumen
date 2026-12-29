@@ -338,6 +338,7 @@ fn fill_project(
             content: v.content.clone(),
             made_by: MadeBy::Model,
             message_id: None,
+            after: None,
         });
         let new = NewOutput {
             project_id: project.to_owned(),
