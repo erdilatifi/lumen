@@ -175,24 +175,17 @@ impl Evidence {
 
     fn still_backs(self) -> Vec<String> {
         let changed = self.changed;
+        if !changed
+            .iter()
+            .all(|change| matches!(change, Target::Project(_)))
+        {
+            return Vec::new();
+        }
         self.read
             .into_iter()
-            .filter(|(item, _)| {
-                !item
-                    .as_ref()
-                    .is_some_and(|item| changed.iter().any(|change| touches(change, item)))
-            })
+            .filter(|(item, _)| !item.as_ref().is_some_and(|item| changed.contains(item)))
             .map(|(_, text)| text)
             .collect()
-    }
-}
-
-fn touches(change: &Target, item: &Target) -> bool {
-    match change {
-        Target::ProjectMove { from, to } => {
-            matches!(item, Target::Project(path) if path == from || path == to)
-        }
-        change => change == item,
     }
 }
 
@@ -672,5 +665,30 @@ struct AbortOnDrop(JoinHandle<Option<Outcome>>);
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str) -> Target {
+        Target::ProjectItem {
+            kind: "source".into(),
+            id: id.into(),
+        }
+    }
+
+    #[test]
+    fn a_change_to_anything_but_a_project_file_leaves_nothing_that_backs() {
+        let mut evidence = Evidence::default();
+        evidence.read(Backs::OneItem, item("a"), "before");
+        assert_eq!(evidence.still_backs(), ["before"]);
+
+        let mut evidence = Evidence::default();
+        evidence.read(Backs::OneItem, item("a"), "before");
+        evidence.changed.push(item("b"));
+        evidence.read(Backs::OneItem, item("c"), "after");
+        assert!(evidence.still_backs().is_empty());
     }
 }

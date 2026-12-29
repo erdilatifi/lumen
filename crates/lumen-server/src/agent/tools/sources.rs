@@ -148,7 +148,7 @@ impl ReadSource {
 
 impl AgentTool for ReadSource {
     fn backs(&self) -> Backs {
-        Backs::OneItem
+        Backs::Several
     }
 
     fn tool(&self) -> Tool {
