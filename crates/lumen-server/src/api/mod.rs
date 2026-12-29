@@ -353,7 +353,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/import",
             post(project_file::import_project)
-                .layer(DefaultBodyLimit::max(project_file::IMPORT_LIMIT_BYTES)),
+                .layer(DefaultBodyLimit::max(lumen_store::MAX_PROJECT_FILE_BYTES)),
         )
         .route(
             "/v1/projects/{id}/export",

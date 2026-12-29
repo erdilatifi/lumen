@@ -5242,7 +5242,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description a new project on this computer only, with one indexing job for each set of documents */
+            /** @description a new project on this computer only, with its documents stored and one indexing job for each set of them; what a job does not index is indexed when Lumen next starts */
             201: {
                 headers: {
                     [name: string]: unknown;

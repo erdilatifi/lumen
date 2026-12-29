@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -32,6 +32,7 @@ pub struct Loaded {
     pub total: usize,
     pub skipped: Vec<String>,
     pub validity: Validity,
+    pub dated: HashMap<String, Validity>,
 }
 
 impl Default for Loaded {
@@ -47,6 +48,7 @@ impl From<Vec<SourceDoc>> for Loaded {
             docs: Box::new(docs.into_iter().map(Ok)),
             skipped: Vec::new(),
             validity: Validity::default(),
+            dated: HashMap::new(),
         }
     }
 }
@@ -311,6 +313,7 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
         total,
         skipped,
         validity: Validity::default(),
+        dated: HashMap::new(),
     })
 }
 

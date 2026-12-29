@@ -264,3 +264,43 @@ async fn a_file_larger_than_other_bodies_is_taken_and_a_damaged_one_is_not() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(e.store.projects(LOCAL_WORKSPACE).unwrap().len(), before);
 }
+
+#[tokio::test]
+async fn an_import_that_stopped_before_indexing_is_indexed_at_the_next_start() {
+    let (here, there) = (data_dir(), data_dir());
+    let (source, target) = (engine(here.path(), false), engine(there.path(), false));
+    let project = project_with_a_document(&source).await;
+    let file = source
+        .store
+        .export_project(LOCAL_WORKSPACE, &project)
+        .unwrap();
+    let imported = target
+        .store
+        .import_project(LOCAL_WORKSPACE, &file, "owner")
+        .unwrap();
+    let collection = imported.collections[0].clone();
+
+    target.continue_reading().unwrap();
+    for _ in 0..600 {
+        if target.store.unindexed_imports().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    assert!(target.store.unindexed_imports().unwrap().is_empty());
+    let found = ok(
+        &target,
+        "POST",
+        "/v1/retrieve",
+        json!({ "collection": collection, "query": "high water at the pier" }),
+    )
+    .await;
+    assert!(found.to_string().contains("tides.md"), "{found}");
+    assert_eq!(
+        target.store.documents(&collection).unwrap()[0]
+            .validity
+            .valid_until,
+        Some(UNTIL)
+    );
+}
