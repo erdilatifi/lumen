@@ -289,7 +289,7 @@ impl Judge {
             .collection_policy(trace.collection_id.as_deref())?;
         let verifier = match self.engine.strict_verifier(&self.model, policy).await {
             Ok((verifier, _)) => verifier,
-            Err(Error::Policy(_)) => return Ok(None),
+            Err(Error::Policy(_) | Error::SpendingLimit(_)) => return Ok(None),
             Err(e) => return Err(e),
         };
         if sources.is_empty() {

@@ -1,4 +1,4 @@
-use super::{Command, command};
+use super::{Command, command, still_said};
 
 #[test]
 fn a_clear_request_is_read_as_one() {
@@ -54,4 +54,17 @@ fn a_question_or_other_text_is_left_to_be_answered() {
     ] {
         assert_eq!(command(message), None, "{message}");
     }
+}
+
+#[test]
+fn forgetting_says_how_many_answers_may_still_say_it() {
+    assert_eq!(still_said(0), "");
+    assert_eq!(
+        still_said(1),
+        " 1 answer used it and may still say it in other words."
+    );
+    assert_eq!(
+        still_said(3),
+        " 3 answers used it and may still say it in other words."
+    );
 }

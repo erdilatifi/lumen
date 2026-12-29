@@ -534,7 +534,48 @@ impl Engine {
         for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
             self.start_source_sync(&source, None);
         }
+        let imports = self.store.unindexed_imports()?;
+        let engine = self.clone();
+        tokio::spawn(async move {
+            for collection in imports {
+                if let Err(error) = engine.finish_import(&collection).await {
+                    tracing::warn!(%collection, %error, "an imported project is not fully searchable yet");
+                }
+            }
+        });
         Ok(())
+    }
+
+    async fn finish_import(self: &Arc<Self>, collection_id: &str) -> Result<()> {
+        if let Some(collection) = self.store.collection(collection_id)? {
+            let loaded = self.stored_documents(&collection.id)?;
+            let pipeline = self.pipeline(None)?;
+            self.ingest(&collection, loaded, &pipeline, |_, _| {})
+                .await?;
+        }
+        self.store.import_indexed(collection_id)
+    }
+
+    pub(crate) fn stored_documents(&self, collection_id: &str) -> Result<Loaded> {
+        let mut documents = Vec::new();
+        let mut dated = HashMap::new();
+        for document in self.store.documents(collection_id)? {
+            let Some(text) = self.store.document_text(&document.id)? else {
+                continue;
+            };
+            dated.insert(document.uri.clone(), document.validity);
+            documents.push(SourceDoc {
+                uri: document.uri,
+                title: document.title,
+                kind: document.kind,
+                language: document.language,
+                text,
+            });
+        }
+        Ok(Loaded {
+            dated,
+            ..documents.into()
+        })
     }
 
     pub(crate) fn claim(self: &Arc<Self>, source: &str) -> Option<Running> {

@@ -45,7 +45,7 @@ proptest = "1"
 regex = "1"
 ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
-rusqlite = { version = "0.42", features = ["bundled"] }
+rusqlite = { version = "0.42", features = ["bundled", "fallible_uint"] }
 scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 semver = { version = "1", features = ["serde"] }

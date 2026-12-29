@@ -1274,6 +1274,37 @@ fn forgetting_takes_the_words_out_of_the_owners_chats_and_their_stored_answers()
 }
 
 #[test]
+fn forgetting_counts_the_answers_that_used_the_fact_or_what_it_replaced() {
+    let d = desk();
+    let first = d.remember("Monday", FactOrigin::User);
+    let second = d
+        .store
+        .replace_fact(HERE, &first.id, &said("Tuesday", FactOrigin::User), ME)
+        .unwrap();
+    let other = d.remember("Vera feeds the cat", FactOrigin::User);
+    let (chat, _) = d.message("When?");
+    for used in [
+        vec![first.id.clone()],
+        vec![first.id.clone(), second.id.clone()],
+        vec![other.id],
+    ] {
+        let new = NewMessage {
+            parent_id: None,
+            role: MessageRole::Assistant,
+            parts: vec![crate::Part::Known(crate::PartContent::Memory {
+                facts: used,
+            })],
+            answer_kind: None,
+            connection_id: None,
+            model: None,
+            status: MessageStatus::Done,
+        };
+        d.store.add_message(HERE, &chat, &new, ME).unwrap();
+    }
+    assert_eq!(d.store.forget_fact(HERE, &second.id).unwrap().answers, 2);
+}
+
+#[test]
 fn forgetting_leaves_other_people_and_answers_of_no_chat_alone() {
     let d = desk();
     let words = "the harbour opens at nine";
