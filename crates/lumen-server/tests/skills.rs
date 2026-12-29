@@ -234,7 +234,7 @@ async fn a_skill_cannot_give_itself_rights() {
 
     let folder = tempfile::tempdir().unwrap();
     let writer = Writer {
-        folder: ProjectFolder::open(folder.path()).unwrap(),
+        folder: ProjectFolder::open(folder.path(), &[]).unwrap(),
         changes: Arc::clone(&engine.changes),
     };
     let mut tools = writer.tools();
