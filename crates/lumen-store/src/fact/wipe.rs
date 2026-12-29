@@ -46,17 +46,17 @@ pub(super) struct Wording {
 }
 
 impl Wording {
-    pub(super) fn of(conn: &Connection, ids: &[String]) -> Result<Self> {
+    pub(super) fn of(conn: &Connection, workspace: &str, ids: &[String]) -> Result<Self> {
         let ids = to_json(&ids);
         let mut facts = conn
             .prepare(
                 "SELECT workspace_id, created_by, project_id, statement FROM facts
-                 WHERE id IN (SELECT value FROM json_each(?1))",
+                 WHERE workspace_id = ?2 AND id IN (SELECT value FROM json_each(?1))",
             )
             .map_err(db)?;
         let facts = collect(
             facts
-                .query_map([&ids], |r| {
+                .query_map([ids.as_str(), workspace], |r| {
                     Ok(Forgotten {
                         workspace: r.get(0)?,
                         owner: r.get(1)?,
@@ -155,8 +155,10 @@ impl Reach {
                       OR (created_by = ?2 AND id IN ({sources})))"
             ),
         };
-        let traces =
-            format!("SELECT trace_id FROM message_traces WHERE message_id IN ({messages})");
+        let traces = format!(
+            "SELECT l.trace_id FROM message_traces l JOIN messages m ON m.id = l.message_id
+             WHERE m.workspace_id = ?1 AND m.id IN ({messages})"
+        );
         let claims = format!("SELECT id FROM claims WHERE trace_id IN ({traces})");
         match table {
             "messages" => format!("id IN ({messages})"),
