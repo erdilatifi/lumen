@@ -3,6 +3,7 @@ use rusqlite::{Connection, params};
 use serde_json::Value;
 
 use crate::meta::{collect, db, to_json};
+use crate::search_index::drop_deleted_words;
 
 pub const SHORTEST_WORDING_WIPED_EVERYWHERE: usize = 8;
 const WIPED: &str = "[forgotten]";
@@ -87,6 +88,9 @@ impl Wording {
             for column in ENCODED.into_iter().chain(PLAIN) {
                 self.wipe_column(conn, fact, column, Reach::OwnChats)?;
             }
+        }
+        if let Some(fact) = self.facts.first() {
+            drop_deleted_words(conn, &fact.workspace)?;
         }
         Ok(())
     }

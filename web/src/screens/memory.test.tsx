@@ -293,6 +293,13 @@ describe("Memory", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("alertdialog")).toHaveTextContent("only taken out of the message it came from");
   });
 
+  it("counts an emoji as one letter, as the store does", async () => {
+    stored = [fact("Tea 🍵🍵🍵")];
+    await open();
+    fireEvent.click(button("Forget: Tea 🍵🍵🍵"));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("only taken out of the message it came from");
+  });
+
   it("says when the last copy goes later", async () => {
     stored = [fact("Likes tea")];
     cleaned = false;

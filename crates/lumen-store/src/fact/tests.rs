@@ -195,6 +195,38 @@ impl Desk {
         }
     }
 
+    fn stored_claim(&self, trace: &str, text: &str) {
+        let conn = self.store.write();
+        conn.execute(
+            "INSERT INTO claims (id, trace_id, sentence_index, claim_text, claim_hash, evidence, evidence_hash,
+                 verdict, score, scores, model_id, backend, lumen_version, artefacts, created_at)
+             VALUES ('c', ?1, 0, ?2, 'h', '[]', 'h', 'supported', 1.0, '{}', 'm', 'b', 'v', '{}', 0)",
+            [trace, text],
+        )
+        .unwrap();
+        let asked = text.trim_start_matches("It says ").trim_end_matches('.');
+        conn.execute(
+            "INSERT INTO probes (id, scope, claim_id, kind, text, created_at) VALUES ('p', 's', 'c', 'k', ?1, 0)",
+            [format!("{asked}?")],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE traces SET repairs = ?2 WHERE id = ?1",
+            [
+                trace,
+                &serde_json::json!([{ "original": asked }]).to_string(),
+            ],
+        )
+        .unwrap();
+    }
+
+    fn text_of(&self, query: &str) -> String {
+        self.store
+            .read()
+            .query_row(query, [], |r| r.get(0))
+            .unwrap()
+    }
+
     fn answer(&self, id: &str) -> String {
         self.store
             .read()
@@ -1145,7 +1177,21 @@ fn forgetting_takes_the_words_out_of_the_owners_chats_and_their_stored_answers()
     let (other, later) =
         d.message("THE \"BLUE HERON\" SHIPS ON 3 MAY, and the Blue Heron is late.");
     d.stored_answer("t", Some(&later), &format!("Because {words}."));
+    d.stored_claim("t", &format!("It says {words}."));
+    d.store
+        .search_conversations(HERE, None, Some(ME), "heron", 10)
+        .unwrap();
     d.forget_words(words, Some(&asked));
+    assert_eq!(
+        d.text_of("SELECT claim_text FROM claims"),
+        "It says [forgotten]."
+    );
+    assert_eq!(d.text_of("SELECT text FROM probes"), "[forgotten]?");
+    assert_eq!(
+        d.text_of("SELECT repairs FROM traces"),
+        r#"[{"original":"[forgotten]"}]"#
+    );
+    assert_eq!(files_with(d.dir.path(), "ships"), Vec::<String>::new());
     assert!(d.parts(&chat).contains("Remember that [forgotten]."));
     assert!(
         d.parts(&other)

@@ -255,7 +255,7 @@ function ForgetDialog({ fact, onClose, onForgotten, onClosed }: { fact: Fact; on
           <AlertDialog.Title className="text-base">Forget this?</AlertDialog.Title>
           <p className="mt-2 max-h-40 overflow-y-auto border-l border-line-strong pl-3 text-sm wrap-anywhere">{fact.statement}</p>
           <AlertDialog.Description className="mt-3 text-sm text-muted">
-            It is removed for good, together with what it replaced. {fact.statement.length < 8 ? "It is so short that its words are only taken out of the message it came from." : "Its words are taken out of the chats of whoever saved it."} Documents, saved results, answers asked outside a chat and backups made before now still hold them.
+            It is removed for good, together with what it replaced. {[...fact.statement].length < 8 ? "It is so short that its words are only taken out of the message it came from." : "Its words are taken out of the chats of whoever saved it."} Documents, saved results, answers asked outside a chat and backups made before now still hold them.
           </AlertDialog.Description>
           <ErrorNote error={factProblem(forget.error)} />
           <div className="mt-5 flex flex-wrap justify-end gap-2">
