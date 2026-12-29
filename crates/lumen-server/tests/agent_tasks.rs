@@ -242,6 +242,17 @@ const WRITE: &[(&str, &str)] = &[(
 )];
 
 #[tokio::test]
+async fn a_task_is_not_started_by_a_caller_without_proof() {
+    let data = tempfile::tempdir().unwrap();
+    let engine = open(data.path(), Vec::new(), &Keychain::default(), |_| {});
+    let body = json!({"request_id": "a", "text": "write the note"});
+    let path = "/v1/conversations/any/agent-tasks";
+    let (status, answer) = call(&engine, "", "POST", path, body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    assert!(answer.to_string().contains("who it is"), "{answer}");
+}
+
+#[tokio::test]
 async fn switched_off_there_is_no_offer_and_no_start() {
     let server = server(WRITE).await;
     let (status, answer) = server.call("GET", &server.offer(), Value::Null).await;
