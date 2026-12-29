@@ -563,6 +563,7 @@ fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
     let ids = with_all_it_replaced(&tx, workspace, id)?;
+    let wording = Wording::of(&tx, workspace, &ids)?;
     for id in &ids {
         tx.execute("DELETE FROM fact_sources WHERE fact_id = ?1", [id])
             .map_err(db)?;
@@ -579,6 +580,7 @@ fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>
     )
     .map_err(db)?;
     drop_unused_spans(&tx)?;
+    wording.wipe(&tx)?;
     tx.commit().map_err(db)?;
     Ok(ids)
 }
@@ -841,6 +843,12 @@ impl Store {
         collect(stmt.query_map([id], event_row).map_err(db)?)
     }
 }
+
+mod wipe;
+
+use wipe::Wording;
+
+pub use wipe::SHORTEST_WORDING_WIPED_EVERYWHERE;
 
 #[cfg(test)]
 mod tests;
