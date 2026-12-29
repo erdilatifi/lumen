@@ -2139,6 +2139,7 @@ export interface components {
         Order: {
             disagreements: components["schemas"]["Disagreement"][];
             near_copies: string[][];
+            partial: boolean;
             topics: components["schemas"]["Topic"][];
         };
         Output: {

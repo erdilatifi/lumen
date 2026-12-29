@@ -7915,7 +7915,8 @@
         "required": [
           "near_copies",
           "topics",
-          "disagreements"
+          "disagreements",
+          "partial"
         ],
         "properties": {
           "disagreements": {
@@ -7932,6 +7933,9 @@
                 "type": "string"
               }
             }
+          },
+          "partial": {
+            "type": "boolean"
           },
           "topics": {
             "type": "array",

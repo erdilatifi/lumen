@@ -150,7 +150,7 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
 | `LUMEN_LEARNING_DISPLAY` | off | `1` or `true` adds the chance that a claim is supported to traces, as a whole percentage from 1 to 99, for collections with enough audit labels. It changes no verdict. |
-| `LUMEN_ORGANISE` | off | `1` or `true` turns on `GET /v1/collections/{id}/organise`: suggested topics, groups of near-copies, and sentences in related files that state different numbers or deny each other. It only suggests; no file is moved. Off until it beats folder names on the test folders. |
+| `LUMEN_ORGANISE` | off | `1` or `true` turns on `GET /v1/collections/{id}/organise`: suggested topics, groups of near-copies, and sentences in related files that state different numbers or deny each other. It only suggests; no file is moved. The answer has `partial: true` when a limit was hit (20,000 chunks, 200 pairs of files, 40 chunks of a file, 20 disagreements), so an empty list then does not mean that everything was compared. Off until it beats folder names on the test folders. |
 | `LUMEN_LEARNING_CHECK_AGAIN` | off | `1` or `true` checks the sentences of old answers again in the background after a document they rest on has changed. At most 200 sentences are checked for each change, the newest answers first. |
 | `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |

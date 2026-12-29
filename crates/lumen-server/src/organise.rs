@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use lumen_core::pack::Source;
 use lumen_core::types::{Chunk, Collection};
@@ -41,6 +41,7 @@ pub struct Order {
     pub near_copies: Vec<Vec<String>>,
     pub topics: Vec<Topic>,
     pub disagreements: Vec<Disagreement>,
+    pub partial: bool,
 }
 
 #[derive(Debug, Default)]
@@ -55,7 +56,8 @@ impl Engine {
             return Err(Error::NotFound("organising is switched off".into()));
         }
         let index = self.index(&self.default_index(collection)?).await?;
-        let vectors = index.vector.vectors(MAX_POINTS).await?;
+        let mut vectors = index.vector.vectors(MAX_POINTS + 1).await?;
+        let cut = cut_to(&mut vectors, MAX_POINTS);
         let pks: Vec<u64> = vectors.iter().map(|(pk, _)| *pk).collect();
         let mut chunks: HashMap<u64, _> = self.store.chunks_by_pks(&pks)?.into_iter().collect();
         let mut documents: HashMap<String, Read> = HashMap::new();
@@ -78,10 +80,18 @@ impl Engine {
                 named.push((document.uri, read));
             }
         }
-        tokio::task::spawn_blocking(move || order(named))
+        let mut found = tokio::task::spawn_blocking(move || order(named))
             .await
-            .map_err(|e| Error::Model(e.to_string()))
+            .map_err(|e| Error::Model(e.to_string()))?;
+        found.partial |= cut;
+        Ok(found)
     }
+}
+
+fn cut_to<T>(items: &mut Vec<T>, most: usize) -> bool {
+    let over = items.len() > most;
+    items.truncate(most);
+    over
 }
 
 fn order(documents: Vec<(String, Read)>) -> Order {
@@ -122,10 +132,12 @@ fn order(documents: Vec<(String, Read)>) -> Order {
             });
         }
     }
+    let (disagreements, partial) = disagreements(&uris, &vectors, &chunks, &groups);
     Order {
         near_copies,
         topics,
-        disagreements: disagreements(&uris, &vectors, &chunks),
+        disagreements,
+        partial,
     }
 }
 
@@ -145,18 +157,17 @@ fn disagreements(
     uris: &[String],
     vectors: &[Vec<f32>],
     chunks: &[Vec<Chunk>],
-) -> Vec<Disagreement> {
-    let mut related: Vec<(f32, usize, usize)> = (0..vectors.len())
-        .flat_map(|i| (i + 1..vectors.len()).map(move |j| (i, j)))
-        .map(|(i, j)| (alike(&vectors[i], &vectors[j]), i, j))
-        .filter(|(score, ..)| *score >= RELATED)
-        .collect();
-    related.sort_by(|a, b| b.0.total_cmp(&a.0));
-    related
+    groups: &[Vec<usize>],
+) -> (Vec<Disagreement>, bool) {
+    let mut pairs = pairs_to_compare(vectors, chunks, groups);
+    let mut partial = cut_to(&mut pairs, MOST_PAIRS);
+    partial |= pairs
+        .iter()
+        .any(|&(i, j)| chunks[i].len() > MOST_CHUNKS || chunks[j].len() > MOST_CHUNKS);
+    let mut found: Vec<Disagreement> = pairs
         .into_iter()
-        .take(MOST_PAIRS)
-        .filter_map(|(_, i, j)| {
-            let (said, found) = conflict(&chunks[i], &chunks[j])?;
+        .filter_map(|(i, j)| {
+            let (said, against) = either_way(&chunks[i], &chunks[j])?;
             Some(Disagreement {
                 first: Statement {
                     document: uris[i].clone(),
@@ -164,12 +175,61 @@ fn disagreements(
                 },
                 second: Statement {
                     document: uris[j].clone(),
-                    text: found,
+                    text: against,
                 },
             })
         })
-        .take(MOST_DISAGREEMENTS)
+        .take(MOST_DISAGREEMENTS + 1)
+        .collect();
+    partial |= cut_to(&mut found, MOST_DISAGREEMENTS);
+    (found, partial)
+}
+
+fn pairs_to_compare(
+    vectors: &[Vec<f32>],
+    chunks: &[Vec<Chunk>],
+    groups: &[Vec<usize>],
+) -> Vec<(usize, usize)> {
+    let firsts: Vec<usize> = groups.iter().map(|group| group[0]).collect();
+    let mut apart = pairs_of(&firsts);
+    apart.retain(|&(i, j)| alike(&vectors[i], &vectors[j]) >= RELATED);
+    let mut within: Vec<(usize, usize)> = groups
+        .iter()
+        .flat_map(|group| {
+            let mut seen = HashSet::new();
+            let distinct: Vec<usize> = group
+                .iter()
+                .copied()
+                .filter(|&i| seen.insert(words(&chunks[i])))
+                .collect();
+            pairs_of(&distinct)
+        })
+        .collect();
+    for pairs in [&mut apart, &mut within] {
+        pairs.sort_by(|a, b| {
+            let score = |&(i, j): &(usize, usize)| alike(&vectors[i], &vectors[j]);
+            score(b).total_cmp(&score(a))
+        });
+    }
+    let longest = apart.len().max(within.len());
+    (0..longest)
+        .flat_map(|at| [within.get(at), apart.get(at)])
+        .flatten()
+        .copied()
         .collect()
+}
+
+fn pairs_of(files: &[usize]) -> Vec<(usize, usize)> {
+    files
+        .iter()
+        .enumerate()
+        .flat_map(|(at, &i)| files[at + 1..].iter().map(move |&j| (i, j)))
+        .collect()
+}
+
+fn either_way(first: &[Chunk], second: &[Chunk]) -> Option<(String, String)> {
+    conflict(first, second)
+        .or_else(|| conflict(second, first).map(|(said, against)| (against, said)))
 }
 
 fn conflict(first: &[Chunk], second: &[Chunk]) -> Option<(String, String)> {
@@ -289,5 +349,93 @@ mod tests {
         assert_eq!(found.second.document, "new.md");
         assert!(found.first.text.contains('4'));
         assert!(found.second.text.contains('6'));
+    }
+
+    fn numbered(count: usize, words: impl Fn(usize) -> String) -> Vec<(String, Read)> {
+        (0..count)
+            .map(|n| document(&format!("{n:02}.md"), [1.0, 0.0, 0.0], &words(n)))
+            .collect()
+    }
+
+    #[test]
+    fn many_copies_do_not_crowd_out_a_disagreement() {
+        let mut files = numbered(25, |_| "The door is painted green.".into());
+        files.push(document(
+            "old.md",
+            [0.0, 0.0, 1.0],
+            "The ferry ticket costs 4 euros.",
+        ));
+        files.push(document(
+            "new.md",
+            [0.0, 0.44, 0.9],
+            "The ferry ticket costs 6 euros.",
+        ));
+
+        let order = order(files);
+
+        let [found] = order.disagreements.as_slice() else {
+            panic!("{:?}", order.disagreements);
+        };
+        assert_eq!(found.first.document, "old.md");
+        assert_eq!(found.second.document, "new.md");
+        assert!(!order.partial);
+    }
+
+    #[test]
+    fn a_disagreement_is_found_whichever_file_comes_first() {
+        let order = order(vec![
+            document("a.md", [1.0, 0.0, 0.0], "The ferry ticket costs 6 euros."),
+            document(
+                "b.md",
+                [0.9, 0.44, 0.0],
+                "The ferry ticket costs 4 euros. The bus ticket costs 6 euros.",
+            ),
+        ]);
+
+        let [found] = order.disagreements.as_slice() else {
+            panic!("{:?}", order.disagreements);
+        };
+        assert_eq!(found.first.document, "a.md");
+        assert!(found.first.text.contains('6'));
+        assert_eq!(found.second.document, "b.md");
+        assert!(found.second.text.contains('4'));
+    }
+
+    #[test]
+    fn a_look_that_left_pairs_out_says_so() {
+        let order = order(numbered(21, |n| {
+            format!("Note {} is about the harbour.", "a".repeat(n + 1))
+        }));
+
+        assert!(order.disagreements.is_empty());
+        assert!(order.partial);
+    }
+
+    #[test]
+    fn a_look_that_left_results_out_says_so() {
+        let order = order(numbered(7, |n| {
+            format!("The ferry ticket costs {} euros.", n + 2)
+        }));
+
+        assert_eq!(order.disagreements.len(), MOST_DISAGREEMENTS);
+        assert!(order.partial);
+    }
+
+    #[test]
+    fn a_look_that_left_the_end_of_a_long_file_out_says_so() {
+        let mut long = document("long.md", [1.0, 0.0, 0.0], "The harbour is quiet.");
+        long.1.chunks = vec![long.1.chunks[0].clone(); MOST_CHUNKS + 1];
+        let short = document("short.md", [0.9, 0.44, 0.0], "The harbour is loud.");
+
+        assert!(order(vec![long, short]).partial);
+    }
+
+    #[test]
+    fn a_list_cut_to_its_limit_says_so() {
+        let mut items = vec![1, 2, 3];
+
+        assert!(!cut_to(&mut items, 3));
+        assert!(cut_to(&mut items, 2));
+        assert_eq!(items, [1, 2]);
     }
 }
