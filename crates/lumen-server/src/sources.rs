@@ -8,6 +8,7 @@ use lumen_core::types::{ChunkDraft, Collection, LlmPolicy, SourceDoc};
 use lumen_core::{Error, Result, content_hash};
 use lumen_ingest::folder::{
     FolderScan, FoundFile, LeftOut, Unread, drive_of, hash_file, read_file, refusal, scan_folder,
+    survey_folder,
 };
 use lumen_ingest::load::classify;
 use lumen_ingest::{Loaded, build_chunker};
@@ -433,7 +434,7 @@ impl Engine {
     ) -> Result<FolderEstimate> {
         let folder = self.new_folder(collection, location, workspace)?;
         let root = folder.clone();
-        let scan = tokio::task::spawn_blocking(move || scan_folder(&root))
+        let (scan, passed) = tokio::task::spawn_blocking(move || survey_folder(&root))
             .await
             .map_err(blocking_failed)??;
         let measured = self.reading_time(&folder, &scan.files);
@@ -441,7 +442,7 @@ impl Engine {
             Ok(Ok(seconds)) => seconds,
             _ => None,
         };
-        let left_out: Vec<LeftOut> = [scan.left_out, scan.unreadable_folders].concat();
+        let left_out: Vec<LeftOut> = [scan.left_out, scan.unreadable_folders, passed].concat();
         Ok(FolderEstimate {
             location: plain(&folder),
             files: scan.files.len(),

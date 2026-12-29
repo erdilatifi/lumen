@@ -2157,6 +2157,7 @@ dependencies = [
  "lumen-process",
  "reqwest",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "thiserror",
  "tokio",
