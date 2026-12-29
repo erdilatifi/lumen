@@ -81,6 +81,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         list_collections,
         create_collection,
         get_collection,
+        organise,
         list_indexes,
         list_documents,
         get_document,
@@ -236,6 +237,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         lumen_core::types::Document,
         lumen_core::temporal::Validity,
         lumen_core::remap::Remap,
+        crate::organise::Disagreement,
+        crate::organise::Order,
+        crate::organise::Statement,
+        crate::organise::Topic,
         routes::RemapBody,
         routes::RemapMethod,
         routes::RemapResult,
@@ -331,6 +336,7 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/collections/{id}/erase-removed",
             post(sources::erase_removed_text),
         )
+        .route("/v1/collections/{id}/organise", get(organise))
         .route("/v1/collections/{id}/indexes", get(list_indexes))
         .route("/v1/collections/{id}/documents", get(list_documents))
         .route("/v1/collections/{id}/ingest", post(ingest))
