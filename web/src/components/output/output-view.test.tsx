@@ -1,12 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
+import { useDeleteOutput } from "@/api/outputs";
 import type { OutputText } from "@/api/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OutputView, TICK_WAIT_MS } from "./output-view";
 
-const api = { mode: "live", output: vi.fn(), addOutputVersion: vi.fn(), outputVersions: vi.fn() };
+const api = { mode: "live", output: vi.fn(), addOutputVersion: vi.fn(), outputVersions: vi.fn(), deleteOutput: vi.fn() };
 
 vi.mock("@/api/backend-context", () => ({ backend: () => api }));
 
@@ -17,11 +18,11 @@ const result = (kind: "document" | "checklist", content: string, number = 1): Ou
   version: { id: `v${number}`, output_id: `o-${kind}`, number, made_by: "model", checked: "not_checked", llm_policy: "local_only", created_by: "me", created_at: 0 },
 });
 
-const show = (id: string, client = createClient()) =>
+const show = (id: string, client = createClient(), readOnly = false) =>
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <OutputView id={id} beside onBack={() => {}} />
+        <OutputView id={id} beside readOnly={readOnly} onBack={() => {}} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -40,6 +41,37 @@ describe("a saved result", () => {
     api.output.mockResolvedValue(result("document", "Take a tent [S1]."));
     show("o-document");
     expect(await screen.findByRole("region", { name: "Sources" })).toHaveTextContent("[S1] this source is no longer known");
+  });
+
+  it("numbers a list broken by other items in order", async () => {
+    api.output.mockResolvedValue(result("document", "1. a\n   - x\n2. b\n\n3. c"));
+    show("o-document");
+    const lists = await screen.findAllByRole("list");
+    const ordered = lists.filter((list) => list.tagName === "OL") as HTMLOListElement[];
+    expect(ordered.map((list) => [list.start, list.children.length])).toEqual([[1, 1], [2, 2]]);
+    expect(lists.find((list) => list.tagName === "UL" && list.textContent === "x")?.style.marginLeft).toBe("1.25rem");
+  });
+
+  it("shows no edit form for a result that may only be read, and keeps the text", async () => {
+    api.output.mockResolvedValue(result("document", "Take a tent."));
+    const client = createClient();
+    client.setQueryData(["output-draft", "o-document"], { text: "Take two tents.", after: "v1" });
+    show("o-document", client, true);
+    expect(await screen.findByText("Take a tent.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Text of the result" })).toBeNull();
+    expect(client.getQueryData(["output-draft", "o-document"])).toBeDefined();
+  });
+
+  it("drops the unsaved text of a deleted result", async () => {
+    api.output.mockResolvedValue(result("document", "Take a tent."));
+    api.deleteOutput.mockResolvedValue(undefined);
+    const client = createClient();
+    client.setQueryData(["output-draft", "o-document"], { text: "Take two tents.", after: "v1" });
+    const { result: deleting } = renderHook(() => useDeleteOutput(() => {}), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(() => deleting.current.mutateAsync("o-document"));
+    expect(client.getQueryData(["output-draft", "o-document"])).toBeUndefined();
   });
 
   it("saves two quick ticks as one version", async () => {

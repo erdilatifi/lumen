@@ -41,11 +41,11 @@ function Box({ done }: { done: boolean }) {
   return done ? <SquareCheck aria-hidden className="size-4" /> : <Square aria-hidden className="size-4 text-faint" />;
 }
 
-function List({ ordered, items, first, onTick }: Extract<TextBlock, { type: "list" }> & { first: number; onTick?: Tick }) {
+function List({ ordered, start, indent = 0, items, first, onTick }: Extract<TextBlock, { type: "list" }> & { first: number; onTick?: Tick }) {
   const ticks = items.some((item) => item.done !== undefined);
   const Tag = ordered ? "ol" : "ul";
   return (
-    <Tag className={cn("space-y-1.5", !ticks && "pl-5", !ticks && (ordered ? "list-decimal" : "list-disc"))}>
+    <Tag {...(ordered && { start })} style={indent ? { marginLeft: `${indent * 1.25}rem` } : undefined} className={cn("space-y-1.5", !ticks && "pl-5", !ticks && (ordered ? "list-decimal" : "list-disc"))}>
       {items.map((item, i) => {
         const index = first + items.slice(0, i).filter((other) => other.done !== undefined).length;
         return item.done === undefined ? (

@@ -215,7 +215,8 @@ function Remove({ id, onGone }: { id: string; onGone: () => void }) {
 export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBack: () => void; beside?: boolean; readOnly?: boolean }) {
   const [version, setVersion] = useState<string>();
   const drafts = useDrafts();
-  const [editing, setEditing] = useState(() => !!drafts.get(id));
+  const [wanted, setEditing] = useState(() => !!drafts.get(id));
+  const editing = wanted && !readOnly;
   const [comparing, setComparing] = useState(false);
   const newest = useOutput(id);
   const found = useOutput(id, version);

@@ -58,7 +58,8 @@ export function useDeleteOutput(onDone: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => backend().deleteOutput(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      client.removeQueries({ queryKey: ["output-draft", id] });
       onDone();
       void client.invalidateQueries({ queryKey: [LIST] });
     },
