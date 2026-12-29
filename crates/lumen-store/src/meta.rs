@@ -22,7 +22,7 @@ use crate::upgrade;
 use crate::workspace::{DEFAULT_PROJECT, ProjectAccess, link};
 
 pub(crate) const SCHEMA: &str = include_str!("../../../migrations/sqlite/0001_init.sql");
-pub(crate) const MIGRATIONS: [(i64, &str); 27] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 32] = [
     (
         2,
         include_str!("../../../migrations/sqlite/0002_revisions.sql"),
@@ -124,6 +124,26 @@ pub(crate) const MIGRATIONS: [(i64, &str); 27] = [
     (
         28,
         include_str!("../../../migrations/sqlite/0028_facts.sql"),
+    ),
+    (
+        29,
+        include_str!("../../../migrations/sqlite/0029_actions.sql"),
+    ),
+    (
+        30,
+        include_str!("../../../migrations/sqlite/0030_output_origin.sql"),
+    ),
+    (
+        31,
+        include_str!("../../../migrations/sqlite/0031_search_index.sql"),
+    ),
+    (
+        32,
+        include_str!("../../../migrations/sqlite/0032_tool_servers.sql"),
+    ),
+    (
+        33,
+        include_str!("../../../migrations/sqlite/0033_usage.sql"),
     ),
 ];
 const LEASE_MS: i64 = 60_000;
@@ -248,6 +268,104 @@ pub(crate) const COLLECTION_SQL: &str = "SELECT c.id, c.name, c.llm_policy, c.de
     (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id AND d.removed_at IS NULL), c.read_groups FROM collections c";
 const KEY_SQL: &str =
     "SELECT id, name, prefix, revoked, last_used_at, created_at, groups, role FROM api_keys";
+pub(crate) fn upsert_document_in(
+    tx: &Connection,
+    collection_id: &str,
+    doc: &SourceDoc,
+    overrides: &Validity,
+) -> Result<(String, DocumentChange)> {
+    let hash = content_hash(&doc.text);
+    let char_len = doc.text.chars().count() as i64;
+    let validity = overrides.clone().or(front_matter(&doc.text));
+    let now = now_ms();
+    let existing: Option<(String, String, u32)> = tx
+                .query_row(
+                    "SELECT id, content_hash, revision FROM documents WHERE collection_id = ?1 AND uri = ?2",
+                    params![collection_id, doc.uri],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(db)?;
+    if let Some((id, _, _)) = &existing {
+        tx.execute(
+            "UPDATE documents SET removed_at = NULL WHERE id = ?1 AND removed_at IS NOT NULL",
+            [id],
+        )
+        .map_err(db)?;
+    }
+    let (id, revision, change) = match existing {
+        Some((id, h, revision)) if h == hash => {
+            tx.execute(
+                        "UPDATE documents SET valid_from = ?2, valid_until = ?3, supersedes = ?4 WHERE id = ?1",
+                        params![id, validity.valid_from, validity.valid_until, validity.supersedes],
+                    )
+                    .map_err(db)?;
+            (id, revision, DocumentChange::Unchanged)
+        }
+        Some((id, _, revision)) => {
+            tx.execute(
+                        "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
+                         char_len = ?7, updated_at = ?8, revision = ?9, valid_from = ?10, valid_until = ?11,
+                         supersedes = ?12 WHERE id = ?1",
+                        params![
+                            id,
+                            doc.title,
+                            doc.kind.as_str(),
+                            doc.language,
+                            hash,
+                            doc.text,
+                            char_len,
+                            now,
+                            revision + 1,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
+                        ],
+                    )
+                    .map_err(db)?;
+            (id, revision + 1, DocumentChange::Updated)
+        }
+        None => {
+            let id = new_id();
+            tx.execute(
+                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at,
+                         revision, valid_from, valid_until, supersedes)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13)",
+                        params![
+                            id,
+                            collection_id,
+                            doc.uri,
+                            doc.title,
+                            doc.kind.as_str(),
+                            doc.language,
+                            hash,
+                            doc.text,
+                            char_len,
+                            now,
+                            validity.valid_from,
+                            validity.valid_until,
+                            validity.supersedes
+                        ],
+                    )
+                    .map_err(db)?;
+            (id, 1, DocumentChange::Inserted)
+        }
+    };
+    if change != DocumentChange::Unchanged {
+        tx.execute(
+                    "INSERT OR REPLACE INTO document_revisions (document_id, revision, content_hash, text, char_len, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![id, revision, hash, doc.text, char_len, now],
+                )
+                .map_err(db)?;
+    }
+    if change == DocumentChange::Updated {
+        crate::evidence::follow_revision(tx, &id, revision, &doc.text, now)?;
+        crate::fact::follow_revision(tx, &id, revision, &doc.text, now)?;
+    }
+    Ok((id, change))
+}
+
 const DOCUMENT_SQL: &str = "SELECT id, collection_id, uri, title, kind, language, content_hash, char_len, updated_at, revision,
     valid_from, valid_until, supersedes FROM documents";
 const INDEX_SQL: &str = "SELECT i.id, i.collection_id, i.chunker, i.chunker_hash, i.embedder, i.backend, i.dim, i.status,
@@ -679,8 +797,9 @@ impl Store {
                 params![now, now - LEASE_MS],
             )
             .map_err(db)?;
+        let actions = self.settle_actions(&tx, now)?;
         tx.commit().map_err(db)?;
-        Ok(jobs + indexes + messages)
+        Ok(jobs + indexes + messages + actions)
     }
 
     pub fn abandon_job(&self, id: &str) -> Result<()> {
@@ -809,100 +928,12 @@ impl Store {
         doc: &SourceDoc,
         overrides: &Validity,
     ) -> Result<(Document, DocumentChange)> {
-        let hash = content_hash(&doc.text);
-        let char_len = doc.text.chars().count() as i64;
-        let validity = overrides.clone().or(front_matter(&doc.text));
-        let now = now_ms();
         let (id, change) = {
             let mut conn = self.write();
             let tx = conn.transaction().map_err(db)?;
-            let existing: Option<(String, String, u32)> = tx
-                .query_row(
-                    "SELECT id, content_hash, revision FROM documents WHERE collection_id = ?1 AND uri = ?2",
-                    params![collection_id, doc.uri],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()
-                .map_err(db)?;
-            if let Some((id, _, _)) = &existing {
-                tx.execute(
-                    "UPDATE documents SET removed_at = NULL WHERE id = ?1 AND removed_at IS NOT NULL",
-                    [id],
-                )
-                .map_err(db)?;
-            }
-            let (id, revision, change) = match existing {
-                Some((id, h, revision)) if h == hash => {
-                    tx.execute(
-                        "UPDATE documents SET valid_from = ?2, valid_until = ?3, supersedes = ?4 WHERE id = ?1",
-                        params![id, validity.valid_from, validity.valid_until, validity.supersedes],
-                    )
-                    .map_err(db)?;
-                    (id, revision, DocumentChange::Unchanged)
-                }
-                Some((id, _, revision)) => {
-                    tx.execute(
-                        "UPDATE documents SET title = ?2, kind = ?3, language = ?4, content_hash = ?5, text = ?6,
-                         char_len = ?7, updated_at = ?8, revision = ?9, valid_from = ?10, valid_until = ?11,
-                         supersedes = ?12 WHERE id = ?1",
-                        params![
-                            id,
-                            doc.title,
-                            doc.kind.as_str(),
-                            doc.language,
-                            hash,
-                            doc.text,
-                            char_len,
-                            now,
-                            revision + 1,
-                            validity.valid_from,
-                            validity.valid_until,
-                            validity.supersedes
-                        ],
-                    )
-                    .map_err(db)?;
-                    (id, revision + 1, DocumentChange::Updated)
-                }
-                None => {
-                    let id = new_id();
-                    tx.execute(
-                        "INSERT INTO documents (id, collection_id, uri, title, kind, language, content_hash, text, char_len, updated_at,
-                         revision, valid_from, valid_until, supersedes)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, ?13)",
-                        params![
-                            id,
-                            collection_id,
-                            doc.uri,
-                            doc.title,
-                            doc.kind.as_str(),
-                            doc.language,
-                            hash,
-                            doc.text,
-                            char_len,
-                            now,
-                            validity.valid_from,
-                            validity.valid_until,
-                            validity.supersedes
-                        ],
-                    )
-                    .map_err(db)?;
-                    (id, 1, DocumentChange::Inserted)
-                }
-            };
-            if change != DocumentChange::Unchanged {
-                tx.execute(
-                    "INSERT OR REPLACE INTO document_revisions (document_id, revision, content_hash, text, char_len, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![id, revision, hash, doc.text, char_len, now],
-                )
-                .map_err(db)?;
-            }
-            if change == DocumentChange::Updated {
-                crate::evidence::follow_revision(&tx, &id, revision, &doc.text, now)?;
-                crate::fact::follow_revision(&tx, &id, revision, &doc.text, now)?;
-            }
+            let written = upsert_document_in(&tx, collection_id, doc, overrides)?;
             tx.commit().map_err(db)?;
-            (id, change)
+            written
         };
         let document = self
             .document(&id)?
@@ -1005,6 +1036,16 @@ impl Store {
         .map_err(db)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db)
+    }
+
+    pub fn first_added(&self, id: &str) -> Result<Option<i64>> {
+        self.read()
+            .query_row(
+                "SELECT MIN(created_at) FROM document_revisions WHERE document_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(db)
     }
 
     pub fn document_revisions(&self, id: &str) -> Result<Vec<DocumentRevision>> {
@@ -2637,7 +2678,7 @@ pub(crate) mod tests {
         drop(owner);
         let path = dir.path().join("lumen.db");
         let conn = Connection::open(&path).unwrap();
-        conn.execute_batch("DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
+        conn.execute_batch("DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers; DROP TABLE tool_servers; DROP TABLE actions; DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE search_words; DROP TABLE search_entries; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 9;")
             .unwrap();
         drop(conn);
         let upgraded = Store::open(&path).unwrap();
@@ -2729,6 +2770,18 @@ new",
             .unwrap();
         assert_eq!(got["h"], vec![0.5, -1.0]);
         assert_eq!(got.len(), 1);
+    }
+
+    #[test]
+    fn a_changed_file_keeps_the_day_it_was_first_added() {
+        let (_d, s) = store();
+        let c = s.create_collection("docs", LlmPolicy::LocalOnly).unwrap();
+        let (doc, _) = s.upsert_document(&c.id, &src("a.md", "first")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let (changed, _) = s.upsert_document(&c.id, &src("a.md", "second")).unwrap();
+        assert!(changed.updated_at > doc.updated_at);
+        assert_eq!(s.first_added(&doc.id).unwrap(), Some(doc.updated_at));
+        assert_eq!(s.first_added("unknown").unwrap(), None);
     }
 
     #[test]
@@ -2904,7 +2957,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
+            "DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers; DROP TABLE tool_servers; DROP TABLE actions; DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE search_words; DROP TABLE search_entries; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE api_keys DROP COLUMN groups; ALTER TABLE collections DROP COLUMN read_groups; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 5;",
         )
         .unwrap();
         drop(conn);
@@ -2981,7 +3034,7 @@ new",
         drop(s);
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
+            "DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers; DROP TABLE tool_servers; DROP TABLE actions; DROP TRIGGER removed_documents_support_no_fact; DROP TABLE fact_sources; DROP TABLE fact_events; DROP TABLE facts; DROP TRIGGER removed_documents_need_checks; DROP TABLE claim_evidence; DROP TABLE verdict_state; DROP TABLE verdict_events; DROP TABLE spans; DROP TABLE sync_runs; DROP TRIGGER new_documents_join_their_source; DROP TABLE source_items; DROP TABLE sources; DROP INDEX documents_removed; ALTER TABLE documents DROP COLUMN removed_at; DROP TABLE outputs; DROP TABLE output_versions; DROP TABLE connections; DROP TABLE message_traces; DROP TABLE messages; DROP TABLE conversations; DROP TABLE search_words; DROP TABLE search_entries; DROP TABLE project_collections; DROP TABLE projects; DROP TABLE workspaces; ALTER TABLE collections DROP COLUMN workspace_id; ALTER TABLE collections DROP COLUMN display_name; ALTER TABLE jobs DROP COLUMN owner_id; ALTER TABLE jobs DROP COLUMN host; ALTER TABLE jobs DROP COLUMN pid; ALTER TABLE jobs DROP COLUMN heartbeat_at; ALTER TABLE indexes DROP COLUMN owner_id; ALTER TABLE indexes DROP COLUMN host; ALTER TABLE indexes DROP COLUMN pid; ALTER TABLE indexes DROP COLUMN heartbeat_at; ALTER TABLE api_keys DROP COLUMN role; ALTER TABLE traces DROP COLUMN status; ALTER TABLE traces DROP COLUMN shown_answer; DROP TABLE share_ledger; DROP TABLE share_consents; DROP TABLE review_items; DROP TABLE app_settings; DROP TABLE judgements; DROP TABLE labellers; DROP TABLE signals; DROP TABLE artefacts; DROP TABLE champions; DROP TABLE learn_events; DROP TABLE regression_cases; DROP TABLE holdouts; DROP TABLE claims; ALTER TABLE traces DROP COLUMN repairs; ALTER TABLE traces DROP COLUMN completeness_note; PRAGMA user_version = 6;",
         )
         .unwrap();
         drop(conn);

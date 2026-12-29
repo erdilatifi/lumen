@@ -70,8 +70,15 @@ const help = {
 
 const project = { id: "p", name: "Garden", goal: "Plan the beds", instructions: "", llm_policy: "local_only", status: "active", created_at: 1, updated_at: 1 };
 
+const fact = { id: "f", workspace_id: "local", project_id: "p", kind: "way_of_working", statement: "Water in the morning", level: 1, origin: "document", status: "active", created_by: "owner", created_at: 1, updated_at: 1 };
+
 const bodies: Record<string, unknown> = {
   "/v1/conversations": [{ id: "t", title: "Which seeds first?", updated_at: 1 }],
+  "/v1/conversations/t": { id: "t", project_id: "default", title: "Which seeds first?", status: "active", created_at: 1, updated_at: 1 },
+  "/v1/conversations/t/messages": [
+    { id: "q", role: "user", status: "done", parts: [{ type: "text", version: 1, text: "Which seeds first?" }], trace_ids: [], created_at: 1 },
+    { id: "a", parent_id: "q", role: "assistant", status: "done", answer_kind: "model", parts: [{ type: "text", version: 1, text: "Beans." }], trace_ids: [], created_at: 2 },
+  ],
   "/v1/search": {
     files: [{ document_id: "d", collection_id: "c", collection_name: "notes", name: "garden.md", text: "warm soil", by_word: false }],
     conversations: [{ id: "t", project_id: "p", project_name: "Garden", title: "", text: "Which seeds?", updated_at: 1 }],
@@ -80,6 +87,7 @@ const bodies: Record<string, unknown> = {
     not_searched: ["old"],
   },
   "/v1/projects": [project],
+  "/v1/facts": [fact],
   "/v1/projects/p": project,
   "/v1/projects/p/collections": { collections: [{ collection, display_name: "notes", access: "read", llm_policy: "local_only" }], hidden: 1 },
   "/v1/help": help,
@@ -112,7 +120,7 @@ async function answer(url: string) {
   return path in bodies ? new Response(JSON.stringify(bodies[path])) : new Response("null", { status: 404 });
 }
 
-const open = (to: "/" | "/knowledge" | "/projects" | "/projects/p" | "/corpus" | "/settings" | "/help") => {
+const open = (to: "/" | "/ask" | "/chat?c=t" | "/knowledge" | "/projects" | "/projects/p" | "/memory" | "/corpus" | "/settings" | "/help") => {
   const app = createRouter({ routeTree: router.routeTree, history: createMemoryHistory({ initialEntries: [to] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -164,8 +172,17 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     expect(words()).toEqual([]);
   });
 
+  it("uses plain words on the memory screen", async () => {
+    open("/memory");
+    fireEvent.click(await screen.findByRole("button", { name: "Change: Water in the morning" }, slow));
+    expect(words()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Forget: Water in the morning" }));
+    await screen.findByRole("alertdialog", {}, slow);
+    expect(words()).toEqual([]);
+  });
+
   it("asks, answers and opens the details", async () => {
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     expect(words()).toEqual([]);
@@ -188,7 +205,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     ];
     const stream = unanswered.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(stream) : answer(url))));
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     fireEvent.change(question, { target: { value: trace.query } });
@@ -200,7 +217,7 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
   it("says in plain words that no model is set up", async () => {
     const problem = { type: "/problems/no-model-connected", status: 503, detail: "no model connected: add a provider API key to .env or start a local model server, then try again" };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/v1/query" ? new Response(JSON.stringify(problem), { status: 503 }) : answer(url))));
-    open("/");
+    open("/ask");
     const question = await screen.findByRole("textbox", { name: "Question" }, slow);
     await screen.findByPlaceholderText("Ask notes a question", {}, slow);
     fireEvent.change(question, { target: { value: trace.query } });
@@ -227,6 +244,13 @@ describe("plain words with Developer tools off", { timeout: 60_000 }, () => {
     cleanup();
     open("/projects/p");
     await screen.findByRole("button", { name: "Open notes" }, slow);
+    expect(words()).toEqual([]);
+  });
+
+  it("shows a chat", async () => {
+    open("/chat?c=t");
+    await screen.findByText("Beans.", {}, slow);
+    await screen.findByRole("button", { name: "Rename Which seeds first?" }, slow);
     expect(words()).toEqual([]);
   });
 

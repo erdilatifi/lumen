@@ -11,6 +11,13 @@ use serde_json::Value;
 pub struct Proposal {
     pub target: Target,
     pub content: Vec<u8>,
+    pub preview: Option<Preview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub before: Option<String>,
+    pub after: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,10 +32,14 @@ pub trait AgentTool: Send + Sync {
     fn description(&self) -> &str;
     fn parameters(&self) -> Value;
     fn propose(&self, input: Value) -> std::result::Result<Proposal, String>;
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome>;
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome>;
 
     fn brings_outside_text(&self) -> bool {
         true
+    }
+
+    fn is_described_by_outside_text(&self) -> bool {
+        false
     }
 }
 
@@ -53,6 +64,10 @@ impl Kit {
 
     pub fn names(&self) -> String {
         self.0.keys().cloned().collect::<Vec<_>>().join(", ")
+    }
+
+    pub fn holds_outside_text(&self) -> bool {
+        self.0.values().any(|t| t.is_described_by_outside_text())
     }
 
     pub fn defs(&self) -> Vec<ToolDef> {

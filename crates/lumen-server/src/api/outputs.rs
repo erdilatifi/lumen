@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult, Problem};
 use crate::access::Caller;
 use crate::engine::Engine;
-use crate::output_text::{ComparedLine, compare, file_name, to_csv, to_markdown};
+use crate::output_text::{ComparedLine, compare, csv_file, file_name, markdown_file};
 
 pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 
@@ -78,13 +78,13 @@ fn text_of(e: &Engine, output: &Output, version: &str) -> ApiResult<(OutputVersi
     Ok((found, content))
 }
 
-fn shown(e: &Engine, output: Output, version: &str) -> ApiResult<Json<OutputText>> {
+pub fn shown(e: &Engine, output: Output, version: &str) -> ApiResult<OutputText> {
     let (version, content) = text_of(e, &output, version)?;
-    Ok(Json(OutputText {
+    Ok(OutputText {
         output,
         version,
         content,
-    }))
+    })
 }
 
 #[utoipa::path(get, path = "/v1/outputs",
@@ -122,7 +122,7 @@ pub async fn get_output(
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
     let current = output.current_version_id.clone();
-    shown(&e, output, &current)
+    Ok(Json(shown(&e, output, &current)?))
 }
 
 #[utoipa::path(delete, path = "/v1/outputs/{id}", params(("id" = String, Path)),
@@ -177,7 +177,7 @@ pub async fn add_version(
         e.store
             .add_output_version(LOCAL_WORKSPACE, &output.id, &new, &caller.principal())?;
     let current = changed.current_version_id.clone();
-    Ok((StatusCode::CREATED, shown(&e, changed, &current)?))
+    Ok((StatusCode::CREATED, Json(shown(&e, changed, &current)?)))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/versions/{version}",
@@ -190,7 +190,7 @@ pub async fn get_version(
     Path((id, version)): Path<(String, String)>,
 ) -> ApiResult<Json<OutputText>> {
     let output = e.readable_output(&caller, &id)?;
-    shown(&e, output, &version)
+    Ok(Json(shown(&e, output, &version)?))
 }
 
 #[utoipa::path(post, path = "/v1/outputs/{id}/versions/{version}/restore",
@@ -212,7 +212,7 @@ pub async fn restore_version(
         &caller.principal(),
     )?;
     let current = changed.current_version_id.clone();
-    shown(&e, changed, &current)
+    Ok(Json(shown(&e, changed, &current)?))
 }
 
 #[utoipa::path(get, path = "/v1/outputs/{id}/compare",
@@ -252,13 +252,17 @@ pub async fn export_output(
         .version
         .as_deref()
         .unwrap_or(&output.current_version_id);
-    let (_, content) = text_of(&e, &output, version)?;
+    let (version, content) = text_of(&e, &output, version)?;
     let (ending, kind, file) = match query.format {
-        ExportFormat::Markdown => ("md", "text/markdown", to_markdown(&output, &content)),
+        ExportFormat::Markdown => (
+            "md",
+            "text/markdown",
+            markdown_file(&output, &version, &content),
+        ),
         ExportFormat::Csv => (
             "csv",
             "text/csv",
-            to_csv(output.kind, &content).ok_or_else(|| {
+            csv_file(&output, &version, &content).ok_or_else(|| {
                 ApiError::bad_request("only a table or a checklist has a CSV form")
             })?,
         ),

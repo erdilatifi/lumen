@@ -2149,6 +2149,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-mcp-client"
+version = "0.1.2"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "blake3",
+ "futures",
+ "lumen-actions",
+ "lumen-core",
+ "lumen-process",
+ "reqwest",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "lumen-models"
 version = "0.1.2"
 dependencies = [
@@ -2166,6 +2187,16 @@ dependencies = [
  "tokenizers",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "lumen-process"
+version = "0.1.2"
+dependencies = [
+ "rustix",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2188,6 +2219,8 @@ dependencies = [
  "lumen-ingest",
  "lumen-llm",
  "lumen-models",
+ "lumen-process",
+ "lumen-skills",
  "lumen-stats",
  "lumen-store",
  "lumen-verify",
@@ -2246,6 +2279,7 @@ dependencies = [
  "blake3",
  "fs4",
  "futures",
+ "lumen-actions",
  "lumen-core",
  "lumen-stats",
  "regex",

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useBackgroundWork, useCollection, useFolderFiles, useFolders } from "@/api/queries";
 import type { ConnectedFolder, FileState, FolderEstimate } from "@/api/types";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { CreateCollection } from "@/components/create-collection";
 import { IngestProgress } from "@/components/ingest-progress";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -80,6 +81,12 @@ function AddFolder({ collection }: { collection: string }) {
     estimate.reset();
     add.reset();
   };
+  const choose = async () => {
+    const chosen = await window.lumenChooseFolder?.();
+    if (!chosen) return;
+    change(chosen);
+    estimate.mutate(chosen);
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (typed) estimate.mutate(typed);
@@ -94,6 +101,11 @@ function AddFolder({ collection }: { collection: string }) {
           onChange={(e) => change(e.target.value)}
           className="min-w-0 flex-1 basis-60 font-mono"
         />
+        {window.lumenChooseFolder && (
+          <Button type="button" variant="outline" onClick={choose}>
+            <FolderOpen /> Choose folder
+          </Button>
+        )}
         <Button type="submit" variant="outline" disabled={!typed || estimate.isPending}>
           <FolderPlus /> {estimate.isPending ? "Looking…" : "Look at folder"}
         </Button>
@@ -306,6 +318,7 @@ export default function KnowledgeScreen() {
             <div key={collection.id} className="space-y-8">
               <section>
                 <SectionTitle>Add a folder</SectionTitle>
+                <p className="mb-3 text-xs text-muted"><HelpTopicLink topic="connect">How connecting a folder works</HelpTopicLink></p>
                 <AddFolder collection={collection.id} />
               </section>
               <section>

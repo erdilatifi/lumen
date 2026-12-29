@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
+use super::counted::Counted;
 use super::error::{ProxyError, REASON_HEADER, STATUS_HEADER, TRACE_HEADER};
 use super::evidence::{self, Counts, Evidence, Provenance};
 use super::retrieval::{self, Citation, NotFound};
@@ -411,8 +412,12 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         evidence.provenance.trace_id = Some(lumen_store::new_id());
     }
     if streaming && (reason.is_some() || state.config.mode == Mode::Annotate) {
+        let mut used = counted(state, &body);
         let live = match state.upstream.chat_stream(&body).await? {
-            Opened::Done(reply) => return Ok(unverified_raw(reply, "upstream_error")),
+            Opened::Done(reply) => {
+                used.reply(reply.status, &reply.body);
+                return Ok(unverified_raw(reply, "upstream_error"));
+            }
             Opened::Live(live) => live,
         };
         let status = if reason.is_some() {
@@ -431,7 +436,7 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
             model: body.get("model").cloned().unwrap_or(Value::Null),
             warnings: notes,
         };
-        let events = Body::from_stream(relay_live(state.clone(), live, admitted, plan));
+        let events = Body::from_stream(relay_live(state.clone(), live, admitted, plan, used));
         return Ok(event_stream(
             &headers,
             status,
@@ -444,7 +449,10 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         object.insert("stream".into(), Value::Bool(false));
         object.remove("stream_options");
     }
+    let mut used = counted(state, &body);
     let reply = state.upstream.chat(&body).await?;
+    used.reply(reply.status, &reply.body);
+    drop(used);
     if !reply.status.is_success() {
         return Ok(unverified_raw(reply, "upstream_error"));
     }
@@ -463,6 +471,10 @@ async fn filter(state: &Arc<ProxyState>, request: Request) -> Result<Response, P
         ));
     }
     Ok(respond(reply.status, &reply.headers, completion, lumen))
+}
+
+fn counted(state: &ProxyState, body: &Value) -> Counted {
+    Counted::start(state.config.usage.as_ref(), state.upstream.is_local(), body)
 }
 
 async fn settle(

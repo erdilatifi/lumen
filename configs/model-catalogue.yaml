@@ -68,3 +68,37 @@ models:
     data_source: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
     checked: 2026-12-23
     source: https://platform.claude.com/docs/en/models/haiku-5-5/overview
+  - provider: openai
+    model: gpt-6-luna
+    description: The inexpensive one, for large numbers of everyday tasks.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 0.10
+      output: 0.50
+      long_input:
+        over_tokens: 272000
+        input: 0.20
+        output: 0.75
+    longest_input_tokens: 922000
+    data_note: Not used for training unless you opt in. Abuse monitoring logs are kept for up to 30 days.
+    data_source: https://developers.openai.com/api/docs/guides/your-data
+    checked: 2026-12-29
+    source: https://developers.openai.com/api/docs/models/gpt-6-luna
+  - provider: openai
+    model: gpt-6.2-sol
+    description: Balances quality and cost for everyday work.
+    price:
+      currency: USD
+      unit: million_tokens
+      input: 2
+      output: 10
+      long_input:
+        over_tokens: 272000
+        input: 4
+        output: 15
+    longest_input_tokens: 922000
+    data_note: Not used for training unless you opt in. Abuse monitoring logs are kept for up to 30 days.
+    data_source: https://developers.openai.com/api/docs/guides/your-data
+    checked: 2026-12-29
+    source: https://developers.openai.com/api/docs/models/gpt-6.2-sol

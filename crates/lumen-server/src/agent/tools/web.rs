@@ -47,10 +47,11 @@ impl AgentTool for OpenWebPage {
         Ok(Proposal {
             target: Target::Web(WebAddress::new(&address).map_err(|error| error.to_string())?),
             content: content(&Start { from_line }),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         async move {
             let Target::Web(address) = action.target() else {
                 return Outcome::Failed("not a web address".into());

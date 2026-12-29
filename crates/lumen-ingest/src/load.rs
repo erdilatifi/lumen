@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,6 +16,7 @@ use crate::docx::{MAX_DOCX_BYTES, docx_text, is_docx};
 use crate::html;
 use crate::pdf::{MAX_PDF_BYTES, is_pdf, pdf_text};
 
+const CLONE_PREFIX: &str = "git-";
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const FETCH_CONCURRENCY: usize = 8;
 pub(crate) const SKIP_DIRS: &[&str] = &[
@@ -32,6 +36,7 @@ pub struct Loaded {
     pub total: usize,
     pub skipped: Vec<String>,
     pub validity: Validity,
+    pub dated: HashMap<String, Validity>,
 }
 
 impl Default for Loaded {
@@ -47,6 +52,7 @@ impl From<Vec<SourceDoc>> for Loaded {
             docs: Box::new(docs.into_iter().map(Ok)),
             skipped: Vec::new(),
             validity: Validity::default(),
+            dated: HashMap::new(),
         }
     }
 }
@@ -54,6 +60,7 @@ impl From<Vec<SourceDoc>> for Loaded {
 struct ClonedRepo {
     docs: Docs,
     dir: PathBuf,
+    held: Option<File>,
 }
 
 impl Iterator for ClonedRepo {
@@ -66,7 +73,7 @@ impl Iterator for ClonedRepo {
 
 impl Drop for ClonedRepo {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        remove_clone(&self.dir, self.held.take());
     }
 }
 
@@ -311,6 +318,7 @@ pub fn load_dir(root: &Path, prefix: &str) -> Result<Loaded> {
         total,
         skipped,
         validity: Validity::default(),
+        dated: HashMap::new(),
     })
 }
 
@@ -394,7 +402,9 @@ pub async fn load(
         }
         IngestSource::Git { url, rev } => {
             let name = repo_name(url).to_string();
-            let dest = scratch.join(format!("git-{}-{}", name, lumen_core::now_ms()));
+            let dest = scratch.join(format!("{CLONE_PREFIX}{name}-{}", lumen_core::now_ms()));
+            std::fs::create_dir_all(scratch)?;
+            let held = hold(&dest)?;
             let (url, rev, dest2) = (url.clone(), rev.clone(), dest.clone());
             let loaded = tokio::task::spawn_blocking(move || {
                 clone_repo(&url, rev.as_deref(), &dest2)?;
@@ -407,17 +417,81 @@ pub async fn load(
                     docs: Box::new(ClonedRepo {
                         docs: loaded.docs,
                         dir: dest,
+                        held,
                     }),
                     ..loaded
                 }),
                 Err(e) => {
-                    let _ = std::fs::remove_dir_all(&dest);
+                    remove_clone(&dest, held);
                     Err(e)
                 }
             }
         }
         IngestSource::Urls(urls) => load_urls(urls, fetched).await,
     }
+}
+
+pub fn sweep_clones(scratch: &Path) -> io::Result<usize> {
+    let entries = match std::fs::read_dir(scratch) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    let mut left = 0;
+    for entry in entries {
+        let entry = entry?;
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(CLONE_PREFIX)
+        {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            let removed = match hold(&path)? {
+                Some(held) => remove_clone(&path, Some(held)),
+                None => false,
+            };
+            left += usize::from(!removed);
+        } else if path.extension().is_some_and(|e| e == "lock") {
+            let clone = path.with_extension("");
+            if !clone.is_dir()
+                && let Some(held) = hold(&clone)?
+            {
+                remove_clone(&clone, Some(held));
+            }
+        }
+    }
+    Ok(left)
+}
+
+fn lock_of(clone: &Path) -> PathBuf {
+    let mut path = OsString::from(clone);
+    path.push(".lock");
+    path.into()
+}
+
+fn hold(clone: &Path) -> io::Result<Option<File>> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_of(clone))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+fn remove_clone(clone: &Path, held: Option<File>) -> bool {
+    let removed = std::fs::remove_dir_all(clone).is_ok() || !clone.exists();
+    drop(held);
+    if removed {
+        let _ = std::fs::remove_file(lock_of(clone));
+    }
+    removed
 }
 
 fn canonical_url(raw: &str) -> String {
@@ -515,7 +589,35 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    #[test]
+    fn a_clone_left_by_a_crash_is_swept_and_a_held_one_stays() {
+        let scratch = tempfile::tempdir().unwrap();
+        let [left, busy] = ["git-left.js-1", "git-busy-2"].map(|name| {
+            let dir = scratch.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("a.md"), "text").unwrap();
+            dir
+        });
+        let held = hold(&busy).unwrap();
+        let orphan = lock_of(&scratch.path().join("git-never-made-3"));
+        std::fs::write(&orphan, "").unwrap();
+
+        assert_eq!(sweep_clones(scratch.path()).unwrap(), 1);
+
+        assert!(!left.exists() && !lock_of(&left).exists() && !orphan.exists());
+        assert!(busy.join("a.md").exists());
+        drop(held);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while sweep_clones(scratch.path()).unwrap() != 0 {
+            assert!(Instant::now() < deadline, "the released clone stays held");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!busy.exists());
+    }
 
     fn read(root: &Path) -> (Vec<SourceDoc>, Vec<String>) {
         let loaded = load_dir(root, "").unwrap();

@@ -9,13 +9,20 @@ import type {
   Collection,
   BackgroundWork,
   ConnectedFolder,
+  Comparison,
   Conversation,
+  ConversationMessage,
+  ConversationStatus,
+  CorrectFact,
   DocumentDetail,
   Document,
   EvalCase,
   EvalSet,
   Experiment,
   ExperimentDetail,
+  Fact,
+  FactExport,
+  ForgottenFacts,
   FileState,
   FolderEstimate,
   FolderFile,
@@ -26,9 +33,14 @@ import type {
   InlineJudgementResult,
   Job,
   Labels,
+  LocalServer,
+  Output,
+  OutputText,
+  OutputVersion,
   Passage,
   Problem,
   Project,
+  ProjectCollection,
   ProjectCollections,
   SearchResults,
   ProjectStatus,
@@ -39,6 +51,11 @@ import type {
   ReviewLabelled,
   ReviewNext,
   ReviewSettings,
+  Connection,
+  LimitBody,
+  Period,
+  UsageSummary,
+  UsageView,
   ShareConsentBody,
   ShareItem,
   ShareList,
@@ -49,9 +66,16 @@ import type {
   HelpInfo,
   TraceDetail,
   TraceRecord,
+  Starter,
+  StarterResult,
+  StarterRun,
   TraceSummary,
+  UpdateConversation,
   UpdateProject,
+  ActionView,
   AnswerChanges,
+  AnswerChoice,
+  UndoOutcome,
   AnswerLineage,
   AppEvent,
 } from "./types";
@@ -69,6 +93,16 @@ export interface AskRequest {
   keyword?: boolean;
   verify?: boolean;
   provider?: string;
+  conversation_id?: string;
+  project_id?: string;
+  parent_id?: string | null;
+  mode?: "auto" | "sources" | "chat";
+}
+
+export interface ConversationFilter {
+  project_id?: string;
+  q?: string;
+  status: ConversationStatus;
 }
 
 export type SourceSignalKind = "open_source" | "copy_span";
@@ -89,6 +123,12 @@ export interface Backend {
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
+  facts(): Promise<Fact[]>;
+  createFact(statement: string, kind: Fact["kind"]): Promise<{ fact: Fact; known: boolean }>;
+  correctFact(id: string, patch: CorrectFact): Promise<Fact>;
+  confirmFact(id: string): Promise<Fact>;
+  forgetFact(id: string): Promise<ForgottenFacts>;
+  exportFacts(): Promise<FactExport>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -96,6 +136,7 @@ export interface Backend {
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
+  job(id: string): Promise<Job>;
   folders(collection: string): Promise<ConnectedFolder[]>;
   estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
   addFolder(collection: string, location: string): Promise<ConnectedFolder>;
@@ -138,6 +179,9 @@ export interface Backend {
   claimRefs(traceId: string): Promise<ClaimRef[]>;
   lineage(answerId: string): Promise<AnswerLineage>;
   answerChanges(): Promise<AnswerChanges[]>;
+  actions(): Promise<ActionView[]>;
+  answerAction(id: string, answer: AnswerChoice): Promise<void>;
+  undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
@@ -145,10 +189,34 @@ export interface Backend {
   reviewSettings(): Promise<ReviewSettings>;
   learnStatus(): Promise<LearnStatus>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
+  connections(): Promise<Connection[]>;
+  usage(): Promise<UsageView>;
+  usageSummary(): Promise<UsageSummary>;
+  setLimit(connectionId: string, period: Period, limit: LimitBody): Promise<void>;
+  removeLimit(connectionId: string, period: Period): Promise<void>;
   shareClaims(): Promise<ShareList>;
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
   shareWithdraw(claimId: string): Promise<void>;
+  conversations(filter: ConversationFilter): Promise<Conversation[]>;
+  conversation(id: string): Promise<Conversation>;
+  createConversation(title: string, projectId?: string): Promise<Conversation>;
+  updateConversation(id: string, change: UpdateConversation): Promise<Conversation>;
+  deleteConversation(id: string): Promise<void>;
+  messages(conversationId: string): Promise<ConversationMessage[]>;
+  createProjectCollection(id: string, displayName: string): Promise<ProjectCollection>;
+  localServers(): Promise<LocalServer[]>;
+  starters(): Promise<Starter[]>;
+  runStarter(id: string, run: StarterRun, signal: AbortSignal): Promise<StarterResult>;
+  outputs(project: string): Promise<Output[]>;
+  output(id: string, version?: string): Promise<OutputText>;
+  outputVersions(id: string): Promise<OutputVersion[]>;
+  addOutputVersion(id: string, after: string, content: string): Promise<OutputText>;
+  reviseOutput(id: string, after: string, request: string, signal: AbortSignal): Promise<OutputText>;
+  restoreOutput(id: string, version: string): Promise<OutputText>;
+  compareOutput(id: string, from: string, to: string): Promise<Comparison>;
+  exportOutput(id: string, version: string, format: "markdown" | "csv"): Promise<{ name: string; text: string }>;
+  deleteOutput(id: string): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -157,6 +225,20 @@ export class ApiError extends Error {
     readonly problem: Partial<Problem>,
   ) {
     super(problem.detail ?? problem.title ?? `HTTP ${status}`);
+  }
+}
+
+export class Unreachable extends Error {
+  constructor() {
+    super("Lumen is not answering. Check that it is still running, then try again.");
+  }
+}
+
+async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw error instanceof TypeError ? new Unreachable() : error;
   }
 }
 
@@ -185,16 +267,22 @@ export class LiveBackend implements Backend {
     return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const response = await fetch(`${this.base}${path}`, {
+  private async send(method: string, path: string, body?: unknown, signal?: AbortSignal) {
+    const response = await reach(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     if (!response.ok) {
       const problem = await response.json().catch(() => ({ title: response.statusText }));
       throw new ApiError(response.status, problem as Partial<Problem>);
     }
+    return response;
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const response = await this.send(method, path, body, signal);
     return response.status === 204 || response.headers.get("content-length") === "0"
       ? (undefined as T)
       : ((await response.json()) as T);
@@ -202,7 +290,7 @@ export class LiveBackend implements Backend {
 
   async health() {
     try {
-      return (await fetch(`${this.base}/health`)).ok;
+      return (await reach(`${this.base}/health`)).ok;
     } catch {
       return false;
     }
@@ -229,6 +317,15 @@ export class LiveBackend implements Backend {
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
   unlinkHiddenCollections = (project: string) =>
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
+  facts = () => this.request<Fact[]>("GET", "/v1/facts");
+  createFact = async (statement: string, kind: Fact["kind"]) => {
+    const response = await this.send("POST", "/v1/facts", { statement, kind });
+    return { fact: (await response.json()) as Fact, known: response.status === 200 };
+  };
+  correctFact = (id: string, patch: CorrectFact) => this.request<Fact>("PATCH", `/v1/facts/${encodeURIComponent(id)}`, patch);
+  confirmFact = (id: string) => this.request<Fact>("POST", `/v1/facts/${encodeURIComponent(id)}/confirm`);
+  forgetFact = (id: string) => this.request<ForgottenFacts>("DELETE", `/v1/facts/${encodeURIComponent(id)}`);
+  exportFacts = () => this.request<FactExport>("GET", "/v1/facts/export");
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -240,6 +337,7 @@ export class LiveBackend implements Backend {
   upload = (c: string, files: UploadFile[], pipeline?: string) =>
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+  job = (id: string) => this.request<Job>("GET", `/v1/jobs/${id}`);
   folders = (collection: string) => this.request<ConnectedFolder[]>("GET", `/v1/sources${qs({ collection })}`);
   estimateFolder = (collection: string, location: string) =>
     this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
@@ -254,7 +352,7 @@ export class LiveBackend implements Backend {
     this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
-    const response = await fetch(`${this.base}/v1/query`, {
+    const response = await reach(`${this.base}/v1/query`, {
       method: "POST",
       headers: await this.headers({ accept: "text/event-stream" }),
       body: JSON.stringify({ ...req, stream: true }),
@@ -281,7 +379,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
 
   async projection(id: string, method?: string) {
-    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
+    const response = await reach(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "projection unavailable" });
     return response.arrayBuffer();
   }
@@ -311,9 +409,14 @@ export class LiveBackend implements Backend {
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
+  actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  answerAction = async (id: string, answer: AnswerChoice) => {
+    await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
+  };
+  undoAction = (id: string, seen?: string) => this.request<UndoOutcome>("POST", `/v1/actions/${encodeURIComponent(id)}/undo`, { seen });
 
   async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
-    const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
+    const response = await reach(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
     if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
     yield* readSse<AppEvent>(response.body, signal);
   }
@@ -325,6 +428,15 @@ export class LiveBackend implements Backend {
     this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
   reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
   learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
+  connections = () => this.request<Connection[]>("GET", "/v1/connections");
+  usage = () => this.request<UsageView>("GET", "/v1/usage");
+  usageSummary = () => this.request<UsageSummary>("GET", "/v1/usage/summary");
+  setLimit = async (connectionId: string, period: Period, limit: LimitBody) => {
+    await this.request<undefined>("PUT", `/v1/connections/${connectionId}/limits/${period}`, limit);
+  };
+  removeLimit = async (connectionId: string, period: Period) => {
+    await this.request<undefined>("DELETE", `/v1/connections/${connectionId}/limits/${period}`);
+  };
   setReviewBudget = (daily_budget: number) =>
     this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
   shareClaims = () => this.request<ShareList>("GET", "/v1/share/claims");
@@ -335,6 +447,45 @@ export class LiveBackend implements Backend {
   shareWithdraw = async (claimId: string) => {
     await this.request<undefined>("DELETE", `/v1/claims/${claimId}/consent`);
   };
+  conversations = (filter: ConversationFilter) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ ...filter, limit: 200 })}`);
+  conversation = (id: string) => this.request<Conversation>("GET", `/v1/conversations/${id}`);
+  createConversation = (title: string, project_id?: string) =>
+    this.request<Conversation>("POST", "/v1/conversations", { title, project_id });
+  updateConversation = (id: string, change: UpdateConversation) =>
+    this.request<Conversation>("PATCH", `/v1/conversations/${id}`, change);
+  deleteConversation = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/conversations/${id}`);
+  };
+  messages = (id: string) => this.request<ConversationMessage[]>("GET", `/v1/conversations/${id}/messages`);
+  createProjectCollection = (id: string, display_name: string) =>
+    this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
+  localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
+  starters = () => this.request<Starter[]>("GET", "/v1/starters");
+  runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
+    this.request<StarterResult>("POST", `/v1/starters/${encodeURIComponent(id)}/run`, run, signal);
+  outputs = (project_id: string) => this.request<Output[]>("GET", `/v1/outputs${qs({ project_id })}`);
+  output = (id: string, version?: string) =>
+    this.request<OutputText>("GET", `/v1/outputs/${encodeURIComponent(id)}${version ? `/versions/${encodeURIComponent(version)}` : ""}`);
+  outputVersions = (id: string) => this.request<OutputVersion[]>("GET", `/v1/outputs/${encodeURIComponent(id)}/versions`);
+  addOutputVersion = (id: string, after: string, content: string) =>
+    this.request<OutputText>("POST", `/v1/outputs/${id}/versions`, { after, content });
+  reviseOutput = (id: string, after: string, request: string, signal: AbortSignal) =>
+    this.request<OutputText>("POST", `/v1/outputs/${id}/revise`, { after, request }, signal);
+  restoreOutput = (id: string, version: string) => this.request<OutputText>("POST", `/v1/outputs/${id}/versions/${version}/restore`);
+  compareOutput = (id: string, from: string, to: string) =>
+    this.request<Comparison>("GET", `/v1/outputs/${id}/compare${qs({ from, to })}`);
+  deleteOutput = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/outputs/${id}`);
+  };
+
+  async exportOutput(id: string, version: string, format: "markdown" | "csv") {
+    const response = await reach(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
+    if (!response.ok) throw new ApiError(response.status, { title: "The file could not be made." });
+    const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    return { name: name ?? "result", text: await response.text() };
+  }
+
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -363,6 +514,10 @@ function similarity(a: string, b: string) {
   wa.forEach((w) => wb.has(w) && shared++);
   return shared / Math.max(1, Math.max(wa.size, wb.size));
 }
+
+const refused = async (): Promise<never> => {
+  throw new ReadOnlyError();
+};
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -438,7 +593,7 @@ export class ReplayBackend implements Backend {
 
   private file<T>(path: string): Promise<T> {
     if (!this.cache.has(path)) {
-      const request = fetch(`${this.root}/${path}`).then((r) => {
+      const request = reach(`${this.root}/${path}`).then((r) => {
         if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
         return r.json();
       });
@@ -484,6 +639,22 @@ export class ReplayBackend implements Backend {
   search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
+  facts = async () => [] as Fact[];
+  createFact = async (): Promise<{ fact: Fact; known: boolean }> => {
+    throw new ReadOnlyError();
+  };
+  correctFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  confirmFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  forgetFact = async (): Promise<ForgottenFacts> => {
+    throw new ReadOnlyError();
+  };
+  exportFacts = async (): Promise<FactExport> => {
+    throw new ReadOnlyError();
+  };
   linkCollection = async () => {
     throw new ReadOnlyError();
   };
@@ -521,6 +692,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];
+  job = async (): Promise<Job> => {
+    throw new ReadOnlyError();
+  };
   folders = async () => [] as ConnectedFolder[];
   estimateFolder = async (): Promise<FolderEstimate> => {
     throw new ReadOnlyError();
@@ -585,7 +759,7 @@ export class ReplayBackend implements Backend {
 
   async projection(id: string, method?: string) {
     const methods = (await this.manifest()).projections[id] ?? [];
-    const r = await fetch(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
+    const r = await reach(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
     if (!r.ok) throw new ApiError(r.status, { title: "projection not in the recording" });
     return r.arrayBuffer();
   }
@@ -639,6 +813,13 @@ export class ReplayBackend implements Backend {
   claimRefs = async () => [] as ClaimRef[];
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
+  actions = async () => [] as ActionView[];
+  answerAction = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  undoAction = async (): Promise<UndoOutcome> => {
+    throw new ReadOnlyError();
+  };
   async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {
     throw new ReadOnlyError();
@@ -658,6 +839,21 @@ export class ReplayBackend implements Backend {
   setReviewBudget = async (): Promise<ReviewSettings> => {
     throw new ReadOnlyError();
   };
+  connections = async (): Promise<Connection[]> => {
+    throw new ReadOnlyError();
+  };
+  usage = async (): Promise<UsageView> => {
+    throw new ReadOnlyError();
+  };
+  usageSummary = async (): Promise<UsageSummary> => {
+    throw new ReadOnlyError();
+  };
+  setLimit = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  removeLimit = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
   shareClaims = async (): Promise<ShareList> => {
     throw new ReadOnlyError();
   };
@@ -670,4 +866,33 @@ export class ReplayBackend implements Backend {
   shareWithdraw = async () => {
     throw new ReadOnlyError();
   };
+  conversations = async () => [] as Conversation[];
+  conversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  createConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  updateConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  deleteConversation = async () => {
+    throw new ReadOnlyError();
+  };
+  messages = async () => [] as ConversationMessage[];
+  createProjectCollection = async (): Promise<ProjectCollection> => {
+    throw new ReadOnlyError();
+  };
+  localServers = async () => [] as LocalServer[];
+  starters = async () => [] as Starter[];
+  runStarter = refused;
+  outputs = async () => [] as Output[];
+  output = refused;
+  outputVersions = refused;
+  addOutputVersion = refused;
+  reviseOutput = refused;
+  restoreOutput = refused;
+  compareOutput = refused;
+  exportOutput = refused;
+  deleteOutput = refused;
 }
