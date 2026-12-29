@@ -1,6 +1,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::slice;
 use std::sync::OnceLock;
 
 use lumen_store::NewProject;
@@ -395,9 +396,9 @@ async fn what_shows_as_undone_follows_every_undo_of_an_undo() {
     let made = desk.change(&CHANGES[0]).await;
     assert!(desk.shown_undone(&made).is_empty());
     let first = desk.undone(&made.id, None);
-    assert_eq!(desk.shown_undone(&made), [made.id.clone()]);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&made.id));
     let second = desk.undone(&first.id, None);
-    assert_eq!(desk.shown_undone(&made), [first.id.clone()]);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&first.id));
     desk.undone(&second.id, None);
     let mut both = [made.id.clone(), second.id];
     both.sort();
@@ -410,7 +411,7 @@ async fn an_undo_is_settled_when_nothing_more_can_be_noted_beside_the_change() {
     let made = desk.change(&CHANGES[0]).await;
     std::fs::create_dir(desk.copy(&made.id).join("undone")).unwrap();
     assert_eq!(desk.undone(&made.id, None).state, ActionState::Done);
-    assert_eq!(desk.shown_undone(&made), [made.id.clone()]);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&made.id));
 }
 
 #[tokio::test]
