@@ -212,10 +212,7 @@ pub async fn search(
         .await?;
     let created_by = (!caller.sees_everything()).then(|| caller.principal());
     let engine = e.clone();
-    let turn = e.text_search.clone().acquire_owned().await;
-    let turn = turn.map_err(|e| Error::Storage(e.to_string()))?;
     let (conversations, results) = tokio::task::spawn_blocking(move || {
-        let _turn = turn;
         let (project, by) = (project.as_deref(), created_by.as_deref());
         let short = |found: Vec<Found>| -> Vec<Found> {
             found

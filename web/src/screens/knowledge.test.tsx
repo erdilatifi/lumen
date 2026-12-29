@@ -102,6 +102,25 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     expect(screen.queryByText("about 10 minutes")).toBeNull();
   });
 
+  it("fills in the folder chosen in the desktop app and looks at it", async () => {
+    vi.stubGlobal("lumenChooseFolder", vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("/home/me/papers"));
+    show();
+    const choose = await screen.findByRole("button", { name: "Choose folder" }, slow);
+    fireEvent.click(choose);
+    await waitFor(() => expect(window.lumenChooseFolder).toHaveBeenCalledTimes(1));
+    expect(called("POST", "/v1/sources/estimate")).toEqual([]);
+    fireEvent.click(choose);
+    await screen.findByText("5,000", {}, slow);
+    expect(screen.getByRole("textbox", { name: "Folder to add" })).toHaveValue("/home/me/papers");
+    expect(called("POST", "/v1/sources/estimate")[0]!.body).toEqual({ collection: "c", location: "/home/me/papers" });
+  });
+
+  it("offers no folder dialog in a browser", async () => {
+    show();
+    await screen.findByRole("textbox", { name: "Folder to add" }, slow);
+    expect(screen.queryByRole("button", { name: "Choose folder" })).toBeNull();
+  });
+
   it("forgets the estimate when another path is typed", async () => {
     show();
     const path = await screen.findByRole("textbox", { name: "Folder to add" }, slow);

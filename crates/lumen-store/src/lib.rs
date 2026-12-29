@@ -1,3 +1,4 @@
+mod action;
 mod adapter;
 mod alive;
 mod artefacts;
@@ -21,6 +22,7 @@ mod rerank;
 mod review;
 mod sampling;
 mod search;
+mod search_index;
 mod shadow;
 mod share;
 mod source;
@@ -28,6 +30,7 @@ mod upgrade;
 mod vector;
 mod workspace;
 
+pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
 pub use alive::{Alive, in_use};
 pub use artefacts::{
@@ -70,7 +73,7 @@ pub use memory::{
     ProbeSource, RejectedClaims, RoutedCounts, RoutedTargets, remember,
 };
 pub use meta::{DocumentChange, Replay, Store, normalize_groups};
-pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputKind, OutputVersion};
+pub use output::{MadeBy, NewOutput, NewVersion, Output, OutputCheck, OutputKind, OutputVersion};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use rerank::{

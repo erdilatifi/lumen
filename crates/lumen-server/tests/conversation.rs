@@ -1320,7 +1320,7 @@ async fn a_disagreement_no_model_may_read_stays_out_of_later_requests() {
         .store
         .set_policy(collection, LlmPolicy::NoLlm)
         .unwrap();
-    let events = rig.ask("The deposit is 500 euros.", None).await;
+    let events = rig.ask("The deposit is how many euros?", None).await;
     assert_eq!(provenance(&events).disagreements.len(), 1);
     let answer = rig.messages().pop().unwrap();
     rig.linked(&answer.id).await;
