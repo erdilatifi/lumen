@@ -68,7 +68,7 @@ pub struct AgentTask {
 pub struct AgentTaskEnd<'a> {
     pub ending: &'a str,
     pub note: &'a str,
-    pub answer: &'a str,
+    pub answer: &'a [Part],
     pub status: MessageStatus,
     pub spent: AgentTaskSpent,
 }
@@ -376,7 +376,7 @@ impl Store {
     }
 
     pub fn finish_agent_task(&self, workspace: &str, id: &str, end: &AgentTaskEnd) -> Result<()> {
-        let answer = stored_parts(&[Part::text(end.answer)])?;
+        let answer = stored_parts(end.answer)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let now = now_ms();
@@ -553,7 +553,7 @@ mod tests {
         AgentTaskEnd {
             ending,
             note: "",
-            answer: "Sorted.",
+            answer: &[],
             status: MessageStatus::Stopped,
             spent: SPENT,
         }

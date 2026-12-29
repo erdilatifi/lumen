@@ -96,9 +96,9 @@ fn joined(answer: &str, mut picked: Vec<(usize, usize, String)>) -> String {
     out
 }
 
-pub(super) struct Shown {
+pub(crate) struct Shown {
     pub(super) basis: AnswerBasis,
-    pub(super) sections: Vec<AnswerSection>,
+    pub(crate) sections: Vec<AnswerSection>,
 }
 
 impl Shown {
@@ -141,7 +141,7 @@ impl Shown {
     }
 }
 
-pub(super) fn sort_sentences(answer: &str, claims: &[ClaimCheck]) -> Shown {
+pub(crate) fn sort_sentences(answer: &str, claims: &[ClaimCheck]) -> Shown {
     if claims.is_empty() {
         return Shown::from_model(answer);
     }

@@ -3,9 +3,11 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use lumen_core::events::SectionLabel;
 use lumen_core::{Error, Result};
 use lumen_store::{
-    AgentTask, AgentTaskLimits, AgentTaskStart, AgentTaskState, LOCAL_WORKSPACE, NewAgentTask, Role,
+    AgentTask, AgentTaskLimits, AgentTaskStart, AgentTaskState, LOCAL_WORKSPACE, NewAgentTask,
+    Part, PartContent, Role,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -174,6 +176,20 @@ fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
             note: record.note,
         })
         .collect();
+    let checked = e
+        .store
+        .message(LOCAL_WORKSPACE, &task.answer_id)?
+        .is_some_and(|answer| {
+            answer.parts.iter().any(|part| {
+                matches!(
+                    part,
+                    Part::Known(PartContent::Section {
+                        label: SectionLabel::Checked,
+                        ..
+                    })
+                )
+            })
+        });
     let waiting = e
         .agent
         .pending(&of_task)
@@ -208,7 +224,7 @@ fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
         output_tokens: task.spent.output_tokens,
         created_at: task.created_at,
         ended_at: task.ended_at,
-        checked: false,
+        checked,
         actions,
         waiting,
     })

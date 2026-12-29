@@ -74,6 +74,7 @@ pub struct Report {
     pub model_text: String,
     pub actions: Vec<ActionRecord>,
     pub spent: Spent,
+    pub read: Vec<String>,
 }
 
 impl Report {
@@ -118,6 +119,7 @@ impl Agent {
             spent: Spent::default(),
             refused: HashSet::new(),
             actions: Vec::new(),
+            read: Vec::new(),
             model_text: String::new(),
             job,
         };
@@ -133,6 +135,7 @@ impl Agent {
             model_text: run.model_text,
             actions,
             spent: run.spent,
+            read: run.read,
         })
     }
 }
@@ -148,6 +151,7 @@ struct Run<'a> {
     refused: HashSet<Fingerprint>,
     actions: Vec<String>,
     model_text: String,
+    read: Vec<String>,
 }
 
 impl<'a> Run<'a> {
@@ -374,6 +378,9 @@ impl<'a> Run<'a> {
             None => (ActionState::Unknown, BROKE_OFF, BROKE_OFF.into()),
         };
         tracked.advance(state, None, note)?;
+        if tracked.record.brings_outside_text && state == ActionState::Done {
+            self.read.push(kept(&text).to_owned());
+        }
         Ok((state, text))
     }
 
@@ -483,8 +490,12 @@ fn words(because: AllowedBecause) -> &'static str {
     }
 }
 
+fn kept(text: &str) -> &str {
+    &text[..text.floor_char_boundary(MAX_RESULT_BYTES)]
+}
+
 pub(super) fn framed(state: &str, text: &str) -> String {
-    let kept = &text[..text.floor_char_boundary(MAX_RESULT_BYTES)];
+    let kept = kept(text);
     let mut frame = json!({"state": state, "text": kept});
     if kept.len() < text.len() {
         frame["cut_off"] = json!("the text is longer; only its start is here");

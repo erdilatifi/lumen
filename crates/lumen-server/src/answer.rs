@@ -32,6 +32,7 @@ use keep::{Kept, open_exchange};
 use lumen_store::LOCAL_WORKSPACE;
 use prepare::Setup;
 use sections::Shown;
+pub(crate) use sections::sort_sentences;
 
 pub use crate::verify::REFUSAL;
 pub use scope::AnswerScope;

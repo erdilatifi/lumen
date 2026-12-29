@@ -180,6 +180,20 @@ impl Server {
         messages.to_string()
     }
 
+    async fn answer_parts(&self, task: &Value) -> Value {
+        let path = format!("/v1/conversations/{}/messages", self.conversation);
+        let (status, messages) = self.call("GET", &path, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{messages}");
+        let answer = messages
+            .as_array()
+            .or_else(|| messages["messages"].as_array())
+            .unwrap()
+            .iter()
+            .find(|message| message["id"] == task["answer_id"])
+            .unwrap();
+        answer["parts"].clone()
+    }
+
     fn stored(&self, task: &Value) -> AgentTask {
         self.engine
             .store
@@ -312,7 +326,10 @@ async fn an_approved_write_happens_once_and_the_task_lists_it_as_it_now_stands()
     let (_, after) = server.call("GET", &seen, Value::Null).await;
     assert_eq!(after["actions"][0]["state"], "undone", "{after}");
 
-    let path = format!("/v1/actions/{}/undo", undo["action"]["id"].as_str().unwrap());
+    let path = format!(
+        "/v1/actions/{}/undo",
+        undo["action"]["id"].as_str().unwrap()
+    );
     let (status, answer) = server.call("POST", &path, json!({})).await;
     assert!(status.is_success(), "{answer}");
     let (_, after) = server.call("GET", &seen, Value::Null).await;
@@ -338,6 +355,50 @@ async fn a_list_the_model_writes_does_not_change_the_recorded_actions() {
     let text = server.answer_text().await;
     assert!(text.contains("delete_project_file"), "{text}");
     assert!(!text.contains("write_project_file"), "{text}");
+}
+
+#[tokio::test]
+async fn an_answer_is_marked_by_what_the_task_read_and_not_by_what_it_did() {
+    let reply = "The gateway retries failed requests three times. Penguins invented the telephone.";
+    let server = server_saying(
+        &[("read_project_file", r#"{"path": "gateway.txt"}"#)],
+        Some(reply),
+    )
+    .await;
+    let fact = "The gateway retries failed requests three times.";
+    std::fs::write(server.folder.path().join("gateway.txt"), fact).unwrap();
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["ending"], "answered", "{ended}");
+    assert_eq!(ended["checked"], true, "{ended}");
+    let parts = server.answer_parts(&task).await;
+    assert_eq!(parts[0]["label"], "checked", "{parts}");
+    assert!(
+        parts[0]["text"].as_str().unwrap().contains("retries"),
+        "{parts}"
+    );
+    assert_eq!(parts[1]["label"], "unchecked", "{parts}");
+    assert!(
+        parts[1]["text"].as_str().unwrap().contains("Penguins"),
+        "{parts}"
+    );
+}
+
+#[tokio::test]
+async fn an_action_that_succeeded_backs_no_sentence_of_the_answer() {
+    let server = server_saying(WRITE, Some("The note is written.")).await;
+    server.switch(true).await;
+    let task = server.start("a").await;
+    let waiting = server.waiting(&task).await;
+    let action = waiting["waiting"][0]["action_id"].as_str().unwrap();
+    let path = format!("/v1/actions/{action}/answer");
+    server.call("POST", &path, json!({"answer": "once"})).await;
+    let ended = server.ended(&task).await;
+    assert_eq!(ended["actions"][0]["state"], "done", "{ended}");
+    assert_eq!(ended["checked"], false, "{ended}");
+    let parts = server.answer_parts(&task).await;
+    assert_eq!(parts[0]["label"], "unchecked", "{parts}");
 }
 
 #[tokio::test]

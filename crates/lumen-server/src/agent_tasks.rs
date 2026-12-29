@@ -303,6 +303,7 @@ pub fn start(
         stop,
     };
     let (events, received) = mpsc::unbounded_channel();
+    let question = text.clone();
     let running = {
         let guard = guard.clone();
         let task = task.clone();
@@ -311,7 +312,7 @@ pub fn start(
             guard.engine.agent.run(&guard, job).await
         }
     };
-    tokio::spawn(see_through(guard, task, received, running));
+    tokio::spawn(see_through(guard, task, question, received, running));
 }
 
 struct Listed {
@@ -329,6 +330,7 @@ impl Drop for Listed {
 async fn see_through(
     guard: Guard,
     task: AgentTask,
+    question: String,
     events: UnboundedReceiver<Event>,
     running: impl Future<Output = Result<Report>>,
 ) {
@@ -343,7 +345,10 @@ async fn see_through(
         .unwrap_or_else(|_| Err(Error::Storage("the task broke off".into())));
     let mut wait = CLOSE_AGAIN;
     let broken = guard.broken();
-    while let Err(error) = progress.close(&ran, broken.as_deref()) {
+    let answer = progress
+        .answer(&guard, &ran, broken.is_none(), question)
+        .await;
+    while let Err(error) = progress.close(&ran, broken.as_deref(), &answer) {
         tracing::warn!(task = %task.id, %error, "an agent task could not be closed yet");
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(CLOSE_AT_LEAST_EVERY);
@@ -506,7 +511,30 @@ impl Progress {
         }
     }
 
-    fn close(&self, ran: &Result<Report>, broken: Option<&str>) -> Result<()> {
+    async fn answer(
+        &self,
+        guard: &Guard,
+        ran: &Result<Report>,
+        sound: bool,
+        question: String,
+    ) -> Vec<Part> {
+        let model_text = ran.as_ref().map_or("", |report| &report.model_text);
+        let said = if model_text.trim().is_empty() {
+            &self.text
+        } else {
+            model_text
+        }
+        .trim();
+        match ran {
+            Ok(report) if sound && report.ending == Ending::Answered => {
+                let policy = guard.basis.run_policy();
+                checked::checked(&self.engine, policy, question, said, &report.read).await
+            }
+            _ => vec![Part::text(said)],
+        }
+    }
+
+    fn close(&self, ran: &Result<Report>, broken: Option<&str>, answer: &[Part]) -> Result<()> {
         let store = &self.engine.store;
         let open = store
             .agent_task(LOCAL_WORKSPACE, &self.task.id)?
@@ -514,7 +542,7 @@ impl Progress {
         if !open {
             return Ok(());
         }
-        let (mut ending, mut note, model_text, spent) = match ran {
+        let (mut ending, mut note, spent) = match ran {
             Ok(report) => {
                 let (ending, note) = ending(&report.ending);
                 let spent = AgentTaskSpent {
@@ -522,19 +550,14 @@ impl Progress {
                     input_tokens: report.spent.input,
                     output_tokens: report.spent.output,
                 };
-                (ending, note, report.model_text.as_str(), spent)
+                (ending, note, spent)
             }
-            Err(error) => ("failed", error.to_string(), "", self.spent),
+            Err(error) => ("failed", error.to_string(), self.spent),
         };
         if let Some(reason) = broken {
             ending = "changed";
             note = reason.to_owned();
         }
-        let answer = if model_text.trim().is_empty() {
-            &self.text
-        } else {
-            model_text
-        };
         let status = match ending {
             "answered" => MessageStatus::Done,
             "stopped" => MessageStatus::Stopped,
@@ -543,7 +566,7 @@ impl Progress {
         let end = AgentTaskEnd {
             ending,
             note: &note,
-            answer: answer.trim(),
+            answer,
             status,
             spent,
         };
@@ -562,5 +585,6 @@ fn ending(ending: &Ending) -> (&'static str, String) {
     }
 }
 
+mod checked;
 #[cfg(test)]
 mod tests;
