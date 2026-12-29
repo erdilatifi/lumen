@@ -416,7 +416,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meta::MIGRATIONS;
     use crate::{
         DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE, NewProject, ProjectChange, ProjectStatus,
     };
