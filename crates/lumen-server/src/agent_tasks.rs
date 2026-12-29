@@ -23,7 +23,8 @@ use crate::agent::tools::{
     ListProjectFolder, OpenWebPage, ProjectFolder, ReadProjectFile, Scope, Writer,
 };
 use crate::agent::{
-    AgentTool, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome, Proposal, Report, Stop,
+    AgentTool, Backs, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome, Proposal, Report,
+    Stop,
 };
 use crate::engine::Engine;
 
@@ -223,6 +224,10 @@ impl Guard {
         })
     }
 
+    fn sound(&self) -> bool {
+        self.check().is_ok() && self.broken().is_none()
+    }
+
     fn broken(&self) -> Option<String> {
         self.broken
             .lock()
@@ -285,6 +290,10 @@ impl AgentTool for Guarded {
     fn brings_outside_text(&self) -> bool {
         self.tool.brings_outside_text()
     }
+
+    fn backs(&self) -> Backs {
+        self.tool.backs()
+    }
 }
 
 pub fn start(
@@ -339,15 +348,13 @@ async fn see_through(
         task: task.id.clone(),
     };
     let mut progress = Progress::new(&guard.engine, &task);
-    let ran = AssertUnwindSafe(progress.follow(&guard, events, running))
+    let mut ran = AssertUnwindSafe(progress.follow(&guard, events, running))
         .catch_unwind()
         .await
         .unwrap_or_else(|_| Err(Error::Storage("the task broke off".into())));
     let mut wait = CLOSE_AGAIN;
+    let answer = progress.answer(&guard, &mut ran, question).await;
     let broken = guard.broken();
-    let answer = progress
-        .answer(&guard, &ran, broken.is_none(), question)
-        .await;
     while let Err(error) = progress.close(&ran, broken.as_deref(), &answer) {
         tracing::warn!(task = %task.id, %error, "an agent task could not be closed yet");
         tokio::time::sleep(wait).await;
@@ -512,10 +519,9 @@ impl Progress {
     }
 
     async fn answer(
-        &self,
+        &mut self,
         guard: &Guard,
-        ran: &Result<Report>,
-        sound: bool,
+        ran: &mut Result<Report>,
         question: String,
     ) -> Vec<Part> {
         let model_text = ran.as_ref().map_or("", |report| &report.model_text);
@@ -524,13 +530,32 @@ impl Progress {
         } else {
             model_text
         }
-        .trim();
-        match ran {
-            Ok(report) if sound && report.ending == Ending::Answered => {
-                let policy = guard.basis.run_policy();
-                checked::checked(&self.engine, policy, question, said, &report.read).await
+        .trim()
+        .to_owned();
+        let unchecked = || vec![Part::text(&said)];
+        let Ok(report) = ran else {
+            return unchecked();
+        };
+        if report.ending != Ending::Answered || !guard.sound() {
+            return unchecked();
+        }
+        let engine = Arc::clone(&self.engine);
+        let policy = guard.basis.run_policy();
+        let checking = checked::checked(&engine, policy, question, &said, &report.read);
+        tokio::pin!(checking);
+        let mut look = tokio::time::interval(LOOK_EVERY);
+        loop {
+            tokio::select! {
+                biased;
+                () = guard.stop.pressed() => {
+                    report.ending = Ending::Stopped;
+                    return unchecked();
+                }
+                parts = &mut checking => {
+                    return if guard.sound() { parts } else { unchecked() };
+                }
+                _ = look.tick() => self.look(guard),
             }
-            _ => vec![Part::text(said)],
         }
     }
 

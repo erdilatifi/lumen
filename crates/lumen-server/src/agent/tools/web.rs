@@ -9,7 +9,7 @@ use lumen_ingest::net::{Fetched, fetch_public_on_site};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{AgentTool, Outcome, Proposal, Start, blocking, content, details, input};
+use super::{AgentTool, Backs, Outcome, Proposal, Start, blocking, content, details, input};
 
 pub struct OpenWebPage;
 
@@ -22,6 +22,10 @@ struct PageInput {
 }
 
 impl AgentTool for OpenWebPage {
+    fn backs(&self) -> Backs {
+        Backs::OneItem
+    }
+
     fn tool(&self) -> Tool {
         Tool::classified("open_web_page", Class::ReadOutside)
     }
