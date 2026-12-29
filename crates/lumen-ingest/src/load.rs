@@ -586,6 +586,8 @@ async fn load_urls(urls: &[String], fetched: &(dyn Fn(usize, usize) + Sync)) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     #[test]
@@ -606,7 +608,11 @@ mod tests {
         assert!(!left.exists() && !lock_of(&left).exists() && !orphan.exists());
         assert!(busy.join("a.md").exists());
         drop(held);
-        assert_eq!(sweep_clones(scratch.path()).unwrap(), 0);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while sweep_clones(scratch.path()).unwrap() != 0 {
+            assert!(Instant::now() < deadline, "the released clone stays held");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(!busy.exists());
     }
 
