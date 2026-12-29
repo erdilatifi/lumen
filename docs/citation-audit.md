@@ -20,7 +20,7 @@ One JSON object per line:
 ```
 
 - `target.source` is a file path, relative to `--root` (default: the working directory) or absolute.
-- Offsets are Unicode code points into the normalised text: CRLF becomes LF and invisible characters (zero-width spaces, soft hyphens, bidi controls, tag characters) are removed, exactly as Lumen ingests text (ADR 0003). No Unicode normalisation (NFC/NFD) is applied.
+- Offsets are Unicode code points into the normalised text: CRLF becomes LF and invisible characters (zero-width spaces, soft hyphens, bidi controls, tag characters, variation selectors that select nothing) are removed, exactly as Lumen ingests text (ADR 0003). No Unicode normalisation (NFC/NFD) is applied.
 - Both selectors are required and `exact` must not be empty. Any malformed line stops the run with exit status 2 before anything is audited.
 
 ## Verdicts

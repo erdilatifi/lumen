@@ -35,6 +35,11 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. It refuses a field it does not know with `422`. |
 | `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
+| `GET /v1/outputs`, `GET, DELETE /v1/outputs/{id}` | Saved results of a project: a document, a table, a checklist or code. The list is last changed first; `?project_id=` (the default project when left out) and `?conversation_id=` narrow it. Reading one gives its newest text. |
+| `GET, POST /v1/outputs/{id}/versions`, `GET /v1/outputs/{id}/versions/{version}` | Every version of a result, oldest first. `POST` adds one from `content` (at most 1 MB) and `after`, the id of the version it was made from; `409` when a newer one was added in the meantime. |
+| `POST /v1/outputs/{id}/versions/{version}/restore` | Adds a copy of an earlier version as the newest one. No version is lost. |
+| `GET /v1/outputs/{id}/compare?from=&to=` | Every line of two versions, marked `same`, `added` or `removed`. |
+| `GET /v1/outputs/{id}/export?format=` | The result as a file: `markdown`, or `csv` for a table or a checklist. `?version=` picks an earlier one. |
 | `GET /v1/search` | Search files, conversations and results at once with `?q=`; `?project_id=` keeps to one project and `?limit=` sets how many of each kind (default 8, at most 50) ([below](#search)). |
 | `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
 | `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
@@ -92,6 +97,8 @@ A collection may not be looser than the project it is used in. From strict to lo
 The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+
+A saved result follows the same rule: a key uses the results it made, in the projects it may use.
 
 ## Search
 

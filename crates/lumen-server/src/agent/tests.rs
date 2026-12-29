@@ -13,8 +13,11 @@ use lumen_store::{
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
+use super::changes::Step;
 use super::*;
 use crate::secrets::{MemorySecrets, Secret, SecretStore};
+
+mod writing;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Behaviour {
@@ -108,10 +111,11 @@ impl AgentTool for Fake {
         Ok(Proposal {
             target,
             content: input["text"].as_str().unwrap_or_default().into(),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         match self.behaviour {
             Behaviour::BlocksBeforeItsFuture => std::thread::sleep(BLOCKED),
             Behaviour::PanicsBeforeItsFuture => panic!("a broken tool"),
@@ -341,12 +345,21 @@ impl std::ops::Deref for OpenAgent {
 
 impl OpenAgent {
     fn in_folder(dir: tempfile::TempDir) -> Self {
-        Self::with_secrets(dir, Secrets::in_memory())
+        Self::with(dir, Secrets::in_memory(), |_| Ok(()))
     }
 
     fn with_secrets(dir: tempfile::TempDir, secrets: Secrets) -> Self {
-        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
-        let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE, Arc::new(secrets));
+        Self::with(dir, secrets, |_| Ok(()))
+    }
+
+    fn with(
+        dir: tempfile::TempDir,
+        secrets: Secrets,
+        at: impl Fn(Step) -> std::io::Result<()> + Send + Sync + 'static,
+    ) -> Self {
+        let store = Arc::new(Store::open(&dir.path().join("lumen.db")).unwrap());
+        let changes = Changes::watched(dir.path(), store, LOCAL_WORKSPACE, at);
+        let agent = Agent::new(Arc::new(secrets), Arc::new(changes));
         Self { agent, dir }
     }
 
@@ -416,7 +429,7 @@ async fn run_with(
             if let Event::Asked(pending) = event {
                 let reply = replies.next().unwrap_or(&Answer::No);
                 agent.answer(&pending.record.id, *reply, "owner").unwrap();
-                asked.push(pending);
+                asked.push(*pending);
             }
         }
     };
@@ -621,7 +634,7 @@ async fn an_irreversible_action_has_no_longer_yes() {
             if let Event::Asked(pending) = event {
                 let id = &pending.record.id;
                 assert_eq!(pending.answers, [Answer::No, Answer::Once]);
-                assert_eq!(agent.pending(&task()), std::slice::from_ref(&pending));
+                assert_eq!(agent.pending(&task()), std::slice::from_ref(&*pending));
                 assert!(agent.answer(id, Answer::ForTask, "owner").is_err());
                 assert!(agent.answer(id, Answer::ForProject, "owner").is_err());
                 assert_eq!(mail.runs(), 0);
@@ -642,12 +655,12 @@ async fn after_outside_text_a_permission_for_the_task_no_longer_reaches_outside(
     let page = Fake::page();
     let write = Fake::write(Behaviour::Works);
     let script = Script::new(vec![
-        calls("", &[("write_note", NOTE), ("open_page", first)]),
+        calls("", &[("open_page", first), ("write_note", NOTE)]),
         calls("", &[("open_page", second)]),
         calls("", &[("write_note", r#"{"to":"other.md"}"#)]),
         says("ok"),
     ]);
-    let replies = [Answer::ForTask, Answer::Once, Answer::No];
+    let replies = [Answer::ForTask, Answer::Once, Answer::No, Answer::Once];
     let (_, asked) = run_with(&agent(), &script, &[&page, &write], &replies).await;
     assert_eq!(asked[2].reason, AskedBecause::OutsideTextWasRead);
     assert!(!asked[2].answers.contains(&Answer::ForTask));
@@ -693,7 +706,7 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
                 match event {
                     Event::Asked(pending) => {
                         agent
-                            .answer(&pending.record.id, Answer::ForTask, "owner")
+                            .answer(&pending.record.id, Answer::Once, "owner")
                             .unwrap();
                     }
                     Event::Action(record) if record.state == ActionState::Running => break,
@@ -727,7 +740,7 @@ async fn an_unknown_outcome_is_asked_again_in_the_same_run() {
         calls("", &[("write_note", NOTE)]),
         says("ok"),
     ]);
-    let replies = [Answer::ForTask, Answer::No];
+    let replies = [Answer::Once, Answer::No];
     let (report, asked) = run_with(&agent(), &script, &[&write], &replies).await;
     assert_eq!(asked[1].reason, AskedBecause::OutcomeUnknown);
     assert_eq!(
@@ -889,7 +902,7 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
         ),
         says("ok"),
     ]);
-    let replies = [Answer::No, Answer::No, Answer::ForTask, Answer::No];
+    let replies = [Answer::No, Answer::No, Answer::Once, Answer::No];
     let (_, asked) = run_with(&agent, &script, &[&write, &page], &replies).await;
     assert_eq!(asked[0].reason, AskedBecause::OutsideTextWasRead);
     assert_eq!(asked[3].reason, AskedBecause::OutcomeUnknown);
@@ -1436,8 +1449,8 @@ impl AgentTool for JustBefore {
         self.tool.propose(input)
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
-        self.tool.clone().run(action)
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome> {
+        self.tool.clone().run(id, action)
     }
 
     fn brings_outside_text(&self) -> bool {
