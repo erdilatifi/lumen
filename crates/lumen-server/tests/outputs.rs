@@ -492,7 +492,7 @@ fn cited(e: &Engine, message: &str, title: &str) {
     };
     let (document, _) = e.store.upsert_document(&collection.id, &doc).unwrap();
     let trace: TraceRecord = serde_json::from_value(json!({
-        "id": "seats", "collection_id": collection.id, "index_id": null, "kind": "answer",
+        "id": title, "collection_id": collection.id, "index_id": null, "kind": "answer",
         "origin": "api", "query": "seats?", "answer": "two", "timings": StageTimings::default(),
         "confidence": null, "coverage": null, "top_score": null, "generator": null,
         "abstained": false, "status": "verified", "abstain": null, "shown_answer": null,
@@ -502,9 +502,7 @@ fn cited(e: &Engine, message: &str, title: &str) {
     }))
     .unwrap();
     e.store.insert_trace(&trace).unwrap();
-    e.store
-        .link_trace(LOCAL_WORKSPACE, message, "seats")
-        .unwrap();
+    e.store.link_trace(LOCAL_WORKSPACE, message, title).unwrap();
 }
 
 #[tokio::test]
