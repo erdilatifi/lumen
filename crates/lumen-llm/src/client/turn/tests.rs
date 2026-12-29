@@ -329,7 +329,10 @@ async fn a_reply_without_counts_is_unknown_and_not_zero() {
         .unwrap();
     let used = meter.used.lock().unwrap();
     assert_eq!(used.len(), 1, "a kept reply costs nothing");
-    assert_eq!(used[0].1, Usage::default());
+    assert!(matches!(
+        used[0].1,
+        Outcome::Estimated(usage) if usage.input > Some(0) && usage.output > Some(0)
+    ));
 }
 
 #[tokio::test]
