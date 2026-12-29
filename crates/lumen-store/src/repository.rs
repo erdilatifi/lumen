@@ -282,7 +282,7 @@ mod tests {
         assert!(matches!(again, Err(Error::Conflict(_))));
         assert_eq!(
             store.repositories(HERE, DEFAULT_PROJECT).unwrap(),
-            [made.clone()]
+            std::slice::from_ref(&made)
         );
         store
             .confirm_command(HERE, &made.id, &argv(&["cargo", "test"]), "owner")

@@ -47,7 +47,7 @@ fn key(engine: &Engine, name: &str, role: Role) -> String {
     let hash = lumen_server::api::guard::hash_key(&key);
     engine
         .store
-        .insert_api_key(name, &key[..12], &hash, &[], Some(role))
+        .insert_api_key(name, &key[..12], &hash, &["*".into()], Some(role))
         .unwrap();
     key
 }
