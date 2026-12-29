@@ -51,9 +51,39 @@ jobs:
           git checkout -q crates
           python3 .github/proof.py view
           cargo test -p lumen-server --test agent_tasks marked_by_what
-      - name: acted
+      - name: own
         if: always()
         run: |
           git checkout -q crates
-          python3 .github/proof.py acted
-          cargo test -p lumen-server --lib -- every_change_is_shown
+          python3 .github/proof.py own
+          cargo test -p lumen-server --test agent_tasks -- a_task_does_not_back what_a_file_said folder_list
+      - name: several
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py several
+          cargo test -p lumen-server --test agent_tasks folder_list
+      - name: opt_in
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py opt_in
+          cargo test -p lumen-server --test agent_tasks earlier_conversation
+      - name: late
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py late
+          cargo test -p lumen-server --test agent_tasks change_during_the_check
+      - name: stop
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py stop
+          cargo test -p lumen-server --test agent_tasks stop_during_the_check
+      - name: error
+        if: always()
+        run: |
+          git checkout -q crates
+          python3 .github/proof.py error
+          cargo test -p lumen-server --test agent_tasks checker_that_fails
