@@ -5,10 +5,10 @@ import { OtherPrograms } from "./other-programs";
 describe("OtherPrograms", () => {
   afterEach(cleanup);
 
-  it("says each program waits for permission and what to use instead", () => {
+  it("says each program is off until its maker gives permission, and nothing more", () => {
     render(<OtherPrograms />);
-    expect(screen.getAllByText(/Waiting for permission from its maker/)).toHaveLength(3);
-    expect(screen.getByText(/ANTHROPIC_API_KEY/)).toBeInTheDocument();
+    expect(screen.getAllByText("Off until its maker gives permission")).toHaveLength(3);
+    expect(screen.queryByText(/API key/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

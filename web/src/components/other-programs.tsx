@@ -1,11 +1,7 @@
 import { Hourglass } from "lucide-react";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 
-const waiting = [
-  { name: "Claude Code", instead: "Use an Anthropic API key instead (ANTHROPIC_API_KEY)." },
-  { name: "Antigravity", instead: "Use a Google Gemini API key instead (GEMINI_API_KEY)." },
-  { name: "Grok", instead: "Lumen has no xAI API key entry yet." },
-];
+const waiting = ["Claude Code", "Antigravity", "Grok"];
 
 export function OtherPrograms() {
   return (
@@ -15,9 +11,9 @@ export function OtherPrograms() {
       </CardHeader>
       <ul className="divide-y divide-line">
         {waiting.map((program) => (
-          <li key={program.name} className="px-4 py-3 text-sm">
-            <div className="font-medium">{program.name}</div>
-            <p className="text-muted">Waiting for permission from its maker. {program.instead}</p>
+          <li key={program} className="px-4 py-3 text-sm">
+            <div className="font-medium">{program}</div>
+            <p className="text-muted">Off until its maker gives permission</p>
           </li>
         ))}
       </ul>
