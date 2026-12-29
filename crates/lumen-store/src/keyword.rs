@@ -131,9 +131,14 @@ impl KeywordIndex {
         };
         let index = match Index::open_in_dir(dir) {
             Ok(index) => index,
-            Err(_) => Index::create_in_dir(dir, schema)
-                .or_else(|_| Index::open_in_dir(dir))
-                .map_err(unreadable)?,
+            Err(_) => match Index::create_in_dir(dir, schema) {
+                Ok(index) => index,
+                Err(created) => Index::open_in_dir(dir).map_err(|opened| {
+                    Some(unreadable(created))
+                        .filter(Error::is_full_disk)
+                        .unwrap_or_else(|| unreadable(opened))
+                })?,
+            },
         };
         index
             .tokenizers()
@@ -187,6 +192,21 @@ impl KeywordIndex {
             writer.wait_merging_threads().map_err(err)?;
         }
         self.reader.reload().map_err(err)
+    }
+
+    pub fn compact(&self) -> Result<bool> {
+        self.commit()?;
+        self.with_writer(|w| {
+            let segments = self.index.searchable_segment_ids().map_err(err)?;
+            if !segments.is_empty() {
+                w.merge(&segments).wait().map_err(err)?;
+            }
+            Ok(())
+        })?;
+        self.commit()?;
+        let collected = self.with_writer(|w| w.garbage_collect_files().wait().map_err(err))?;
+        self.release();
+        Ok(collected.failed_to_delete_files.is_empty())
     }
 
     pub fn release(&self) {
@@ -305,6 +325,53 @@ mod tests {
         let folder = format!("cannot read the files in {}", dir.path().display());
         assert!(error.contains(&folder), "{error}");
         assert_eq!(std::fs::read(&meta).unwrap(), b"damaged");
+    }
+
+    #[test]
+    fn compacting_leaves_no_word_of_a_replaced_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = KeywordIndex::open(dir.path()).unwrap();
+        index
+            .replace_document("kept", &[(1, "heron".into())])
+            .unwrap();
+        index
+            .replace_document("gone", &[(2, "zanzibarquokka".into())])
+            .unwrap();
+        index.commit().unwrap();
+        index.replace_document("gone", &[]).unwrap();
+
+        assert!(index.compact().unwrap());
+
+        let live: Vec<String> = index
+            .index
+            .searchable_segment_ids()
+            .unwrap()
+            .iter()
+            .map(|id| id.uuid_string())
+            .collect();
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let stem = name.split('.').next().unwrap();
+            assert!(
+                stem.len() != 32 || live.iter().any(|id| id == stem),
+                "{name}"
+            );
+            let bytes = std::fs::read(dir.path().join(&name)).unwrap_or_default();
+            assert!(!bytes.windows(14).any(|w| w == b"zanzibarquokka"), "{name}");
+        }
+        let searcher = index.reader.searcher();
+        for segment in searcher.segment_readers() {
+            let words = segment.inverted_index(index.text).unwrap();
+            let term = Term::from_field_text(index.text, "zanzibarquokka");
+            assert!(
+                words
+                    .terms()
+                    .get(term.serialized_value_bytes())
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert_eq!(index.len(), 1);
     }
 
     #[test]

@@ -200,6 +200,19 @@ async fn a_conversation_is_made_found_renamed_archived_and_deleted() {
 }
 
 #[tokio::test]
+async fn deleting_a_project_clears_saved_copies_nobody_can_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = made(&e, None, "/v1/projects", json!({"name": "Thesis"})).await;
+    let copy = dir.path().join("changes/local/gone");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join("before"), "old text").unwrap();
+    let (status, _) = call(&e, None, "DELETE", &format!("/v1/projects/{project}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!copy.exists());
+}
+
+#[tokio::test]
 async fn requests_that_make_no_sense_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
@@ -788,6 +801,7 @@ async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
             method: ConnectionMethod::Local,
             label: label.into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         e.store

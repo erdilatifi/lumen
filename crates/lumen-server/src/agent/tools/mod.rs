@@ -1,7 +1,9 @@
 mod conversations;
 mod files;
+mod skills;
 mod sources;
 mod web;
+mod write;
 
 #[cfg(test)]
 mod tests;
@@ -16,14 +18,20 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+#[cfg(test)]
+pub(super) use tests::link_folder;
+
 use super::{AgentTool, Outcome, Proposal};
 use crate::access::Caller;
 use crate::engine::Engine;
 
 pub use conversations::{ListConversations, ReadConversation};
+pub(super) use files::read_bytes;
 pub use files::{ListProjectFolder, ProjectFolder, ReadProjectFile};
+pub use skills::ReadSkill;
 pub use sources::{ReadSource, SearchSources};
 pub use web::OpenWebPage;
+pub use write::Writer;
 
 const PAGE_BYTES: usize = 40 * 1024;
 
@@ -36,13 +44,20 @@ pub struct Scope {
 }
 
 impl Scope {
-    pub fn tools(&self) -> Vec<Arc<dyn AgentTool>> {
-        vec![
+    pub async fn tools(&self) -> Vec<Arc<dyn AgentTool>> {
+        let mut tools: Vec<Arc<dyn AgentTool>> = vec![
             Arc::new(SearchSources(self.clone())),
             Arc::new(ReadSource(self.clone())),
             Arc::new(ListConversations(self.clone())),
             Arc::new(ReadConversation(self.clone())),
-        ]
+        ];
+        let scope = self.clone();
+        if let Ok(Some(skill)) =
+            tokio::task::spawn_blocking(move || ReadSkill::offered(&scope)).await
+        {
+            tools.push(Arc::new(skill));
+        }
+        tools
     }
 
     fn open(&self) -> Result<(Caller, Project)> {

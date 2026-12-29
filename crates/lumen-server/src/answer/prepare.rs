@@ -1,9 +1,10 @@
 use std::time::Instant;
 
 use lumen_core::config::PipelineConfig;
+use lumen_core::types::LlmPolicy;
 use lumen_store::new_id;
 
-use super::AnswerRequest;
+use super::{AnswerRequest, Conversing};
 use crate::engine::Engine;
 
 pub(super) struct Setup {
@@ -20,6 +21,21 @@ pub(super) struct Setup {
     pub(super) scrubbing: bool,
     pub(super) relevance_min: Option<f32>,
     pub(super) reader_id: Option<String>,
+    pub(super) conversing: Option<Conversing>,
+}
+
+impl Setup {
+    pub(super) fn policy(&self, collection: LlmPolicy) -> LlmPolicy {
+        self.conversing
+            .as_ref()
+            .map_or(collection, |c| c.scope.policy(collection))
+    }
+
+    pub(super) fn automatic(&self) -> bool {
+        self.conversing
+            .as_ref()
+            .is_some_and(|c| c.scope.automatic())
+    }
 }
 
 impl Engine {
@@ -28,6 +44,7 @@ impl Engine {
         req: AnswerRequest,
         origin: &str,
         asker: Option<String>,
+        conversing: Option<Conversing>,
     ) -> lumen_core::Result<Setup> {
         let started = Instant::now();
         let trace_id = new_id();
@@ -64,6 +81,7 @@ impl Engine {
             scrubbing,
             relevance_min,
             reader_id,
+            conversing,
             req,
             pipeline,
         })

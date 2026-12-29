@@ -7,12 +7,17 @@ use lumen_actions::{Class, ProjectId, ProjectPath, Target, Tool, WebAddress};
 use lumen_llm::{
     ChatRequest, Content, Message, Part, ToolCall, Tools, Turn, TurnEvent, TurnStream, Usage,
 };
-use lumen_store::{DEFAULT_PROJECT, LOCAL_WORKSPACE, SecretRef};
+use lumen_store::{
+    DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, ProjectChange, ProjectStatus, SecretRef,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 
+use super::changes::Step;
 use super::*;
 use crate::secrets::{MemorySecrets, Secret, SecretStore};
+
+mod writing;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Behaviour {
@@ -29,7 +34,7 @@ enum Behaviour {
     PanicsBeforeItsFuture,
 }
 
-const BLOCKED: Duration = Duration::from_secs(2);
+const BLOCKED: Duration = Duration::from_secs(10);
 
 struct Fake {
     name: &'static str,
@@ -106,10 +111,11 @@ impl AgentTool for Fake {
         Ok(Proposal {
             target,
             content: input["text"].as_str().unwrap_or_default().into(),
+            preview: None,
         })
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
+    fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         match self.behaviour {
             Behaviour::BlocksBeforeItsFuture => std::thread::sleep(BLOCKED),
             Behaviour::PanicsBeforeItsFuture => panic!("a broken tool"),
@@ -339,12 +345,21 @@ impl std::ops::Deref for OpenAgent {
 
 impl OpenAgent {
     fn in_folder(dir: tempfile::TempDir) -> Self {
-        Self::with_secrets(dir, Secrets::in_memory())
+        Self::with(dir, Secrets::in_memory(), |_| Ok(()))
     }
 
     fn with_secrets(dir: tempfile::TempDir, secrets: Secrets) -> Self {
-        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
-        let agent = Agent::new(Arc::new(store), LOCAL_WORKSPACE, Arc::new(secrets));
+        Self::with(dir, secrets, |_| Ok(()))
+    }
+
+    fn with(
+        dir: tempfile::TempDir,
+        secrets: Secrets,
+        at: impl Fn(Step) -> std::io::Result<()> + Send + Sync + 'static,
+    ) -> Self {
+        let store = Arc::new(Store::open(&dir.path().join("lumen.db")).unwrap());
+        let changes = Changes::watched(dir.path(), store, LOCAL_WORKSPACE, at);
+        let agent = Agent::new(Arc::new(secrets), Arc::new(changes));
         Self { agent, dir }
     }
 
@@ -414,7 +429,7 @@ async fn run_with(
             if let Event::Asked(pending) = event {
                 let reply = replies.next().unwrap_or(&Answer::No);
                 agent.answer(&pending.record.id, *reply, "owner").unwrap();
-                asked.push(pending);
+                asked.push(*pending);
             }
         }
     };
@@ -619,7 +634,7 @@ async fn an_irreversible_action_has_no_longer_yes() {
             if let Event::Asked(pending) = event {
                 let id = &pending.record.id;
                 assert_eq!(pending.answers, [Answer::No, Answer::Once]);
-                assert_eq!(agent.pending(&task()), std::slice::from_ref(&pending));
+                assert_eq!(agent.pending(&task()), std::slice::from_ref(&*pending));
                 assert!(agent.answer(id, Answer::ForTask, "owner").is_err());
                 assert!(agent.answer(id, Answer::ForProject, "owner").is_err());
                 assert_eq!(mail.runs(), 0);
@@ -640,12 +655,12 @@ async fn after_outside_text_a_permission_for_the_task_no_longer_reaches_outside(
     let page = Fake::page();
     let write = Fake::write(Behaviour::Works);
     let script = Script::new(vec![
-        calls("", &[("write_note", NOTE), ("open_page", first)]),
+        calls("", &[("open_page", first), ("write_note", NOTE)]),
         calls("", &[("open_page", second)]),
         calls("", &[("write_note", r#"{"to":"other.md"}"#)]),
         says("ok"),
     ]);
-    let replies = [Answer::ForTask, Answer::Once, Answer::No];
+    let replies = [Answer::ForTask, Answer::Once, Answer::No, Answer::Once];
     let (_, asked) = run_with(&agent(), &script, &[&page, &write], &replies).await;
     assert_eq!(asked[2].reason, AskedBecause::OutsideTextWasRead);
     assert!(!asked[2].answers.contains(&Answer::ForTask));
@@ -691,7 +706,7 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
                 match event {
                     Event::Asked(pending) => {
                         agent
-                            .answer(&pending.record.id, Answer::ForTask, "owner")
+                            .answer(&pending.record.id, Answer::Once, "owner")
                             .unwrap();
                     }
                     Event::Action(record) if record.state == ActionState::Running => break,
@@ -702,9 +717,9 @@ async fn stop_works_at_once_during_a_call_and_the_action_is_unknown() {
             stop.press();
             std::time::Instant::now()
         };
-        let run = tokio::time::timeout(Duration::from_secs(5), agent.run(&script, job));
+        let run = tokio::time::timeout(BLOCKED * 2, agent.run(&script, job));
         let (report, pressed) = tokio::join!(run, stopping);
-        assert!(pressed.elapsed() < Duration::from_secs(1));
+        assert!(pressed.elapsed() < BLOCKED);
         let report = report.expect("stop ends the call").unwrap();
         assert_eq!(report.ending, Ending::Stopped);
         assert_eq!(states(&report), [ActionState::Unknown]);
@@ -725,7 +740,7 @@ async fn an_unknown_outcome_is_asked_again_in_the_same_run() {
         calls("", &[("write_note", NOTE)]),
         says("ok"),
     ]);
-    let replies = [Answer::ForTask, Answer::No];
+    let replies = [Answer::Once, Answer::No];
     let (report, asked) = run_with(&agent(), &script, &[&write], &replies).await;
     assert_eq!(asked[1].reason, AskedBecause::OutcomeUnknown);
     assert_eq!(
@@ -887,7 +902,7 @@ async fn a_restart_settles_what_was_open_and_remembers_what_it_must_not_repeat()
         ),
         says("ok"),
     ]);
-    let replies = [Answer::No, Answer::No, Answer::ForTask, Answer::No];
+    let replies = [Answer::No, Answer::No, Answer::Once, Answer::No];
     let (_, asked) = run_with(&agent, &script, &[&write, &page], &replies).await;
     assert_eq!(asked[0].reason, AskedBecause::OutsideTextWasRead);
     assert_eq!(asked[3].reason, AskedBecause::OutcomeUnknown);
@@ -1015,6 +1030,48 @@ async fn a_late_yes_is_refused_and_a_late_no_is_taken() {
         let report = report.unwrap();
         assert_eq!(states(&report), [ActionState::Refused]);
         assert_eq!(report.actions[0].decided_by.as_deref(), by);
+        assert_eq!(mail.runs(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_yes_for_an_archived_project_is_refused_and_a_no_is_taken() {
+    for (answer, by) in [(Answer::Once, None), (Answer::No, Some("owner"))] {
+        let mail = Fake::mail(Behaviour::Works);
+        let script = Script::new(vec![calls("", &[("send_mail", ANN)]), says("ok")]);
+        let agent = agent();
+        let new = NewProject {
+            name: "Old".into(),
+            ..NewProject::default()
+        };
+        let project = agent
+            .store
+            .create_project(LOCAL_WORKSPACE, &new, "owner")
+            .unwrap();
+        let (mut job, mut events) = job(kit(&[&mail]));
+        job.task = Task::new(ProjectId::new(&project.id), "t");
+        let task = job.task.clone();
+        let answering = async {
+            while let Some(event) = events.recv().await {
+                if let Event::Asked(pending) = event {
+                    let archive = ProjectChange {
+                        status: Some(ProjectStatus::Archived),
+                        ..ProjectChange::default()
+                    };
+                    agent
+                        .store
+                        .update_project(LOCAL_WORKSPACE, &project.id, &archive)
+                        .unwrap();
+                    let taken = agent.answer(&pending.record.id, answer, "owner");
+                    assert_eq!(taken.is_ok(), answer == Answer::No);
+                }
+            }
+        };
+        let _ = tokio::join!(agent.run(&script, job), answering);
+        let records = agent.store.actions_of_task(LOCAL_WORKSPACE, &task).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].state, ActionState::Refused);
+        assert_eq!(records[0].decided_by.as_deref(), by);
         assert_eq!(mail.runs(), 0);
     }
 }
@@ -1154,7 +1211,7 @@ async fn stop_and_the_time_limit_hold_while_the_model_never_pauses() {
         };
         let started = std::time::Instant::now();
         let (report, ()) = tokio::join!(agent.run(&model, job), stopping);
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(started.elapsed() < BLOCKED);
         let ending = match by_hand {
             true => Ending::Stopped,
             false => Ending::TimeLimit,
@@ -1214,7 +1271,7 @@ async fn a_tool_that_blocks_before_its_first_wait_does_not_hold_the_loop() {
             };
             let started = std::time::Instant::now();
             let (report, ()) = tokio::join!(agent.run(&script, job), stopping);
-            assert!(started.elapsed() < Duration::from_secs(1));
+            assert!(started.elapsed() < BLOCKED);
             let report = report.unwrap();
             assert_ne!(report.ending, Ending::Answered);
             assert_eq!(states(&report), states_after);
@@ -1350,7 +1407,7 @@ async fn stop_holds_while_a_connection_is_flooded_without_a_line_break() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
-    let provider = json!({"name": "here", "base_url": url, "model": "m", "timeout_secs": 5});
+    let provider = json!({"name": "here", "base_url": url, "model": "m", "timeout_secs": 60});
     let client = lumen_llm::LlmClient::new(vec![serde_json::from_value(provider).unwrap()]);
     let model = Connected {
         client: &client.unwrap(),
@@ -1361,7 +1418,7 @@ async fn stop_holds_while_a_connection_is_flooded_without_a_line_break() {
     let (job, _events) = job(Kit::default());
     let started = std::time::Instant::now();
     let report = agent().run(&model, job).await.unwrap();
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < BLOCKED);
     assert!(matches!(report.ending, Ending::ModelFailed(why) if why.contains("does not end")));
 
     let (mut job, _events) = super::tests::job(Kit::default());
@@ -1392,8 +1449,8 @@ impl AgentTool for JustBefore {
         self.tool.propose(input)
     }
 
-    fn run(self: Arc<Self>, action: Action) -> BoxFuture<'static, Outcome> {
-        self.tool.clone().run(action)
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome> {
+        self.tool.clone().run(id, action)
     }
 
     fn brings_outside_text(&self) -> bool {

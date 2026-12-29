@@ -6,7 +6,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_ingest::net::Fetched;
 use lumen_store::{
-    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, NewSource, Part,
+    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, NewSource, Part, PartContent,
     ProjectAccess, ProjectChange, Role, SeenFile, SourceListing, TraceRecord,
 };
 
@@ -35,7 +35,7 @@ fn folder() -> Folder {
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
-    let folder = ProjectFolder::open(&project).unwrap();
+    let folder = ProjectFolder::open(&project, &[]).unwrap();
     Folder { dir, folder }
 }
 
@@ -54,12 +54,12 @@ impl Folder {
 }
 
 #[cfg(unix)]
-fn link_folder(to: &Path, link: &Path) {
+pub fn link_folder(to: &Path, link: &Path) {
     std::os::unix::fs::symlink(to, link).unwrap();
 }
 
 #[cfg(windows)]
-fn link_folder(to: &Path, link: &Path) {
+pub fn link_folder(to: &Path, link: &Path) {
     let made = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
         .args([link, to].map(|path| path.components().collect::<PathBuf>()))
@@ -74,7 +74,7 @@ fn action(tool: &Arc<dyn AgentTool>, input: Value) -> std::result::Result<Action
 }
 
 async fn read(tool: &Arc<dyn AgentTool>, input: Value) -> std::result::Result<String, String> {
-    let ran = Arc::clone(tool).run(action(tool, input)?);
+    let ran = Arc::clone(tool).run("id".into(), action(tool, input)?);
     let outcome = tokio::time::timeout(Duration::from_secs(20), ran).await;
     match outcome.expect("the tool ends") {
         Outcome::Done(text) => Ok(text),
@@ -200,7 +200,7 @@ async fn a_folder_swapped_for_a_link_after_the_decision_is_not_followed() {
 
         std::fs::remove_dir_all(folder.path("project/notes")).unwrap();
         link_folder(&folder.path(to), &folder.path("project/notes"));
-        match reader.run(decided).await {
+        match reader.run("id".into(), decided).await {
             Outcome::Failed(text) => assert!(!text.contains(SECRET), "{text}"),
             other => panic!("{other:?}"),
         }
@@ -376,7 +376,7 @@ async fn all(library: &Library, scope: &Scope) -> Vec<std::result::Result<String
         json!({"conversation": library.conversation}),
     ];
     let mut read_texts = Vec::new();
-    for (tool, input) in scope.tools().iter().zip(inputs) {
+    for (tool, input) in scope.tools().await.iter().zip(inputs) {
         read_texts.push(read(tool, input).await);
     }
     read_texts
@@ -555,6 +555,34 @@ async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() 
     assert!(reads(library.scope.clone()).await.is_ok());
 }
 
+#[tokio::test]
+async fn an_answer_that_names_unsearched_collections_is_not_read_back() {
+    let library = library().await;
+    let message = NewMessage {
+        role: MessageRole::Assistant,
+        parts: vec![
+            Part::text("Not found. salaries-of-directors could not be searched."),
+            Part::Known(PartContent::Unsearched {
+                collections: vec!["salaries-of-directors".into()],
+            }),
+        ],
+        ..NewMessage::default()
+    };
+    library
+        .scope
+        .engine
+        .store
+        .add_message(LOCAL_WORKSPACE, &library.conversation, &message, "owner")
+        .unwrap();
+
+    let tool: Arc<dyn AgentTool> = Arc::new(ReadConversation(library.scope.clone()));
+    let text = read(&tool, json!({"conversation": library.conversation}))
+        .await
+        .unwrap();
+    assert!(!text.contains("salaries-of-directors"), "{text}");
+    assert!(text.contains("Who owns"), "{text}");
+}
+
 fn trace(id: &str) -> TraceRecord {
     TraceRecord {
         id: id.into(),
@@ -625,7 +653,7 @@ async fn another_project_and_another_person_see_nothing() {
         project: own.id,
         ..library.scope.clone()
     };
-    let tools = in_own.tools();
+    let tools = in_own.tools().await;
     let listed = read(&tools[2], json!({})).await.unwrap();
     assert!(!listed.contains("private"), "{listed}");
     let input = json!({"conversation": foreign.id});
@@ -697,7 +725,7 @@ fn a_page_is_shown_as_text_and_a_move_to_another_site_is_not_followed() {
 #[tokio::test]
 async fn every_reading_tool_brings_outside_text_and_refuses_unknown_input() {
     let folder = folder();
-    let mut tools = library().await.scope.tools();
+    let mut tools = library().await.scope.tools().await;
     tools.extend([folder.reader(), folder.lister(), Arc::new(OpenWebPage)]);
     let inputs = [
         json!({"query": "q"}),

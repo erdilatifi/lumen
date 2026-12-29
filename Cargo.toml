@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 lumen-actions = { path = "crates/lumen-actions" }
+lumen-skills = { path = "crates/lumen-skills" }
 lumen-core = { path = "crates/lumen-core" }
 lumen-store = { path = "crates/lumen-store" }
 lumen-ingest = { path = "crates/lumen-ingest" }
@@ -21,6 +22,7 @@ lumen-server = { path = "crates/lumen-server", default-features = false }
 lumen-verify = { path = "crates/lumen-verify" }
 lumen-stats = { path = "crates/lumen-stats" }
 lumen-certify = { path = "crates/lumen-certify" }
+lumen-process = { path = "crates/lumen-process" }
 
 anyhow = "1"
 async-stream = "0.3"

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
 import type { Collection, Project } from "@/api/types";
@@ -254,6 +254,18 @@ describe("Projects", { timeout: 20_000 }, () => {
     fireEvent.click(await button("Remove what I may not read from this project"));
     expect(await screen.findByText("No files in this project yet.")).toBeInTheDocument();
     expect(sent).toEqual([{ method: "DELETE", path: "/v1/projects/Garden/hidden-collections", body: undefined }]);
+  });
+
+  it("opens and starts chats from the project only while developer tools are on", async () => {
+    stored = [project("Garden")];
+    talks = [{ id: "t1", title: "Which seeds first?", updated_at: Date.now() }];
+    open("/projects/Garden");
+    await screen.findByText("Which seeds first?", {}, { timeout: 8000 });
+    expect(screen.queryByRole("link", { name: "Which seeds first?" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New chat" })).toBeNull();
+    act(() => useApp.getState().setDeveloperTools(true));
+    expect(screen.getByRole("link", { name: "Which seeds first?" })).toHaveAttribute("href", "/chat?c=t1&project=Garden");
+    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute("href", "/chat?project=Garden");
   });
 
   it("still lists the conversations of an archived project", async () => {

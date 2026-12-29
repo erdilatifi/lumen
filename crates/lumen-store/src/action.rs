@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::meta::{Store, collect, db};
 use crate::new_id;
-use crate::workspace::need_project;
+use crate::workspace::{need_open_project, need_project};
 
 const ACTION_SQL: &str = "SELECT id, project_id, task_id, tool, target, class, keyed_hash, brings_outside_text, state,
     note, created_by, created_at, updated_at, expires_at, decided_by, decided_at, started_at, ended_at
@@ -187,15 +187,18 @@ fn action_row(r: &Row) -> rusqlite::Result<ActionRecord> {
     })
 }
 
-fn need_action(conn: &Connection, workspace: &str, id: &str) -> Result<ActionRecord> {
+fn find_action(conn: &Connection, workspace: &str, id: &str) -> Result<Option<ActionRecord>> {
     conn.query_row(
         &format!("{ACTION_SQL} AND id = ?2"),
         [workspace, id],
         action_row,
     )
     .optional()
-    .map_err(db)?
-    .ok_or_else(|| Error::NotFound(format!("action '{id}'")))
+    .map_err(db)
+}
+
+fn need_action(conn: &Connection, workspace: &str, id: &str) -> Result<ActionRecord> {
+    find_action(conn, workspace, id)?.ok_or_else(|| Error::NotFound(format!("action '{id}'")))
 }
 
 impl Store {
@@ -210,7 +213,7 @@ impl Store {
     ) -> Result<ActionRecord> {
         let id = new_id();
         let conn = self.write();
-        need_project(&conn, workspace, task.project().as_str())?;
+        need_open_project(&conn, workspace, task.project().as_str())?;
         conn.execute(
             "INSERT INTO actions (id, workspace_id, project_id, task_id, tool, target, class, keyed_hash,
              brings_outside_text, state, owner_id, created_by, created_at, updated_at)
@@ -280,6 +283,12 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let mut record = need_action(&tx, workspace, id)?;
         step(&mut record)?;
+        if matches!(
+            record.state,
+            ActionState::Waiting | ActionState::Approved | ActionState::Running
+        ) {
+            need_open_project(&tx, workspace, record.task.project().as_str())?;
+        }
         let written = tx
             .execute(
                 "UPDATE actions SET state = ?3, note = ?4, updated_at = ?5, expires_at = ?6, decided_by = ?7,
@@ -309,6 +318,10 @@ impl Store {
         Ok(record)
     }
 
+    pub fn action(&self, workspace: &str, id: &str) -> Result<Option<ActionRecord>> {
+        find_action(&self.read(), workspace, id)
+    }
+
     pub fn actions_of_task(&self, workspace: &str, task: &Task) -> Result<Vec<ActionRecord>> {
         let conn = self.read();
         let mut stmt = conn
@@ -318,6 +331,31 @@ impl Store {
             .map_err(db)?;
         collect(
             stmt.query_map([workspace, task.project().as_str(), task.id()], action_row)
+                .map_err(db)?,
+        )
+    }
+
+    pub fn actions_of_project(
+        &self,
+        workspace: &str,
+        project: &str,
+        created_by: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ActionRecord>> {
+        let conn = self.read();
+        need_project(&conn, workspace, project)?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "{ACTION_SQL} AND project_id = ?2 AND (?3 IS NULL OR created_by = ?3)
+                 AND (state = 'waiting' OR rowid IN (SELECT rowid FROM actions
+                     WHERE workspace_id = ?1 AND project_id = ?2 AND (?3 IS NULL OR created_by = ?3)
+                     AND state <> 'waiting' ORDER BY rowid DESC LIMIT ?4))
+                 ORDER BY state <> 'waiting', rowid DESC"
+            ))
+            .map_err(db)?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        collect(
+            stmt.query_map(params![workspace, project, created_by, limit], action_row)
                 .map_err(db)?,
         )
     }
@@ -369,7 +407,9 @@ mod tests {
 
     use super::ActionState::*;
     use super::*;
-    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE};
+    use crate::{
+        DEFAULT_PROJECT, LOCAL_WORKSPACE as HERE, NewProject, ProjectChange, ProjectStatus,
+    };
 
     const CHILD_DATABASE: &str = "LUMEN_TEST_ACTION_DATABASE";
     const CHILD_STATE: &str = "LUMEN_TEST_ACTION_STATE";
@@ -389,6 +429,13 @@ mod tests {
             target,
             content,
         )
+    }
+
+    fn new_project(name: &str) -> NewProject {
+        NewProject {
+            name: name.into(),
+            ..NewProject::default()
+        }
     }
 
     fn key() -> RecordKey {
@@ -550,6 +597,69 @@ mod tests {
     }
 
     #[test]
+    fn an_archived_project_starts_nothing_and_still_records_how_its_actions_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let project = s
+            .create_project(HERE, &new_project("Old"), "owner")
+            .unwrap();
+        let task = Task::new(ProjectId::new(&project.id), "t");
+        let add = || s.add_action(HERE, &task, &write("x"), true, "owner", None);
+        let brought = |state: ActionState| {
+            path_to(state).iter().fold(add().unwrap(), |record, next| {
+                s.advance_action(HERE, &record.id, *next, Some("owner"), "")
+                    .unwrap()
+            })
+        };
+        let proposed = brought(Proposed);
+        let waiting = brought(Waiting);
+        let approved = brought(Approved);
+        let running = brought(Running);
+        let archive = ProjectChange {
+            status: Some(ProjectStatus::Archived),
+            ..ProjectChange::default()
+        };
+        s.update_project(HERE, &project.id, &archive).unwrap();
+
+        assert!(matches!(add(), Err(Error::Conflict(_))));
+        for (record, next) in [
+            (&proposed, Waiting),
+            (&waiting, Approved),
+            (&approved, Running),
+        ] {
+            assert!(matches!(
+                s.advance_action(HERE, &record.id, next, Some("owner"), ""),
+                Err(Error::Conflict(_))
+            ));
+        }
+        for (record, next) in [(&proposed, Refused), (&running, Done)] {
+            s.advance_action(HERE, &record.id, next, None, "").unwrap();
+        }
+    }
+
+    #[test]
+    fn a_deleted_project_leaves_no_record_of_its_actions() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let kept = add(&s);
+        let project = s
+            .create_project(HERE, &new_project("Gone"), "owner")
+            .unwrap();
+        let task = Task::new(ProjectId::new(&project.id), "t");
+        let gone = s
+            .add_action(HERE, &task, &write("x"), true, "owner", None)
+            .unwrap();
+        s.delete_project(HERE, &project.id).unwrap();
+
+        assert!(s.actions_of_task(HERE, &task).unwrap().is_empty());
+        assert!(matches!(
+            s.advance_action(HERE, &gone.id, Refused, None, ""),
+            Err(Error::NotFound(_))
+        ));
+        assert_eq!(only(&s), kept);
+    }
+
+    #[test]
     fn an_action_belongs_to_a_project_of_its_workspace() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
@@ -617,5 +727,36 @@ mod tests {
                 assert!(s.advance_action(HERE, &found.id, next, None, "").is_err());
             }
         }
+    }
+
+    #[test]
+    fn the_actions_of_a_project_are_listed_newest_first_and_per_caller() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let first = add(&s).id;
+        let second = add(&s).id;
+        let other = s
+            .add_action(HERE, &task(), &write("x"), false, "key:1", None)
+            .unwrap()
+            .id;
+        let ids = |by: Option<&str>, limit| {
+            s.actions_of_project(HERE, DEFAULT_PROJECT, by, limit)
+                .unwrap()
+                .into_iter()
+                .map(|record| record.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(None, 10),
+            [other.clone(), second.clone(), first.clone()]
+        );
+        assert_eq!(ids(None, 2), [other.clone(), second.clone()]);
+        assert_eq!(ids(Some("key:1"), 10), std::slice::from_ref(&other));
+        s.advance_action(HERE, &first, Waiting, None, "").unwrap();
+        assert_eq!(ids(None, 1), [first.clone(), other.clone()]);
+        assert_eq!(ids(None, 0), [first]);
+        assert_eq!(ids(Some("key:1"), 10), [other]);
+        let unknown = s.actions_of_project(HERE, "none", None, 10);
+        assert!(matches!(unknown, Err(Error::NotFound(_))));
     }
 }
