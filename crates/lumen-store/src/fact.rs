@@ -566,7 +566,7 @@ fn answers_using(conn: &Connection, workspace: &str, ids: &[String]) -> Result<u
             json_each(part.value, '$.facts') used
          WHERE m.workspace_id = ?1 AND json_extract(part.value, '$.type') = 'memory'
             AND used.value IN (SELECT value FROM json_each(?2))",
-        params![workspace, to_json(ids)],
+        params![workspace, to_json(&ids)],
         |r| r.get::<_, i64>(0),
     )
     .map(|found| found.unsigned_abs() as usize)
