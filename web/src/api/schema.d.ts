@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/organise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/upload": {
         parameters: {
             query?: never;
@@ -1833,6 +1849,10 @@ export interface components {
         };
         /** @enum {string} */
         DateKind: "dated" | "changed" | "added";
+        Disagreement: {
+            first: components["schemas"]["Statement"];
+            second: components["schemas"]["Statement"];
+        };
         DiskPart: {
             /** Format: int64 */
             bytes: number;
@@ -2394,6 +2414,12 @@ export interface components {
             language?: string | null;
             mode?: string | null;
             signals?: boolean | null;
+        };
+        Order: {
+            disagreements: components["schemas"]["Disagreement"][];
+            near_copies: string[][];
+            partial: boolean;
+            topics: components["schemas"]["Topic"][];
         };
         Output: {
             conversation_id?: string | null;
@@ -3286,6 +3312,10 @@ export interface components {
         Stance: "confirm" | "dispute";
         /** @enum {string} */
         StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
+        Statement: {
+            document: string;
+            text: string;
+        };
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -3319,6 +3349,10 @@ export interface components {
         TextEdit: {
             find: string;
             replace: string;
+        };
+        Topic: {
+            documents: string[];
+            label: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
             claim_rows: components["schemas"]["ClaimRow"][];
@@ -4249,6 +4283,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    organise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description suggestions only; no file is moved or changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description no collection this caller may read, or organising is switched off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
