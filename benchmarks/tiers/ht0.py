@@ -21,6 +21,7 @@ STRIP_SUFFIXES = ("_id", "_ms")
 HOST_KEYS = ("data_dir", "configs_dir")
 LATER_DEFAULTS = (
     {"key": "learning.display", "variable": "LUMEN_LEARNING_DISPLAY", "value": None, "source": "default"},
+    {"key": "learning.check_again", "variable": "LUMEN_LEARNING_CHECK_AGAIN", "value": None, "source": "default"},
 )
 QUESTIONS = ("how many mutable references", "when is a value dropped")
 ANSWERED = "At any given time, can you have one mutable reference or any number of immutable references"

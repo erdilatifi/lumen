@@ -25,6 +25,7 @@ use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
+use crate::sources::SyncState;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -55,11 +56,13 @@ pub struct Engine {
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
     pub(crate) clusters: Mutex<HashMap<String, Clusters>>,
+    pub(crate) syncs: Mutex<HashMap<String, SyncState>>,
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub start_secret: std::sync::OnceLock<StartSecret>,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
+    pub background: crate::background::Signals,
 }
 
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -98,11 +101,13 @@ impl Engine {
             indexes: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             clusters: Mutex::new(HashMap::new()),
+            syncs: Default::default(),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             start_secret: std::sync::OnceLock::new(),
             last_request: Default::default(),
             consolidating: Default::default(),
+            background: Default::default(),
         }))
     }
 

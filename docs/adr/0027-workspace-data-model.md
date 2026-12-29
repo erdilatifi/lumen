@@ -19,6 +19,7 @@ A collection was the largest unit in the database. Nothing could group collectio
    - a history that is only added to may take the workspace from its parent row. The record that adds such a table names it;
    - a message (`0023_conversations.sql`) has no `deleted_at`, because it is removed only with its conversation;
    - `output_versions` (`0025_outputs.sql`) is a history that is only added to and takes the workspace from its output. It has no `updated_at`, because a version never changes. `made_by` and `message_id` say where the text comes from, `created_by` says who added the version. Going back to an old version adds a copy of it as a new one: the copy keeps `made_by` and `message_id`, and `created_by` is the person who went back. An output belongs to its project and stays when its conversation is deleted;
+   - an action (`0029_actions.sql`) has no `deleted_at`, because it is a record of what happened;
    - `message_traces` only links a message to a trace and takes the workspace from the message. A trace belongs to the workspace of its collection, and a trace with no collection (`collection_id` is NULL) belongs to `local`. A message links only a trace of its own workspace;
    - `source_items` (`0026_sources.sql`) is the current state of each path of a source. It is named by its source and path, has no `id`, `created_by` or dates, and takes the workspace from its source;
    - `sync_runs` (`0026_sources.sql`) has `started_at` and `ended_at` in place of `created_at` and `updated_at`, and takes the workspace and `created_by` from its source;

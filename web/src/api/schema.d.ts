@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/v1/answers/changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["changed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/answers/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["background_work"];
+        put: operations["set_background_work"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backup": {
         parameters: {
             query?: never;
@@ -356,6 +404,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_facts"];
+        put?: never;
+        post: operations["create_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["import_facts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["forget_fact"];
+        options?: never;
+        head?: never;
+        patch: operations["correct_fact"];
+        trace?: never;
+    };
+    "/v1/facts/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/{id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["replace_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feedback": {
         parameters: {
             query?: never;
@@ -526,6 +670,118 @@ export interface paths {
         get: operations["local_servers"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_outputs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_output"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_output"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compare_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_output"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_versions"];
+        put?: never;
+        post: operations["add_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -756,6 +1012,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_sources"];
+        put?: never;
+        post: operations["create_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["estimate_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_source"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_source"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_source_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sync_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/system": {
         parameters: {
             query?: never;
@@ -858,6 +1194,10 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term" | "off_topic" | "missing_slot";
+        AddVersion: {
+            after: string;
+            content: string;
+        };
         AddedSpan: {
             document_id: string;
             end: number;
@@ -869,8 +1209,23 @@ export interface components {
             suffix: string;
             text: string;
         };
+        AnswerChanges: {
+            answer_id: string;
+            /** Format: int64 */
+            answered_at: number;
+            /** Format: int64 */
+            changed_at: number;
+            collection_id?: string | null;
+            question: string;
+            sentences: components["schemas"]["SentenceState"][];
+        };
         /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
+        AnswerLineage: {
+            answer_id: string;
+            in_chat: boolean;
+            sentences: components["schemas"]["SentenceLineage"][];
+        };
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
@@ -910,6 +1265,12 @@ export interface components {
             status: string;
             /** @enum {string} */
             type: "job";
+        } | {
+            answer_id: string;
+            collection_id?: string | null;
+            sentences: components["schemas"]["ChangedSentence"][];
+            /** @enum {string} */
+            type: "answer";
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -925,6 +1286,9 @@ export interface components {
             path: string;
             /** Format: int32 */
             status: number;
+        };
+        BackgroundWork: {
+            paused: boolean;
         };
         BackupFolder: {
             folder: string;
@@ -992,6 +1356,10 @@ export interface components {
             sha256: string;
             /** Format: double */
             threshold: number;
+        };
+        ChangedSentence: {
+            sentence_index: number;
+            state: string;
         };
         CheckedClaim: components["schemas"]["ClaimCheck"] & {
             memory?: components["schemas"]["Remembered"] | null;
@@ -1106,6 +1474,7 @@ export interface components {
         };
         ClaimRow: components["schemas"]["ClaimRecord"] & {
             calibrated?: components["schemas"]["Calibrated"] | null;
+            state: components["schemas"]["SentenceState"];
         };
         /** @enum {string} */
         ClaimStatus: "quoted" | "entailed" | "partial" | "unsupported" | "contradicted" | "stale";
@@ -1127,12 +1496,33 @@ export interface components {
             name: string;
             read_groups?: string[];
         };
+        ComparedLine: {
+            change: components["schemas"]["LineChange"];
+            text: string;
+        };
+        Comparison: {
+            from: components["schemas"]["OutputVersion"];
+            lines: components["schemas"]["ComparedLine"][];
+            to: components["schemas"]["OutputVersion"];
+        };
         Completeness: {
             slots: components["schemas"]["SlotCheck"][];
             status: components["schemas"]["CompletenessStatus"];
         };
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
+        ConnectedFolder: {
+            collection_id: string;
+            counts: components["schemas"]["ItemCounts"];
+            id: string;
+            /** Format: int64 */
+            last_sync_at?: number | null;
+            location?: string | null;
+            name: string;
+            problem?: string | null;
+            reading?: components["schemas"]["Reading"] | null;
+            state: components["schemas"]["FolderState"];
+        };
         Conversation: {
             /** Format: int64 */
             created_at: number;
@@ -1150,6 +1540,15 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatus: "active" | "archived";
+        CorrectFact: {
+            /** Format: int64 */
+            expires_at?: number | null;
+            kind?: components["schemas"]["FactKind"] | null;
+            project_id?: string | null;
+            statement?: string | null;
+            /** Format: int64 */
+            valid_from?: number | null;
+        };
         CrashReport: {
             /** Format: int64 */
             at_ms: number;
@@ -1164,6 +1563,16 @@ export interface components {
             project_id?: string | null;
             title?: string;
         };
+        CreateFact: {
+            /** Format: int64 */
+            expires_at?: number | null;
+            kind?: components["schemas"]["FactKind"];
+            origin?: components["schemas"]["FactOrigin"];
+            project_id?: string | null;
+            statement: string;
+            /** Format: int64 */
+            valid_from?: number | null;
+        };
         CreateProject: {
             default_connection_id?: string | null;
             goal?: string;
@@ -1174,6 +1583,13 @@ export interface components {
         CreateProjectCollection: {
             display_name: string;
             llm_policy?: components["schemas"]["LlmPolicy"] | null;
+        };
+        CurrentPlace: {
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            start: number;
+            text: string;
         };
         CurvePoint: {
             /** Format: float */
@@ -1281,6 +1697,8 @@ export interface components {
             start: number;
         };
         /** @enum {string} */
+        EvidenceRole: "support" | "contradict" | "context";
+        /** @enum {string} */
         EvidenceShown: "yes" | "partly" | "no";
         EvidenceSpan: {
             document_id: string;
@@ -1304,9 +1722,55 @@ export interface components {
             notes?: string | null;
             stage: string;
         };
+        /** @enum {string} */
+        ExportFormat: "markdown" | "csv";
         Exported: {
             path: string;
         };
+        Fact: {
+            /** Format: int64 */
+            confirmed_at?: number | null;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            /** Format: int64 */
+            expires_at?: number | null;
+            id: string;
+            kind: components["schemas"]["FactKind"];
+            /** Format: int32 */
+            level: number;
+            local_only: boolean;
+            origin: components["schemas"]["FactOrigin"];
+            project_id?: string | null;
+            replaced_by?: string | null;
+            statement: string;
+            status: components["schemas"]["FactStatus"];
+            /** Format: int64 */
+            updated_at: number;
+            /** Format: int64 */
+            valid_from?: number | null;
+            /** Format: int64 */
+            verified_at?: number | null;
+            workspace_id: string;
+        };
+        FactExport: {
+            /** Format: int64 */
+            exported_at: number;
+            facts: components["schemas"]["Fact"][];
+            /** Format: int32 */
+            version: number;
+        };
+        FactImport: {
+            added: components["schemas"]["Fact"][];
+            already_known: number;
+            left_out: components["schemas"]["LeftOutLine"][];
+        };
+        /** @enum {string} */
+        FactKind: "fact" | "preference" | "decision" | "instruction" | "way_of_working";
+        /** @enum {string} */
+        FactOrigin: "user" | "conversation" | "document" | "tool" | "import";
+        /** @enum {string} */
+        FactStatus: "active" | "replaced" | "revoked" | "expired";
         Feedback: {
             /** Format: int64 */
             created_at: number;
@@ -1319,6 +1783,31 @@ export interface components {
             note?: string | null;
             trace_id: string;
             verdict: string;
+        };
+        /** @enum {string} */
+        FileState: "partial" | "skipped" | "failed";
+        FolderBody: {
+            collection: string;
+            location: string;
+        };
+        FolderEstimate: {
+            /** Format: int64 */
+            bytes: number;
+            files: number;
+            left_out: components["schemas"]["LeftOutGroup"][];
+            location: string;
+            /** Format: double */
+            seconds?: number | null;
+        };
+        FolderFile: {
+            path: string;
+            reason?: string | null;
+        };
+        /** @enum {string} */
+        FolderState: "reading" | "ready" | "stopped" | "not_reachable";
+        ForgottenFacts: {
+            ids: string[];
+            log_cleaned: boolean;
         };
         Found: {
             id: string;
@@ -1435,6 +1924,10 @@ export interface components {
             /** Format: float */
             rerank_score?: number | null;
         };
+        ImportFacts: {
+            project_id?: string | null;
+            text: string;
+        };
         IndexInfo: {
             backend: string;
             /** Format: int64 */
@@ -1479,6 +1972,16 @@ export interface components {
             passages: string[];
             question: string;
             sentences: string[];
+        };
+        ItemCounts: {
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            ok: number;
+            /** Format: int32 */
+            partial: number;
+            /** Format: int32 */
+            skipped: number;
         };
         Job: {
             collection_id?: string | null;
@@ -1525,8 +2028,33 @@ export interface components {
             consolidation?: components["schemas"]["LearnEvent"] | null;
             scopes: components["schemas"]["ScopeStatus"][];
         };
+        LeftOutGroup: {
+            count: number;
+            examples: string[];
+            reason: string;
+        };
+        LeftOutLine: {
+            line: number;
+            reason: components["schemas"]["LeftOutReason"];
+        };
+        /** @enum {string} */
+        LeftOutReason: "secret" | "too_long";
+        /** @enum {string} */
+        LineChange: "same" | "added" | "removed";
         LinkCollection: {
             access: components["schemas"]["ProjectAccess"];
+        };
+        LinkedPlace: {
+            current?: components["schemas"]["CurrentPlace"] | null;
+            document_id: string;
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            role: components["schemas"]["EvidenceRole"];
+            start: number;
+            text?: string | null;
+            title: string;
+            uri: string;
         };
         /** @enum {string} */
         LlmPolicy: "local_only" | "remote_allowed" | "ask_each_time" | "no_llm";
@@ -1535,6 +2063,8 @@ export interface components {
             models: string[];
             name: string;
         };
+        /** @enum {string} */
+        MadeBy: "user" | "model";
         MemoryGate: {
             applies: boolean;
             /** Format: double */
@@ -1586,8 +2116,38 @@ export interface components {
             mode?: string | null;
             signals?: boolean | null;
         };
+        Output: {
+            conversation_id?: string | null;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            current_version_id: string;
+            id: string;
+            kind: components["schemas"]["OutputKind"];
+            project_id: string;
+            title: string;
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
         /** @enum {string} */
         OutputKind: "document" | "table" | "checklist" | "code";
+        OutputText: {
+            content: string;
+            output: components["schemas"]["Output"];
+            version: components["schemas"]["OutputVersion"];
+        };
+        OutputVersion: {
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            made_by: components["schemas"]["MadeBy"];
+            message_id?: string | null;
+            /** Format: int32 */
+            number: number;
+            output_id: string;
+        };
         PackConfig: {
             /** @default 2000 */
             budget_tokens: number;
@@ -1849,6 +2409,10 @@ export interface components {
             model: string;
             span: components["schemas"]["EvidenceSpan"];
         };
+        Reading: {
+            done: number;
+            total: number;
+        };
         ReanchorReport: {
             changed: number;
             current: number;
@@ -1963,6 +2527,14 @@ export interface components {
         RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout" | "checker_failed";
         /** @enum {string} */
         RepairStrategy: "quote" | "rewrite";
+        ReplaceFact: {
+            /** Format: int64 */
+            expires_at?: number | null;
+            kind?: components["schemas"]["FactKind"] | null;
+            statement: string;
+            /** Format: int64 */
+            valid_from?: number | null;
+        };
         Report: {
             certificate?: components["schemas"]["CertificateInfo"] | null;
             format: string;
@@ -2174,6 +2746,15 @@ export interface components {
             results: components["schemas"]["Found"][];
             words_only: string[];
         };
+        SentenceLineage: {
+            places: components["schemas"]["LinkedPlace"][];
+            reason?: components["schemas"]["StateReason"] | null;
+            sentence: string;
+            sentence_index: number;
+            /** Format: int64 */
+            since?: number | null;
+            state: components["schemas"]["SentenceState"];
+        };
         SentenceReport: {
             backend?: string | null;
             end: number;
@@ -2196,6 +2777,8 @@ export interface components {
             /** Format: double */
             score: number;
         };
+        /** @enum {string} */
+        SentenceState: "live" | "dirty" | "withdrawn" | "unknown";
         Settings: {
             auth_required: boolean;
             calibration: components["schemas"]["Calibration"];
@@ -2333,6 +2916,8 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        /** @enum {string} */
+        StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -2508,6 +3093,102 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    changed: {
+        parameters: {
+            query?: {
+                /** @description at most 200; 50 without it */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the answers with sentences whose state has changed since they were written, the newest change first, with the present state of each such sentence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerChanges"][];
+                };
+            };
+        };
+    };
+    lineage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description for each sentence of a stored answer whether its evidence still holds, why, and the text of its places then and now; only live means supported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerLineage"];
+                };
+            };
+            /** @description no such answer for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    background_work: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundWork"];
+                };
+            };
+        };
+    };
+    set_background_work: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackgroundWork"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundWork"];
+                };
+            };
+        };
+    };
     backup_status: {
         parameters: {
             query?: never;
@@ -3104,7 +3785,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field has a value it cannot have */
+            /** @description a field is unknown or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3372,6 +4053,455 @@ export interface operations {
             };
         };
     };
+    list_facts: {
+        parameters: {
+            query?: {
+                /** @description only facts of this project */
+                project_id?: string;
+                /** @description only facts that belong to no project; not together with `project_id` */
+                everywhere?: boolean;
+                kind?: components["schemas"]["FactKind"];
+                /** @description 0 observed, 1 suggested, 2 confirmed, 3 confirmed and supported by a document */
+                level?: number;
+                origin?: components["schemas"]["FactOrigin"];
+                /** @description every status when left out, also replaced facts */
+                status?: components["schemas"]["FactStatus"];
+                /** @description part of the statement, in any case */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the facts this caller may use, last changed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"][];
+                };
+            };
+            /** @description an unknown filter, or a value a filter cannot have */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFact"];
+            };
+        };
+        responses: {
+            /** @description the same statement is already there and was not changed, its level included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description remembered; confirmed when the origin is `user`, a suggestion for every other origin */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the body is not JSON, the statement is empty or too long, or the dates are the wrong way round */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, a missing one, or a value a field cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_facts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every fact this caller may use, with its history, as a file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactExport"];
+                };
+            };
+        };
+    };
+    import_facts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFacts"];
+            };
+        };
+        responses: {
+            /** @description each line of the text is a suggestion from an import; nothing is confirmed. Lines that look like a password, key, card or ID number are left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactImport"];
+                };
+            };
+            /** @description the body is not JSON, or the text has no line or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, or a missing one */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    forget_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the fact and every earlier one it replaced are gone; `log_cleaned` is false when another program was reading the database, and the text then leaves the log file later */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgottenFacts"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correct_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectFact"];
+            };
+        };
+        responses: {
+            /** @description changed in place; a new statement counts as confirmed and is no longer supported by a document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the body is not JSON, the statement is empty or too long, or the dates are the wrong way round */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact or project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the fact was replaced or revoked, another one already says this, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, or a value a field cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description confirmed; a fact that was confirmed before is not changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the fact was replaced or revoked, or has expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replace_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceFact"];
+            };
+        };
+        responses: {
+            /** @description the new fact, in the same project; the old one stays in the history as `replaced` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the body is not JSON, the statement is empty or too long, or the dates are the wrong way round */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the fact was replaced or revoked before, one already says this, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, a missing one, or a value a field cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     feedback: {
         parameters: {
             query?: never;
@@ -3622,6 +4752,365 @@ export interface operations {
             };
         };
     };
+    list_outputs: {
+        parameters: {
+            query?: {
+                /** @description the default project when left out */
+                project_id?: string;
+                /** @description only results made in this conversation */
+                conversation_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the results this caller may use, last changed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Output"][];
+                };
+            };
+            /** @description no project or conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the result with its newest text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the result is no longer shown */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    compare_versions: {
+        parameters: {
+            query: {
+                /** @description id of a version */
+                from: string;
+                /** @description id of a version */
+                to: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every line of both versions, marked as the same, added or removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_output: {
+        parameters: {
+            query: {
+                /** @description CSV is for a table or a checklist */
+                format: components["schemas"]["ExportFormat"];
+                /** @description the newest version when left out */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the text as a file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "text/csv": string;
+                };
+            };
+            /** @description this kind of result has no CSV form */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every version, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputVersion"][];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddVersion"];
+            };
+        };
+        responses: {
+            /** @description the text is the newest version, and every earlier version is kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the text is longer than 1 MB */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `after` is not the newest version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a copy of this version is the newest one, and no version is lost */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description this version is already the newest one */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_projects: {
         parameters: {
             query?: never;
@@ -3689,7 +5178,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field is missing or has a value it cannot have */
+            /** @description a field is missing, unknown, or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3929,7 +5418,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description a field is missing or has a value it cannot have */
+            /** @description a field is missing, unknown, or has a value it cannot have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4000,7 +5489,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `access` is missing or is neither `read` nor `write` */
+            /** @description `access` is missing or is neither `read` nor `write`, or a field is unknown */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4399,6 +5888,283 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareList"];
+                };
+            };
+        };
+    };
+    list_sources: {
+        parameters: {
+            query: {
+                collection: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedFolder"][];
+                };
+            };
+            /** @description no collection this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderBody"];
+            };
+        };
+        responses: {
+            /** @description the folder is connected and is being read */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedFolder"];
+                };
+            };
+            /** @description the folder cannot be added */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no collection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    estimate_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderBody"];
+            };
+        };
+        responses: {
+            /** @description what adding the folder would read; nothing is added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderEstimate"];
+                };
+            };
+            /** @description the folder cannot be added */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no collection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedFolder"];
+                };
+            };
+            /** @description no source this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description documents that only this source holds are out of search; the files on disk are not touched */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no source this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_source_files: {
+        parameters: {
+            query: {
+                state: components["schemas"]["FileState"];
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description files that were not or not fully read, with the reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderFile"][];
+                };
+            };
+            /** @description no source this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_source: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedFolder"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no source this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
