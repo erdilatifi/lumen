@@ -129,10 +129,12 @@ function FactList({ facts, projects }: { facts: Fact[]; projects: Project[] }) {
   const leaving = useRef<string | null>(null);
   const copy = useMutation({ mutationFn: saveCopy });
   const found = chosenFacts(facts, choice);
-  const forgotten = (cleaned: boolean) => {
+  const forgotten = (cleaned: boolean, answers: number) => {
     leaving.current = forgetting?.id ?? null;
     setForgetting(null);
-    setDone(cleaned ? "Forgotten." : "Forgotten. Another program is using the data, so the last copy goes when Lumen is closed.");
+    const later = cleaned ? "" : " Another program is using the data, so the last copy goes when Lumen is closed.";
+    const said = answers === 0 ? "" : ` ${answers} ${answers === 1 ? "answer" : "answers"} used it and may still say it in other words.`;
+    setDone(`Forgotten.${later}${said}`);
   };
   const focusRow = (action: RowAction, fact: string) => (document.getElementById(buttonId(action, fact)) ?? summary.current)?.focus();
   const changed = (fact: string) => {

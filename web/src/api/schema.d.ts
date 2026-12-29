@@ -1961,6 +1961,7 @@ export interface components {
         ForgottenFacts: {
             ids: string[];
             log_cleaned: boolean;
+            answers: number;
         };
         Found: {
             id: string;

@@ -112,14 +112,14 @@ export function FactRow({ fact, projects, onForget, onDone }: { fact: Fact; proj
   );
 }
 
-export function ForgetDialog({ fact, onClose, onForgotten, onClosed }: { fact: Fact; onClose: () => void; onForgotten: (cleaned: boolean) => void; onClosed: () => void }) {
+export function ForgetDialog({ fact, onClose, onForgotten, onClosed }: { fact: Fact; onClose: () => void; onForgotten: (cleaned: boolean, answers: number) => void; onClosed: () => void }) {
   const refresh = useRefreshFacts();
   const client = useQueryClient();
   const forget = useMutation({
     mutationFn: () => backend().forgetFact(fact.id),
-    onSuccess: async ({ log_cleaned }) => {
+    onSuccess: async ({ log_cleaned, answers }) => {
       await Promise.all([refresh(), refreshChats(client)]);
-      onForgotten(log_cleaned);
+      onForgotten(log_cleaned, answers);
     },
   });
   return (

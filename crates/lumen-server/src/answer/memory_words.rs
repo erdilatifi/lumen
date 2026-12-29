@@ -225,8 +225,8 @@ impl Engine {
         match found.as_slice() {
             [] => Ok((query, NOTHING_FROM_THIS_CHAT.into())),
             [fact] => {
-                self.store.forget_fact(LOCAL_WORKSPACE, &fact.id)?;
-                Ok((FORGET_WITHOUT_THE_WORDS, forgotten(fact)))
+                let gone = self.store.forget_fact(LOCAL_WORKSPACE, &fact.id)?;
+                Ok((FORGET_WITHOUT_THE_WORDS, forgotten(fact, gone.answers)))
             }
             many => Ok((query, several(many.len()))),
         }
@@ -284,7 +284,15 @@ fn several(count: usize) -> String {
     )
 }
 
-fn forgotten(fact: &Fact) -> String {
+fn still_said(answers: usize) -> String {
+    match answers {
+        0 => String::new(),
+        1 => " 1 answer used it and may still say it in other words.".into(),
+        many => format!(" {many} answers used it and may still say it in other words."),
+    }
+}
+
+fn forgotten(fact: &Fact, answers: usize) -> String {
     let reached = if fact.statement.chars().count() < SHORTEST_WORDING_WIPED_EVERYWHERE {
         "and from the message it came from. It is so short that its words stay elsewhere in your chats"
     } else if fact.project_id.is_some() {
@@ -292,7 +300,10 @@ fn forgotten(fact: &Fact) -> String {
     } else {
         "and its words are taken out of the chats you started"
     };
-    format!("Forgotten: it is removed from memory {reached}. {UNCHANGED}")
+    format!(
+        "Forgotten: it is removed from memory {reached}. {UNCHANGED}{}",
+        still_said(answers)
+    )
 }
 
 fn said_last(earlier: &[Message]) -> Option<(String, String)> {

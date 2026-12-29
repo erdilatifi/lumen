@@ -7233,7 +7233,8 @@
         "type": "object",
         "required": [
           "ids",
-          "log_cleaned"
+          "log_cleaned",
+          "answers"
         ],
         "properties": {
           "ids": {
@@ -7244,6 +7245,10 @@
           },
           "log_cleaned": {
             "type": "boolean"
+          },
+          "answers": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
