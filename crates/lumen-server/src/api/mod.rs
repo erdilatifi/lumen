@@ -3,6 +3,8 @@ pub mod certify;
 pub mod conversations;
 pub mod error;
 pub mod events;
+pub mod evidence;
+pub mod facts;
 pub mod guard;
 pub mod help;
 pub mod learn;
@@ -27,6 +29,7 @@ use utoipa::OpenApi;
 use crate::access::Caller;
 use crate::background::{self, ThisMachine};
 use crate::engine::Engine;
+use crate::recheck;
 use error::ApiError;
 use guard::{GuardState, RateLimiter};
 use routes::*;
@@ -79,6 +82,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         certify::save_labels,
         review::judge_claim,
         review::trace_claims,
+        evidence::changed,
+        evidence::lineage,
         review::review_next,
         review::review_label,
         review::get_review_settings,
@@ -104,7 +109,15 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::get_conversation,
         conversations::update_conversation,
         conversations::delete_conversation,
-        conversations::list_messages
+        conversations::list_messages,
+        facts::list_facts,
+        facts::create_fact,
+        facts::correct_fact,
+        facts::confirm_fact,
+        facts::replace_fact,
+        facts::forget_fact,
+        facts::export_facts,
+        facts::import_facts
     ),
     components(schemas(
         lumen_core::events::QueryEvent,
@@ -279,6 +292,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/feedback/signals", post(source_signal))
         .route("/v1/claims/{id}/judgements", post(review::judge_claim))
         .route("/v1/traces/{id}/claims", get(review::trace_claims))
+        .route("/v1/answers/changed", get(evidence::changed))
+        .route("/v1/answers/{id}/lineage", get(evidence::lineage))
         .route("/v1/review/next", get(review::review_next))
         .route("/v1/review/{item}/label", post(review::review_label))
         .route(
@@ -327,6 +342,15 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
+        .route("/v1/facts/export", get(facts::export_facts))
+        .route("/v1/facts/import", post(facts::import_facts))
+        .route(
+            "/v1/facts/{id}",
+            axum::routing::patch(facts::correct_fact).delete(facts::forget_fact),
+        )
+        .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
+        .route("/v1/facts/{id}/replace", post(facts::replace_fact))
         .route("/v1/learn", get(learn::learn_status))
         .route("/v1/learn/artefacts", get(learn::learn_artefacts))
         .route(
@@ -449,10 +473,15 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     crate::capture::link_older_answers(engine.store.clone());
+    evidence::watch(engine.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
     }
-    let background = background::spawn(engine.clone(), Vec::new(), Arc::new(ThisMachine));
+    let mut works: Vec<Arc<dyn background::Work>> =
+        vec![Arc::new(crate::watch::Folders::default())];
+    recheck::start(&engine, &mut works);
+    let background = background::spawn(engine.clone(), works, Arc::new(ThisMachine));
+    crate::watch::spawn(engine.clone());
     let served = serve_until(engine.clone(), listener, async move {
         tokio::select! {
             () = shutdown_signal() => {}
