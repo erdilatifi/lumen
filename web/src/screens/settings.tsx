@@ -124,6 +124,8 @@ const POLICY_HELP: Record<string, string> = {
 
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
 
+const OPENAI_ADDRESS = "https://api.openai.com/v1";
+
 function keyState(provider: ProviderStatus) {
   if (provider.local) return "no key needed";
   return provider.has_key ? "key added" : "no key added";
@@ -151,6 +153,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
             <div className="w-full break-all font-mono text-[11px] text-faint">
               {developerTools ? `${p.model} · ${p.base_url} · ${keyState(p)}` : keyState(p)}
             </div>
+            {p.base_url === OPENAI_ADDRESS && <p className="w-full text-xs text-muted">Not yet tried with the real service</p>}
           </li>
         ))}
       </ul>
