@@ -2140,14 +2140,14 @@ export interface components {
             version: components["schemas"]["OutputVersion"];
         };
         OutputVersion: {
+            checked: components["schemas"]["OutputCheck"];
             /** Format: int64 */
             created_at: number;
             created_by: string;
             id: string;
+            llm_policy: components["schemas"]["LlmPolicy"];
             made_by: components["schemas"]["MadeBy"];
             message_id?: string | null;
-            checked: components["schemas"]["OutputCheck"];
-            llm_policy: components["schemas"]["LlmPolicy"];
             /** Format: int32 */
             number: number;
             output_id: string;

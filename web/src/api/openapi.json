@@ -7957,6 +7957,9 @@
           "created_at"
         ],
         "properties": {
+          "checked": {
+            "$ref": "#/components/schemas/OutputCheck"
+          },
           "created_at": {
             "type": "integer",
             "format": "int64"
@@ -7967,6 +7970,9 @@
           "id": {
             "type": "string"
           },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
+          },
           "made_by": {
             "$ref": "#/components/schemas/MadeBy"
           },
@@ -7975,12 +7981,6 @@
               "string",
               "null"
             ]
-          },
-          "checked": {
-            "$ref": "#/components/schemas/OutputCheck"
-          },
-          "llm_policy": {
-            "$ref": "#/components/schemas/LlmPolicy"
           },
           "number": {
             "type": "integer",
