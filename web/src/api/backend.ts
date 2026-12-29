@@ -60,6 +60,11 @@ import type {
   UpdateConversation,
   UpdateProject,
   ActionView,
+  AgentOffer,
+  AgentSettings,
+  AgentTaskView,
+  ProjectFolderView,
+  StartAgentTask,
   AnswerChanges,
   AnswerChoice,
   UndoOutcome,
@@ -170,6 +175,15 @@ export interface Backend {
   answerAction(id: string, answer: AnswerChoice): Promise<void>;
   undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
+  agentSettings(): Promise<AgentSettings>;
+  setAgentSettings(enabled: boolean): Promise<AgentSettings>;
+  agentOffer(conversation: string): Promise<AgentOffer>;
+  startAgentTask(conversation: string, body: StartAgentTask): Promise<AgentTaskView>;
+  agentTasks(conversation: string): Promise<AgentTaskView[]>;
+  stopAgentTask(id: string): Promise<AgentTaskView>;
+  projectFolder(project: string): Promise<ProjectFolderView>;
+  setProjectFolder(project: string, path: string): Promise<ProjectFolderView>;
+  removeProjectFolder(project: string): Promise<ProjectFolderView>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
@@ -365,6 +379,17 @@ export class LiveBackend implements Backend {
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
   actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  agentSettings = () => this.request<AgentSettings>("GET", "/v1/agent/settings");
+  setAgentSettings = (enabled: boolean) => this.request<AgentSettings>("PUT", "/v1/agent/settings", { enabled });
+  agentOffer = (conversation: string) => this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer`);
+  startAgentTask = (conversation: string, body: StartAgentTask) =>
+    this.request<AgentTaskView>("POST", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`, body);
+  agentTasks = (conversation: string) => this.request<AgentTaskView[]>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`);
+  stopAgentTask = (id: string) => this.request<AgentTaskView>("POST", `/v1/agent-tasks/${encodeURIComponent(id)}/stop`);
+  projectFolder = (project: string) => this.request<ProjectFolderView>("GET", `/v1/projects/${encodeURIComponent(project)}/folder`);
+  setProjectFolder = (project: string, path: string) =>
+    this.request<ProjectFolderView>("PUT", `/v1/projects/${encodeURIComponent(project)}/folder`, { path });
+  removeProjectFolder = (project: string) => this.request<ProjectFolderView>("DELETE", `/v1/projects/${encodeURIComponent(project)}/folder`);
   answerAction = async (id: string, answer: AnswerChoice) => {
     await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
   };
@@ -730,6 +755,27 @@ export class ReplayBackend implements Backend {
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
   actions = async () => [] as ActionView[];
+  agentSettings = async (): Promise<AgentSettings> => ({ enabled: false });
+  setAgentSettings = async (): Promise<AgentSettings> => {
+    throw new ReadOnlyError();
+  };
+  agentOffer = async (): Promise<AgentOffer> => {
+    throw new ReadOnlyError();
+  };
+  startAgentTask = async (): Promise<AgentTaskView> => {
+    throw new ReadOnlyError();
+  };
+  agentTasks = async () => [] as AgentTaskView[];
+  stopAgentTask = async (): Promise<AgentTaskView> => {
+    throw new ReadOnlyError();
+  };
+  projectFolder = async (): Promise<ProjectFolderView> => ({ path: null });
+  setProjectFolder = async (): Promise<ProjectFolderView> => {
+    throw new ReadOnlyError();
+  };
+  removeProjectFolder = async (): Promise<ProjectFolderView> => {
+    throw new ReadOnlyError();
+  };
   answerAction = async (): Promise<void> => {
     throw new ReadOnlyError();
   };

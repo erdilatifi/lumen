@@ -38,6 +38,7 @@ const respond = (path: string, init?: RequestInit) => {
     return new Response("data: {\"type\":\"started\"}\n\n", { headers: { "content-type": "text/event-stream" } });
   }
   if (path.endsWith("/collections") && path.includes("/projects/")) return Response.json({ collections: [], hidden: 0 });
+  if (path.startsWith("/v1/conversations/c/agent-tasks")) return Response.json([]);
   if (path.startsWith("/v1/conversations/c/messages")) return Response.json(messages);
   if (path.startsWith("/v1/conversations/c")) return Response.json(chat);
   if (path.startsWith("/v1/conversations")) return Response.json([chat]);
