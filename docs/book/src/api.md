@@ -37,6 +37,12 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `GET, POST /v1/conversations` | List or start conversations. The list is last changed first; `?project_id=`, `?q=` (part of the title), `?status=` and `?limit=` (default 100, at most 1000) narrow it. `POST` takes `title` and `project_id`. Without `project_id` it uses the default project, which only the owner and keys in group `*` may use; every other key must name a project. It refuses a field it does not know with `422`. |
 | `GET, PATCH, DELETE /v1/conversations/{id}` | Read a conversation, change its `title` (at most 200 characters) or `status`, or delete it. `PATCH` refuses a field it does not know with `422`, and a change without any field changes nothing. |
 | `GET /v1/conversations/{id}/messages` | Every message in the order it was added ([below](#projects-and-conversations)). |
+| `GET /v1/outputs`, `GET, DELETE /v1/outputs/{id}` | Saved results of a project: a document, a table, a checklist or code. The list is last changed first; `?project_id=` (the default project when left out) and `?conversation_id=` narrow it. Reading one gives its newest text. |
+| `GET, POST /v1/outputs/{id}/versions`, `GET /v1/outputs/{id}/versions/{version}` | Every version of a result, oldest first. `POST` adds one from `content` (at most 1 MB) and `after`, the id of the version it was made from; `409` when a newer one was added in the meantime. |
+| `POST /v1/outputs/{id}/versions/{version}/restore` | Adds a copy of an earlier version as the newest one. No version is lost. |
+| `GET /v1/outputs/{id}/compare?from=&to=` | Every line of two versions, marked `same`, `added` or `removed`. |
+| `GET /v1/outputs/{id}/export?format=` | The result as a file: `markdown`, or `csv` for a table or a checklist. `?version=` picks an earlier one. |
+| `GET /v1/search` | Search files, conversations and results at once with `?q=`; `?project_id=` keeps to one project and `?limit=` sets how many of each kind (default 8, at most 50) ([below](#search)). |
 | `GET, POST /v1/facts` | What Lumen remembers about you ([below](#facts)). The list is last changed first; `?project_id=` or `?everywhere=true`, `?kind=`, `?level=`, `?origin=`, `?status=` and `?q=` (part of the statement) narrow it. `POST` takes `statement` (at most 2,000 characters), `kind`, `project_id`, `origin`, `valid_from` and `expires_at`. It answers `201`, or `200` with the fact that is there when the same statement is remembered already. |
 | `PATCH, DELETE /v1/facts/{id}` | Correct a fact in place, or forget it. `DELETE` also removes every earlier fact it replaced, and answers with their `ids` and `log_cleaned`. |
 | `POST /v1/facts/{id}/confirm`, `POST /v1/facts/{id}/replace` | Confirm a suggestion, or put a new `statement` in the place of an old one, which stays in the list as `replaced`. |
@@ -45,6 +51,12 @@ Keys carry read groups (`lumen key create hr-bot --groups hr`, or `"groups"` in 
 | `POST /v1/collections/{id}/ingest` | Ingest `{"source": "<path, git URL or page>"}` or `{"urls": [...]}`. Returns a job. |
 | `POST /v1/collections/{id}/upload` | Ingest files sent in the body as text or base64 (48 MB per request). |
 | `GET /v1/collections/{id}/documents`, `/indexes`, `/gaps` | Documents, indexes, and clusters of questions the collection answered weakly. |
+| `GET, POST /v1/sources` | The folders connected to a collection (`?collection=`), or connect one: `{"collection", "location"}`. Lumen starts reading at once, newest files first, and files can be found while the rest is read. Only an admin sees `location`. |
+| `POST /v1/sources/estimate` | What connecting a folder would read, with the same body: files, bytes, the seconds expected from a sample read on this computer, and what is left out and why. Adds nothing. |
+| `GET, DELETE /v1/sources/{id}` | One folder: its `state` (`reading`, `ready`, `stopped`, `not_reachable`), progress and counts. Deleting it takes its documents out of search; the files on disk stay. |
+| `GET /v1/sources/{id}/files?state=` | Files that are `partial`, `skipped` or `failed`, each with its reason. `offset` and `limit` page (50 by default, at most 200). |
+| `GET, PUT /v1/background` | Whether background work is paused: `{"paused": false}`. Lumen checks every folder for changes at its start and every four hours, and waits while the computer runs on battery or is short of memory. Needs an admin of every group. |
+| `POST /v1/sources/{id}/sync` | Check the folder again. New, changed and unread files are read. With `?path=` only that file is read, unless the whole folder has to be checked first. Reading that Lumen's end cut off continues at the next start. Connecting, estimating, checking and deleting need the admin role. |
 | `GET /v1/documents/{id}`, `/source`, `/revisions` | A document, a passage around a span (`start`, `end`, `revision`), its revisions. |
 | `GET /v1/jobs`, `/v1/jobs/{id}` | Ingest jobs and their progress. |
 | `GET /v1/answers/changed` | The stored answers with sentences whose state has changed ([below](#is-an-old-answer-still-true)). |
@@ -87,6 +99,25 @@ A collection may not be looser than the project it is used in. From strict to lo
 The one who made a project can always remove a link from it, also to a collection they may not read. The list never names such a collection.
 
 A message has a `role` (`user` or `assistant`), a `status` (`streaming`, `done`, `stopped` or `failed`), its `parts` and `trace_ids`, the recorded answers behind it that you may read. A part has a `type` and a `version`; skip a part whose type or version you do not know. `parent_id` names the message it follows. Two messages with the same `parent_id` are versions of each other: a second answer to one question, or a question that was edited and asked again. Nothing is overwritten.
+
+A saved result follows the same rule: a key uses the results it made, in the projects it may use.
+
+## Search
+
+`GET /v1/search?q=beans` answers with three lists: `files`, `conversations` and `results`.
+
+Files are found by word and by meaning, with the default index of their collection. `by_word` is `false` when a file only has a similar meaning. A collection in `words_only` could be searched only by word, because its embedding model did not load; one in `not_searched` could not be searched at all. Conversations and results are found by word: every word of the question must be in the title or the text, the last letters of a word may be missing, and accents and case do not matter. A repeated word, or one that is the start of another word of the question, counts once, and of a longer question the first 32 words are used. Of a result only the current version is searched.
+
+Only what you may read is found, and only in active projects. An archived or deleted project hides its conversations and results, and also the files of a collection that is in no other active project. Archived and deleted conversations and deleted results are not found either. `?project_id=` with an archived project answers `409`.
+
+`text` is a short piece of plain text around the first word found. It can hold anything a file holds, also HTML, so show it as text. A search is not recorded.
+
+Known limits:
+
+- Conversations and results are read again for every search, and one such search runs at a time on a server. With 2,000 long conversations it takes several seconds.
+- In text without spaces between words, such as Chinese or Japanese, a word is found only at the start of a run of characters.
+- The search by meaning always returns its nearest files, so a word that is in no file still shows some with `by_word` set to `false`.
+- `?limit=` can give fewer files than there are, because each collection returns at most 40 passages and a file can have several.
 
 ## Facts
 

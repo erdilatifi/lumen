@@ -21,6 +21,7 @@ mod repository;
 mod rerank;
 mod review;
 mod sampling;
+mod search;
 mod shadow;
 mod share;
 mod source;
@@ -77,11 +78,12 @@ pub use rerank::{
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};
 pub use source::{
-    ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem, SourceKind,
-    SourceListing, SourceStatus, SyncRun, Trust,
+    ItemCounts, ItemState, NewSource, SeenFile, Source, SourceChange, SourceChanges, SourceItem,
+    SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
