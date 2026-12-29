@@ -261,6 +261,7 @@ impl Probe<'_> {
         };
         let body = kind
             .turn_body(model, &request, tools)
+            .map(|body| self.config.fitted(body))
             .map_err(|_| Problem::Refused)?;
         let url = kind.url(self.config, model);
         let response = kind

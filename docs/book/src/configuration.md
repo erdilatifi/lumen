@@ -93,7 +93,7 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | `LUMEN_ONNX_THREADS` | the profile's CPU budget less the async and parallel worker threads | Threads per ONNX session. The budget is half the logical cores on `lite`; async workers take a quarter of it (1 to 2, up to 4 on `workstation` and `server`) and parallel workers an eighth (at least 1). |
 | `LUMEN_VERIFY_REPLICAS` | 1 | Verifier ONNX sessions, 1 to 4. A request takes the first free one, so verification runs in parallel at the cost of one more copy of the model in memory per session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 
 ## Claim capture
 
@@ -203,7 +203,7 @@ An address given for a connection must be a public `https` address, or a server 
 
 ### Provider kinds
 
-`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file.
+`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file. `openai_effort` is for OpenAI's own reasoning models: it sends that `reasoning_effort`, sends the token limit as `max_completion_tokens`, asks OpenAI not to store the completion (`store: false`) and leaves the temperature out unless the effort is `none`.
 
 | `kind` | Request | Key header | Notes |
 | --- | --- | --- | --- |

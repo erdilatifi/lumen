@@ -240,6 +240,23 @@ fn error_message(error: &Value) -> String {
         .unwrap_or_else(|| error.to_string())
 }
 
+impl ProviderConfig {
+    pub(crate) fn fitted(&self, mut body: Value) -> Value {
+        let (Some(effort), Some(fields)) = (&self.openai_effort, body.as_object_mut()) else {
+            return body;
+        };
+        if let Some(limit) = fields.remove("max_tokens") {
+            fields.insert("max_completion_tokens".into(), limit);
+        }
+        if effort != "none" {
+            fields.remove("temperature");
+        }
+        fields.insert("reasoning_effort".into(), json!(effort));
+        fields.insert("store".into(), json!(false));
+        body
+    }
+}
+
 pub fn parse_sse_line(line: &str) -> StreamLine {
     ProviderKind::Openai.parse(line)
 }

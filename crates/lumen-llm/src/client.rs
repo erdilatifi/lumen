@@ -46,6 +46,8 @@ pub struct ProviderConfig {
     pub api_version: Option<String>,
     #[serde(default)]
     pub named_only: bool,
+    #[serde(default)]
+    pub openai_effort: Option<String>,
 }
 
 impl ProviderConfig {
@@ -61,6 +63,7 @@ impl ProviderConfig {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: None,
         }
     }
 
@@ -709,7 +712,7 @@ impl LlmClient {
         }
         let kind = p.config.kind;
         let mut lines = self
-            .open(p, http, model, &kind.body(model, request))
+            .open(p, http, model, &p.config.fitted(kind.body(model, request)))
             .await?;
         let name = p.config.name.clone();
         let judge = p.judge.is_some();
@@ -923,6 +926,7 @@ pub(super) mod tests {
             kind: ProviderKind::Openai,
             api_version: None,
             named_only: false,
+            openai_effort: None,
         }
     }
 
