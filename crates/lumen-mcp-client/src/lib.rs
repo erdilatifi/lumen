@@ -1,16 +1,20 @@
+mod challenge;
 mod connection;
 mod events;
 mod fault;
 mod local;
 mod protocol;
+mod signin;
 mod tool;
 mod web;
 
 use std::time::Duration;
 
+pub use challenge::Challenge;
 pub use connection::{Answer, Connection, Route};
 pub use fault::Fault;
 pub use local::Program;
+pub use signin::{Client, Grant, SignIn, SignInServer};
 pub use tool::{Approval, ApprovedTool, Definition, Dropped, Listing, ServerName, Standing};
 pub use web::{Address, Reach};
 

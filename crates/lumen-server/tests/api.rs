@@ -4547,3 +4547,107 @@ async fn checks_run_at_the_same_time_all_see_a_writable_data_folder() {
     });
     assert_eq!(failed, 0);
 }
+
+#[tokio::test]
+async fn erasing_says_what_is_kept_and_old_copies_go_only_when_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let clone = dir.path().join("scratch/git-notes-1");
+    std::fs::create_dir_all(&clone).unwrap();
+    std::fs::write(clone.join("a.md"), "zanzibarquokka").unwrap();
+    let previous = dir.path().join("before-restore-1");
+    std::fs::create_dir_all(&previous).unwrap();
+    engine.continue_reading().unwrap();
+    assert!(!clone.exists());
+    let collection = engine.store.collections().unwrap().remove(0);
+
+    let uri = format!("/v1/collections/{}/erase-removed", collection.id);
+    let (status, erased) = call_json(&engine, "POST", &uri, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(erased["finished"], true);
+    let kept = erased["kept"].to_string();
+    assert!(kept.contains("Messages, tool results"), "{kept}");
+    assert!(kept.contains("/v1/backup/old-copies"), "{kept}");
+    assert!(previous.exists());
+    let (status, deleted) = call_json(&engine, "DELETE", "/v1/backup/old-copies", None).await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert!(!previous.exists());
+}
+
+async fn nothing_left_to_erase(engine: &Engine) {
+    for _ in 0..600 {
+        let noted = engine.store.setting("unfinished_erasures").unwrap();
+        if noted.is_none_or(|ids| ids == "[]") {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the erasing was never finished");
+}
+
+#[tokio::test]
+async fn a_scratch_copy_in_use_leaves_erasing_unfinished_until_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let clone = dir.path().join("scratch/git-notes-1");
+    std::fs::create_dir_all(&clone).unwrap();
+    let lock = std::fs::File::create(dir.path().join("scratch/git-notes-1.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let collection = engine.store.collections().unwrap().remove(0);
+    let uri = format!("/v1/collections/{}/erase-removed", collection.id);
+
+    let (status, erased) = call_json(&engine, "POST", &uri, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(erased["finished"], false);
+    assert!(erased["kept"].to_string().contains("Not finished yet"));
+    let noted = engine
+        .store
+        .setting("unfinished_erasures")
+        .unwrap()
+        .unwrap();
+    assert!(noted.contains(&collection.id), "{noted}");
+    drop(lock);
+    engine.continue_reading().unwrap();
+    nothing_left_to_erase(&engine).await;
+    assert!(!clone.exists());
+}
+
+#[tokio::test]
+async fn an_error_in_the_middle_of_erasing_is_taken_up_at_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let scratch = dir.path().join("scratch");
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::write(&scratch, "not a folder").unwrap();
+    let collection = engine.store.collections().unwrap().remove(0);
+    let uri = format!("/v1/collections/{}/erase-removed", collection.id);
+
+    let (status, answer) = call_json(&engine, "POST", &uri, None).await;
+
+    assert!(status.is_server_error(), "{status} {answer}");
+    let noted = engine
+        .store
+        .setting("unfinished_erasures")
+        .unwrap()
+        .unwrap();
+    assert!(noted.contains(&collection.id), "{noted}");
+    std::fs::remove_file(&scratch).unwrap();
+    engine.continue_reading().unwrap();
+    nothing_left_to_erase(&engine).await;
+}
+
+#[tokio::test]
+async fn a_key_for_one_group_cannot_delete_the_old_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_with(dir.path(), |c| c.require_auth = true).await;
+    let previous = dir.path().join("before-restore-1");
+    std::fs::create_dir_all(&previous).unwrap();
+    let (_, secret) = key(&engine, "team", &["team"]);
+
+    let (status, answer) = call_as(&engine, &secret, "DELETE", "/v1/backup/old-copies", None).await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    assert!(previous.exists());
+}
