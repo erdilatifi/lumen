@@ -47,10 +47,10 @@ From 0.2.0 the first `check()` downloads the verifier if it is missing, unless `
 ## Container image
 
 ```sh
-docker run -p 127.0.0.1:7700:7700 -v lumen-models:/models ghcr.io/erdilatifi/lumen:latest
+docker run -p 127.0.0.1:7700:7700 -v lumen-data:/data -v lumen-models:/models ghcr.io/erdilatifi/lumen:latest
 ```
 
-The image runs `lumen serve` as a non-root user and keeps models in `/models`. The port is published on loopback only; put a TLS proxy in front before you expose it. Tags are the release version and `latest`; images are linux/amd64.
+The image runs `lumen serve` as a non-root user, keeps your data in `/data` and models in `/models`. The port is published on loopback only; put a TLS proxy in front before you expose it. Tags are the release version and `latest`; images are linux/amd64. See [upgrading](upgrading.md).
 
 ## Models
 
