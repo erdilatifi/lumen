@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, Url};
 
 use crate::crash;
 use crate::desk::Desk;
+use crate::guard::Trial;
 use crate::logs::Logs;
 use crate::notices::Notice;
 use crate::pages;
@@ -17,12 +18,13 @@ use crate::server::{Folders, Server};
 use crate::session::Session;
 
 const START_LIMIT: Duration = Duration::from_secs(120);
+const TRIAL_START_LIMIT: Duration = Duration::from_secs(15 * 60);
 const LEAVE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 const STARTING: Duration = Duration::from_millis(20);
 const WATCHING: Duration = Duration::from_millis(500);
 const CALM: Duration = Duration::from_secs(5);
-const LOCAL_PAGE: &str = if cfg!(windows) {
+pub const LOCAL_PAGE: &str = if cfg!(windows) {
     "http://tauri.localhost/index.html"
 } else {
     "tauri://localhost/index.html"
@@ -46,6 +48,7 @@ impl Supervisor {
         logs: Logs,
         session: Session,
         desk: Desk,
+        trial: Option<Trial>,
     ) -> Self {
         let (signals, received) = channel();
         let keeper = Keeper {
@@ -54,6 +57,7 @@ impl Supervisor {
             logs,
             session,
             desk,
+            trial,
             signals: signals.clone(),
             received,
         };
@@ -80,6 +84,7 @@ struct Keeper {
     logs: Logs,
     session: Session,
     desk: Desk,
+    trial: Option<Trial>,
     signals: Sender<Signal>,
     received: Receiver<Signal>,
 }
@@ -93,6 +98,11 @@ impl Keeper {
             let Some(ran) = ran else {
                 return;
             };
+            if self.trial.as_ref().is_some_and(Trial::failed) {
+                self.logs.note("the new version failed its first start");
+                self.app.exit(1);
+                return;
+            }
             if !restarts.allow(ran) {
                 break;
             }
@@ -146,7 +156,7 @@ impl Keeper {
                     self.session.open(address, server.secret());
                     self.desk.wake();
                     self.show_web_app(address);
-                } else if launched.elapsed() > START_LIMIT {
+                } else if launched.elapsed() > self.start_limit() {
                     self.logs.note("server did not listen in time");
                     server.stop();
                     return Some(Duration::ZERO);
@@ -158,6 +168,14 @@ impl Keeper {
                 let _ = crash::write(&self.folders.data, "lumen-server", &what);
                 return Some(ready.map_or(Duration::ZERO, |ready| ready.elapsed()));
             }
+        }
+    }
+
+    fn start_limit(&self) -> Duration {
+        if self.trial.as_ref().is_some_and(Trial::undecided) {
+            TRIAL_START_LIMIT
+        } else {
+            START_LIMIT
         }
     }
 

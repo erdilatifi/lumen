@@ -10,6 +10,203 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/actions": {
+      "get": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "list_actions",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "every project this caller may use when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "every open question this caller may see, then the newest other actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActionView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/answer": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "answer_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "the answer was taken"
+          },
+          "400": {
+            "description": "the question expired or does not offer this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no open question this caller may answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/undo": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "undo_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the undo ran, or the file changed since and was left alone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "there is nothing to undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no change this caller may undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/answers/changed": {
       "get": {
         "tags": [
@@ -85,6 +282,52 @@
         }
       }
     },
+    "/v1/background": {
+      "get": {
+        "tags": [
+          "background"
+        ],
+        "operationId": "background_work",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWork"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "background"
+        ],
+        "operationId": "set_background_work",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackgroundWork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundWork"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/backup": {
       "get": {
         "tags": [
@@ -126,6 +369,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/old-copies": {
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "delete_old_copies",
+        "responses": {
+          "200": {
+            "description": "the copies of all data made before an upgrade or a restore are deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldCopies"
                 }
               }
             }
@@ -570,6 +833,56 @@
         }
       }
     },
+    "/v1/collections/{id}/erase-removed": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "erase_removed_text",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasedText"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections/{id}/gaps": {
       "get": {
         "tags": [],
@@ -664,6 +977,44 @@
         }
       }
     },
+    "/v1/collections/{id}/organise": {
+      "get": {
+        "tags": [],
+        "operationId": "organise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "suggestions only; no file is moved or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read, or organising is switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections/{id}/upload": {
       "post": {
         "tags": [],
@@ -694,6 +1045,213 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "list_connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "add_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}": {
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "remove_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRemoved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "change_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}/test": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "test_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2176,6 +2734,507 @@
         }
       }
     },
+    "/v1/outputs": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "list_outputs",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "the default project when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "description": "only results made in this conversation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the results this caller may use, last changed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Output"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project or conversation this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "get_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the result with its newest text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "delete_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the result is no longer shown"
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/compare": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "compare_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "id of a version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "id of a version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "every line of both versions, marked as the same, added or removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/export": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "export_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "CSV is for a table or a checklist",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormat"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "the newest version when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the text as a file",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "this kind of result has no CSV form",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/versions": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "list_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "every version, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutputVersion"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "add_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the text is the newest version, and every earlier version is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the text is longer than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`after` is not the newest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/versions/{version}": {
+      "get": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "get_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/versions/{version}/restore": {
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "restore_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a copy of this version is the newest one, and no version is lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "this version is already the newest one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects": {
       "get": {
         "tags": [
@@ -2702,6 +3761,49 @@
         }
       }
     },
+    "/v1/projects/{id}/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_connections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectConnection"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/hidden-collections": {
       "delete": {
         "tags": [
@@ -2734,6 +3836,47 @@
           },
           "404": {
             "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/models": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_models",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3006,6 +4149,86 @@
         }
       }
     },
+    "/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "what to look for, at most 2000 characters. Conversations and results are searched for the first 32 different words",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "only in this project; in every active project when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "how many of each kind, 8 by default, at most 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files by word and by meaning, conversations and results by word; `text` is plain text, never markup. `words_only` names the collections whose files could be searched only by word, `not_searched` those that could not be searched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`q` is missing, empty or too long, or `limit` is not a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings": {
       "get": {
         "tags": [],
@@ -3036,6 +4259,373 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShareList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_sources",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedFolder"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "create_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the folder is connected and is being read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/estimate": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "estimate_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "what adding the folder would read; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderEstimate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the folder cannot be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "get_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "documents that only this source holds are out of search; the files on disk are not touched"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/files": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "list_source_files",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FileState"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files that were not or not fully read, with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FolderFile"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources/{id}/sync": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "sync_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "the folder is checked again and files that were not read are tried again; with a path only that file is read, unless the whole folder has to be checked first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedFolder"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no source this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3292,6 +4882,92 @@
           "missing_slot"
         ]
       },
+      "ActionView": {
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "tool",
+          "target",
+          "class",
+          "state",
+          "note",
+          "asked_by",
+          "created_at",
+          "can_undo"
+        ],
+        "properties": {
+          "asked_by": {
+            "type": "string"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "class": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "question": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        }
+      },
+      "AddVersion": {
+        "type": "object",
+        "required": [
+          "content",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
       "AddedSpan": {
         "type": "object",
         "required": [
@@ -3336,6 +5012,27 @@
           }
         }
       },
+      "AnswerAction": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/AnswerChoice"
+          }
+        }
+      },
+      "AnswerBasis": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "mixed",
+          "model",
+          "not_found",
+          "incomplete"
+        ]
+      },
       "AnswerChanges": {
         "type": "object",
         "required": [
@@ -3374,6 +5071,15 @@
           }
         }
       },
+      "AnswerChoice": {
+        "type": "string",
+        "enum": [
+          "no",
+          "once",
+          "for_task",
+          "for_project"
+        ]
+      },
       "AnswerKind": {
         "type": "string",
         "enum": [
@@ -3404,6 +5110,14 @@
           }
         }
       },
+      "AnswerMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "sources",
+          "chat"
+        ]
+      },
       "AnswerRequest": {
         "allOf": [
           {
@@ -3418,6 +5132,12 @@
                   "null"
                 ]
               },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "evidence": {
                 "oneOf": [
                   {
@@ -3428,9 +5148,31 @@
                   }
                 ]
               },
+              "mode": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AnswerMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parent_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "partial": {
                 "type": [
                   "boolean",
+                  "null"
+                ]
+              },
+              "project_id": {
+                "type": [
+                  "string",
                   "null"
                 ]
               },
@@ -3485,6 +5227,27 @@
             }
           }
         ]
+      },
+      "AnswerSection": {
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/SectionLabel"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "AnswerStatus": {
         "type": "string",
@@ -3675,6 +5438,17 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "BackgroundWork": {
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "properties": {
+          "paused": {
+            "type": "boolean"
           }
         }
       },
@@ -4493,6 +6267,43 @@
           }
         }
       },
+      "ComparedLine": {
+        "type": "object",
+        "required": [
+          "change",
+          "text"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/LineChange"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Comparison": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "lines"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/OutputVersion"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparedLine"
+            }
+          },
+          "to": {
+            "$ref": "#/components/schemas/OutputVersion"
+          }
+        }
+      },
       "Completeness": {
         "type": "object",
         "required": [
@@ -4517,6 +6328,207 @@
           "complete",
           "partial",
           "missing"
+        ]
+      },
+      "ConnectedFolder": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection_id",
+          "name",
+          "state",
+          "counts"
+        ],
+        "properties": {
+          "collection_id": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ItemCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_sync_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/FolderState"
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "provider",
+          "method",
+          "label",
+          "status",
+          "capabilities",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "last_checked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/ConnectionMethod"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectionChangeBody": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectionMethod": {
+        "type": "string",
+        "enum": [
+          "sign_in",
+          "api_key",
+          "local",
+          "external_program"
+        ]
+      },
+      "ConnectionRemoved": {
+        "type": "object",
+        "properties": {
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectionStatus": {
+        "type": "string",
+        "enum": [
+          "unchecked",
+          "working",
+          "failed"
+        ]
+      },
+      "ConnectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Connection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
         ]
       },
       "Conversation": {
@@ -4823,6 +6835,29 @@
           }
         }
       },
+      "DateKind": {
+        "type": "string",
+        "enum": [
+          "dated",
+          "changed",
+          "added"
+        ]
+      },
+      "Disagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/Statement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/Statement"
+          }
+        }
+      },
       "DiskPart": {
         "type": "object",
         "required": [
@@ -4999,6 +7034,40 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "ErasedText": {
+        "type": "object",
+        "required": [
+          "documents",
+          "log_cleaned",
+          "copies",
+          "finished",
+          "kept"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log_cleaned": {
+            "type": "boolean"
           }
         }
       },
@@ -5312,6 +7381,13 @@
             "type": "string"
           }
         }
+      },
+      "ExportFormat": {
+        "type": "string",
+        "enum": [
+          "markdown",
+          "csv"
+        ]
       },
       "Exported": {
         "type": "object",
@@ -5635,6 +7711,181 @@
           }
         }
       },
+      "FileDate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DateKind"
+          }
+        }
+      },
+      "FileDisagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/FileStatement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/FileStatement"
+          }
+        }
+      },
+      "FileOrigin": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FileOwner": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "others"
+        ]
+      },
+      "FileState": {
+        "type": "string",
+        "enum": [
+          "partial",
+          "skipped",
+          "failed"
+        ]
+      },
+      "FileStatement": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date",
+          "text"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderBody": {
+        "type": "object",
+        "required": [
+          "collection",
+          "location"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderEstimate": {
+        "type": "object",
+        "required": [
+          "location",
+          "files",
+          "bytes",
+          "left_out"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutGroup"
+            }
+          },
+          "location": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "FolderFile": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FolderState": {
+        "type": "string",
+        "enum": [
+          "reading",
+          "ready",
+          "stopped",
+          "not_reachable"
+        ]
+      },
       "ForgottenFacts": {
         "type": "object",
         "required": [
@@ -5650,6 +7901,79 @@
           },
           "log_cleaned": {
             "type": "boolean"
+          }
+        }
+      },
+      "Found": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "title",
+          "text",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutputKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FoundFile": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "collection_id",
+          "collection_name",
+          "name",
+          "text",
+          "by_word"
+        ],
+        "properties": {
+          "by_word": {
+            "type": "boolean"
+          },
+          "collection_id": {
+            "type": "string"
+          },
+          "collection_name": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -6209,6 +8533,37 @@
         },
         "additionalProperties": false
       },
+      "ItemCounts": {
+        "type": "object",
+        "required": [
+          "ok",
+          "partial",
+          "skipped",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Job": {
         "type": "object",
         "required": [
@@ -6390,6 +8745,29 @@
           }
         }
       },
+      "LeftOutGroup": {
+        "type": "object",
+        "required": [
+          "reason",
+          "count",
+          "examples"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "LeftOutLine": {
         "type": "object",
         "required": [
@@ -6411,6 +8789,14 @@
         "enum": [
           "secret",
           "too_long"
+        ]
+      },
+      "LineChange": {
+        "type": "string",
+        "enum": [
+          "same",
+          "added",
+          "removed"
         ]
       },
       "LinkCollection": {
@@ -6510,6 +8896,13 @@
             "type": "string"
           }
         }
+      },
+      "MadeBy": {
+        "type": "string",
+        "enum": [
+          "user",
+          "model"
+        ]
       },
       "MemoryGate": {
         "type": "object",
@@ -6663,6 +9056,29 @@
           "failed"
         ]
       },
+      "ModelOffer": {
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "model",
+          "local"
+        ],
+        "properties": {
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
       "MonitorInfo": {
         "type": "object",
         "required": [
@@ -6698,6 +9114,57 @@
         },
         "additionalProperties": false
       },
+      "NewConnectionBody": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OldCopies": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Options": {
         "type": "object",
         "properties": {
@@ -6727,6 +9194,176 @@
           }
         },
         "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "required": [
+          "near_copies",
+          "topics",
+          "disagreements",
+          "partial"
+        ],
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Disagreement"
+            }
+          },
+          "near_copies": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          }
+        }
+      },
+      "Output": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "kind",
+          "title",
+          "current_version_id",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "current_version_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OutputCheck": {
+        "type": "string",
+        "enum": [
+          "not_checked",
+          "partly_checked",
+          "checked"
+        ]
+      },
+      "OutputKind": {
+        "type": "string",
+        "enum": [
+          "document",
+          "table",
+          "checklist",
+          "code"
+        ]
+      },
+      "OutputText": {
+        "type": "object",
+        "required": [
+          "output",
+          "version",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Output"
+          },
+          "version": {
+            "$ref": "#/components/schemas/OutputVersion"
+          }
+        }
+      },
+      "OutputVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "output_id",
+          "number",
+          "made_by",
+          "checked",
+          "llm_policy",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "checked": {
+            "$ref": "#/components/schemas/OutputCheck"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "llm_policy": {
+            "$ref": "#/components/schemas/LlmPolicy"
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/MadeBy"
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "output_id": {
+            "type": "string"
+          }
+        }
       },
       "PackConfig": {
         "type": "object",
@@ -6881,6 +9518,85 @@
                 "type": "string",
                 "enum": [
                   "output"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/components/schemas/SectionLabel"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "section"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "collections",
+              "type"
+            ],
+            "properties": {
+              "collections": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unsearched"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "provenance",
+              "type"
+            ],
+            "properties": {
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "provenance"
                 ]
               }
             }
@@ -7178,6 +9894,37 @@
           }
         }
       },
+      "ProjectConnection": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "provider",
+          "model",
+          "local",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          }
+        }
+      },
       "ProjectStatus": {
         "type": "string",
         "enum": [
@@ -7257,6 +10004,29 @@
           }
         }
       },
+      "Provenance": {
+        "type": "object",
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileDisagreement"
+            }
+          },
+          "only_from_others": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileOrigin"
+            }
+          }
+        }
+      },
       "QualityInfo": {
         "type": "object",
         "required": [
@@ -7285,6 +10055,118 @@
       },
       "QueryEvent": {
         "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "type"
+            ],
+            "properties": {
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "$ref": "#/components/schemas/AnswerMode"
+              },
+              "project_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "question_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages",
+              "withheld",
+              "type"
+            ],
+            "properties": {
+              "messages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shortened": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              "withheld": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "basis",
+              "sections",
+              "type"
+            ],
+            "properties": {
+              "basis": {
+                "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnswerSection"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sections"
+                ]
+              },
+              "unsearched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           {
             "type": "object",
             "required": [
@@ -7345,6 +10227,34 @@
                 "type": "string",
                 "enum": [
                   "retrieval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "next": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "model_failed"
                 ]
               }
             }
@@ -7601,6 +10511,44 @@
           "other"
         ]
       },
+      "QuestionView": {
+        "type": "object",
+        "required": [
+          "content",
+          "reason",
+          "answers",
+          "expired"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerChoice"
+            }
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/Shown"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WhyAsked"
+          }
+        }
+      },
       "ReaderOutcome": {
         "type": "object",
         "required": [
@@ -7622,6 +10570,23 @@
           },
           "span": {
             "$ref": "#/components/schemas/EvidenceSpan"
+          }
+        }
+      },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -8941,6 +11906,55 @@
           }
         }
       },
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "files",
+          "conversations",
+          "results",
+          "words_only",
+          "not_searched"
+        ],
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Found"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundFile"
+            }
+          },
+          "not_searched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Found"
+            }
+          },
+          "words_only": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SectionLabel": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "unchecked"
+        ]
+      },
       "SentenceLineage": {
         "type": "object",
         "required": [
@@ -9292,6 +12306,51 @@
           "stale"
         ]
       },
+      "Shown": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "sha256",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bytes"
+                ]
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
       "Signals": {
         "type": "object",
         "required": [
@@ -9599,6 +12658,21 @@
           "document_not_valid"
         ]
       },
+      "Statement": {
+        "type": "object",
+        "required": [
+          "document",
+          "text"
+        ],
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "StoredArtefact": {
         "type": "object",
         "required": [
@@ -9731,6 +12805,24 @@
             "type": "string"
           },
           "replace": {
+            "type": "string"
+          }
+        }
+      },
+      "Topic": {
+        "type": "object",
+        "required": [
+          "label",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "label": {
             "type": "string"
           }
         }
@@ -9973,6 +13065,77 @@
             "format": "double"
           }
         }
+      },
+      "UndoAction": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UndoOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "outcome"
+            ],
+            "properties": {
+              "action": {
+                "$ref": "#/components/schemas/ActionView"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "ended"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "outcome"
+            ],
+            "properties": {
+              "now": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "changed_since"
+                ]
+              },
+              "saved": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "UpdateConversation": {
         "type": "object",
@@ -10300,6 +13463,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "WhyAsked": {
+        "type": "string",
+        "enum": [
+          "not_allowed_yet",
+          "allowance_expired",
+          "outside_text_was_read",
+          "outcome_unknown",
+          "always_asked",
+          "tool_has_no_class"
+        ]
       }
     }
   }

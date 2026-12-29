@@ -1,16 +1,14 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useMatch, useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
 import { Moon, Radio, ScrollText } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { backend, replayOnly, switchMode } from "@/api/backend-context";
 import { useCollection, useTraces } from "@/api/queries";
 import { docsLabel } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { visibleScreens } from "./screens";
-
-const item =
-  "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-muted data-[selected=true]:bg-raised data-[selected=true]:text-fg [&_svg]:size-4";
+import { item, SearchHits } from "./search-hits";
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, toggleTheme, openTrace, setCollection, developerTools } = useApp();
@@ -18,6 +16,10 @@ export function CommandPalette() {
   const { collection, collections } = useCollection();
   const traces = useTraces(collection?.id);
   const pendingG = useRef(0);
+  const project = useMatch({ from: "/projects/$id", shouldThrow: false })?.params.id;
+  const [typed, setTyped] = useState("");
+  const [onlyHere, setOnlyHere] = useState(false);
+  const live = backend().mode === "live";
   const jumpTargets = developerTools ? "a screen, collection, trace or action" : "a screen, collection or action";
 
   useEffect(() => {
@@ -43,13 +45,18 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate, setPaletteOpen]);
 
+  const show = (open: boolean) => {
+    setPaletteOpen(open);
+    setTyped("");
+  };
+
   const run = (fn: () => void) => {
-    setPaletteOpen(false);
+    show(false);
     fn();
   };
 
   return (
-    <Dialog.Root open={paletteOpen} onOpenChange={setPaletteOpen}>
+    <Dialog.Root open={paletteOpen} onOpenChange={show}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />
         <Dialog.Content className="fixed left-1/2 top-[14vh] z-50 w-[min(600px,calc(100vw-32px))] -translate-x-1/2 brackets overflow-hidden rounded-xl border border-line-strong bg-bg/95 shadow-2xl backdrop-blur-xl">
@@ -58,11 +65,22 @@ export function CommandPalette() {
           <Command label="Command palette" className="flex flex-col">
             <Command.Input
               autoFocus
-              placeholder={`Jump to ${jumpTargets}`}
+              value={typed}
+              onValueChange={setTyped}
+              placeholder={live ? "Search files, conversations and results, or jump" : `Jump to ${jumpTargets}`}
               className="h-12 border-b border-line bg-transparent px-4 text-sm outline-none placeholder:text-faint"
             />
+            {live && project && (
+              <label className="flex items-center gap-2 border-b border-line px-4 py-2 text-xs text-muted">
+                <input type="checkbox" checked={onlyHere} onChange={(e) => setOnlyHere(e.target.checked)} /> Search only in this project
+              </label>
+            )}
             <Command.List className="max-h-[50vh] overflow-y-auto p-2">
-              <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches.</Command.Empty>
+              {live ? (
+                <SearchHits typed={typed} project={onlyHere ? project : undefined} onOpen={run} />
+              ) : (
+                <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches.</Command.Empty>
+              )}
               <Command.Group heading="Screens" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                 {visibleScreens(developerTools).map(({ to, label, icon: Icon, key }) => (
                   <Command.Item key={to} value={`screen ${label}`} onSelect={() => run(() => navigate({ to }))} className={item}>

@@ -1,5 +1,6 @@
 use std::io;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -69,6 +70,12 @@ impl Session {
         waits.then_some(page)
     }
 
+    pub fn page_works(&self) -> bool {
+        self.shows_server_page()
+            && self.page.load(Ordering::SeqCst) > 0
+            && self.without_secret.load(Ordering::SeqCst) == 0
+    }
+
     pub fn awaits_secret(&self, page: u64) -> bool {
         self.without_secret.load(Ordering::SeqCst) == page
     }
@@ -107,6 +114,18 @@ impl Session {
                  (window.lumenGiveStartSecret(\"{}\"), true)",
                 pages::origin(*address),
                 secret.0
+            )
+        })
+    }
+
+    pub fn give_folder(&self, url: &str, folder: Option<&Path>) -> Option<String> {
+        let current = self.current();
+        let (address, _) = current.as_ref()?;
+        let folder = serde_json::json!(folder.map(Path::to_string_lossy));
+        pages::on_server(url, *address).then(|| {
+            format!(
+                "location.origin === \"{}\" && window.lumenGiveFolder?.({folder})",
+                pages::origin(*address)
             )
         })
     }
@@ -160,5 +179,28 @@ mod tests {
         session.close();
         assert_eq!(session.hand_over(own), None);
         assert!(!session.holds(own));
+    }
+
+    #[test]
+    fn a_chosen_folder_is_given_to_the_page_of_this_server_only() {
+        let session = Session::default();
+        session.open("127.0.0.1:7700".parse().unwrap(), Secret::new().unwrap());
+        let folder = Path::new("C:\\Notes \"old\"");
+        let script = session.give_folder("http://127.0.0.1:7700/knowledge", Some(folder));
+        assert_eq!(
+            script.unwrap(),
+            "location.origin === \"http://127.0.0.1:7700\" && \
+             window.lumenGiveFolder?.(\"C:\\\\Notes \\\"old\\\"\")"
+        );
+        let cancelled = session.give_folder("http://127.0.0.1:7700/", None).unwrap();
+        assert!(cancelled.ends_with("window.lumenGiveFolder?.(null)"));
+        assert_eq!(
+            session.give_folder("http://127.0.0.1:7701/", Some(folder)),
+            None
+        );
+        assert_eq!(
+            session.give_folder("https://example.com/", Some(folder)),
+            None
+        );
     }
 }

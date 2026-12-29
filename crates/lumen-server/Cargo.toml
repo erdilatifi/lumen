@@ -19,6 +19,7 @@ lumen-models = { workspace = true, default-features = false }
 lumen-llm.workspace = true
 lumen-verify.workspace = true
 lumen-certify.workspace = true
+lumen-process.workspace = true
 async-stream.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -34,6 +35,7 @@ serde_yaml_ng.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
@@ -44,16 +46,14 @@ utoipa.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
 
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1", features = ["process"] }
-
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = { version = "1.1", default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
-    "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_JobObjects",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
 ] }
 
@@ -66,6 +66,8 @@ zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] 
 [dev-dependencies]
 fastrand.workspace = true
 rusqlite.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1", features = ["process"] }

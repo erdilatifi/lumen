@@ -70,7 +70,7 @@ pnpm --dir web install && pnpm --dir web build
 
 ### Ingest and ask
 
-In the web app: **Documents** → create a collection → **Add files**, then drop files or a folder, or give a server path, a git URL or web pages. **Ask** a question, click a citation to open the source passage, and open **Details** to see how the answer was found.
+In the web app: **Knowledge** → create a collection → type the path of a folder and look at what Lumen would read → **Start reading**. You can ask as soon as the first files are read. Single files can be dropped on the same screen. For a git URL or web pages, switch on Developer tools in Settings and use **Documents** → **Add files**. **Ask** a question, click a citation to open the source passage, and open **Details** to see how the answer was found.
 
 From a terminal:
 
@@ -82,4 +82,4 @@ lumen ask "how are deploys scheduled" --collection docs
 
 `query` returns ranked passages only; `ask` writes an answer, or prints `abstain (<reason>)` with one of the reasons listed in [the API](api.md#asking-a-question). `ask` needs a model: copy `.env.example` to `.env` and add a Groq, Gemini or OpenRouter key, or run Ollama. With none connected it fails with `no model connected`. To try it offline, `lumen --no-llm ask` answers with sentences copied from your sources, and `lumen ask --provider mock` uses the stand-in started by `lumen mock-llm --port 7701`. See [Configuration](configuration.md).
 
-Once an API key exists, the web app asks for one at the top of every screen and keeps it in that browser only; **Settings** → API keys replaces it. A key created there from a browser that has none is kept for that browser.
+Once an API key exists, the web app asks for one at the top of every screen and keeps it in that browser only; **Settings** → API keys replaces it. A browser that has no key cannot create one: make the first with `lumen key create <name>` on the computer the server runs on.

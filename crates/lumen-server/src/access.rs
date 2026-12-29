@@ -1,11 +1,27 @@
 use lumen_core::types::LlmPolicy;
 use lumen_core::types::{Collection, Document, IndexInfo};
 use lumen_core::{Error, Result};
-use lumen_store::{Conversation, EvalSet, Job, LOCAL_WORKSPACE, Project, Role, TraceRecord};
+use lumen_store::{
+    Conversation, EvalSet, Job, LOCAL_WORKSPACE, Output, Project, Role, Source, TraceRecord,
+};
 
 use crate::engine::Engine;
 
 pub const ALL_GROUPS: &str = "*";
+
+#[derive(Debug, Clone, Copy)]
+pub struct Proof(pub(crate) bool);
+
+impl Proof {
+    pub fn proven_caller(self) -> Result<()> {
+        if self.0 {
+            return Ok(());
+        }
+        Err(Error::Forbidden(
+            "this gives Lumen a new power, so the caller has to show who it is: create a key with `lumen key create <name>` on this computer and send it".into(),
+        ))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
@@ -154,6 +170,19 @@ impl Engine {
         }
     }
 
+    pub fn readable_source(&self, caller: &Caller, id: &str) -> Result<Source> {
+        self.store
+            .source(LOCAL_WORKSPACE, id)?
+            .filter(|s| self.sees(caller, Some(&s.collection_id)))
+            .ok_or_else(|| Error::NotFound(format!("source '{id}'")))
+    }
+
+    pub fn administrable_source(&self, caller: &Caller, id: &str) -> Result<Source> {
+        let source = self.readable_source(caller, id)?;
+        caller.require(Role::Admin)?;
+        Ok(source)
+    }
+
     pub fn readable_projects(&self, caller: &Caller) -> Result<Vec<Project>> {
         Ok(self
             .store
@@ -200,6 +229,24 @@ impl Engine {
         let c = self.readable_conversation(caller, id)?;
         caller.require(Role::Editor)?;
         Ok(c)
+    }
+
+    pub fn readable_output(&self, caller: &Caller, id: &str) -> Result<Output> {
+        let missing = || Error::NotFound(format!("output '{id}'"));
+        let output = self
+            .store
+            .output(LOCAL_WORKSPACE, id)?
+            .filter(|o| caller.owns(&o.created_by))
+            .ok_or_else(missing)?;
+        self.readable_project(caller, &output.project_id)
+            .map_err(|_| missing())?;
+        Ok(output)
+    }
+
+    pub fn writable_output(&self, caller: &Caller, id: &str) -> Result<Output> {
+        let output = self.readable_output(caller, id)?;
+        caller.require(Role::Editor)?;
+        Ok(output)
     }
 
     pub fn readable_document(&self, caller: &Caller, id: &str) -> Result<Document> {
