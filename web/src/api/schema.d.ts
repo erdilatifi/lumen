@@ -468,6 +468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/facts/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fact_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/facts/{id}/replace": {
         parameters: {
             query?: never;
@@ -478,6 +494,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["replace_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verify_fact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1499,6 +1531,19 @@ export interface components {
             verified_at?: number | null;
             workspace_id: string;
         };
+        FactEvent: {
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            fact_id: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            new_level: number;
+            /** Format: int32 */
+            old_level?: number | null;
+            reason: components["schemas"]["FactReason"];
+        };
         FactExport: {
             /** Format: int64 */
             exported_at: number;
@@ -1515,6 +1560,15 @@ export interface components {
         FactKind: "fact" | "preference" | "decision" | "instruction" | "way_of_working";
         /** @enum {string} */
         FactOrigin: "user" | "conversation" | "document" | "tool" | "import";
+        FactPlace: {
+            document_id: string;
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            start: number;
+        };
+        /** @enum {string} */
+        FactReason: "created" | "confirmed" | "verified" | "corrected" | "replaced" | "revoked" | "place_changed" | "place_vanished" | "document_removed";
         /** @enum {string} */
         FactStatus: "active" | "replaced" | "revoked" | "expired";
         Feedback: {
@@ -4034,6 +4088,37 @@ export interface operations {
             };
         };
     };
+    fact_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what happened to the fact, oldest first: each change of level with its reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactEvent"][];
+                };
+            };
+            /** @description no fact this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     replace_fact: {
         parameters: {
             query?: never;
@@ -4086,6 +4171,77 @@ export interface operations {
                 };
             };
             /** @description the fact was replaced or revoked before, one already says this, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, a missing one, or a value a field cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactPlace"];
+            };
+        };
+        responses: {
+            /** @description the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact or no document this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check */
             409: {
                 headers: {
                     [name: string]: unknown;
