@@ -46,7 +46,7 @@ describe("using the app without a mouse or with large text", () => {
   });
 
   it("sizes all text from the reader's text size", () => {
-    const fixed = Object.entries(sources).filter(([, text]) => /text-\[\d+px\]|font-size:\s*\d+px/.test(text)).map(([file]) => file);
+    const fixed = Object.entries(sources).filter(([, text]) => /text-\[[\d.]+px\]|font-size:\s*[\d.]+px/.test(text)).map(([file]) => file);
     expect(Object.keys(sources).length).toBeGreaterThan(50);
     expect(fixed).toEqual([]);
   });

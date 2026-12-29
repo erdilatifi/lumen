@@ -8,7 +8,7 @@ export const LIVE_BUILD = "node_modules/.tmp/live-build";
 const REPLAY = "public/replay";
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
-export type Route = (request: { method: string; path: string; query: URLSearchParams; body: unknown }) => { status?: number; json?: unknown } | undefined;
+export type Route = (request: { method: string; path: string; query: URLSearchParams; body: unknown }) => { status?: number; json?: unknown; text?: string } | undefined;
 
 async function readBody(request: IncomingMessage): Promise<unknown> {
   const parts: Buffer[] = [];
@@ -48,6 +48,7 @@ export async function startLocalServer(route: Route) {
       return response.writeHead(200).end(await readFile(join(REPLAY, "projections", file)));
     }
     const answer = route({ method: request.method ?? "GET", path: pathname, query: searchParams, body: await readBody(request) }) ?? (name in recorded ? { json: recorded[name] } : { status: 404, json: { title: "not found" } });
+    if ("text" in answer && answer.text !== undefined) return response.writeHead(200, { "content-type": "text/event-stream" }).end(answer.text);
     response.writeHead(answer.status ?? 200, { "content-type": "application/json" });
     return response.end(answer.json === undefined ? undefined : JSON.stringify(answer.json));
   });

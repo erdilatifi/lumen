@@ -44,6 +44,10 @@ function withChips(text: string, cites: Cites): ReactNode[] {
         key={`${tag}-${m.index}`}
         type="button"
         onClick={() => cites.onCite(tag)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && cites.active === tag) cites.onCite(tag);
+        }}
+        aria-pressed={cites.active === undefined ? undefined : cites.active === tag}
         aria-label={suspect ? `Show source ${tag}, which contains text addressed to an assistant` : `Show source ${tag}`}
         title={suspect ? "This source contains text addressed to an assistant" : undefined}
         className={cn(
