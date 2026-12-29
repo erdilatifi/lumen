@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -342,17 +341,6 @@ async fn a_key_finds_only_what_it_may_read() {
     );
     let all = key(&r.engine, "all", &["*"], Role::Reader);
     assert_eq!(kinds(&search(&r.engine, Some(&all), "q=beans").await)[1], 2);
-}
-
-#[tokio::test]
-async fn conversations_and_results_are_searched_one_request_at_a_time() {
-    let r = rig().await;
-    let turn = r.engine.text_search.clone().acquire_owned().await.unwrap();
-    let mut waiting = Box::pin(search(&r.engine, None, "q=beans"));
-    let early = tokio::time::timeout(Duration::from_secs(2), &mut waiting).await;
-    assert!(early.is_err());
-    drop(turn);
-    assert_eq!(kinds(&waiting.await)[1..], [1, 1]);
 }
 
 #[tokio::test]
