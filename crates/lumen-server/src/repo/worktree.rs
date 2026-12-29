@@ -5,9 +5,8 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 
 use lumen_core::{Error, Result};
+use lumen_process::environment;
 use sha2::{Digest, Sha256};
-
-use super::environment;
 
 const SETTINGS: &[&str] = &[
     "core.hooksPath=/dev/null",

@@ -10,12 +10,18 @@ import type {
   BackgroundWork,
   ConnectedFolder,
   Conversation,
+  ConversationMessage,
+  ConversationStatus,
+  CorrectFact,
   DocumentDetail,
   Document,
   EvalCase,
   EvalSet,
   Experiment,
   ExperimentDetail,
+  Fact,
+  FactExport,
+  ForgottenFacts,
   FileState,
   FolderEstimate,
   FolderFile,
@@ -29,6 +35,7 @@ import type {
   Passage,
   Problem,
   Project,
+  ProjectCollection,
   ProjectCollections,
   SearchResults,
   ProjectStatus,
@@ -50,8 +57,12 @@ import type {
   TraceDetail,
   TraceRecord,
   TraceSummary,
+  UpdateConversation,
   UpdateProject,
+  ActionView,
   AnswerChanges,
+  AnswerChoice,
+  UndoOutcome,
   AnswerLineage,
   AppEvent,
 } from "./types";
@@ -69,6 +80,16 @@ export interface AskRequest {
   keyword?: boolean;
   verify?: boolean;
   provider?: string;
+  conversation_id?: string;
+  project_id?: string;
+  parent_id?: string | null;
+  mode?: "auto" | "sources" | "chat";
+}
+
+export interface ConversationFilter {
+  project_id?: string;
+  q?: string;
+  status: ConversationStatus;
 }
 
 export type SourceSignalKind = "open_source" | "copy_span";
@@ -89,6 +110,12 @@ export interface Backend {
   linkCollection(project: string, collection: string): Promise<void>;
   unlinkCollection(project: string, collection: string): Promise<void>;
   unlinkHiddenCollections(project: string): Promise<void>;
+  facts(): Promise<Fact[]>;
+  createFact(statement: string, kind: Fact["kind"]): Promise<{ fact: Fact; known: boolean }>;
+  correctFact(id: string, patch: CorrectFact): Promise<Fact>;
+  confirmFact(id: string): Promise<Fact>;
+  forgetFact(id: string): Promise<ForgottenFacts>;
+  exportFacts(): Promise<FactExport>;
   indexes(collection: string): Promise<IndexInfo[]>;
   documents(collection: string): Promise<Document[]>;
   document(id: string, indexId?: string): Promise<DocumentDetail>;
@@ -96,6 +123,7 @@ export interface Backend {
   ingest(collection: string, body: { source?: string; urls?: string[]; pipeline?: string }): Promise<Job>;
   upload(collection: string, files: UploadFile[], pipeline?: string): Promise<Job>;
   jobs(): Promise<Job[]>;
+  job(id: string): Promise<Job>;
   folders(collection: string): Promise<ConnectedFolder[]>;
   estimateFolder(collection: string, location: string): Promise<FolderEstimate>;
   addFolder(collection: string, location: string): Promise<ConnectedFolder>;
@@ -138,6 +166,9 @@ export interface Backend {
   claimRefs(traceId: string): Promise<ClaimRef[]>;
   lineage(answerId: string): Promise<AnswerLineage>;
   answerChanges(): Promise<AnswerChanges[]>;
+  actions(): Promise<ActionView[]>;
+  answerAction(id: string, answer: AnswerChoice): Promise<void>;
+  undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
@@ -149,6 +180,13 @@ export interface Backend {
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
   shareWithdraw(claimId: string): Promise<void>;
+  conversations(filter: ConversationFilter): Promise<Conversation[]>;
+  conversation(id: string): Promise<Conversation>;
+  createConversation(title: string, projectId?: string): Promise<Conversation>;
+  updateConversation(id: string, change: UpdateConversation): Promise<Conversation>;
+  deleteConversation(id: string): Promise<void>;
+  messages(conversationId: string): Promise<ConversationMessage[]>;
+  createProjectCollection(id: string, displayName: string): Promise<ProjectCollection>;
 }
 
 export class ApiError extends Error {
@@ -185,7 +223,7 @@ export class LiveBackend implements Backend {
     return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async send(method: string, path: string, body?: unknown) {
     const response = await fetch(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
@@ -195,6 +233,11 @@ export class LiveBackend implements Backend {
       const problem = await response.json().catch(() => ({ title: response.statusText }));
       throw new ApiError(response.status, problem as Partial<Problem>);
     }
+    return response;
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.send(method, path, body);
     return response.status === 204 || response.headers.get("content-length") === "0"
       ? (undefined as T)
       : ((await response.json()) as T);
@@ -229,6 +272,15 @@ export class LiveBackend implements Backend {
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/collections/${collection}`);
   unlinkHiddenCollections = (project: string) =>
     this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(project)}/hidden-collections`);
+  facts = () => this.request<Fact[]>("GET", "/v1/facts");
+  createFact = async (statement: string, kind: Fact["kind"]) => {
+    const response = await this.send("POST", "/v1/facts", { statement, kind });
+    return { fact: (await response.json()) as Fact, known: response.status === 200 };
+  };
+  correctFact = (id: string, patch: CorrectFact) => this.request<Fact>("PATCH", `/v1/facts/${encodeURIComponent(id)}`, patch);
+  confirmFact = (id: string) => this.request<Fact>("POST", `/v1/facts/${encodeURIComponent(id)}/confirm`);
+  forgetFact = (id: string) => this.request<ForgottenFacts>("DELETE", `/v1/facts/${encodeURIComponent(id)}`);
+  exportFacts = () => this.request<FactExport>("GET", "/v1/facts/export");
   indexes = (c: string) => this.request<IndexInfo[]>("GET", `/v1/collections/${c}/indexes`);
   documents = (c: string) => this.request<Document[]>("GET", `/v1/collections/${c}/documents`);
   document = (id: string, indexId?: string) =>
@@ -240,6 +292,7 @@ export class LiveBackend implements Backend {
   upload = (c: string, files: UploadFile[], pipeline?: string) =>
     this.request<Job>("POST", `/v1/collections/${c}/upload`, { files, pipeline });
   jobs = () => this.request<Job[]>("GET", "/v1/jobs");
+  job = (id: string) => this.request<Job>("GET", `/v1/jobs/${id}`);
   folders = (collection: string) => this.request<ConnectedFolder[]>("GET", `/v1/sources${qs({ collection })}`);
   estimateFolder = (collection: string, location: string) =>
     this.request<FolderEstimate>("POST", "/v1/sources/estimate", { collection, location });
@@ -311,6 +364,11 @@ export class LiveBackend implements Backend {
   claimRefs = (traceId: string) => this.request<ClaimRef[]>("GET", `/v1/traces/${traceId}/claims`);
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
+  actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  answerAction = async (id: string, answer: AnswerChoice) => {
+    await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
+  };
+  undoAction = (id: string, seen?: string) => this.request<UndoOutcome>("POST", `/v1/actions/${encodeURIComponent(id)}/undo`, { seen });
 
   async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
     const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
@@ -335,6 +393,19 @@ export class LiveBackend implements Backend {
   shareWithdraw = async (claimId: string) => {
     await this.request<undefined>("DELETE", `/v1/claims/${claimId}/consent`);
   };
+  conversations = (filter: ConversationFilter) =>
+    this.request<Conversation[]>("GET", `/v1/conversations${qs({ ...filter, limit: 200 })}`);
+  conversation = (id: string) => this.request<Conversation>("GET", `/v1/conversations/${id}`);
+  createConversation = (title: string, project_id?: string) =>
+    this.request<Conversation>("POST", "/v1/conversations", { title, project_id });
+  updateConversation = (id: string, change: UpdateConversation) =>
+    this.request<Conversation>("PATCH", `/v1/conversations/${id}`, change);
+  deleteConversation = async (id: string) => {
+    await this.request<undefined>("DELETE", `/v1/conversations/${id}`);
+  };
+  messages = (id: string) => this.request<ConversationMessage[]>("GET", `/v1/conversations/${id}/messages`);
+  createProjectCollection = (id: string, display_name: string) =>
+    this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
   prompts = () => this.request<Prompt[]>("GET", "/v1/prompts");
   pipelines = () => this.request<string[]>("GET", "/v1/pipelines");
@@ -484,6 +555,22 @@ export class ReplayBackend implements Backend {
   search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });
   projectCollections = async (): Promise<ProjectCollections> => ({ collections: [], hidden: 0 });
   projectConversations = async () => [] as Conversation[];
+  facts = async () => [] as Fact[];
+  createFact = async (): Promise<{ fact: Fact; known: boolean }> => {
+    throw new ReadOnlyError();
+  };
+  correctFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  confirmFact = async (): Promise<Fact> => {
+    throw new ReadOnlyError();
+  };
+  forgetFact = async (): Promise<ForgottenFacts> => {
+    throw new ReadOnlyError();
+  };
+  exportFacts = async (): Promise<FactExport> => {
+    throw new ReadOnlyError();
+  };
   linkCollection = async () => {
     throw new ReadOnlyError();
   };
@@ -521,6 +608,9 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   jobs = async () => [] as Job[];
+  job = async (): Promise<Job> => {
+    throw new ReadOnlyError();
+  };
   folders = async () => [] as ConnectedFolder[];
   estimateFolder = async (): Promise<FolderEstimate> => {
     throw new ReadOnlyError();
@@ -639,6 +729,13 @@ export class ReplayBackend implements Backend {
   claimRefs = async () => [] as ClaimRef[];
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
+  actions = async () => [] as ActionView[];
+  answerAction = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  undoAction = async (): Promise<UndoOutcome> => {
+    throw new ReadOnlyError();
+  };
   async *events(): AsyncGenerator<AppEvent> {}
   judgeClaim = async (): Promise<InlineJudgementResult> => {
     throw new ReadOnlyError();
@@ -668,6 +765,23 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   shareWithdraw = async () => {
+    throw new ReadOnlyError();
+  };
+  conversations = async () => [] as Conversation[];
+  conversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  createConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  updateConversation = async (): Promise<Conversation> => {
+    throw new ReadOnlyError();
+  };
+  deleteConversation = async () => {
+    throw new ReadOnlyError();
+  };
+  messages = async () => [] as ConversationMessage[];
+  createProjectCollection = async (): Promise<ProjectCollection> => {
     throw new ReadOnlyError();
   };
 }

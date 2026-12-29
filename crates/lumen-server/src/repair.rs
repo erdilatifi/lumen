@@ -10,7 +10,7 @@ use lumen_core::events::{
 use lumen_core::pack::Source;
 use lumen_core::traits::{Reranker, Verifier};
 use lumen_core::types::{Chunk, LlmPolicy, Verdict};
-use lumen_llm::{ChatRequest, LlmClient, Message};
+use lumen_llm::{ChatRequest, LlmClient, Message, Served};
 use lumen_store::{Store, new_id};
 use lumen_verify::repair::{
     Quotable, Quote, instructing, once_tagged, quote_candidates, rewrite_prompt, screen_rewrite,
@@ -107,10 +107,8 @@ impl SentenceChecker {
 }
 
 pub(crate) struct Rewriter {
-    pub provider: String,
+    pub served: Served,
     pub policy: LlmPolicy,
-    pub model: Option<String>,
-    pub label: String,
 }
 
 pub(crate) struct Repairing<'a> {
@@ -322,15 +320,15 @@ impl Repairing<'_> {
         let (system, user) = rewrite_prompt(claim, &self.checker.question, sources, &nonce);
         let request = ChatRequest {
             messages: vec![Message::system(system), Message::user(user)],
-            model: rewriter.model.clone(),
+            model: None,
             max_tokens: REWRITE_TOKENS,
             temperature: 0.0,
         };
-        record.generator = Some(rewriter.label.clone());
+        record.generator = Some(rewriter.served.label());
         record.generator_calls += 1;
         let reply = self
             .llm
-            .complete(&rewriter.provider, rewriter.policy, request)
+            .complete_again(&rewriter.served, rewriter.policy, request)
             .await
             .map_err(|e| {
                 tracing::warn!(error = %e, "repair rewrite failed");
@@ -687,10 +685,8 @@ mod tests {
         };
         let llm = LlmClient::new(vec![]).unwrap();
         let rewriter = Rewriter {
-            provider: "none".into(),
+            served: Served::default(),
             policy: LlmPolicy::LocalOnly,
-            model: None,
-            label: "none".into(),
         };
         let mut repairing = repairing(0.99, &config, &llm, dir.path(), Some(rewriter));
         let judge = Slow(Refusing(&["today"]), "briefly");
@@ -786,10 +782,8 @@ mod tests {
         };
         let llm = LlmClient::new(vec![]).unwrap();
         let rewriter = Rewriter {
-            provider: "none".into(),
+            served: Served::default(),
             policy: LlmPolicy::LocalOnly,
-            model: None,
-            label: "none".into(),
         };
         let repairing = repairing(0.0, &config, &llm, dir.path(), Some(rewriter));
         assert_eq!(

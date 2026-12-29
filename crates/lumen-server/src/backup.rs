@@ -11,7 +11,7 @@ use lumen_store::Store;
 use crate::engine::Engine;
 use crate::restore;
 
-const KEPT: usize = 7;
+pub(crate) const KEPT: usize = 7;
 const CHECK_EVERY: Duration = Duration::from_secs(600);
 const LEASE: &str = "backup";
 const LEASE_MS: i64 = 60_000;
@@ -260,6 +260,14 @@ fn lock_all(indexes: &[PathBuf]) -> Result<Option<Vec<File>>> {
         }
     }
     Ok(Some(locks))
+}
+
+pub(crate) fn still_holding(data_dir: &Path, dir: &Path) -> Result<usize> {
+    if !dir.is_dir() {
+        return Ok(0);
+    }
+    let source = data_dir.canonicalize()?.to_string_lossy().into_owned();
+    Ok(own_folders(dir, &source)?.len())
 }
 
 fn made_from(path: &Path, source: &str) -> bool {
