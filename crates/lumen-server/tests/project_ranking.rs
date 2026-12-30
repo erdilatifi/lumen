@@ -157,6 +157,7 @@ impl Desk {
                     connection_id: None,
                     model: None,
                     status: MessageStatus::Done,
+                    imported: false,
                 },
                 "erin",
             )
