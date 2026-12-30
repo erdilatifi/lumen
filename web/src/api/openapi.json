@@ -2523,7 +2523,7 @@
             }
           },
           "400": {
-            "description": "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet",
+            "description": "the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -3927,7 +3927,7 @@
             }
           },
           "403": {
-            "description": "the key is not an editor, or not an admin when it changes the LLM policy",
+            "description": "the key is not an editor, or not an admin when it changes the LLM policy, or the caller accepts imported text without showing who it is",
             "content": {
               "application/json": {
                 "schema": {
@@ -12247,11 +12247,17 @@
           "goal": {
             "type": "string"
           },
+          "goal_held": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "instructions": {
             "type": "string"
+          },
+          "instructions_held": {
+            "type": "boolean"
           },
           "llm_policy": {
             "$ref": "#/components/schemas/LlmPolicy"
@@ -16395,6 +16401,9 @@
       "UpdateProject": {
         "type": "object",
         "properties": {
+          "accept_imported": {
+            "type": "boolean"
+          },
           "default_connection_id": {
             "type": [
               "string",
