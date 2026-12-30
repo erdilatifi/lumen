@@ -76,8 +76,8 @@ def start() -> dict[str, str]:
 
 def main() -> None:
     shared = {"seed": 0, "flip": 0.0, "stop_at": time.time() + STOP_HOURS * 3600, "research_only": True}
-    jobs = [{"name": "t1-large-s0", "arm": "stage2", "size": "large", **shared, **start()},
-            {"name": "t1-base-s0", "arm": "full", "size": "base", **shared}]
+    jobs = [{"name": "btm-t1-large-s0", "arm": "stage2", "size": "large", **shared, **start()},
+            {"name": "btm-t1-base-s0", "arm": "full", "size": "base", **shared}]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "sentencepiece"], check=True)
     replay = train_b2.nli() + train_b2.vitaminc() + train_b2.openjev()
     new, own = document_pairs(), train_b2.clean_items(full=True)

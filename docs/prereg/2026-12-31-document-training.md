@@ -10,8 +10,8 @@ Written on 2026-12-31, before either model is trained and before any document it
 
 | Model | Start | Data |
 | --- | --- | --- |
-| `t1-large-s0`, DeBERTa-v3-large | `btm-b4-teacher-s0`, which has already learned the sentence data | document items 60%, sentence data 25%, B3 items 15% |
-| `t1-base-s0`, DeBERTa-v3-base | the public weights | all sentence data, all B3 items, all document items |
+| `btm-t1-large-s0`, DeBERTa-v3-large | `btm-b4-teacher-s0`, which has already learned the sentence data | document items 60%, sentence data 25%, B3 items 15% |
+| `btm-t1-base-s0`, DeBERTa-v3-base | the public weights | all sentence data, all B3 items, all document items |
 
 Cross-entropy on hard labels. No ranking loss: the evidence for it is thin, so it needs its own test. Learning rates and batch sizes are those already in `student.py`.
 
