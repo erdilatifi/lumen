@@ -28,6 +28,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
 | `learning.adapter` | `true` or `false` | `LUMEN_LEARNING_ADAPTER` |
 | `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
+| `learning.project_ranking` | `true` or `false` | `LUMEN_LEARNING_PROJECT_RANKING` |
 | `learning.display` | `true` or `false` | `LUMEN_LEARNING_DISPLAY` |
 | `learning.check_again` | `true` or `false` | `LUMEN_LEARNING_CHECK_AGAIN` |
 | `learning.retention_days` | integer 0 to 36500 | `LUMEN_LEARNING_RETENTION_DAYS` |
@@ -149,6 +150,7 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
+| `LUMEN_LEARNING_PROJECT_RANKING` | off | `1` or `true` lets each project learn its own order of search results from the answers asked in it. It changes only the order of what a search already returned. A new order is tested, then watched on live answers before it is used, and an editor of the project can undo it. |
 | `LUMEN_LEARNING_DISPLAY` | off | `1` or `true` adds the chance that a claim is supported to traces, as a whole percentage from 1 to 99, for collections with enough audit labels. It changes no verdict. |
 | `LUMEN_ORGANISE` | off | `1` or `true` turns on `GET /v1/collections/{id}/organise`: suggested topics, groups of near-copies, and sentences in related files that state different numbers or deny each other. It only suggests; no file is moved. The answer has `partial: true` when a limit was hit (20,000 chunks, 200 pairs of files, 40 chunks of a file, 20 disagreements), so an empty list then does not mean that everything was compared. Off until it beats folder names on the test folders. |
 | `LUMEN_LEARNING_CHECK_AGAIN` | off | `1` or `true` checks the sentences of old answers again in the background after a document they rest on has changed. At most 200 sentences are checked for each change, the newest answers first. |

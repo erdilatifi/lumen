@@ -486,6 +486,7 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        crate::project_ranking::drop_ranking(&tx, id)?;
         tx.execute(
             "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],

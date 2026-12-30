@@ -1,0 +1,547 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use lumen_core::{Error, Result};
+use lumen_stats::rerank::{self, Group, L2_PENALTY, MIN_PAIRS, Query, Weights, ZERO};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+
+use crate::artefacts::{StoredArtefact, point_in, scope_of};
+use crate::meta::{collect, db};
+use crate::project_learning::{NewPromotion, PromotionAction, insert_promotion};
+use crate::rerank::{
+    Clicks, DAY_MS, LabelledQuery, REPLAY_SHARE, RERANKER, RERANKER_SHADOW, RerankCandidate,
+    stage_in, weights_of,
+};
+use crate::sampling::unit;
+use crate::workspace::need_open_project;
+use crate::{LOCAL_WORKSPACE, Store, learning::hash};
+
+pub const PROJECT_SCOPE: &str = "project:";
+const BY_LEARNING: &str = "lumen";
+
+type Champions = BTreeMap<String, Option<String>>;
+
+pub fn project_scope(project: &str) -> String {
+    format!("{PROJECT_SCOPE}{project}")
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectCandidate {
+    pub project: String,
+    pub candidate: RerankCandidate,
+    pub train: Vec<Group>,
+    pub held: Vec<Group>,
+    against: Champions,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectShadow {
+    pub project: String,
+    pub artefact: StoredArtefact,
+    pub weights: Weights,
+    pub live: Vec<Group>,
+    pub answers: usize,
+    against: Champions,
+}
+
+impl ProjectShadow {
+    pub fn ready(&self, now: i64) -> bool {
+        self.answers >= crate::SHADOW_CLAIMS as usize
+            || now.saturating_sub(self.artefact.status_at) >= crate::SHADOW_DAYS * DAY_MS
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProjectVerdict {
+    pub promote: bool,
+    pub score_before: f64,
+    pub score_after: f64,
+}
+
+struct Served {
+    weights: Weights,
+    champion: Option<String>,
+    scope: String,
+}
+
+pub(crate) fn scopes_of_trace(conn: &Connection, trace_id: &str) -> Result<Vec<String>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT c.project_id FROM message_traces t
+             JOIN messages m ON m.id = t.message_id
+             JOIN conversations c ON c.id = m.conversation_id WHERE t.trace_id = ?1 AND c.workspace_id = ?2",
+        )
+        .map_err(db)?;
+    let projects: Vec<String> = collect(
+        stmt.query_map([trace_id, LOCAL_WORKSPACE], |r| r.get(0))
+            .map_err(db)?,
+    )?;
+    Ok(projects.iter().map(|p| project_scope(p)).collect())
+}
+
+pub(crate) fn drop_ranking(conn: &Connection, project: &str) -> Result<()> {
+    for statement in [
+        "DELETE FROM champions WHERE scope = ?1",
+        "DELETE FROM artefacts WHERE scope = ?1",
+    ] {
+        conn.execute(statement, [project_scope(project)])
+            .map_err(db)?;
+    }
+    Ok(())
+}
+
+fn champion_in(conn: &Connection, scope: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT artefact_id FROM champions WHERE scope = ?1 AND kind = ?2",
+        params![scope, RERANKER],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(db)
+}
+
+fn unchanged(conn: &Connection, against: &Champions) -> Result<bool> {
+    for (scope, expected) in against {
+        if &champion_in(conn, scope)? != expected {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn question_key(trace_query: &str, query: &Query, chunks: &[String]) -> String {
+    let named = |shown: &mut dyn Iterator<Item = usize>| {
+        let mut ids: Vec<&str> = shown
+            .filter_map(|i| chunks.get(i).map(String::as_str))
+            .collect();
+        ids.sort_unstable();
+        ids.join("\0")
+    };
+    let judged = named(&mut query.judged.iter().map(|j| j.candidate));
+    let clicked = named(&mut query.clicks.iter().copied());
+    let asked = trace_query
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    hash(format!("{asked}\0{judged}\0\0{clicked}").as_bytes())
+}
+
+impl Store {
+    pub fn ranked_projects(&self) -> Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id FROM projects p WHERE p.workspace_id = ?1 AND p.deleted_at IS NULL
+                 AND p.status <> 'archived' AND EXISTS (SELECT 1 FROM conversations c
+                     JOIN messages m ON m.conversation_id = c.id
+                     JOIN message_traces t ON t.message_id = m.id
+                     WHERE c.workspace_id = ?1 AND c.project_id = p.id) ORDER BY p.id",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map([LOCAL_WORKSPACE], |r| r.get(0))
+                .map_err(db)?,
+        )
+    }
+
+    fn project_queries(&self, project: &str) -> Result<Vec<(String, LabelledQuery)>> {
+        let traces: Vec<(String, Option<String>, i64, String)> = {
+            let conn = self.read();
+            let mut stmt = conn
+                .prepare(
+                    "SELECT r.id, r.collection_id, r.created_at, r.query FROM traces r
+                     WHERE r.id IN (SELECT trace_id FROM retrieval_exposures)
+                     AND r.id IN (SELECT t.trace_id FROM conversations c
+                         JOIN messages m ON m.conversation_id = c.id
+                         JOIN message_traces t ON t.message_id = m.id
+                         WHERE c.workspace_id = ?1 AND c.project_id = ?2 AND c.deleted_at IS NULL)
+                     ORDER BY r.created_at, r.id",
+                )
+                .map_err(db)?;
+            collect(
+                stmt.query_map([LOCAL_WORKSPACE, project], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })
+                .map_err(db)?,
+            )?
+        };
+        let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for (trace_id, collection, created_at, asked) in traces {
+            let Some(query) = self.labelled_query(&trace_id, &trusted, Clicks::Editors)? else {
+                continue;
+            };
+            if query.judged.is_empty() && query.clicks.is_empty() {
+                continue;
+            }
+            let chunks: Vec<String> = self
+                .exposures(&trace_id)?
+                .into_iter()
+                .map(|e| e.chunk_id)
+                .collect();
+            let key = question_key(&asked, &query, &chunks);
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let claims = self
+                .claims_for_trace(&trace_id)?
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            out.push((
+                key,
+                LabelledQuery {
+                    scope: scope_of(collection.as_deref()),
+                    created_at,
+                    claims,
+                    trace_id,
+                    query,
+                },
+            ));
+        }
+        Ok(out)
+    }
+
+    fn served(&self, project: &str, collection_scope: &str) -> Result<Served> {
+        let own = project_scope(project);
+        let (scope, artefact) = match self.champion_artefact(&own, RERANKER)? {
+            Some(a) => (own, Some(a)),
+            None => (
+                collection_scope.to_string(),
+                self.champion_artefact(collection_scope, RERANKER)?,
+            ),
+        };
+        Ok(Served {
+            weights: artefact
+                .as_ref()
+                .and_then(|a| weights_of(&a.payload))
+                .unwrap_or(ZERO),
+            champion: artefact.map(|a| a.id),
+            scope,
+        })
+    }
+
+    fn grouped(
+        &self,
+        project: &str,
+        queries: Vec<LabelledQuery>,
+    ) -> Result<(Vec<Group>, Champions)> {
+        let mut by_scope: BTreeMap<String, Vec<Query>> = BTreeMap::new();
+        for q in queries {
+            by_scope.entry(q.scope).or_default().push(q.query);
+        }
+        let mut groups = Vec::new();
+        let mut against = Champions::new();
+        against.insert(project_scope(project), None);
+        for (collection_scope, queries) in by_scope {
+            let served = self.served(project, &collection_scope)?;
+            against.insert(served.scope, served.champion);
+            groups.push(Group {
+                champion: served.weights,
+                queries,
+            });
+        }
+        if let Some(own) = self.champion_artefact(&project_scope(project), RERANKER)? {
+            against.insert(project_scope(project), Some(own.id));
+        }
+        Ok((groups, against))
+    }
+
+    fn undone_at(&self, project: &str) -> Result<Option<i64>> {
+        self.read()
+            .query_row(
+                "SELECT max(created_at) FROM learning_promotions
+                 WHERE workspace_id = ?1 AND project_id = ?2 AND action = 'undone'",
+                [LOCAL_WORKSPACE, project],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
+    fn enough_since_undo(
+        &self,
+        project: &str,
+        queries: &[(String, LabelledQuery)],
+    ) -> Result<bool> {
+        let Some(undone) = self.undone_at(project)? else {
+            return Ok(true);
+        };
+        let late = self.first_used_after(undone)?;
+        let fresh: Vec<Query> = queries
+            .iter()
+            .filter(|(_, q)| late.contains(&q.trace_id))
+            .map(|(_, q)| q.query.clone())
+            .collect();
+        let propensity = rerank::propensities(&fresh);
+        let pairs: usize = fresh
+            .iter()
+            .map(|q| rerank::pairs(q, &propensity).len())
+            .sum();
+        Ok(pairs >= MIN_PAIRS)
+    }
+
+    pub fn project_candidate(&self, project: &str, now: i64) -> Result<Option<ProjectCandidate>> {
+        let scope = project_scope(project);
+        let late = self.first_used_after(now)?;
+        let mut queries = self.project_queries(project)?;
+        queries.retain(|(_, q)| !late.contains(&q.trace_id));
+        if !self.enough_since_undo(project, &queries)? {
+            return Ok(None);
+        }
+        let claims: HashSet<String> = queries
+            .iter()
+            .flat_map(|(_, q)| q.claims.iter().cloned())
+            .collect();
+        if !self.holdout_among(&scope, &claims, now)? {
+            return Ok(None);
+        }
+        let held = self.held_claims()?;
+        let (test, train): (Vec<_>, Vec<_>) = queries.into_iter().partition(|(key, q)| {
+            q.claims.iter().any(|c| held.contains(c))
+                || unit("rerank_replay", &[key]) < REPLAY_SHARE
+        });
+        let strip = |rows: Vec<(String, LabelledQuery)>| rows.into_iter().map(|(_, q)| q).collect();
+        let (train, train_cap) = self.capped_queries(strip(train))?;
+        let (test, held_cap) = self.capped_queries(strip(test))?;
+        let train_queries: Vec<Query> = train.iter().map(|q| q.query.clone()).collect();
+        let propensity = rerank::propensities(&train_queries);
+        let pairs: Vec<_> = train_queries
+            .iter()
+            .flat_map(|q| rerank::pairs(q, &propensity))
+            .collect();
+        let weights = rerank::train(&pairs, L2_PENALTY);
+        if rerank::is_zero(&weights) {
+            return Ok(None);
+        }
+        let champion = self
+            .champion_artefact(&scope, RERANKER)?
+            .and_then(|a| weights_of(&a.payload))
+            .unwrap_or(ZERO);
+        let traces: Vec<String> = train
+            .iter()
+            .chain(&test)
+            .map(|q| q.trace_id.clone())
+            .collect();
+        let mut ids: Vec<&str> = train.iter().map(|q| q.trace_id.as_str()).collect();
+        ids.sort_unstable();
+        let train_labels_hash = hash(ids.join("\0").as_bytes());
+        let held_queries = test.iter().map(|q| q.query.clone()).collect();
+        let mut everything = train.clone();
+        everything.extend(test.iter().cloned());
+        let (_, against) = self.grouped(project, everything)?;
+        let (train_groups, _) = self.grouped(project, train)?;
+        let (held_groups, _) = self.grouped(project, test)?;
+        Ok(Some(ProjectCandidate {
+            project: project.into(),
+            candidate: RerankCandidate {
+                scope,
+                champion,
+                weights,
+                train: train_queries,
+                held: held_queries,
+                train_pairs: pairs.len(),
+                train_labels_hash,
+                traces,
+                train_cap,
+                held_cap,
+            },
+            train: train_groups,
+            held: held_groups,
+            against,
+        }))
+    }
+
+    pub fn stage_project_ranking(
+        &self,
+        project: &ProjectCandidate,
+        report: Value,
+        now: i64,
+    ) -> Result<bool> {
+        let new = project
+            .candidate
+            .artefact(json!({ "gates": report, "against": project.against }));
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        if need_open_project(&tx, LOCAL_WORKSPACE, &project.project).is_err()
+            || !unchanged(&tx, &project.against)?
+        {
+            return Ok(false);
+        }
+        let parent = champion_in(&tx, new.scope)?;
+        if !stage_in(&tx, &new, parent.as_deref(), &project.candidate.traces, now)? {
+            return Ok(false);
+        }
+        tx.commit().map_err(db)?;
+        Ok(true)
+    }
+
+    pub fn project_shadow(&self, project: &str) -> Result<Option<ProjectShadow>> {
+        let scope = project_scope(project);
+        let Some(artefact) = self.champion_artefact(&scope, RERANKER_SHADOW)? else {
+            return Ok(None);
+        };
+        let Some(weights) = weights_of(&artefact.payload) else {
+            return Ok(None);
+        };
+        let against: Champions = artefact
+            .gate_report
+            .as_ref()
+            .and_then(|r| serde_json::from_value(r["against"].clone()).ok())
+            .ok_or_else(|| Error::Storage(format!("shadow {} names no champion", artefact.id)))?;
+        let since = artefact.status_at;
+        let answers: i64 = self
+            .read()
+            .query_row(
+                "SELECT count(DISTINCT e.trace_id) FROM retrieval_exposures e
+                 JOIN traces r ON r.id = e.trace_id
+                 JOIN message_traces t ON t.trace_id = r.id
+                 JOIN messages m ON m.id = t.message_id
+                 JOIN conversations c ON c.id = m.conversation_id
+                 WHERE r.created_at >= ?1 AND c.workspace_id = ?2 AND c.project_id = ?3",
+                params![since, LOCAL_WORKSPACE, project],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        let live = self
+            .project_queries(project)?
+            .into_iter()
+            .map(|(_, q)| q)
+            .filter(|q| q.created_at >= since)
+            .collect();
+        let (live, _) = self.grouped(project, live)?;
+        Ok(Some(ProjectShadow {
+            project: project.into(),
+            artefact,
+            weights,
+            live,
+            answers: answers.max(0) as usize,
+            against,
+        }))
+    }
+
+    pub fn finish_project_shadow(
+        &self,
+        shadow: &ProjectShadow,
+        verdict: ProjectVerdict,
+        now: i64,
+    ) -> Result<bool> {
+        let artefact = &shadow.artefact;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let waiting: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM artefacts WHERE id = ?1 AND status = 'shadow')",
+                [&artefact.id],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        if !waiting || need_open_project(&tx, LOCAL_WORKSPACE, &shadow.project).is_err() {
+            return Ok(false);
+        }
+        let promoted = verdict.promote && unchanged(&tx, &shadow.against)?;
+        if promoted {
+            point_in(&tx, &artefact.scope, RERANKER, &artefact.id, "retired", now)?;
+            let row = NewPromotion {
+                artefact_id: artefact.id.clone(),
+                action: PromotionAction::Promoted,
+                score_before: verdict.score_before,
+                score_after: verdict.score_after,
+            };
+            insert_promotion(&tx, LOCAL_WORKSPACE, &shadow.project, &row, BY_LEARNING)?;
+        } else {
+            tx.execute(
+                "UPDATE artefacts SET status = 'rejected', status_at = ?2 WHERE id = ?1",
+                params![artefact.id, now],
+            )
+            .map_err(db)?;
+        }
+        tx.execute(
+            "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+            params![artefact.scope, RERANKER_SHADOW],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(promoted)
+    }
+
+    pub fn undo_project_ranking(
+        &self,
+        workspace: &str,
+        project: &str,
+        champion: &str,
+        created_by: &str,
+        now: i64,
+    ) -> Result<String> {
+        let scope = project_scope(project);
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_open_project(&tx, workspace, project)?;
+        if champion_in(&tx, &scope)?.as_deref() != Some(champion) {
+            return Err(Error::Conflict(format!(
+                "'{champion}' is not what this project's search order uses now"
+            )));
+        }
+        let parent: Option<String> = tx
+            .query_row(
+                "SELECT p.id FROM artefacts a JOIN artefacts p ON p.id = a.parent_id
+                 WHERE a.id = ?1 AND p.status = 'retired'",
+                [champion],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?;
+        match &parent {
+            Some(parent) => point_in(&tx, &scope, RERANKER, parent, "rolled_back", now)?,
+            None => {
+                tx.execute(
+                    "UPDATE artefacts SET status = 'rolled_back', status_at = ?2 WHERE id = ?1",
+                    params![champion, now],
+                )
+                .map_err(db)?;
+                tx.execute(
+                    "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+                    params![scope, RERANKER],
+                )
+                .map_err(db)?;
+            }
+        }
+        tx.execute(
+            "UPDATE artefacts SET status = 'retired', status_at = ?2
+             WHERE scope = ?1 AND status = 'shadow'",
+            params![scope, now],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+            params![scope, RERANKER_SHADOW],
+        )
+        .map_err(db)?;
+        let (before, after): (f64, f64) = tx
+            .query_row(
+                "SELECT score_before, score_after FROM learning_promotions
+                 WHERE workspace_id = ?1 AND project_id = ?2 AND artefact_id = ?3
+                 AND action = 'promoted' ORDER BY created_at DESC LIMIT 1",
+                [workspace, project, champion],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(db)?;
+        let row = NewPromotion {
+            artefact_id: champion.into(),
+            action: PromotionAction::Undone,
+            score_before: after,
+            score_after: before,
+        };
+        let id = insert_promotion(&tx, workspace, project, &row, created_by)?;
+        tx.commit().map_err(db)?;
+        Ok(id)
+    }
+
+    pub fn project_weights(&self, project: &str) -> Result<Option<Weights>> {
+        Ok(self
+            .champion_artefact(&project_scope(project), RERANKER)?
+            .and_then(|a| weights_of(&a.payload))
+            .filter(|w| !rerank::is_zero(w)))
+    }
+}

@@ -20,6 +20,7 @@ mod meta;
 mod output;
 mod project_file;
 mod project_learning;
+mod project_ranking;
 mod qdrant;
 mod records;
 mod repository;
@@ -92,6 +93,9 @@ pub use project_file::{
     ProjectFile,
 };
 pub use project_learning::{LearningSignal, NewPromotion, Promotion, PromotionAction, Strength};
+pub use project_ranking::{
+    PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict, project_scope,
+};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use repository::{ConfirmedCommand, NewRepository, Repository};
