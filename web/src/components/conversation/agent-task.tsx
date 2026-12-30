@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Bot, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useAgentOffer, useRepositories, useStartAgentTask, useStopAgentTask } from "@/api/agent";
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
+import { REVIEW } from "@/text/repository";
 
 const LIMITS: { key: keyof AgentLimits; label: string }[] = [
   { key: "steps", label: "Steps" },
@@ -163,6 +165,11 @@ export function AgentTaskCard({ task }: { task: AgentTaskView }) {
       {!running && ending && <p className="text-sm">{ending}</p>}
       {task.note && <p className="whitespace-pre-wrap break-words text-xs text-muted">{task.note}</p>}
       {!running && <p className="text-xs text-muted">{task.checked ? "Parts of the answer were checked against what the task read." : "The answer was not checked against what the task read."}</p>}
+      {task.repository_id && !running && (
+        <Button asChild size="sm" variant="outline">
+          <Link to="/tasks/$id/changes" params={{ id: task.id }}>{REVIEW.open}</Link>
+        </Button>
+      )}
       <ErrorNote error={stop.error} />
       {task.waiting.map((waiting) => (
         <div key={waiting.action_id} className="space-y-2 border border-line-strong bg-bg p-3">

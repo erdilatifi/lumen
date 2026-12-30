@@ -35,6 +35,7 @@ const MOST_MESSAGE_CHARS: usize = 10_000;
 #[derive(Serialize, ToSchema)]
 pub struct TaskChanges {
     pub task_id: String,
+    pub project_id: String,
     pub branch: String,
     pub base_commit: String,
     pub main_branch: String,
@@ -114,6 +115,7 @@ pub enum LineSide {
 pub struct TaskFileLine {
     pub side: LineSide,
     pub text: String,
+    pub ends_with_newline: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -287,6 +289,7 @@ impl Review {
             files: files.into_iter().map(TaskFile::from).collect(),
             folder: self.dir().display().to_string(),
             task_id: self.task.id().to_owned(),
+            project_id: self.repository.project_id.clone(),
             running: self.running,
             branch: self.branch,
             base_commit: self.base,
@@ -324,6 +327,7 @@ impl Review {
                                 Side::New => LineSide::New,
                             },
                             text: line.text,
+                            ends_with_newline: line.ends,
                         })
                         .collect(),
                 }

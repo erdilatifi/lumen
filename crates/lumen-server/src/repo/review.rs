@@ -43,6 +43,7 @@ pub enum Side {
 pub struct Line {
     pub side: Side,
     pub text: String,
+    pub ends: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,13 +188,17 @@ pub fn parts(dir: &Path, base: &str, file: &ChangedFile, now: &[u8]) -> Result<V
 }
 
 fn whole(text: &str, side: Side) -> Part {
-    let lines: Vec<Line> = text
+    let mut lines: Vec<Line> = text
         .lines()
         .map(|text| Line {
             side,
             text: text.to_owned(),
+            ends: true,
         })
         .collect();
+    if let Some(last) = lines.last_mut() {
+        last.ends = text.ends_with('\n');
+    }
     let (old, new) = match side {
         Side::Old => (0..lines.len(), 0..0),
         _ => (0..0, 0..lines.len()),
@@ -219,11 +224,18 @@ fn hunks(said: &str) -> Vec<Part> {
             Some(b' ') => Side::Both,
             Some(b'-') => Side::Old,
             Some(b'+') => Side::New,
+            Some(b'\\') => {
+                if let Some(last) = part.lines.last_mut() {
+                    last.ends = false;
+                }
+                continue;
+            }
             _ => continue,
         };
         part.lines.push(Line {
             side,
             text: line[1..].to_owned(),
+            ends: true,
         });
     }
     parts

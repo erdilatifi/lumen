@@ -87,10 +87,15 @@ import type {
   AgentSettings,
   AgentTaskView,
   ProjectFolderView,
+  PushedChanges,
+  RefuseChange,
   Repository,
+  RepositoryDetail,
   StartAgentTask,
   TaskCopies,
+  TaskChanges,
   TaskCopyRemoval,
+  TaskFileParts,
   SkillFile,
   SkillsView,
   AnswerChanges,
@@ -219,6 +224,16 @@ export interface Backend {
   setAgentSettings(enabled: boolean): Promise<AgentSettings>;
   agentOffer(conversation: string, repository?: string): Promise<AgentOffer>;
   repositories(project: string): Promise<Repository[]>;
+  addRepository(project: string, path: string): Promise<Repository>;
+  repository(id: string): Promise<RepositoryDetail>;
+  removeRepository(id: string): Promise<void>;
+  confirmCommand(repository: string, argv: string[]): Promise<void>;
+  withdrawCommand(repository: string, command: string): Promise<void>;
+  taskChanges(task: string): Promise<TaskChanges>;
+  taskFile(task: string, path: string): Promise<TaskFileParts>;
+  refuseChange(task: string, change: RefuseChange): Promise<{ action_id: string }>;
+  commitTask(task: string, content: string, message: string): Promise<{ commit: string }>;
+  pushTask(task: string, commit: string, address: string): Promise<PushedChanges>;
   taskCopies(project: string): Promise<TaskCopies>;
   removeTaskCopy(project: string, task: string, withWork: boolean): Promise<TaskCopyRemoval>;
   startAgentTask(conversation: string, body: StartAgentTask): Promise<AgentTaskView>;
@@ -466,6 +481,20 @@ export class LiveBackend implements Backend {
   agentOffer = (conversation: string, repository?: string) =>
     this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer${qs({ repository_id: repository })}`);
   repositories = (project: string) => this.request<Repository[]>("GET", `/v1/projects/${encodeURIComponent(project)}/repositories`);
+  addRepository = (project: string, path: string) => this.request<Repository>("POST", `/v1/projects/${encodeURIComponent(project)}/repositories`, { path });
+  repository = (id: string) => this.request<RepositoryDetail>("GET", `/v1/repositories/${encodeURIComponent(id)}`);
+  removeRepository = (id: string) => this.request<void>("DELETE", `/v1/repositories/${encodeURIComponent(id)}`);
+  confirmCommand = (repository: string, argv: string[]) => this.request<void>("POST", `/v1/repositories/${encodeURIComponent(repository)}/commands`, { argv });
+  withdrawCommand = (repository: string, command: string) =>
+    this.request<void>("DELETE", `/v1/repositories/${encodeURIComponent(repository)}/commands/${encodeURIComponent(command)}`);
+  taskChanges = (task: string) => this.request<TaskChanges>("GET", `/v1/agent-tasks/${encodeURIComponent(task)}/changes`);
+  taskFile = (task: string, path: string) => this.request<TaskFileParts>("GET", `/v1/agent-tasks/${encodeURIComponent(task)}/changes/file${qs({ path })}`);
+  refuseChange = (task: string, change: RefuseChange) =>
+    this.request<{ action_id: string }>("POST", `/v1/agent-tasks/${encodeURIComponent(task)}/changes/refuse`, change);
+  commitTask = (task: string, content: string, message: string) =>
+    this.request<{ commit: string }>("POST", `/v1/agent-tasks/${encodeURIComponent(task)}/commit`, { content, message });
+  pushTask = (task: string, commit: string, address: string) =>
+    this.request<PushedChanges>("POST", `/v1/agent-tasks/${encodeURIComponent(task)}/push`, { commit, address });
   taskCopies = (project: string) => this.request<TaskCopies>("GET", `/v1/projects/${encodeURIComponent(project)}/task-copies`);
   removeTaskCopy = (project: string, task: string, withWork: boolean) =>
     this.request<TaskCopyRemoval>("DELETE", `/v1/projects/${encodeURIComponent(project)}/task-copies/${encodeURIComponent(task)}?with_work=${withWork}`);
@@ -916,6 +945,36 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   repositories = async () => [] as Repository[];
+  addRepository = async (): Promise<Repository> => {
+    throw new ReadOnlyError();
+  };
+  repository = async (): Promise<RepositoryDetail> => {
+    throw new ReadOnlyError();
+  };
+  removeRepository = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  confirmCommand = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  withdrawCommand = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  taskChanges = async (): Promise<TaskChanges> => {
+    throw new ReadOnlyError();
+  };
+  taskFile = async (): Promise<TaskFileParts> => {
+    throw new ReadOnlyError();
+  };
+  refuseChange = async (): Promise<{ action_id: string }> => {
+    throw new ReadOnlyError();
+  };
+  commitTask = async (): Promise<{ commit: string }> => {
+    throw new ReadOnlyError();
+  };
+  pushTask = async (): Promise<PushedChanges> => {
+    throw new ReadOnlyError();
+  };
   taskCopies = async (): Promise<TaskCopies> => ({ copies: [], bytes: 0 });
   removeTaskCopy = async (): Promise<TaskCopyRemoval> => {
     throw new ReadOnlyError();

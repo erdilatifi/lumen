@@ -1,8 +1,10 @@
+import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useAgentSettings, useProjectFolder, useSetProjectFolder } from "@/api/agent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
+import { REPOSITORIES } from "@/text/repository";
 
 function Folder({ project }: { project: string }) {
   const folder = useProjectFolder(project);
@@ -35,7 +37,27 @@ function Folder({ project }: { project: string }) {
   );
 }
 
+function Code({ project }: { project: string }) {
+  return (
+    <section aria-labelledby="project-code" className="space-y-3">
+      <SectionTitle>
+        <span id="project-code">{REPOSITORIES.title}</span>
+      </SectionTitle>
+      <p className="text-xs text-muted">{REPOSITORIES.about}</p>
+      <Button asChild variant="outline" size="sm">
+        <Link to="/projects/$id/code" params={{ id: project }}>{REPOSITORIES.open}</Link>
+      </Button>
+    </section>
+  );
+}
+
 export function AgentFolder({ project }: { project: string }) {
   const settings = useAgentSettings();
-  return settings.data?.enabled ? <Folder project={project} /> : null;
+  if (!settings.data?.enabled) return null;
+  return (
+    <>
+      <Folder project={project} />
+      <Code project={project} />
+    </>
+  );
 }

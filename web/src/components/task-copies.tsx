@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState } from "react";
@@ -8,6 +9,7 @@ import { KeyForm } from "@/components/key-prompt";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { fileSize, timeAgo } from "@/lib/utils";
+import { REVIEW } from "@/text/repository";
 
 const LOST: { key: "changed" | "ignored" | "hidden" | "commits"; label: string }[] = [
   { key: "changed", label: "Changed files" },
@@ -47,6 +49,9 @@ function Copy({ project, copy }: { project: string; copy: TaskCopy }) {
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
       <span className="min-w-0 flex-1 break-all text-sm">Task from {started}</span>
       <span className="tabular text-xs text-muted">{fileSize(copy.bytes)}</span>
+      <Button asChild size="sm" variant="ghost">
+        <Link to="/tasks/$id/changes" params={{ id: copy.task_id }}>{REVIEW.open}</Link>
+      </Button>
       {copy.running ? (
         <span className="text-xs text-muted">running</span>
       ) : (
