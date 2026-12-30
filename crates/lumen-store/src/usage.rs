@@ -220,11 +220,12 @@ impl Store {
         Ok(Started::Row(row))
     }
 
-    pub fn settle_usage(&self, row: i64, usage: &NewUsage) -> Result<()> {
+    pub fn settle_usage(&self, workspace: &str, row: i64, usage: &NewUsage) -> Result<()> {
         self.write()
             .execute(
                 "UPDATE model_usage SET input_tokens = ?2, output_tokens = ?3, price_input = ?4,
-                 price_output = ?5, cost_usd = ?6, counted = ?7, estimated = ?8 WHERE id = ?1",
+                 price_output = ?5, cost_usd = ?6, counted = ?7, estimated = ?8
+                 WHERE id = ?1 AND workspace_id = ?9",
                 params![
                     row,
                     usage.input_tokens,
@@ -233,7 +234,8 @@ impl Store {
                     usage.price_output,
                     usage.cost_usd,
                     usage.counted,
-                    usage.estimated
+                    usage.estimated,
+                    workspace
                 ],
             )
             .map_err(db)?;

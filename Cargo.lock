@@ -2216,6 +2216,7 @@ dependencies = [
  "lumen-core",
  "lumen-ingest",
  "lumen-llm",
+ "lumen-mcp-client",
  "lumen-models",
  "lumen-process",
  "lumen-skills",
