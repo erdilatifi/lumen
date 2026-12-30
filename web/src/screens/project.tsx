@@ -132,6 +132,47 @@ function Details({ project }: { project: Project }) {
   );
 }
 
+function HeldImport({ project }: { project: Project }) {
+  const keep = useKeepProject();
+  const [off, setOff] = useState(false);
+  const accept = useMutation({ mutationFn: () => backend().updateProject(project.id, { accept_imported: true }), onSuccess: keep });
+  const held = [
+    { label: "Imported goal", text: project.goal, held: project.goal_held },
+    { label: "Imported instructions", text: project.instructions, held: project.instructions_held },
+  ].filter((part) => part.held);
+  if (held.length === 0) return null;
+  return (
+    <section aria-labelledby="held-import" className="space-y-3 border border-line-strong p-4">
+      <SectionTitle><span id="held-import">Imported text, not in use</span></SectionTitle>
+      <p className="text-sm text-muted">
+        This text came in a project file that {project.created_by} imported {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
+      </p>
+      {off ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm">It stays off.</p>
+          <Button size="sm" variant="ghost" onClick={() => setOff(false)}>Read it again</Button>
+        </div>
+      ) : (
+        <>
+          {held.map(({ label, text }) => (
+            <div key={label}>
+              <h3 className="text-xs text-muted">{label}</h3>
+              <p className="mt-1 whitespace-pre-wrap border-l border-line-strong pl-3 text-sm wrap-anywhere">{text}</p>
+            </div>
+          ))}
+          {project.status !== "archived" && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={accept.isPending} onClick={() => accept.mutate()}>Accept</Button>
+              <Button size="sm" variant="outline" disabled={accept.isPending} onClick={() => setOff(true)}>Keep them off</Button>
+            </div>
+          )}
+          <ErrorNote error={accept.error} />
+        </>
+      )}
+    </section>
+  );
+}
+
 function ProjectFiles({ project }: { project: Project }) {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -292,6 +333,7 @@ function ProjectPage({ id }: { id: string }) {
             <h1 className="min-w-0 text-2xl font-light tracking-tight wrap-anywhere">{project.name}</h1>
             {project.status === "archived" && <span className="border border-line-strong px-1.5 py-0.5 text-xs text-muted">Archived</span>}
           </header>
+          <HeldImport project={project} />
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Details project={project} />
             <div className="min-w-0 space-y-10">
