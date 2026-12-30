@@ -11,6 +11,7 @@ import { ErrorNote } from "@/components/ui/misc";
 import { buttonId, factProblem, KINDS, label, LEVELS, ORIGINS, shortName, STATEMENT_LIMIT, STATUSES } from "@/lib/facts";
 import { timeAgo } from "@/lib/utils";
 import { FACT_ROW_TEXT } from "@/text/fact-row";
+import { FACT_ROW_WORDS } from "@/text/fact-row";
 
 export function KindOptions() {
   return Object.entries(KINDS).map(([value, name]) => <option key={value} value={value}>{name}</option>);
@@ -91,7 +92,7 @@ export function FactRow({ fact, projects, onForget, onDone }: { fact: Fact; proj
         <div className="min-w-0 flex-1 basis-64">
           <p className="text-[0.9375rem] whitespace-pre-wrap wrap-anywhere">{fact.statement}</p>
           <p className="mt-1 text-xs text-muted">
-            {[...(fact.status === "active" ? [] : [STATUSES[fact.status]]), LEVELS[fact.level], KINDS[fact.kind], place, `From: ${ORIGINS[fact.origin].toLowerCase()}`, ...(fact.local_only ? ["Stays on this computer"] : []), timeAgo(fact.updated_at)].join(" · ")}
+            {[...(fact.status === "active" ? [] : [STATUSES[fact.status]]), LEVELS[fact.level], KINDS[fact.kind], place, `From: ${ORIGINS[fact.origin].toLowerCase()}`, ...(fact.local_only ? [FACT_ROW_WORDS.staysOnThisComputer] : []), timeAgo(fact.updated_at)].join(" · ")}
           </p>
         </div>
         <div className="flex">

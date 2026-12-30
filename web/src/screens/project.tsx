@@ -17,6 +17,7 @@ import { allowsMore, changedFields, DEFAULT_PROJECT, GOAL_LIMIT, INSTRUCTIONS_LI
 import { cn, docsLabel, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { PROJECT_TEXT } from "@/text/project";
+import { PROJECT_SCREEN_WORDS } from "@/text/project";
 
 function useKeepProject() {
   const client = useQueryClient();
@@ -151,8 +152,8 @@ function HeldImport({ project }: { project: Project }) {
   const keep = useKeepProject();
   const [read, setRead] = useState(false);
   const held = [
-    { field: "goal" as const, label: "Imported goal", text: project.goal, held: project.goal_held },
-    { field: "instructions" as const, label: "Imported instructions", text: project.instructions, held: project.instructions_held },
+    { field: "goal" as const, label: PROJECT_SCREEN_WORDS.importedGoal, text: project.goal, held: project.goal_held },
+    { field: "instructions" as const, label: PROJECT_SCREEN_WORDS.importedInstructions, text: project.instructions, held: project.instructions_held },
   ].filter((part) => part.held);
   const decide = useMutation({
     mutationFn: (accepted: boolean) =>
@@ -243,7 +244,7 @@ function ProjectFiles({ project }: { project: Project }) {
       )}
       {hidden > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted">{hidden === 1 ? PROJECT_TEXT.n1MoreCollectionIs : `${hidden} more collections are here that you may not read.`}</p>
+          <p className="text-sm text-muted">{hidden === 1 ? PROJECT_TEXT.n1MoreCollectionIs : PROJECT_SCREEN_WORDS.moreCollectionsAreHere(hidden)}</p>
           <Button size="sm" variant="ghost" aria-label={PROJECT_TEXT.removeWhatIMay} disabled={removeHidden.isPending} onClick={() => removeHidden.mutate()}>{PROJECT_TEXT.remove}</Button>
         </div>
       )}

@@ -117,3 +117,17 @@ export const OBSERVATORY_TEXT = {
   confidence: (score: string) => `confidence ${score}`,
   goldTouches: (cases: number, chunks: string) => `${cases} questions; gold evidence touches ${chunks} chunks.`,
 };
+
+export const OBSERVATORY_WORDS = {
+  backTo: "back to",
+  morphTo: "morph to",
+  explore: "Explore",
+  everyChunkPlacedBy: "Every chunk placed by its embedding, coloured by topic cluster.",
+  queryReplay: "Query replay",
+  watchOneRecordedQuestion: "Watch one recorded question move through dense, keyword, fusion and packing.",
+  evalOverlay: "Eval overlay",
+  goldEvidenceOfAn: "Gold evidence of an eval run, coloured by whether retrieval found it.",
+  morph: "Morph",
+  interpolateBetweenTwoLayouts: "Interpolate between two layouts of the same chunks.",
+  pinnedChunk: (v1: string | number) => `pinned chunk · #${v1}`,
+};

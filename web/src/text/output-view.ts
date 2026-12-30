@@ -35,3 +35,7 @@ export const OUTPUT_VIEW_TEXT = {
   goBack: (version: number) => `Go back to version ${version}`,
   keepVersion: (version: number) => `Keep version ${version}`,
 };
+
+export const OUTPUT_VIEW_WORDS = {
+  thisSourceIsNo: "this source is no longer known",
+};

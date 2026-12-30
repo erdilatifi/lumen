@@ -15,12 +15,13 @@ import { Empty, ErrorNote, Figure, ScreenHeader, SectionTitle, Skeleton, Stat } 
 import { UploadDrop } from "@/components/upload-drop";
 import { cn, filesLabel, fileSize, roughTime, timeAgo } from "@/lib/utils";
 import { KNOWLEDGE_TEXT } from "@/text/knowledge";
+import { KNOWLEDGE_WORDS } from "@/text/knowledge";
 
 const STATES: Record<ConnectedFolder["state"], { label: string; tone: Tone; again: string }> = {
-  reading: { label: "reading", tone: "dense", again: "Check again" },
-  ready: { label: "up to date", tone: "neutral", again: "Check again" },
-  stopped: { label: "stopped", tone: "partial", again: "Continue" },
-  not_reachable: { label: "not reachable", tone: "partial", again: "Try again" },
+  reading: { label: KNOWLEDGE_WORDS.reading, tone: "dense", again: KNOWLEDGE_WORDS.checkAgain },
+  ready: { label: KNOWLEDGE_WORDS.upToDate, tone: "neutral", again: KNOWLEDGE_WORDS.checkAgain },
+  stopped: { label: KNOWLEDGE_WORDS.stopped, tone: "partial", again: "Continue" },
+  not_reachable: { label: KNOWLEDGE_WORDS.notReachable, tone: "partial", again: KNOWLEDGE_WORDS.tryAgain },
 };
 
 const UNREAD: Record<FileState, string> = { partial: "partly read", skipped: "skipped", failed: "failed" };
@@ -170,7 +171,7 @@ function Progress({ folder }: { folder: ConnectedFolder }) {
       </div>
       <p className="text-muted">
         {total ? `${done.toLocaleString()} of ${filesLabel(total)} checked.` : KNOWLEDGE_TEXT.lookingForNewAnd}
-        {usable > 0 && ` You can already ask about ${filesLabel(usable)}.`}
+        {usable > 0 && KNOWLEDGE_WORDS.youCanAlreadyAsk(filesLabel(usable))}
       </p>
     </div>
   );
@@ -241,7 +242,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
               {folder.counts[state].toLocaleString()} {UNREAD[state]}
             </button>
           ))}
-          <span className="ml-auto">{folder.last_sync_at ? `Last update ${timeAgo(folder.last_sync_at)}` : KNOWLEDGE_TEXT.notFinishedYet}</span>
+          <span className="ml-auto">{folder.last_sync_at ? KNOWLEDGE_WORDS.lastUpdate(timeAgo(folder.last_sync_at)) : KNOWLEDGE_TEXT.notFinishedYet}</span>
         </div>
         {shown && <UnreadFiles key={shown} folder={folder} state={shown} again={manages && !busy ? sync.mutate : undefined} />}
         {removing && (
@@ -331,7 +332,7 @@ export default function KnowledgeScreen() {
                 <SectionTitle>{KNOWLEDGE_TEXT.addSingleFiles}</SectionTitle>
                 <div className="grid gap-6 md:grid-cols-2">
                   <UploadDrop collection={collection.id} />
-                  <IngestProgress empty="No files added this way yet. Files added here are copied once and not updated later." />
+                  <IngestProgress empty={KNOWLEDGE_WORDS.noFilesAddedThis} />
                 </div>
               </section>
             </div>

@@ -11,6 +11,7 @@ import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
 import { UsedMemories } from "./used-memories";
 import { MESSAGE_TEXT } from "@/text/message";
+import { MESSAGE_WORDS } from "@/text/message";
 
 function Versions({ step, onChoose }: { step: Step; onChoose: (id: string) => void }) {
   const { versions, message } = step;
@@ -106,8 +107,8 @@ function Written({ text, streaming, active, onCite }: { text: string; streaming:
 const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted">{children}</p>;
 
 function progress(message: ChatMessage, here: boolean) {
-  if (!here) return "This answer is being written in another window and is not checked yet.";
-  return blocks(message).length ? "Writing, not checked yet…" : "Looking for an answer…";
+  if (!here) return MESSAGE_WORDS.thisAnswerIsBeing;
+  return blocks(message).length ? "Writing, not checked yet…" : MESSAGE_WORDS.lookingForAnAnswer;
 }
 
 export function AnswerMessage({
@@ -162,7 +163,7 @@ export function AnswerMessage({
       {message.status === "stopped" && <Note>{written.length ? MESSAGE_TEXT.notFinishedThisPart : MESSAGE_TEXT.notFinishedNothingWas}</Note>}
       {message.status === "failed" && written.length > 0 && <Note>{MESSAGE_TEXT.thisPartWasWritten}</Note>}
       {message.status === "failed" && (
-        <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? "Something went wrong while this answer was written."}</p>
+        <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? MESSAGE_WORDS.somethingWentWrongWhile}</p>
       )}
       {message.status === "done" && message.answer_kind === "checked" && <Note>{CHECKED}.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}

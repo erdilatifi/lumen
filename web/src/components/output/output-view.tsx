@@ -16,6 +16,7 @@ import { timeAgo } from "@/lib/utils";
 import { Compare } from "./compare";
 import { OutputBody } from "./output-text";
 import { OUTPUT_VIEW_TEXT } from "@/text/output-view";
+import { OUTPUT_VIEW_WORDS } from "@/text/output-view";
 
 export const TICK_WAIT_MS = 800;
 
@@ -132,7 +133,7 @@ function Sources({ shown }: { shown: OutputText }) {
     <section aria-label={OUTPUT_VIEW_TEXT.sources} className="space-y-1">
       <h2 className="label-mono">{OUTPUT_VIEW_TEXT.sources}</h2>
       <ul className="text-xs text-muted">
-        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? "this source is no longer known"}`}</li>)}
+        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? OUTPUT_VIEW_WORDS.thisSourceIsNo}`}</li>)}
       </ul>
     </section>
   );

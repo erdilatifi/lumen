@@ -1,4 +1,5 @@
 import { docsLabel } from "./utils";
+import { UPLOAD_WORDS } from "@/text/upload";
 
 const SUPPORTED = new Set([
   "pdf", "docx", "md", "markdown", "mdx", "html", "htm", "txt", "rst", "adoc",
@@ -82,7 +83,7 @@ export function jobSummary(message: string | null | undefined, detail = true) {
     const r = JSON.parse(message) as IngestReport;
     const changed = r.inserted + r.updated;
     const skipped = r.skipped?.length ? ` · ${r.skipped.length} skipped` : "";
-    return `${r.documents} ${docsLabel(r.documents)} · ${changed} new or changed · ${r.unchanged} unchanged${detail ? ` · ${r.chunks.toLocaleString()} chunks` : ""} · ${(r.elapsed_ms / 1000).toFixed(1)} s${skipped}`;
+    return UPLOAD_WORDS.newOrChangedUnchanged(r.documents, docsLabel(r.documents), changed, r.unchanged, detail ? ` · ${r.chunks.toLocaleString()} chunks` : "", (r.elapsed_ms / 1000).toFixed(1), skipped);
   } catch {
     return message;
   }

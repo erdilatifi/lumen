@@ -10,6 +10,7 @@ import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { timeAgo } from "@/lib/utils";
 import { lineEndings } from "@/lib/visible";
 import { ACTIONS_LIST_TEXT } from "@/text/actions-list";
+import { ACTIONS_LIST_WORDS } from "@/text/actions-list";
 
 const ANSWER_LABEL: Record<AnswerChoice, string> = {
   no: "No",
@@ -19,12 +20,12 @@ const ANSWER_LABEL: Record<AnswerChoice, string> = {
 };
 
 const REASON_LABEL: Record<QuestionView["reason"], string> = {
-  not_allowed_yet: "Not allowed yet",
-  allowance_expired: "An earlier yes has expired",
-  outside_text_was_read: "Text from outside was read in this task",
-  outcome_unknown: "An earlier try may or may not have happened",
-  always_asked: "This is always asked",
-  tool_has_no_class: "Nobody has said how risky this tool is",
+  not_allowed_yet: ACTIONS_LIST_WORDS.notAllowedYet,
+  allowance_expired: ACTIONS_LIST_WORDS.anEarlierYesHas,
+  outside_text_was_read: ACTIONS_LIST_WORDS.textFromOutsideWas,
+  outcome_unknown: ACTIONS_LIST_WORDS.anEarlierTryMay,
+  always_asked: ACTIONS_LIST_WORDS.thisIsAlwaysAsked,
+  tool_has_no_class: ACTIONS_LIST_WORDS.nobodyHasSaidHow,
 };
 
 function Content({ label, text }: { label: string; text: string | Shown }) {
@@ -113,7 +114,7 @@ function UndoControls({ id, unproven }: { id: string; unproven: boolean }) {
             <Content label={ACTIONS_LIST_TEXT.thereNow} text={told.now ?? "(no file)"} />
             <Content label={ACTIONS_LIST_TEXT.wouldBeRestored} text={told.saved ?? "(no file)"} />
           </div>
-          <EndingsNote labels={["There now", "Would be restored"]} before={textOf(told.now)} after={textOf(told.saved)} />
+          <EndingsNote labels={[ACTIONS_LIST_WORDS.thereNow, ACTIONS_LIST_WORDS.wouldBeRestored]} before={textOf(told.now)} after={textOf(told.saved)} />
           <div className="flex gap-2">
             <Button size="sm" variant="danger" disabled={undo.isPending || unproven} onClick={() => run(told.state)}>
               {ACTIONS_LIST_TEXT.undoAnyway}

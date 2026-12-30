@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
 import { ERASE_PROJECT_TEXT } from "@/text/erase-project";
+import { ERASE_PROJECT_WORDS } from "@/text/erase-project";
 
 function counted(count: number, one: string) {
   return `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -73,11 +74,11 @@ function Confirm({ id, preview, onErased }: { id: string; preview: ErasePreview;
         label={ERASE_PROJECT_TEXT.collectionsThatStay}
         lines={preview.used_elsewhere.map((c) =>
           c.only_by_deleted_projects
-            ? `${c.name} stays: a deleted project that is not erased still uses it.`
-            : `${c.name} stays: another project uses it.`,
+            ? ERASE_PROJECT_WORDS.staysADeletedProject(c.name)
+            : ERASE_PROJECT_WORDS.staysAnotherProjectUses(c.name),
         )}
       />
-      <Lines label={ERASE_PROJECT_TEXT.foldersLeftAlone} lines={preview.folders.map((folder) => `Your files in ${folder} are not touched.`)} />
+      <Lines label={ERASE_PROJECT_TEXT.foldersLeftAlone} lines={preview.folders.map((folder) => ERASE_PROJECT_WORDS.yourFilesInAre(folder))} />
       <Lines label={ERASE_PROJECT_TEXT.whatMayStillHold} lines={preview.kept} />
       <label className="grid gap-1.5 text-xs text-muted">
         {ERASE_PROJECT_TEXT.typeTheProjectName}
@@ -103,7 +104,7 @@ function Erased({ done, onClose }: { done: ProjectErased; onClose: () => void })
         {done.finished ? ERASE_PROJECT_TEXT.theProjectIsErased : ERASE_PROJECT_TEXT.theProjectIsNot}
       </p>
       <Lines label={ERASE_PROJECT_TEXT.whatMayStillHold} lines={done.kept} />
-      <Lines label={ERASE_PROJECT_TEXT.sharedRecordsToWithdraw} lines={done.shared_records.map((record) => `Shared record ${record} can be withdrawn.`)} />
+      <Lines label={ERASE_PROJECT_TEXT.sharedRecordsToWithdraw} lines={done.shared_records.map((record) => ERASE_PROJECT_WORDS.sharedRecordCanBe(record))} />
       <div className="flex justify-end">
         <Button onClick={onClose}>{ERASE_PROJECT_TEXT.done}</Button>
       </div>

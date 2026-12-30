@@ -11,3 +11,7 @@ export const ANSWER_TEXT = {
   showSuspectSource: (tag: string) => `Show source ${tag}, which contains text addressed to an assistant`,
   changedAfter: (state: string) => `${state}: the source changed after this answer`,
 };
+
+export const ANSWER_WORDS = {
+  verifiedByReviewOn: (v1: string | number) => `Verified by review on ${v1}`,
+};

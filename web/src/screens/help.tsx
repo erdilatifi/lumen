@@ -8,11 +8,12 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, ErrorNote, ScreenHeader, Skeleton } from "@/components/ui/misc";
 import { fileSize } from "@/lib/utils";
 import { HELP_TEXT } from "@/text/help";
+import { HELP_WORDS } from "@/text/help";
 
 const STATUS = {
-  ok: { tone: "supported", word: "fine" },
-  warn: { tone: "partial", word: "look at this" },
-  fail: { tone: "unsupported", word: "problem" },
+  ok: { tone: "supported", word: HELP_WORDS.fine },
+  warn: { tone: "partial", word: HELP_WORDS.lookAtThis },
+  fail: { tone: "unsupported", word: HELP_WORDS.problem },
 } as const;
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -77,7 +78,7 @@ function Status({ help }: { help: HelpInfo }) {
           <Row label={HELP_TEXT.version} value={help.version} />
           <Row label={HELP_TEXT.channel} value={help.channel} />
           <Row label={HELP_TEXT.dataFolder} value={help.data_folder} />
-          <Row label={HELP_TEXT.logs} value={help.has_log_files ? "in the data folder" : "in the window that started Lumen"} />
+          <Row label={HELP_TEXT.logs} value={help.has_log_files ? HELP_WORDS.inTheDataFolder : HELP_WORDS.inTheWindowThat} />
         </CardBody>
       </Card>
       <Card>

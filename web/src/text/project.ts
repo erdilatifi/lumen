@@ -52,3 +52,20 @@ export const PROJECT_TEXT = {
   addNewFilesOn: "Add new files on the",
   screenEnd: "screen.",
 };
+
+export const PROJECT_WORDS = {
+  onlyOnThisComputer: "Only on this computer",
+  noOnlineModelMay: "No online model may be used.",
+  askEachTime: "Ask each time",
+  nothingGoesOnlineUnless: "Nothing goes online unless you agree. Lumen cannot ask yet, so only models on this computer are used.",
+  allowOnlineModels: "Allow online models",
+  textFromThisProject: "Text from this project may be sent to an online model.",
+  noAiWriting: "No AI writing",
+  noModelWritesAnswers: "No model writes answers, here or online.",
+};
+
+export const PROJECT_SCREEN_WORDS = {
+  importedGoal: "Imported goal",
+  importedInstructions: "Imported instructions",
+  moreCollectionsAreHere: (v1: string | number) => `${v1} more collections are here that you may not read.`,
+};

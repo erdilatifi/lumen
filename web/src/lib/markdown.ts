@@ -1,11 +1,12 @@
 import type { OutputKind, OutputVersion } from "@/api/types";
+import { MARKDOWN_WORDS } from "@/text/markdown";
 
 export const kindName: Record<OutputKind, string> = { document: "Document", table: "Table", checklist: "Checklist", code: "Code" };
 
 export function checkNote({ checked, made_by }: OutputVersion): string {
-  if (checked === "checked") return "Checked against your files when it was written.";
-  if (checked === "partly_checked") return "Only some sentences were checked against your files.";
-  return made_by === "model" ? "Written by the AI model and not checked." : "Last changed by hand and not checked.";
+  if (checked === "checked") return MARKDOWN_WORDS.checkedAgainstYourFiles;
+  if (checked === "partly_checked") return MARKDOWN_WORDS.onlySomeSentencesWere;
+  return made_by === "model" ? MARKDOWN_WORDS.writtenByTheAi : MARKDOWN_WORDS.lastChangedByHand;
 }
 
 export type TextBlock =

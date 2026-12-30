@@ -77,3 +77,11 @@ export const HELP_TEXT = {
   commonQuestionsVersionSpace: "Common questions, version, space used, checks and crash files.",
   statusIsShownOn: "Status is shown on a running server",
 };
+
+export const HELP_WORDS = {
+  fine: "fine",
+  lookAtThis: "look at this",
+  problem: "problem",
+  inTheDataFolder: "in the data folder",
+  inTheWindowThat: "in the window that started Lumen",
+};

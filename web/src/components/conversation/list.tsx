@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { cn, timeAgo } from "@/lib/utils";
 import { LIST_TEXT } from "@/text/list";
+import { LIST_WORDS } from "@/text/list";
 
-const nameOf = (c: Conversation) => c.title || "Untitled chat";
+const nameOf = (c: Conversation) => c.title || LIST_WORDS.untitledChat;
 
 const onEscape = (close: () => void) => (e: KeyboardEvent) => {
   if (e.key !== "Escape") return;

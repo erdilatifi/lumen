@@ -20,3 +20,7 @@ export const FACT_ROW_TEXT = {
   forgetNamed: (name: string) => `Forget: ${name}`,
   removedForGood: (words: string) => `It is removed for good, together with what it replaced. ${words} Documents, saved results, answers asked outside a chat and backups made before now still hold them.`,
 };
+
+export const FACT_ROW_WORDS = {
+  staysOnThisComputer: "Stays on this computer",
+};

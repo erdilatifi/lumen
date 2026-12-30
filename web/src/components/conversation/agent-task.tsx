@@ -10,23 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
 import { AGENT_TASK_TEXT } from "@/text/agent-task";
+import { AGENT_TASK_WORDS } from "@/text/agent-task";
 
 const LIMITS: { key: keyof AgentLimits; label: string }[] = [
-  { key: "steps", label: "Steps" },
-  { key: "seconds", label: "Seconds" },
-  { key: "tokens", label: "Model tokens" },
+  { key: "steps", label: AGENT_TASK_WORDS.steps },
+  { key: "seconds", label: AGENT_TASK_WORDS.seconds },
+  { key: "tokens", label: AGENT_TASK_WORDS.modelTokens },
 ];
 
 const ENDINGS: Record<string, string> = {
-  answered: "The task finished.",
-  stopped: "You stopped the task.",
-  step_limit: "The task stopped at its limit of steps.",
-  time_limit: "The task stopped at its time limit.",
-  cost_limit: "The task stopped at its limit of model tokens.",
-  model_failed: "The model failed, so the task stopped.",
-  failed: "The task failed.",
-  changed: "Something the task relied on changed, so it stopped.",
-  interrupted: "Lumen was closed or restarted, so the task stopped. It does not resume by itself.",
+  answered: AGENT_TASK_WORDS.theTaskFinished,
+  stopped: AGENT_TASK_WORDS.youStoppedTheTask,
+  step_limit: AGENT_TASK_WORDS.theTaskStoppedAt,
+  time_limit: AGENT_TASK_WORDS.theTaskStoppedAt2,
+  cost_limit: AGENT_TASK_WORDS.theTaskStoppedAt3,
+  model_failed: AGENT_TASK_WORDS.theModelFailedSo,
+  failed: AGENT_TASK_WORDS.theTaskFailed,
+  changed: AGENT_TASK_WORDS.somethingTheTaskRelied,
+  interrupted: AGENT_TASK_WORDS.lumenWasClosedOr,
 };
 
 const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -38,7 +39,7 @@ function Offered({ offer }: { offer: AgentOffer }) {
     <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
       <dt className="text-muted">{AGENT_TASK_TEXT.model}</dt>
       <dd className="break-all">
-        {offer.model}, {offer.local ? AGENT_TASK_TEXT.onThisComputer : `run by ${offer.provider}${offer.host ? ` at ${offer.host}` : ""}`}
+        {offer.model}, {offer.local ? AGENT_TASK_TEXT.onThisComputer : AGENT_TASK_WORDS.runBy(offer.provider, offer.host ? ` at ${offer.host}` : "")}
       </dd>
       <dt className="text-muted">{AGENT_TASK_TEXT.sentToIt}</dt>
       <dd>{offer.sends.join(", ")}</dd>

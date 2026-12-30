@@ -20,3 +20,9 @@ export const SHELL_TEXT = {
   light: "light",
   dark: "dark",
 };
+
+export const SHELL_WORDS = {
+  runningFromRecordedExamples: "Running from recorded examples. Nothing is sent to a server.",
+  connectedToTheLumen: "Connected to the Lumen server",
+  serverUnreachableSwitchTo: "Server unreachable. Switch to replay to explore recorded data.",
+};

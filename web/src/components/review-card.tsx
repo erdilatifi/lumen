@@ -7,6 +7,7 @@ import { EVIDENCE_ANSWERS, LABELS } from "@/lib/review-options";
 import { cn } from "@/lib/utils";
 import { SpanPicker } from "./span-picker";
 import { REVIEW_CARD_TEXT } from "@/text/review-card";
+import { REVIEW_CARD_WORDS } from "@/text/review-card";
 
 function Choice<T extends string>({
   name,
@@ -112,7 +113,7 @@ export function ReviewCard({
 
       <section className="space-y-2" aria-label={REVIEW_CARD_TEXT.evidenceShown}>
         <p className="label-mono">{REVIEW_CARD_TEXT.wasTheEvidenceAmong}</p>
-        <Choice name="Evidence shown" options={EVIDENCE_ANSWERS} value={evidence} onChange={setEvidence} />
+        <Choice name={REVIEW_CARD_WORDS.evidenceShown} options={EVIDENCE_ANSWERS} value={evidence} onChange={setEvidence} />
       </section>
 
       <label className="flex items-center gap-2 text-sm text-muted">

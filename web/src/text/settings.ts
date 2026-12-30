@@ -106,3 +106,11 @@ export const SETTINGS_TEXT = {
   openAccess: "open",
   minutes: (count: number) => `${count} min`,
 };
+
+export const SETTINGS_WORDS = {
+  overriddenBy: (v1: string | number) => ` · overridden by ${v1}`,
+  yourTextNeverLeaves: "Your text never leaves this computer.",
+  onlineAiServicesMay: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
+  nothingIsSentTo: "Nothing is sent to an online AI service until you agree. Lumen cannot ask yet, so only models on this computer are used.",
+  answersOnlyQuoteYour: "Answers only quote your documents. No AI model writes them.",
+};

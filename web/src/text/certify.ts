@@ -24,3 +24,10 @@ export const CERTIFY_TEXT = {
   reviewer: "Reviewer",
   itemNumber: (n: number) => `Item ${n}`,
 };
+
+export const CERTIFY_WORDS = {
+  flagOrUnflagThe: "flag or unflag the sentence",
+  saveAndGoTo: "save and go to the next item",
+  goBackOneItem: "go back one item",
+  showOrHideThe: "show or hide the keys",
+};

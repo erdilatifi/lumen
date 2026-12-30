@@ -25,3 +25,19 @@ export const AGENT_TASK_TEXT = {
   title: (model: string) => `Agent task · ${model}`,
   used: (steps: number, maxSteps: number, tokens: number, maxTokens: number) => `${steps} of ${maxSteps} steps · ${tokens} of ${maxTokens} model tokens`,
 };
+
+export const AGENT_TASK_WORDS = {
+  steps: "Steps",
+  seconds: "Seconds",
+  modelTokens: "Model tokens",
+  theTaskFinished: "The task finished.",
+  youStoppedTheTask: "You stopped the task.",
+  theTaskStoppedAt: "The task stopped at its limit of steps.",
+  theTaskStoppedAt2: "The task stopped at its time limit.",
+  theTaskStoppedAt3: "The task stopped at its limit of model tokens.",
+  theModelFailedSo: "The model failed, so the task stopped.",
+  theTaskFailed: "The task failed.",
+  somethingTheTaskRelied: "Something the task relied on changed, so it stopped.",
+  lumenWasClosedOr: "Lumen was closed or restarted, so the task stopped. It does not resume by itself.",
+  runBy: (v1: string | number, v2: string | number) => `run by ${v1}${v2}`,
+};

@@ -19,3 +19,9 @@ export const MESSAGE_TEXT = {
   later: (what: string) => `Later ${what}`,
   position: (at: number, total: number) => `${at} of ${total}`,
 };
+
+export const MESSAGE_WORDS = {
+  thisAnswerIsBeing: "This answer is being written in another window and is not checked yet.",
+  lookingForAnAnswer: "Looking for an answer…",
+  somethingWentWrongWhile: "Something went wrong while this answer was written.",
+};

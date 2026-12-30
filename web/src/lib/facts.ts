@@ -1,5 +1,6 @@
 import { ApiError } from "@/api/backend";
 import type { Fact } from "@/api/types";
+import { FACTS_WORDS } from "@/text/facts";
 
 export const STATEMENT_LIMIT = 2_000;
 export const EVERYWHERE = "everywhere";
@@ -10,7 +11,7 @@ export const KINDS: Record<Fact["kind"], string> = {
   preference: "Preference",
   decision: "Decision",
   instruction: "Instruction",
-  way_of_working: "Way of working",
+  way_of_working: FACTS_WORDS.wayOfWorking,
 };
 
 export const LEVELS = ["Noticed", "Suggested", "Confirmed", "Confirmed, with a source"];
@@ -20,14 +21,14 @@ export const ORIGINS: Record<Fact["origin"], string> = {
   conversation: "A conversation",
   document: "A document",
   tool: "A tool",
-  import: "An import",
+  import: FACTS_WORDS.anImport,
 };
 
 export const STATUSES: Record<Fact["status"], string> = {
-  active: "In use",
+  active: FACTS_WORDS.inUse,
   replaced: "Replaced",
-  revoked: "No longer used",
-  expired: "Out of date",
+  revoked: FACTS_WORDS.noLongerUsed,
+  expired: FACTS_WORDS.outOfDate,
 };
 
 export interface FactChoice {
@@ -48,16 +49,16 @@ export function countLine(facts: Fact[], found: Fact[], choice: FactChoice) {
   const active = facts.filter((fact) => fact.status === "active").length;
   if (isFiltered(choice)) return `${found.length} of ${choice.old ? facts.length : active} shown`;
   const old = facts.length - active;
-  return `${active} in memory${old > 0 ? `, ${old} no longer used` : ""}`;
+  return FACTS_WORDS.inMemory(active, old > 0 ? `, ${old} no longer used` : "");
 }
 
 export function factProblem(error: unknown) {
   if (!(error instanceof ApiError)) return error;
-  if (error.status === 404) return "This is no longer in memory. Load the page again.";
+  if (error.status === 404) return FACTS_WORDS.thisIsNoLonger;
   if (error.status !== 409) return error;
-  if (error.message.includes("already says this")) return "Lumen already has another entry that says this.";
-  if (error.message.includes("remote model")) return "This must stay on this computer. The change would allow it to leave, so it was not saved.";
-  return "This cannot be changed like that now. Load the page again to see how it is kept.";
+  if (error.message.includes("already says this")) return FACTS_WORDS.lumenAlreadyHasAnother;
+  if (error.message.includes("remote model")) return FACTS_WORDS.thisMustStayOn;
+  return FACTS_WORDS.thisCannotBeChanged;
 }
 
 export function chosenFacts(facts: Fact[], choice: FactChoice) {

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { AGENT_FOLDER_TEXT } from "@/text/agent-folder";
+import { AGENT_FOLDER_WORDS } from "@/text/agent-folder";
 
 function Folder({ project }: { project: string }) {
   const folder = useProjectFolder(project);
@@ -19,7 +20,7 @@ function Folder({ project }: { project: string }) {
       <SectionTitle>
         <span id="project-folder">{AGENT_FOLDER_TEXT.folderForAgentTasks}</span>
       </SectionTitle>
-      <p className="break-all text-sm">{current ?? "No folder. Tasks in this project cannot read or write files."}</p>
+      <p className="break-all text-sm">{current ?? AGENT_FOLDER_WORDS.noFolderTasksIn}</p>
       <form onSubmit={submit} className="flex flex-wrap gap-2">
         <Input aria-label={AGENT_FOLDER_TEXT.folderPath} className="min-w-0 flex-1" placeholder={AGENT_FOLDER_TEXT.fullPathOnThe} value={path} onChange={(e) => setPath(e.target.value)} />
         <Button type="submit" disabled={!path.trim() || change.isPending}>

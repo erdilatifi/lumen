@@ -14,6 +14,7 @@ import { KeyPrompt } from "./key-prompt";
 import { screenNumber, screens, visibleScreens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
 import { SHELL_TEXT } from "@/text/shell";
+import { SHELL_WORDS } from "@/text/shell";
 
 function useActiveScreen() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -70,7 +71,7 @@ function ModeBadge() {
   const mode = backend().mode;
   if (mode === "replay") {
     return (
-      <Tooltip content="Running from recorded examples. Nothing is sent to a server.">
+      <Tooltip content={SHELL_WORDS.runningFromRecordedExamples}>
         <button
           type="button"
           disabled={replayOnly()}
@@ -84,7 +85,7 @@ function ModeBadge() {
   }
   const ok = health.data === true;
   return (
-    <Tooltip content={ok ? "Connected to the Lumen server" : "Server unreachable. Switch to replay to explore recorded data."}>
+    <Tooltip content={ok ? SHELL_WORDS.connectedToTheLumen : SHELL_WORDS.serverUnreachableSwitchTo}>
       <button
         type="button"
         onClick={() => !ok && (switchMode("replay"), window.location.reload())}

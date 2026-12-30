@@ -19,26 +19,27 @@ import { contractHeadline, recalibrationDue } from "@/lib/contract";
 import { riskShare } from "@/lib/risk";
 import { formatMs, formatScore, percent, timeAgo } from "@/lib/utils";
 import { LAB_TEXT } from "@/text/lab";
+import { LAB_WORDS } from "@/text/lab";
 
 const METRICS = [
-  { key: "recall_at_budget", label: "Recall@2k" },
-  { key: "context_precision", label: "Ctx precision" },
-  { key: "mrr", label: "MRR" },
-  { key: "ndcg_at_10", label: "nDCG@10" },
+  { key: "recall_at_budget", label: LAB_WORDS.recallK },
+  { key: "context_precision", label: LAB_WORDS.ctxPrecision },
+  { key: "mrr", label: LAB_WORDS.mrr },
+  { key: "ndcg_at_10", label: LAB_WORDS.ndcg },
 ] as const;
 
 const SOURCES: Record<string, { tone: "supported" | "partial" | "unsupported" | "neutral"; text: string }> = {
-  real: { tone: "supported", text: "Hand-written questions with hand-picked gold spans." },
-  synthetic: { tone: "neutral", text: "LLM-generated questions, filtered; the blind human check of their gold spans is pending." },
+  real: { tone: "supported", text: LAB_WORDS.handWrittenQuestionsWith },
+  synthetic: { tone: "neutral", text: LAB_WORDS.llmGeneratedQuestionsFiltered },
   template: {
     tone: "partial",
-    text: "Template fallback: questions built from sentence keywords without an LLM. They overlap the gold wording, so keyword retrieval is favoured. Use for plumbing checks, not for headline numbers.",
+    text: LAB_WORDS.templateFallbackQuestionsBuilt,
   },
-  fixture: { tone: "unsupported", text: "Fixture data for demos and tests. Not a measurement." },
+  fixture: { tone: "unsupported", text: LAB_WORDS.fixtureDataForDemos },
 };
 
 function DataSource({ source }: { source: string }) {
-  const s = SOURCES[source] ?? { tone: "neutral" as const, text: "Unknown data source." };
+  const s = SOURCES[source] ?? { tone: "neutral" as const, text: LAB_WORDS.unknownDataSource };
   return (
     <div className="flex items-start gap-2 border-l border-fg/60 bg-raised/40 px-3 py-2 text-xs leading-5 text-muted">
       <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -111,9 +112,9 @@ function causeOf(row: { mrr?: number; recall_at_budget?: number }): Cause | null
 }
 
 const causeHelp: Record<Cause, string> = {
-  "not retrieved": "No retrieved chunk touches the gold span. An embedding or keyword problem.",
-  "retrieved but not packed": "The gold chunk was retrieved but fell outside the token budget. A ranking or budget problem.",
-  "partly packed": "Some of the gold span made it into the context, under half of it.",
+  "not retrieved": LAB_WORDS.noRetrievedChunkTouches,
+  "retrieved but not packed": LAB_WORDS.theGoldChunkWas,
+  "partly packed": LAB_WORDS.someOfTheGold,
 };
 
 function Failures({ result, cases }: { result?: RunResult; cases: EvalCase[] }) {

@@ -14,3 +14,7 @@ export const REVIEW_CARD_TEXT = {
   sourceCount: (n: number) => `sources · ${n}`,
   marked: (source: string, start: number, end: number) => `Marked ${source} · characters ${start}–${end}`,
 };
+
+export const REVIEW_CARD_WORDS = {
+  evidenceShown: "Evidence shown",
+};

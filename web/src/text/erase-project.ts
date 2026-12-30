@@ -17,3 +17,10 @@ export const ERASE_PROJECT_TEXT = {
   deletedProjects: "Deleted projects",
   eraseNamed: (name: string) => `Erase ${name}`,
 };
+
+export const ERASE_PROJECT_WORDS = {
+  staysADeletedProject: (v1: string | number) => `${v1} stays: a deleted project that is not erased still uses it.`,
+  staysAnotherProjectUses: (v1: string | number) => `${v1} stays: another project uses it.`,
+  yourFilesInAre: (v1: string | number) => `Your files in ${v1} are not touched.`,
+  sharedRecordCanBe: (v1: string | number) => `Shared record ${v1} can be withdrawn.`,
+};

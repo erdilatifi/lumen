@@ -1,6 +1,7 @@
 import type { StageTimings } from "@/api/types";
 import { formatMs } from "@/lib/utils";
 import { WATERFALL_TEXT } from "@/text/waterfall";
+import { WATERFALL_WORDS } from "@/text/waterfall";
 
 interface Bar {
   label: string;
@@ -17,18 +18,18 @@ function bars(t: StageTimings): Bar[] {
   const afterRerank = afterFusion + t.rerank_ms;
   const afterPack = afterRerank + t.pack_ms;
   const out: Bar[] = [
-    { label: "Embed query", start: 0, ms: t.embed_ms, color: "var(--dense)", budget: 15 },
-    { label: "Dense search", start: t.embed_ms, ms: t.dense_ms, color: "var(--dense)", budget: 10 },
-    { label: "BM25", start: 0, ms: t.keyword_ms, color: "var(--keyword)", budget: 5 },
-    { label: "Fusion", start: retrieval, ms: t.fusion_ms, color: "var(--fused)", budget: 2 },
+    { label: WATERFALL_WORDS.embedQuery, start: 0, ms: t.embed_ms, color: "var(--dense)", budget: 15 },
+    { label: WATERFALL_WORDS.denseSearch, start: t.embed_ms, ms: t.dense_ms, color: "var(--dense)", budget: 10 },
+    { label: WATERFALL_WORDS.bm, start: 0, ms: t.keyword_ms, color: "var(--keyword)", budget: 5 },
+    { label: WATERFALL_WORDS.fusion, start: retrieval, ms: t.fusion_ms, color: "var(--fused)", budget: 2 },
   ];
-  if (t.rerank_ms > 0) out.push({ label: "Rerank", start: afterFusion, ms: t.rerank_ms, color: "var(--fused)", budget: 250 });
-  out.push({ label: "Pack", start: afterRerank, ms: t.pack_ms, color: "var(--fused)" });
+  if (t.rerank_ms > 0) out.push({ label: WATERFALL_WORDS.rerank, start: afterFusion, ms: t.rerank_ms, color: "var(--fused)", budget: 250 });
+  out.push({ label: WATERFALL_WORDS.pack, start: afterRerank, ms: t.pack_ms, color: "var(--fused)" });
   if (t.generate_ms > 0) {
-    out.push({ label: "First token", start: afterPack, ms: t.first_token_ms, color: "var(--muted)" });
-    out.push({ label: "Generate", start: afterPack, ms: t.generate_ms, color: "var(--muted)" });
+    out.push({ label: WATERFALL_WORDS.firstToken, start: afterPack, ms: t.first_token_ms, color: "var(--muted)" });
+    out.push({ label: WATERFALL_WORDS.generate, start: afterPack, ms: t.generate_ms, color: "var(--muted)" });
   }
-  if (t.verify_ms > 0) out.push({ label: "Verify (trails)", start: afterPack, ms: t.verify_ms, color: "var(--supported)", dashed: true });
+  if (t.verify_ms > 0) out.push({ label: WATERFALL_WORDS.verifyTrails, start: afterPack, ms: t.verify_ms, color: "var(--supported)", dashed: true });
   return out;
 }
 

@@ -10,6 +10,7 @@ import { useApp } from "@/state/app";
 import { visibleScreens } from "./screens";
 import { item, SearchHits } from "./search-hits";
 import { COMMAND_PALETTE_TEXT } from "@/text/command-palette";
+import { COMMAND_PALETTE_WORDS } from "@/text/command-palette";
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, toggleTheme, openTrace, setCollection, developerTools } = useApp();
@@ -99,7 +100,7 @@ export function CommandPalette() {
                 ))}
               </Command.Group>
               {developerTools && (
-                <Command.Group heading="Recent traces" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                <Command.Group heading={COMMAND_PALETTE_WORDS.recentTraces} className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                   {(traces.data ?? []).slice(0, 12).map((t) => (
                     <Command.Item key={t.id} value={`trace ${t.query} ${t.id}`} onSelect={() => run(() => openTrace(t.id))} className={item}>
                       <ScrollText /> <span className="truncate">{t.query}</span>
@@ -108,12 +109,12 @@ export function CommandPalette() {
                 </Command.Group>
               )}
               <Command.Group heading="Actions" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
-                <Command.Item value="toggle theme light dark" onSelect={() => run(toggleTheme)} className={item}>
+                <Command.Item value={COMMAND_PALETTE_WORDS.toggleThemeLightDark} onSelect={() => run(toggleTheme)} className={item}>
                   <Moon />{" "}{COMMAND_PALETTE_TEXT.toggleTheme}
                 </Command.Item>
                 {!replayOnly() && (
                   <Command.Item
-                    value="switch replay live mode"
+                    value={COMMAND_PALETTE_WORDS.switchReplayLiveMode}
                     onSelect={() => run(() => (switchMode(backend().mode === "live" ? "replay" : "live"), window.location.reload()))}
                     className={item}
                   >

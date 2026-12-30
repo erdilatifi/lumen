@@ -13,3 +13,10 @@ export const COMPOSER_TEXT = {
   enter: "Enter",
   stop: "Stop",
 };
+
+export const COMPOSER_WORDS = {
+  myFilesFirst: "My files first",
+  onlyMyFiles: "Only my files",
+  onlyTheAiModel: "Only the AI model",
+  addedTo: (v1: string | number, v2: string | number) => `Added to ${v1}: ${v2}`,
+};

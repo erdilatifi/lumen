@@ -49,6 +49,7 @@ import { Scene, type CellShell, type Core, type Scan } from "@/observatory/scene
 import type { ObservatorySearch } from "@/router";
 import { useApp } from "@/state/app";
 import { OBSERVATORY_TEXT } from "@/text/observatory";
+import { OBSERVATORY_WORDS } from "@/text/observatory";
 
 type Mode = NonNullable<ObservatorySearch["mode"]>;
 type View = NonNullable<ObservatorySearch["view"]>;
@@ -58,10 +59,10 @@ const ORIGIN: Vec3 = [0, 0, 0];
 const wideScreen = () => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
 
 const MODES: { key: Mode; label: string; icon: ReactNode; hint: string }[] = [
-  { key: "explore", label: "Explore", icon: <Compass />, hint: "Every chunk placed by its embedding, coloured by topic cluster." },
-  { key: "replay", label: "Query replay", icon: <Route />, hint: "Watch one recorded question move through dense, keyword, fusion and packing." },
-  { key: "eval", label: "Eval overlay", icon: <FlaskConical />, hint: "Gold evidence of an eval run, coloured by whether retrieval found it." },
-  { key: "morph", label: "Morph", icon: <Shuffle />, hint: "Interpolate between two layouts of the same chunks." },
+  { key: "explore", label: OBSERVATORY_WORDS.explore, icon: <Compass />, hint: OBSERVATORY_WORDS.everyChunkPlacedBy },
+  { key: "replay", label: OBSERVATORY_WORDS.queryReplay, icon: <Route />, hint: OBSERVATORY_WORDS.watchOneRecordedQuestion },
+  { key: "eval", label: OBSERVATORY_WORDS.evalOverlay, icon: <FlaskConical />, hint: OBSERVATORY_WORDS.goldEvidenceOfAn },
+  { key: "morph", label: OBSERVATORY_WORDS.morph, icon: <Shuffle />, hint: OBSERVATORY_WORDS.interpolateBetweenTwoLayouts },
 ];
 
 const SWATCH_SHAPE = { disc: "rounded-full", square: "", diamond: "rotate-45 scale-[0.8]" };
@@ -117,7 +118,7 @@ function FocusCard({ buffer, meta, focus, onClear }: { buffer: ProjectionBuffer;
   return (
     <div className="brackets absolute left-4 top-14 z-10 w-64 max-w-[calc(100%-2rem)] border border-line-strong bg-bg/90 p-3 text-xs backdrop-blur" role="status">
       <div className="flex items-center justify-between gap-2">
-        <span className="label-mono text-fg">{focus.point === null ? OBSERVATORY_TEXT.pinnedCluster : `pinned chunk · #${focus.point}`}</span>
+        <span className="label-mono text-fg">{focus.point === null ? OBSERVATORY_TEXT.pinnedCluster : OBSERVATORY_WORDS.pinnedChunk(focus.point)}</span>
         <button type="button" onClick={onClear} aria-label={OBSERVATORY_TEXT.clearFocus} className="-m-1 p-1 text-muted hover:text-fg">
           <X className="size-3.5" />
         </button>
@@ -595,7 +596,7 @@ export default function ObservatoryScreen() {
                 </div>
                 <Slider value={[mix]} min={0} max={1} step={0.001} onValueChange={([v]) => setMix(v ?? 0)} aria-label={OBSERVATORY_TEXT.morphAmount} />
                 <Button size="sm" variant="ghost" onClick={playMorph} disabled={!morphTarget}>
-                  <Play /> {mix >= 1 ? `back to ${meta?.method}` : `morph to ${target?.label}`}
+                  <Play /> {mix >= 1 ? OBSERVATORY_WORDS.backTo : OBSERVATORY_WORDS.morphTo} {mix >= 1 ? meta?.method : target?.label}
                 </Button>
                 {alignment && targetIndex !== indexId && (
                   <p className="leading-5">

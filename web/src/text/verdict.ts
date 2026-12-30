@@ -4,3 +4,7 @@ export const VERDICT_TEXT = {
   unsupported: "unsupported",
   checking: "checking",
 };
+
+export const VERDICT_WORDS = {
+  partlySupported: "Partly supported",
+};

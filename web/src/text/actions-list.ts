@@ -16,3 +16,14 @@ export const ACTIONS_LIST_TEXT = {
   askedBy: (who: string) => `, asked by ${who}`,
   lineEndings: (first: string, was: string, second: string, will: string) => `Line endings differ. ${first}: ${was}. ${second}: ${will}.`,
 };
+
+export const ACTIONS_LIST_WORDS = {
+  notAllowedYet: "Not allowed yet",
+  anEarlierYesHas: "An earlier yes has expired",
+  textFromOutsideWas: "Text from outside was read in this task",
+  anEarlierTryMay: "An earlier try may or may not have happened",
+  thisIsAlwaysAsked: "This is always asked",
+  nobodyHasSaidHow: "Nobody has said how risky this tool is",
+  thereNow: "There now",
+  wouldBeRestored: "Would be restored",
+};

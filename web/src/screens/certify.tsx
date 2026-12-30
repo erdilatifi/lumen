@@ -9,15 +9,16 @@ import { Empty, ErrorNote, Kbd, ScreenHeader, SectionTitle, Skeleton, Stat } fro
 import { firstOpen } from "@/lib/certify";
 import { cn } from "@/lib/utils";
 import { CERTIFY_TEXT } from "@/text/certify";
+import { CERTIFY_WORDS } from "@/text/certify";
 
 const REVIEWER = /^[a-z0-9-]{1,32}$/;
 
 const KEYS: [string, string][] = [
   ["j / k", "next / previous sentence"],
-  ["f", "flag or unflag the sentence"],
-  ["n / Enter", "save and go to the next item"],
-  ["p", "go back one item"],
-  ["?", "show or hide the keys"],
+  ["f", CERTIFY_WORDS.flagOrUnflagThe],
+  ["n / Enter", CERTIFY_WORDS.saveAndGoTo],
+  ["p", CERTIFY_WORDS.goBackOneItem],
+  ["?", CERTIFY_WORDS.showOrHideThe],
 ];
 
 function saved(labels: Labels, id: string | undefined): number[] {

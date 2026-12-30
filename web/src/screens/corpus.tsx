@@ -17,12 +17,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { policyName } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { CORPUS_TEXT } from "@/text/corpus";
+import { CORPUS_WORDS } from "@/text/corpus";
 
 const policyHint: Record<string, string> = {
-  local_only: "never sent to online AI services",
+  local_only: CORPUS_WORDS.neverSentToOnline,
   remote_allowed: "online AI services allowed",
-  ask_each_time: "not sent to online AI services without asking",
-  no_llm: "never sent to an AI model that writes answers",
+  ask_each_time: CORPUS_WORDS.notSentToOnline,
+  no_llm: CORPUS_WORDS.neverSentToAn,
 };
 
 function Ingest({ collection }: { collection: string }) {
@@ -78,7 +79,7 @@ function Ingest({ collection }: { collection: string }) {
       </div>
       <div>
         <h3 className="label-mono mb-2">{CORPUS_TEXT.progress}</h3>
-        <IngestProgress empty="Nothing added yet. Files that have not changed are skipped." />
+        <IngestProgress empty={CORPUS_WORDS.nothingAddedYetFiles} />
       </div>
     </div>
   );

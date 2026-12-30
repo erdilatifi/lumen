@@ -10,3 +10,9 @@ export const COMMAND_PALETTE_TEXT = {
   goKey: (key: string) => `g ${key}`,
   switchTo: (mode: string) => `Switch to ${mode} mode`,
 };
+
+export const COMMAND_PALETTE_WORDS = {
+  recentTraces: "Recent traces",
+  toggleThemeLightDark: "toggle theme light dark",
+  switchReplayLiveMode: "switch replay live mode",
+};

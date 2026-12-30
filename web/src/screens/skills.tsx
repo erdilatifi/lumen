@@ -10,11 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { SKILLS_TEXT } from "@/text/skills";
+import { SKILLS_WORDS } from "@/text/skills";
 
 const STANDING = {
-  new: { tone: "neutral", word: "not approved" },
-  changed: { tone: "partial", word: "changed since you approved" },
-  approved: { tone: "supported", word: "approved" },
+  new: { tone: "neutral", word: SKILLS_WORDS.notApproved },
+  changed: { tone: "partial", word: SKILLS_WORDS.changedSinceYouApproved },
+  approved: { tone: "supported", word: SKILLS_WORDS.approved },
 } as const;
 
 function Text({ label, text }: { label: string; text: string }) {
@@ -36,7 +37,7 @@ function Facts({ skill }: { skill: SkillView }) {
   const facts = [
     ["Licence", skill.license],
     ["Needs", skill.compatibility],
-    ["Asks for", skill.asks_for],
+    [SKILLS_WORDS.asksFor, skill.asks_for],
   ].filter((fact): fact is [string, string] => !!fact[1]);
   if (!facts.length && !skill.leaves_out_git) return null;
   return (

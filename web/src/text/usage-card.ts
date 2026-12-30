@@ -27,3 +27,8 @@ export const USAGE_CARD_TEXT = {
   spentOf: (spent: string, amount: string) => `${spent} of ${amount}`,
   limitsFor: (label: string) => `Limits for ${label}`,
 };
+
+export const USAGE_CARD_WORDS = {
+  withoutAKnownCost: (v1: string | number, v2: string | number, v3: string | number) => `${v1} ${v2} without a known cost ${v3} not counted`,
+  sentNoTokenCounts: (v1: string | number, v2: string | number, v3: string | number) => `${v1} ${v2} sent no token counts, so ${v3} tokens are estimates`,
+};

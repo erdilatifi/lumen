@@ -78,3 +78,18 @@ export const LAB_TEXT = {
   from: ", from",
   cases2: (name: string, count: number) => `${name} · ${count} cases`,
 };
+
+export const LAB_WORDS = {
+  recallK: "Recall@2k",
+  ctxPrecision: "Ctx precision",
+  mrr: "MRR",
+  ndcg: "nDCG@10",
+  handWrittenQuestionsWith: "Hand-written questions with hand-picked gold spans.",
+  llmGeneratedQuestionsFiltered: "LLM-generated questions, filtered; the blind human check of their gold spans is pending.",
+  templateFallbackQuestionsBuilt: "Template fallback: questions built from sentence keywords without an LLM. They overlap the gold wording, so keyword retrieval is favoured. Use for plumbing checks, not for headline numbers.",
+  fixtureDataForDemos: "Fixture data for demos and tests. Not a measurement.",
+  unknownDataSource: "Unknown data source.",
+  noRetrievedChunkTouches: "No retrieved chunk touches the gold span. An embedding or keyword problem.",
+  theGoldChunkWas: "The gold chunk was retrieved but fell outside the token budget. A ranking or budget problem.",
+  someOfTheGold: "Some of the gold span made it into the context, under half of it.",
+};

@@ -8,11 +8,12 @@ import type { AnswerMode } from "@/lib/chat-runs";
 import { useAttachments } from "@/lib/use-attachments";
 import { cn } from "@/lib/utils";
 import { COMPOSER_TEXT } from "@/text/composer";
+import { COMPOSER_WORDS } from "@/text/composer";
 
 const MODES: { value: AnswerMode; label: string }[] = [
-  { value: "auto", label: "My files first" },
-  { value: "sources", label: "Only my files" },
-  { value: "chat", label: "Only the AI model" },
+  { value: "auto", label: COMPOSER_WORDS.myFilesFirst },
+  { value: "sources", label: COMPOSER_WORDS.onlyMyFiles },
+  { value: "chat", label: COMPOSER_WORDS.onlyTheAiModel },
 ];
 
 export function Composer({
@@ -87,7 +88,7 @@ export function Composer({
                 : files.failed
                   ? COMPOSER_TEXT.someFilesCouldNot
                   : attached?.names.length && !files.error
-                    ? `Added to ${attached.place}: ${attached.names.join(", ")}`
+                    ? COMPOSER_WORDS.addedTo(attached.place, attached.names.join(", "))
                     : null}
               {attached?.problems.map((p) => <span key={p} className="block">{p}</span>)}
             </p>

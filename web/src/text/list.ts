@@ -14,3 +14,7 @@ export const LIST_TEXT = {
   renameNamed: (name: string) => `Rename ${name}`,
   deleteAsk: (name: string) => `Delete “${name}”? Your files stay.`,
 };
+
+export const LIST_WORDS = {
+  untitledChat: "Untitled chat",
+};

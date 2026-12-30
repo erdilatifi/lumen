@@ -5,3 +5,10 @@ export const RANK_FLOW_TEXT = {
   inThePackedContext: "in the packed context",
   hollowRetrievedButNot: "Hollow: retrieved but not packed",
 };
+
+export const RANK_FLOW_WORDS = {
+  dense: "Dense",
+  bm: "BM25",
+  fusedRrf: "Fused (RRF)",
+  final: "Final",
+};

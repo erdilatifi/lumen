@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { StateIcon } from "./evidence/state";
 import { VerdictIcon } from "./verdict";
 import { ANSWER_TEXT } from "@/text/answer";
+import { ANSWER_WORDS } from "@/text/answer";
 
 const underline: Record<string, string> = {
   supported: "decoration-supported/70",
@@ -103,7 +104,7 @@ export function AnswerText({
     const unsure = state === "unknown" && c.verdict === "supported";
     const stale = c.status === "stale";
     const contradicted = c.status === "contradicted";
-    const reviewed = c.memory ? `Verified by review on ${new Date(c.memory.verified_at).toISOString().slice(0, 10)}` : undefined;
+    const reviewed = c.memory ? ANSWER_WORDS.verifiedByReviewOn(new Date(c.memory.verified_at).toISOString().slice(0, 10)) : undefined;
     parts.push(
       <span
         key={`claim-${c.sentence_index}`}

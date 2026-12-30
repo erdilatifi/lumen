@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { USAGE_CARD_TEXT } from "@/text/usage-card";
+import { USAGE_CARD_WORDS } from "@/text/usage-card";
 
 const usageKey = ["usage"] as const;
 
@@ -17,11 +18,11 @@ const usd = (amount: number) => `$${amount.toFixed(amount > 0 && amount < 0.01 ?
 const known = (value: number | null | undefined) => (value == null ? "unknown" : value.toLocaleString("en-US"));
 
 function withoutCost(calls: number) {
-  return `${calls} ${calls === 1 ? "call" : "calls"} without a known cost ${calls === 1 ? "is" : "are"} not counted`;
+  return USAGE_CARD_WORDS.withoutAKnownCost(calls, calls === 1 ? "call" : "calls", calls === 1 ? "is" : "are");
 }
 
 function withoutTokens(calls: number) {
-  return `${calls} ${calls === 1 ? "call" : "calls"} sent no token counts, so ${calls === 1 ? "its" : "their"} tokens are estimates`;
+  return USAGE_CARD_WORDS.sentNoTokenCounts(calls, calls === 1 ? "call" : "calls", calls === 1 ? "its" : "their");
 }
 
 function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {

@@ -1,4 +1,5 @@
 import type { ConversationMessage, FileDate, FileOrigin, FileStatement, Provenance } from "@/api/types";
+import { CHAT_WORDS } from "@/text/chat";
 
 export interface ChatPart {
   type: string;
@@ -93,9 +94,9 @@ const SOURCE_TAGS = /[ \t]*\[S\d+\]/g;
 
 export const withoutTags = (text: string) => text.replace(SOURCE_TAGS, "");
 
-export const NOT_CHECKED = "From the AI model, not checked";
-export const CHECKED = "Checked against your files when it was written";
-export const NOT_FOUND = "Lumen found no answer to this in your files.";
+export const NOT_CHECKED = CHAT_WORDS.fromTheAiModel;
+export const CHECKED = CHAT_WORDS.checkedAgainstYourFiles;
+export const NOT_FOUND = CHAT_WORDS.lumenFoundNoAnswer;
 
 export const isIncomplete = (message: ChatMessage) =>
   message.role === "assistant" && message.status === "done" && message.answer_kind === null && message.parts.some((p) => p.type === "unsearched");
@@ -104,8 +105,8 @@ export function unsearchedNote(message: ChatMessage): string | null {
   const names = message.parts.flatMap((p) => (p.type === "unsearched" ? (p.collections ?? []) : [])).join(", ");
   if (!names) return null;
   return isIncomplete(message)
-    ? `Lumen found no answer, but it could not search ${names}. The answer may be there.`
-    : `Lumen could not search ${names}. There may be more about this in there.`;
+    ? CHAT_WORDS.lumenFoundNoAnswer2(names)
+    : CHAT_WORDS.lumenCouldNotSearch(names);
 }
 
 const dateWords = ({ kind, at }: FileDate) => `${kind} ${new Date(at).toISOString().slice(0, 10)}`;
@@ -120,8 +121,8 @@ export const provenance = (message: ChatMessage) => message.parts.find((p) => p.
 export function provenanceNotes(message: ChatMessage): string[] {
   const said = (s: FileStatement) => `- ${s.name} (${dateWords(s.date)}): "${s.text}"`;
   const { disagreements = [], only_from_others = [] } = provenance(message) ?? {};
-  const notes = disagreements.map((d) => `Two files disagree.\n${said(d.first)}\n${said(d.second)}`);
-  if (only_from_others.length) notes.push(`This rests only on files from others:\n${only_from_others.map((s) => `- ${s}`).join("\n")}`);
+  const notes = disagreements.map((d) => CHAT_WORDS.twoFilesDisagree(said(d.first), said(d.second)));
+  if (only_from_others.length) notes.push(CHAT_WORDS.thisRestsOnlyOn(only_from_others.map((s) => `- ${s}`).join("\n")));
   return notes;
 }
 

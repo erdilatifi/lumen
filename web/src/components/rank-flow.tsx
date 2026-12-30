@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import type { Hit } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { RANK_FLOW_TEXT } from "@/text/rank-flow";
+import { RANK_FLOW_WORDS } from "@/text/rank-flow";
 
 const COLUMNS = [
-  { key: "dense", label: "Dense", color: "var(--dense)" },
-  { key: "keyword", label: "BM25", color: "var(--keyword)" },
-  { key: "fused", label: "Fused (RRF)", color: "var(--fused)" },
-  { key: "final", label: "Final", color: "var(--fused)" },
+  { key: "dense", label: RANK_FLOW_WORDS.dense, color: "var(--dense)" },
+  { key: "keyword", label: RANK_FLOW_WORDS.bm, color: "var(--keyword)" },
+  { key: "fused", label: RANK_FLOW_WORDS.fusedRrf, color: "var(--fused)" },
+  { key: "final", label: RANK_FLOW_WORDS.final, color: "var(--fused)" },
 ] as const;
 
 type ColumnKey = (typeof COLUMNS)[number]["key"];

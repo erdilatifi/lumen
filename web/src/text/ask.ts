@@ -65,3 +65,18 @@ export const ASK_TEXT = {
   packed: (packed: number, hits: number) => `${packed} packed of ${hits}`,
   signals: (top: string, gap: string, took: string) => `top ${top} · gap ${gap} · retrieval ${took}`,
 };
+
+export const ASK_WORDS = {
+  lumenFoundNoAnswer: "Lumen found no answer to this in your documents.",
+  yourDocumentsDoNot: "Your documents do not say enough to answer this.",
+  yourDocumentsDoNot2: "Your documents do not support this answer well enough to show it.",
+  cited: "Cited",
+  everySentenceShowsWhich: "Every sentence shows which of your documents it came from, and those sources appear first.",
+  checked: "Checked",
+  lumenMarksEachSentence: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline.",
+  holdsBack: "Holds back",
+  whenYourDocumentsDo: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing.",
+  sentencesWereCorrectedFrom: (v1: string | number) => `${v1} sentences were corrected from the source`,
+  connectionLostBeforeChecking: "Connection lost before checking finished.",
+  signalsFeedTheCalibrated: "Signals feed the calibrated abstention decision.",
+};

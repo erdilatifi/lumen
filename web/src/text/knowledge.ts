@@ -44,3 +44,15 @@ export const KNOWLEDGE_TEXT = {
   filesRead: (files: string) => `${files} read`,
   foldersIn: (collection: string) => `Folders in ${collection}`,
 };
+
+export const KNOWLEDGE_WORDS = {
+  reading: "reading",
+  checkAgain: "Check again",
+  upToDate: "up to date",
+  stopped: "stopped",
+  notReachable: "not reachable",
+  tryAgain: "Try again",
+  youCanAlreadyAsk: (v1: string | number) => ` You can already ask about ${v1}.`,
+  lastUpdate: (v1: string | number) => `Last update ${v1}`,
+  noFilesAddedThis: "No files added this way yet. Files added here are copied once and not updated later.",
+};

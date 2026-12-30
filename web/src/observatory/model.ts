@@ -1,5 +1,6 @@
 import type { CaseRow, ClaimCheck, EvalCase, Hit, ProjectionMeta, Verdict } from "@/api/types";
 import { weightedCentre, type ProjectionBuffer } from "@/lib/projection";
+import { MODEL_WORDS } from "@/text/model";
 
 export type Rgb = [number, number, number];
 
@@ -31,11 +32,11 @@ export interface Link {
 }
 
 export const STAGES = [
-  { key: "query", label: "Query", hint: "The question is embedded and placed among the chunks." },
-  { key: "dense", label: "Dense", hint: "Nearest chunks by embedding similarity." },
-  { key: "keyword", label: "Keyword", hint: "Chunks that match the query terms under BM25." },
-  { key: "fusion", label: "Fusion", hint: "Reciprocal rank fusion merges both lists; size shows rank." },
-  { key: "packed", label: "Packed", hint: "Chunks that fit the token budget and reached the model." },
+  { key: "query", label: MODEL_WORDS.query, hint: MODEL_WORDS.theQuestionIsEmbedded },
+  { key: "dense", label: MODEL_WORDS.dense, hint: MODEL_WORDS.nearestChunksByEmbedding },
+  { key: "keyword", label: MODEL_WORDS.keyword, hint: MODEL_WORDS.chunksThatMatchThe },
+  { key: "fusion", label: MODEL_WORDS.fusion, hint: MODEL_WORDS.reciprocalRankFusionMerges },
+  { key: "packed", label: MODEL_WORDS.packed, hint: MODEL_WORDS.chunksThatFitThe },
 ] as const;
 
 type Outcome = "found" | "partial" | "missed";

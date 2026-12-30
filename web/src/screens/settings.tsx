@@ -22,6 +22,7 @@ import { riskShare } from "@/lib/risk";
 import { cn, policyName, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { SETTINGS_TEXT } from "@/text/settings";
+import { SETTINGS_WORDS } from "@/text/settings";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -80,7 +81,7 @@ function SystemCard({ system }: { system: SystemInfo }) {
         {developerTools && (
           <span className="text-xs text-faint">
             {SETTINGS_TEXT.profileFrom(profile.name, profile.source)}
-            {profile.overrides.length ? ` · overridden by ${profile.overrides.join(", ")}` : ""}
+            {profile.overrides.length ? SETTINGS_WORDS.overriddenBy(profile.overrides.join(", ")) : ""}
           </span>
         )}
       </CardHeader>
@@ -120,10 +121,10 @@ function SystemCard({ system }: { system: SystemInfo }) {
 }
 
 const POLICY_HELP: Record<string, string> = {
-  local_only: "Your text never leaves this computer.",
-  remote_allowed: "Online AI services may see parts of your documents. Use this only for documents that are already public.",
-  ask_each_time: "Nothing is sent to an online AI service until you agree. Lumen cannot ask yet, so only models on this computer are used.",
-  no_llm: "Answers only quote your documents. No AI model writes them.",
+  local_only: SETTINGS_WORDS.yourTextNeverLeaves,
+  remote_allowed: SETTINGS_WORDS.onlineAiServicesMay,
+  ask_each_time: SETTINGS_WORDS.nothingIsSentTo,
+  no_llm: SETTINGS_WORDS.answersOnlyQuoteYour,
 };
 
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;

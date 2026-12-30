@@ -14,8 +14,9 @@ import { DEFAULT_PROJECT } from "@/lib/project";
 import { said } from "@/lib/said";
 import { ChangedLines } from "./compare";
 import { SAVE_TEXT } from "@/text/save";
+import { SAVE_WORDS } from "@/text/save";
 
-const MOVED = "The result changed meanwhile. These are the differences from its newest text.";
+const MOVED = SAVE_WORDS.theResultChangedMeanwhile;
 
 function NewResult({ message, text, onSaved }: { message: string; text: string; onSaved: (id: string) => void }) {
   const [title, setTitle] = useState(() => titleFrom(text));
@@ -91,7 +92,7 @@ export function SaveAnswer({ open, onOpenChange, message, text, project, onSaved
     onSaved(id);
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} side="center" title={SAVE_TEXT.saveAsResult} description="Keep this answer as a text you can edit and export" className="max-h-[76vh]">
+    <Sheet open={open} onOpenChange={onOpenChange} side="center" title={SAVE_TEXT.saveAsResult} description={SAVE_WORDS.keepThisAnswerAs} className="max-h-[76vh]">
       <div className="space-y-5 p-5">
         <NewResult message={message} text={text} onSaved={done} />
         <NewVersion message={message} project={project} onSaved={done} />

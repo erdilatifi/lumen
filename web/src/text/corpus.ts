@@ -39,3 +39,10 @@ export const CORPUS_TEXT = {
   asked: (n: number) => `${n} asked`,
   refused: (n: number) => `${n} refused`,
 };
+
+export const CORPUS_WORDS = {
+  neverSentToOnline: "never sent to online AI services",
+  notSentToOnline: "not sent to online AI services without asking",
+  neverSentToAn: "never sent to an AI model that writes answers",
+  nothingAddedYetFiles: "Nothing added yet. Files that have not changed are skipped.",
+};

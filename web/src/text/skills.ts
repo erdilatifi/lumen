@@ -21,3 +21,10 @@ export const SKILLS_TEXT = {
   approveNamed: (name: string) => `Approve ${name}`,
   takeBackNamed: (name: string) => `Take back ${name}`,
 };
+
+export const SKILLS_WORDS = {
+  notApproved: "not approved",
+  changedSinceYouApproved: "changed since you approved",
+  approved: "approved",
+  asksFor: "Asks for",
+};

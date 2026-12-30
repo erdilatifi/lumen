@@ -1,0 +1,16 @@
+export const SCREENS_WORDS = {
+  home: "Home",
+  ask: "Ask",
+  knowledge: "Knowledge",
+  settings: "Settings",
+  projects: "Projects",
+  activity: "Activity",
+  memory: "Memory",
+  observatory: "Observatory",
+  lab: "Lab",
+  certify: "Certify",
+  review: "Review",
+  share: "Share",
+  documents: "Documents",
+  chat: "Chat",
+};

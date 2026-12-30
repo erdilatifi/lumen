@@ -27,6 +27,7 @@ import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
 import { plainError, PROBLEMS } from "@/text/errors";
 import { ASK_TEXT } from "@/text/ask";
+import { ASK_WORDS } from "@/text/ask";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
@@ -37,15 +38,15 @@ const fieldFallback = (
 );
 
 const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
-  no_evidence: "Lumen found no answer to this in your documents.",
-  weak_retrieval: "Your documents do not say enough to answer this.",
-  unsupported_answer: "Your documents do not support this answer well enough to show it.",
+  no_evidence: ASK_WORDS.lumenFoundNoAnswer,
+  weak_retrieval: ASK_WORDS.yourDocumentsDoNot,
+  unsupported_answer: ASK_WORDS.yourDocumentsDoNot2,
 };
 
 const PRINCIPLES = [
-  { icon: Quote, title: "Cited", body: "Every sentence shows which of your documents it came from, and those sources appear first." },
-  { icon: ShieldCheck, title: "Checked", body: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
-  { icon: ScanSearch, title: "Holds back", body: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing." },
+  { icon: Quote, title: ASK_WORDS.cited, body: ASK_WORDS.everySentenceShowsWhich },
+  { icon: ShieldCheck, title: ASK_WORDS.checked, body: ASK_WORDS.lumenMarksEachSentence },
+  { icon: ScanSearch, title: ASK_WORDS.holdsBack, body: ASK_WORDS.whenYourDocumentsDo },
 ];
 
 function highlight(text: string, needles: string[]) {
@@ -201,7 +202,7 @@ function Originals({ repairs }: { repairs: RepairRecord[] }) {
       <summary className="cursor-pointer">
         {repairs.length === 1
           ? ASK_TEXT.n1SentenceWasCorrected
-          : `${repairs.length} sentences were corrected from the source`}
+          : ASK_WORDS.sentencesWereCorrectedFrom(repairs.length)}
       </summary>
       <ul className="mt-2 space-y-2 border-l-2 border-dashed border-line pl-4">
         {repairs.map((r) => (
@@ -266,7 +267,7 @@ export function AnswerPanel({
       standing={standing}
     />
   );
-  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
+  const lost = state.status === "incomplete" ? ASK_WORDS.connectionLostBeforeChecking : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
 
   const next = state.failedModel?.next;
 
@@ -611,7 +612,7 @@ export function AskScreen() {
           </ul>
         )}
         {developerTools && state.retrieval && (
-          <Tooltip content="Signals feed the calibrated abstention decision.">
+          <Tooltip content={ASK_WORDS.signalsFeedTheCalibrated}>
             <p className="mt-4 font-mono text-[0.6875rem] text-faint">
               {ASK_TEXT.signals(formatScore(state.retrieval.signals.top_score), formatScore(state.retrieval.signals.gap), formatMs(state.retrieval.timings.total_ms))}
             </p>
