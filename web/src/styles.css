@@ -13,6 +13,7 @@
   --color-raised: var(--raised);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-control: var(--control);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
@@ -92,6 +93,7 @@
   --raised: #f0f0f0;
   --line: #e4e4e4;
   --line-strong: #c9c9c9;
+  --control: #858585;
   --fg: #0a0a0a;
   --muted: #4d4d4d;
   --faint: #666666;
@@ -114,6 +116,7 @@
   --raised: #151515;
   --line: #1f1f1f;
   --line-strong: #333333;
+  --control: #6b6b6b;
   --fg: #f4f4f4;
   --muted: #a6a6a6;
   --faint: #8a8a8a;
