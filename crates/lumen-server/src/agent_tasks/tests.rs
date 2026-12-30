@@ -63,6 +63,7 @@ fn guard_for(engine: &Arc<Engine>, conversation: String, project: Project) -> Gu
             conversation,
             project,
             folder: None,
+            repository: None,
             connection: "c".into(),
             model: "m".into(),
             provider: "mine".into(),
