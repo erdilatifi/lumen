@@ -21,7 +21,7 @@ export const ASK_TEXT = {
   retry: "Retry",
   confidence: "Confidence",
   backedBySources: "Backed by sources",
-  ofSentences: (holding: number, total: number) => `${holding} of ${total} sentences`,
+  ofSentences: (holding: number, total: number) => `${holding} of ${total} ${total === 1 ? "sentence" : "sentences"}`,
   trace: "Trace",
   details: "Details",
   observatory: "Observatory",
