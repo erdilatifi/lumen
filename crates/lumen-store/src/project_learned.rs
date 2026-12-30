@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 use crate::meta::{collect, db, to_json};
 use crate::project_learning::{ProjectSignals, PromotionAction, SIGNALS_EVENT, project_scope};
-use crate::project_ranking::{BY_LEARNING, champion_in, drop_ranking};
+use crate::project_ranking::{BY_LEARNING, WORSE_EVENT, champion_in, drop_ranking};
 use crate::rerank::{RERANKER_SHADOW, USES, weights_of};
 use crate::workspace::{ProjectStatus, need_project};
 use crate::{Store, new_id};
@@ -45,10 +45,17 @@ pub struct LearnedChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct LearnedAlarm {
+    pub at: i64,
+    pub order_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ProjectLearned {
     pub enabled: bool,
     pub signals: ProjectSignals,
     pub trial: Option<LearnedTrial>,
+    pub alarm: Option<LearnedAlarm>,
     pub changes: Vec<LearnedChange>,
 }
 
@@ -178,10 +185,25 @@ impl Store {
             )
             .optional()
             .map_err(db)?;
+        let alarm = conn
+            .query_row(
+                "SELECT created_at, json_extract(detail, '$.order') FROM learn_events
+                 WHERE scope = ?1 AND kind = ?2 ORDER BY created_at DESC LIMIT 1",
+                params![scope, WORSE_EVENT],
+                |r| {
+                    Ok(LearnedAlarm {
+                        at: r.get(0)?,
+                        order_id: r.get(1)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db)?;
         Ok(ProjectLearned {
             enabled: enabled_in(&conn, project)?,
             signals,
             trial,
+            alarm,
             changes,
         })
     }
@@ -226,8 +248,13 @@ impl Store {
         )
         .map_err(db)?;
         tx.execute(
-            "DELETE FROM learn_events WHERE scope = ?1 AND kind IN (?2, ?3)",
-            params![project_scope(project), IGNORED_EVENT, SIGNALS_EVENT],
+            "DELETE FROM learn_events WHERE scope = ?1 AND kind IN (?2, ?3, ?4)",
+            params![
+                project_scope(project),
+                IGNORED_EVENT,
+                SIGNALS_EVENT,
+                WORSE_EVENT
+            ],
         )
         .map_err(db)?;
         ignore(&tx, project, 0, Some(now))?;
