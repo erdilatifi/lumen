@@ -89,6 +89,8 @@ import type {
   ProjectFolderView,
   Repository,
   StartAgentTask,
+  TaskCopies,
+  TaskCopyRemoval,
   SkillFile,
   SkillsView,
   AnswerChanges,
@@ -217,6 +219,8 @@ export interface Backend {
   setAgentSettings(enabled: boolean): Promise<AgentSettings>;
   agentOffer(conversation: string, repository?: string): Promise<AgentOffer>;
   repositories(project: string): Promise<Repository[]>;
+  taskCopies(project: string): Promise<TaskCopies>;
+  removeTaskCopy(project: string, task: string, withWork: boolean): Promise<TaskCopyRemoval>;
   startAgentTask(conversation: string, body: StartAgentTask): Promise<AgentTaskView>;
   agentTasks(conversation: string): Promise<AgentTaskView[]>;
   stopAgentTask(id: string): Promise<AgentTaskView>;
@@ -462,6 +466,9 @@ export class LiveBackend implements Backend {
   agentOffer = (conversation: string, repository?: string) =>
     this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer${qs({ repository_id: repository })}`);
   repositories = (project: string) => this.request<Repository[]>("GET", `/v1/projects/${encodeURIComponent(project)}/repositories`);
+  taskCopies = (project: string) => this.request<TaskCopies>("GET", `/v1/projects/${encodeURIComponent(project)}/task-copies`);
+  removeTaskCopy = (project: string, task: string, withWork: boolean) =>
+    this.request<TaskCopyRemoval>("DELETE", `/v1/projects/${encodeURIComponent(project)}/task-copies/${encodeURIComponent(task)}?with_work=${withWork}`);
   startAgentTask = (conversation: string, body: StartAgentTask) =>
     this.request<AgentTaskView>("POST", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`, body);
   agentTasks = (conversation: string) => this.request<AgentTaskView[]>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`);
@@ -909,6 +916,10 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   repositories = async () => [] as Repository[];
+  taskCopies = async (): Promise<TaskCopies> => ({ copies: [], bytes: 0 });
+  removeTaskCopy = async (): Promise<TaskCopyRemoval> => {
+    throw new ReadOnlyError();
+  };
   startAgentTask = async (): Promise<AgentTaskView> => {
     throw new ReadOnlyError();
   };
