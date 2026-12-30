@@ -153,6 +153,8 @@ def test_the_reference_covers_every_surface_the_layer_touches() -> None:
 LATER = {
     "learning.display": "LUMEN_LEARNING_DISPLAY",
     "learning.check_again": "LUMEN_LEARNING_CHECK_AGAIN",
+    "learning.catch_up": "LUMEN_LEARNING_CATCH_UP",
+    "learning.project_ranking": "LUMEN_LEARNING_PROJECT_RANKING",
 }
 later_settings = pytest.mark.parametrize("key", sorted(LATER))
 SHOWN: dict[str, Any] = {

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use lumen_core::Error;
 use lumen_core::types::LlmPolicy;
+use lumen_core::{Error, now_ms};
 use lumen_store::{
     DeletedProject, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,
     ProjectChange, ProjectCollection, ProjectHoldings, ProjectStatus, Role,
@@ -276,6 +276,43 @@ pub struct EraseProject {
     pub seen: String,
     #[serde(default)]
     pub collections: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UndoRanking {
+    pub champion: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RankingUndone {
+    pub id: String,
+}
+
+#[utoipa::path(post, path = "/v1/projects/{id}/ranking/undo", params(("id" = String, Path)), request_body = UndoRanking,
+    responses((status = 200, description = "the project's search order is what it was before the named one", body = RankingUndone),
+        (status = 403, description = "the caller is not an editor or did not show who it is", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the named order is no longer in use, or the project is archived", body = Problem),
+        (status = 422, description = "an unknown or missing field", body = Problem)))]
+pub async fn undo_ranking(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(wanted): Json<UndoRanking>,
+) -> ApiResult<Json<RankingUndone>> {
+    caller.require(Role::Editor)?;
+    proof.proven_caller()?;
+    let project = e.writable_project(&caller, &id)?;
+    let id = e.store.undo_project_ranking(
+        LOCAL_WORKSPACE,
+        &project.id,
+        &wanted.champion,
+        &caller.principal(),
+        now_ms(),
+    )?;
+    Ok(Json(RankingUndone { id }))
 }
 
 #[utoipa::path(get, path = "/v1/deleted-projects",

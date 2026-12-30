@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use lumen_core::config::PipelineConfig;
+use lumen_server::background::Machine;
 use lumen_server::config::{ConsolidationConfig, ReviewConfig};
+use lumen_server::night::{History, Occasion, Watch};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     ClaimDraft, ClaimEvidence, ClaimRecord, LabelStream, LabelType, ReviewMode, Role, Sampling,
@@ -990,7 +993,7 @@ async fn consolidation_runs_where_no_lock_file_can_be_made() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("owners"), "").unwrap();
     let engine = engine(dir.path(), plain(0.0, 10));
-    let done = lumen_server::consolidate::run(engine.clone(), &|| true)
+    let done = lumen_server::consolidate::run(engine.clone(), &|| Some("low"))
         .await
         .unwrap();
     assert!(done.is_some());
@@ -1000,13 +1003,13 @@ async fn consolidation_runs_where_no_lock_file_can_be_made() {
 async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), plain(0.0, 10));
-    let stopped = lumen_server::consolidate::run(engine.clone(), &|| true)
+    let stopped = lumen_server::consolidate::run(engine.clone(), &|| Some("low"))
         .await
         .unwrap()
         .unwrap();
     assert!(!stopped.steps.is_empty());
     assert!(stopped.steps.iter().all(|s| s.status == "stopped"));
-    let done = lumen_server::consolidate::run(engine.clone(), &|| false)
+    let done = lumen_server::consolidate::run(engine.clone(), &|| None)
         .await
         .unwrap()
         .unwrap();
@@ -1038,6 +1041,295 @@ async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     assert_eq!(kept, design, "{names:?}");
 }
 
+fn project(engine: &Engine, name: &str) -> String {
+    let new = lumen_store::NewProject {
+        name: name.into(),
+        ..Default::default()
+    };
+    engine
+        .store
+        .create_project(lumen_store::LOCAL_WORKSPACE, &new, "erin")
+        .unwrap()
+        .id
+}
+
+fn looked_at(engine: &Engine, project: &str) -> usize {
+    engine
+        .store
+        .learn_events(Some(&lumen_store::project_scope(project)), 10)
+        .unwrap()
+        .len()
+}
+
+#[tokio::test]
+async fn a_run_keeps_one_row_for_each_open_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    for _ in 0..2 {
+        let report = lumen_server::consolidate::run(engine.clone(), &|| None)
+            .await
+            .unwrap()
+            .unwrap();
+        let step = report.steps.iter().find(|s| s.name == "projects").unwrap();
+        assert_eq!(step.status, "done", "{}", step.detail);
+    }
+    assert_eq!(looked_at(&engine, &made), 1);
+    assert_eq!(looked_at(&engine, lumen_store::DEFAULT_PROJECT), 1);
+}
+
+#[tokio::test]
+async fn a_run_that_must_stop_looks_at_no_further_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    let halt = || {
+        let looked = looked_at(&engine, &made) + looked_at(&engine, lumen_store::DEFAULT_PROJECT);
+        (looked > 0).then_some("a request arrived")
+    };
+    lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        looked_at(&engine, &made) + looked_at(&engine, lumen_store::DEFAULT_PROJECT),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_project_deleted_while_a_run_goes_gets_no_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    let halt = || {
+        if looked_at(&engine, lumen_store::DEFAULT_PROJECT) > 0 || looked_at(&engine, &made) > 0 {
+            let _ = engine
+                .store
+                .delete_project(lumen_store::LOCAL_WORKSPACE, &made);
+        }
+        None
+    };
+    lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(looked_at(&engine, &made), 0);
+}
+
+struct Laptop {
+    battery: AtomicBool,
+    free_mb: AtomicU64,
+    input_idle_ms: AtomicU64,
+    awake_ms: AtomicU64,
+}
+
+impl Default for Laptop {
+    fn default() -> Self {
+        Self {
+            battery: AtomicBool::new(false),
+            free_mb: AtomicU64::new(u64::MAX),
+            input_idle_ms: AtomicU64::new(u64::MAX),
+            awake_ms: AtomicU64::new(0),
+        }
+    }
+}
+
+impl Machine for Laptop {
+    fn on_battery(&self) -> bool {
+        self.battery.load(Ordering::Relaxed)
+    }
+
+    fn free_mb(&self) -> Option<u64> {
+        Some(self.free_mb.load(Ordering::Relaxed))
+    }
+
+    fn input_idle_ms(&self) -> Option<u64> {
+        Some(self.input_idle_ms.load(Ordering::Relaxed))
+    }
+
+    fn awake_ms(&self) -> Option<u64> {
+        Some(self.awake_ms.load(Ordering::Relaxed))
+    }
+}
+
+fn stops_for(
+    occasion: Occasion,
+    after_ms: i64,
+    change: fn(&Engine, &Laptop),
+) -> Option<&'static str> {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let laptop = Laptop::default();
+    let began = lumen_core::now_ms();
+    let watch = Watch::new(&engine, &laptop, occasion, began);
+    assert_eq!(watch.reason_to_stop(began), None);
+    change(&engine, &laptop);
+    watch.reason_to_stop(began + after_ms)
+}
+
+#[test]
+fn a_run_stops_when_the_server_stops() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| engine.background.stop());
+    assert_eq!(reason, Some("the server stops"));
+}
+
+#[test]
+fn a_run_stops_when_background_work_is_paused() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| {
+        engine.pause_background().unwrap();
+    });
+    assert_eq!(reason, Some("paused"));
+}
+
+#[test]
+fn a_run_stops_when_a_request_arrives() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| {
+        engine
+            .last_request
+            .store(lumen_core::now_ms() + 1000, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("a request arrived"));
+}
+
+#[test]
+fn a_catch_up_run_stops_when_the_user_comes_back() {
+    let typed = |_: &Engine, laptop: &Laptop| laptop.input_idle_ms.store(500, Ordering::Relaxed);
+    assert_eq!(
+        stops_for(Occasion::CatchUp, 60_000, typed),
+        Some("the keyboard or mouse is in use")
+    );
+    assert_eq!(stops_for(Occasion::Night, 60_000, typed), None);
+}
+
+fn start_agent_task(engine: &Engine) {
+    let conversation = engine
+        .store
+        .create_conversation(
+            lumen_store::LOCAL_WORKSPACE,
+            lumen_store::DEFAULT_PROJECT,
+            "Task",
+            "owner",
+        )
+        .unwrap();
+    engine
+        .store
+        .start_agent_task(
+            lumen_store::LOCAL_WORKSPACE,
+            &lumen_store::NewAgentTask {
+                conversation_id: conversation.id,
+                request_id: "r1".into(),
+                connection_id: "c".into(),
+                model: "m".into(),
+                folder: None,
+                text: "Sort the files".into(),
+                limits: lumen_store::AgentTaskLimits::default(),
+            },
+            "owner",
+            8,
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_run_stops_when_an_agent_task_starts() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| start_agent_task(engine));
+    assert_eq!(reason, Some("a task is running"));
+}
+
+#[test]
+fn no_run_starts_beside_a_running_scheduled_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let store = &engine.store;
+    let weekly = lumen_store::NewSchedule {
+        instruction: "sum up the week".into(),
+        provider: "local".into(),
+        repeats: lumen_store::Repeats::Weekly,
+        time_zone: "Europe/Belgrade".into(),
+        starts_at: 1_000,
+        max_minutes: 1,
+        max_steps: 10,
+    };
+    let added = store
+        .add_schedule(
+            lumen_store::LOCAL_WORKSPACE,
+            lumen_store::DEFAULT_PROJECT,
+            &weekly,
+            "owner",
+        )
+        .unwrap();
+    store
+        .enable_schedule(lumen_store::LOCAL_WORKSPACE, &added.id, 1_000)
+        .unwrap();
+    let now = lumen_core::now_ms();
+    let due = store
+        .due_schedules(lumen_store::LOCAL_WORKSPACE, now)
+        .unwrap()
+        .remove(0);
+    assert!(
+        store
+            .claim_schedule(lumen_store::LOCAL_WORKSPACE, &due, None, now)
+            .unwrap()
+    );
+    let laptop = Laptop::default();
+    for occasion in [Occasion::Night, Occasion::CatchUp] {
+        let watch = Watch::new(&engine, &laptop, occasion, now);
+        assert_eq!(watch.reason_to_stop(now), Some("a task is running"));
+    }
+}
+
+#[test]
+fn a_run_stops_on_battery() {
+    let reason = stops_for(Occasion::Night, 0, |_, laptop| {
+        laptop.battery.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("the computer runs on battery"));
+}
+
+#[test]
+fn a_run_stops_when_memory_is_low() {
+    let reason = stops_for(Occasion::Night, 0, |_, laptop| {
+        laptop.free_mb.store(0, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("too little free memory"));
+}
+
+#[test]
+fn a_run_stops_after_the_computer_slept() {
+    let ten_minutes = 10 * 60_000;
+    let slept = stops_for(Occasion::Night, ten_minutes, |_, laptop| {
+        laptop.awake_ms.store(1000, Ordering::Relaxed);
+    });
+    assert_eq!(slept, Some("the computer slept"));
+    let worked = stops_for(Occasion::Night, ten_minutes, |_, laptop| {
+        laptop.awake_ms.store(10 * 60_000, Ordering::Relaxed);
+    });
+    assert_eq!(worked, None);
+}
+
+#[tokio::test]
+async fn a_stopped_run_says_why_and_is_not_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let asked = AtomicBool::new(false);
+    let halt = || asked.swap(true, Ordering::Relaxed).then_some("paused");
+    let report = lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.steps[0].status, "done");
+    assert!(
+        report.steps[1..]
+            .iter()
+            .all(|s| s.status == "stopped" && s.detail == "paused")
+    );
+    let events = engine.store.learn_events(Some("deployment"), 10).unwrap();
+    let history = History::of(events.iter().filter(|e| e.kind == "consolidation"));
+    assert_eq!(history.complete, None);
+    assert!(history.stopped.is_some());
+}
+
 #[tokio::test]
 async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease() {
     let dir = tempfile::tempdir().unwrap();
@@ -1050,7 +1342,7 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
             .unwrap()
     );
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_none()
@@ -1065,14 +1357,14 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
         .update_job(&job.id, "running", 0.1, None)
         .unwrap();
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_none()
     );
     engine.store.update_job(&job.id, "done", 1.0, None).unwrap();
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_some()
@@ -1081,13 +1373,83 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
 
 #[test]
 fn health_checks_and_the_learning_panel_do_not_count_as_use() {
-    assert!(!lumen_server::api::wakes("/health"));
-    assert!(!lumen_server::api::wakes("/metrics"));
-    assert!(!lumen_server::api::wakes("/v1/learn"));
-    assert!(!lumen_server::api::wakes("/v1/events"));
-    assert!(!lumen_server::api::wakes("/v1/jobs"));
-    assert!(lumen_server::api::wakes("/v1/jobs/j1"));
-    assert!(lumen_server::api::wakes("/v1/query"));
+    let wakes = lumen_server::api::wakes;
+    assert!(!wakes(&Method::GET, "/health"));
+    assert!(!wakes(&Method::GET, "/metrics"));
+    assert!(!wakes(&Method::GET, "/v1/learn"));
+    assert!(!wakes(&Method::GET, "/v1/events"));
+    assert!(!wakes(&Method::GET, "/v1/jobs"));
+    assert!(wakes(&Method::GET, "/v1/jobs/j1"));
+    assert!(wakes(&Method::POST, "/v1/query"));
+}
+
+const POLLING_FILES: [(&str, usize); 4] = [
+    ("api/agent.ts", 1),
+    ("api/conversations.ts", 1),
+    ("api/queries.ts", 5),
+    ("lib/use-attachments.ts", 1),
+];
+
+const POLLED_UNATTENDED: [&str; 6] = [
+    "/health",
+    "/v1/jobs",
+    "/v1/actions",
+    "/v1/sources",
+    "/v1/traces/t1/claims",
+    "/v1/conversations/c1/agent-tasks",
+];
+
+const POLLED_UNTIL_THE_USERS_WORK_ENDS: [&str; 2] =
+    ["/v1/conversations/c1/messages", "/v1/jobs/j1"];
+
+fn polling_files(root: &Path, dir: &Path, found: &mut Vec<(String, usize)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            polling_files(root, &path, found);
+        } else if !name.contains(".test.") {
+            let polls = std::fs::read_to_string(&path)
+                .unwrap_or_default()
+                .matches("refetchInterval")
+                .count();
+            if polls > 0 {
+                let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+                found.push((relative.replace('\\', "/"), polls));
+            }
+        }
+    }
+}
+
+#[test]
+fn every_path_the_web_app_polls_is_known() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src");
+    let mut found = Vec::new();
+    polling_files(&root, &root, &mut found);
+    found.sort();
+    let known: Vec<(String, usize)> = POLLING_FILES
+        .iter()
+        .map(|(file, polls)| (file.to_string(), *polls))
+        .collect();
+    assert_eq!(
+        found, known,
+        "a poll was added or removed: decide here whether its path counts as use"
+    );
+    for path in POLLED_UNATTENDED {
+        assert!(!lumen_server::api::wakes(&Method::GET, path), "{path}");
+    }
+    for path in POLLED_UNTIL_THE_USERS_WORK_ENDS {
+        assert!(lumen_server::api::wakes(&Method::GET, path), "{path}");
+    }
+}
+
+#[test]
+fn answering_and_changing_count_as_use() {
+    let wakes = lumen_server::api::wakes;
+    assert!(wakes(&Method::POST, "/v1/actions/a1/answer"));
+    assert!(wakes(&Method::GET, "/v1/actions/a1"));
+    assert!(wakes(&Method::POST, "/v1/sources"));
+    assert!(wakes(&Method::GET, "/v1/traces/t1"));
 }
 
 fn displaying(dir: &Path, display_probability: bool) -> Arc<Engine> {

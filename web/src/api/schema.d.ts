@@ -1316,6 +1316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/ranking/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undo_ranking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/repositories": {
         parameters: {
             query?: never;
@@ -3179,6 +3195,7 @@ export interface components {
             created_at: number;
             created_by: string;
             id: string;
+            imported?: boolean;
             model?: string | null;
             parent_id?: string | null;
             parts: components["schemas"]["MessagePart"][];
@@ -3648,6 +3665,9 @@ export interface components {
             content: components["schemas"]["Shown"];
             expired: boolean;
             reason: components["schemas"]["WhyAsked"];
+        };
+        RankingUndone: {
+            id: string;
         };
         ReaderOutcome: {
             in_answer: boolean;
@@ -4476,6 +4496,9 @@ export interface components {
             outcome: "changed_since";
             saved?: components["schemas"]["Shown"] | null;
             state: string;
+        };
+        UndoRanking: {
+            champion: string;
         };
         UpdateConversation: {
             status?: components["schemas"]["ConversationStatus"] | null;
@@ -8640,6 +8663,68 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_ranking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRanking"];
+            };
+        };
+        responses: {
+            /** @description the project's search order is what it was before the named one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingUndone"];
+                };
+            };
+            /** @description the caller is not an editor or did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the named order is no longer in use, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown or missing field */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

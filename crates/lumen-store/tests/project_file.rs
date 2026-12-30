@@ -2,10 +2,10 @@ use lumen_core::Error;
 use lumen_core::events::SectionLabel;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_store::{
-    AnswerKind, ConversationChange, ConversationStatus, LEFT_OUT, MAX_PROJECT_ENTRIES,
-    MAX_PROJECT_TEXT_BYTES, MadeBy, MessageRole, NOT_IN_THE_FILE, NewMessage, NewOutput,
-    NewProject, NewProjectCollection, NewVersion, OutputKind, Part, PartContent, ProjectFile,
-    Store,
+    AnswerKind, ConversationChange, ConversationSearch, ConversationStatus, LEFT_OUT,
+    MAX_PROJECT_ENTRIES, MAX_PROJECT_TEXT_BYTES, MadeBy, MessageRole, NOT_IN_THE_FILE, NewMessage,
+    NewOutput, NewProject, NewProjectCollection, NewVersion, OutputKind, Part, PartContent,
+    ProjectChange, ProjectFile, Store,
 };
 
 fn store(dir: &tempfile::TempDir) -> Store {
@@ -306,4 +306,47 @@ fn a_file_an_import_would_refuse_is_not_made_or_taken() {
         to.import_project("local", &many, "owner"),
         Err(Error::Invalid(_))
     ));
+}
+
+#[test]
+fn every_imported_message_stays_marked_and_later_ones_do_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(&dir);
+    let project = filled(&store);
+    let file = store.export_project("local", &project).unwrap();
+    let talk_of = |project: &str| {
+        let search = ConversationSearch {
+            project: Some(project.to_owned()),
+            ..Default::default()
+        };
+        store.conversations("local", &search).unwrap()[0].id.clone()
+    };
+    let marks = |project: &str| {
+        let messages = store.messages("local", &talk_of(project)).unwrap();
+        messages.iter().map(|m| m.imported).collect::<Vec<_>>()
+    };
+    assert_eq!(marks(&project), [false, false]);
+
+    let imported = store.import_project("local", &file, "owner").unwrap();
+    assert_eq!(marks(&imported.project_id), [true, true]);
+
+    let change = ProjectChange {
+        accept_imported: true,
+        ..Default::default()
+    };
+    store
+        .update_project("local", &imported.project_id, &change)
+        .unwrap();
+    let talk = talk_of(&imported.project_id);
+    let own = NewMessage {
+        role: MessageRole::User,
+        parts: vec![Part::text("And low water?")],
+        ..Default::default()
+    };
+    store.add_message("local", &talk, &own, "owner").unwrap();
+    assert_eq!(marks(&imported.project_id), [true, true, false]);
+
+    let again = store.export_project("local", &imported.project_id).unwrap();
+    let again = store.import_project("local", &again, "owner").unwrap();
+    assert_eq!(marks(&again.project_id), [true, true, true]);
 }

@@ -111,6 +111,9 @@ impl Engine {
         };
         let messages = self.store.messages(LOCAL_WORKSPACE, &conversation.id)?;
         let place = place(&messages, parent, query)?;
+        if place.asked_before.is_some_and(|question| question.imported) {
+            return Ok(None);
+        }
         let open = |question: &str| {
             open_exchange(
                 &self.store,
@@ -310,7 +313,7 @@ fn said_last(earlier: &[Message]) -> Option<(String, String)> {
     earlier
         .iter()
         .rev()
-        .find(|m| m.role == MessageRole::User)
+        .find(|m| m.role == MessageRole::User && !m.imported)
         .map(|m| (m.id.clone(), message_text(&m.parts)))
 }
 

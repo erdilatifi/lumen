@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use axum::extract::State;
 use axum::{Extension, Json};
 use lumen_core::now_ms;
-use lumen_store::{DISPLAY, LabelSettings, LearnEvent, LearnSettings, LearnStatus, StoredArtefact};
+use lumen_store::{
+    DISPLAY, LabelSettings, LearnEvent, LearnSettings, LearnStatus, PROJECT_SCOPE, StoredArtefact,
+};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -69,6 +71,8 @@ pub async fn learn_artefacts(State(e): S, Extension(caller): C) -> ApiResult<Jso
     caller.require_everything()?;
     let mut artefacts = e.store.stored_artefacts()?;
     let mut events = e.store.learn_events(None, 100)?;
+    artefacts.retain(|a| !a.scope.starts_with(PROJECT_SCOPE));
+    events.retain(|event| !event.scope.starts_with(PROJECT_SCOPE));
     if !e.config.consolidation.display_probability {
         artefacts.retain(|a| a.kind != DISPLAY);
         events.retain(|event| !DISPLAY_EVENTS.contains(&event.kind.as_str()));

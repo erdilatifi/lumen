@@ -123,7 +123,11 @@ fn written(message: &Message) -> Option<String> {
             _ => None,
         })
         .collect();
-    (!text.is_empty()).then(|| format!("{}:\n{}\n", message.role.as_str(), text.join("\n")))
+    let from = match message.imported {
+        true => "from an imported file, written there as ",
+        false => "",
+    };
+    (!text.is_empty()).then(|| format!("{from}{}:\n{}\n", message.role.as_str(), text.join("\n")))
 }
 
 impl ReadConversation {

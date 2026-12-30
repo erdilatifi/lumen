@@ -1653,8 +1653,11 @@ async fn run(cli: Cli, settings: Result<settings::Settings>) -> Result<()> {
         } => {
             let min_free_mb = config.consolidation.min_free_mb;
             let engine = Engine::new(config)?;
-            let pressure = move || lumen_server::consolidate::low_memory(min_free_mb);
-            match lumen_server::consolidate::run(engine, &pressure).await? {
+            let halt = move || {
+                lumen_server::consolidate::low_memory(min_free_mb)
+                    .then_some("too little free memory")
+            };
+            match lumen_server::consolidate::run(engine, &halt).await? {
                 Some(report) => learn::print(Ok(serde_json::to_value(report)?)),
                 None => anyhow::bail!(
                     "another consolidation or an ingest job is running; run it again when that ends"

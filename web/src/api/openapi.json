@@ -5118,6 +5118,86 @@
         }
       }
     },
+    "/v1/projects/{id}/ranking/undo": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "undo_ranking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRanking"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the project's search order is what it was before the named one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingUndone"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an editor or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the named order is no longer in use, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/repositories": {
       "get": {
         "tags": [
@@ -12432,6 +12512,9 @@
           "id": {
             "type": "string"
           },
+          "imported": {
+            "type": "boolean"
+          },
           "model": {
             "type": [
               "string",
@@ -14276,6 +14359,17 @@
           },
           "reason": {
             "$ref": "#/components/schemas/WhyAsked"
+          }
+        }
+      },
+      "RankingUndone": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
           }
         }
       },
@@ -17697,6 +17791,18 @@
             }
           }
         ]
+      },
+      "UndoRanking": {
+        "type": "object",
+        "required": [
+          "champion"
+        ],
+        "properties": {
+          "champion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateConversation": {
         "type": "object",

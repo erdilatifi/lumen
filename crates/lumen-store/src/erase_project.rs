@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::artefacts::scope_of;
 use crate::erase::{forget_quotes, ids};
 use crate::meta::{Store, collect, db, to_json};
+use crate::project_learning::project_scope;
 use crate::search_index::drop_deleted_words;
 use crate::workspace::DEFAULT_PROJECT;
 
@@ -263,6 +264,7 @@ impl Store {
             .collections
             .iter()
             .map(|id| scope_of(Some(id)))
+            .chain([project_scope(project)])
             .collect();
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
@@ -789,6 +791,7 @@ mod tests {
 
     fn said(word: &str) -> NewMessage {
         NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::User,
             parts: vec![Part::text(word)],

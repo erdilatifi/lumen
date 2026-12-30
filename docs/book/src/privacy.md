@@ -8,6 +8,8 @@ Everything is in the data directory: your documents' text, the search indexes, y
 
 Rows about single answers, your feedback on them and the stored checks of the `/verify` endpoint and the proxy are deleted after 90 days (`learning.retention_days`; `0` keeps them).
 
+With `learning.catch_up` on, Lumen asks Windows how long ago the last keyboard or mouse input was, never which key or window, and stores nothing of it.
+
 ## When something leaves your computer
 
 | When | What is sent | Where to |
