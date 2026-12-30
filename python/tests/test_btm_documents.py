@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"))
 
 import documents
 import generate_documents
 import long_documents
 import push
 
+ROOT = Path(push.__file__).parent
 SENTENCES = [f"The harbour office number {n} opened in the town of Sample{n} for local traders." for n in range(12)]
 CLAIM = "Traders in Sample3 gained a harbour office."
 
