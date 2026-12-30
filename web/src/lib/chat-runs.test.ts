@@ -102,6 +102,16 @@ describe("asking", () => {
     expect(answer()).toMatchObject({ active: false, answer: { status: "done" } });
   });
 
+  it("asks for memory only when told to and keeps what the answer used", async () => {
+    const used: QueryEvent = { type: "memory", facts: ["f1", "f2"] };
+    const sections: QueryEvent = { type: "sections", basis: "model", sections: [{ label: "unchecked", text: "Beans." }] };
+    ask.mockImplementation(async function* () { yield start; yield used; yield token("Bea"); yield token("ns"); yield sections; yield done(); });
+    await startRun(client, "c", { ...asked, memory: true });
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ memory: true }), expect.any(AbortSignal));
+    expect(answer().answer.parts).toContainEqual({ type: "memory", facts: ["f1", "f2"] });
+    expect(answerText(answer().answer)).toBe("Beans.");
+  });
+
   it("stops on request and asks nothing twice at once", async () => {
     ask.mockImplementation(async function* (_: unknown, signal: AbortSignal) {
       yield start;

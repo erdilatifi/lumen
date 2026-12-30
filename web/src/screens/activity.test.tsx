@@ -163,7 +163,7 @@ describe("Changed answers", { timeout: 20_000 }, () => {
     fireEvent.click(within(await changed()).getByRole("button", { name: "Update this answer" }));
     await waitFor(() => expect(asked).toHaveLength(1), slow);
     expect(asked[0]).toMatchObject({ collection: "notes", query: question });
-    expect(app.state.location.pathname).toBe("/");
+    expect(app.state.location.pathname).toBe("/ask");
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toHaveFocus());
   });
@@ -254,13 +254,13 @@ describe("Changed answers", { timeout: 20_000 }, () => {
   });
 
   it("marks a recent answer whose source changed", async () => {
-    open("/");
+    open("/ask");
     expect(await screen.findByText("source changed", {}, slow)).toBeInTheDocument();
   });
 
   it("dates the evidence of a recent answer and says when changes cannot be read", async () => {
     changesFail = true;
-    open("/");
+    open("/ask");
     expect(await screen.findByText(/% evidence when written$/, {}, slow)).toBeInTheDocument();
     expect(await screen.findByRole("note", {}, slow)).toHaveTextContent("could not find out");
   });
