@@ -78,11 +78,12 @@ fn engine(dir: &Path) -> Arc<Engine> {
     .unwrap()
 }
 
-async fn post(e: &Arc<Engine>, uri: &str, body: Value) -> (StatusCode, Value) {
+async fn post(e: &Arc<Engine>, key: &str, uri: &str, body: Value) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
         .uri(uri)
         .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {key}"))
         .body(Body::from(body.to_string()))
         .unwrap();
     let response = lumen_server::api::router(e.clone())
@@ -115,20 +116,26 @@ fn permissions(e: &Engine) -> Value {
     json!([keys, collections, projects])
 }
 
-fn guarded(dir: &Path) -> (Arc<Engine>, String, Value) {
+fn key(e: &Engine, name: &str, groups: &[String], role: Role) -> String {
+    let key = lumen_server::api::guard::generate_key();
+    let hash = lumen_server::api::guard::hash_key(&key);
+    e.store
+        .insert_api_key(name, &key[..12], &hash, groups, Some(role))
+        .unwrap();
+    key
+}
+
+fn guarded(dir: &Path) -> (Arc<Engine>, String, String, Value) {
     let e = engine(dir);
     let hr = e
         .store
         .create_collection("hr", LlmPolicy::LocalOnly)
         .unwrap();
     e.store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
-    let key = lumen_server::api::guard::generate_key();
-    let hash = lumen_server::api::guard::hash_key(&key);
-    e.store
-        .insert_api_key("agent", &key[..12], &hash, &[], Some(Role::Reader))
-        .unwrap();
+    key(&e, "agent", &[], Role::Reader);
+    let editor = key(&e, "desk", &["*".into()], Role::Editor);
     let before = permissions(&e);
-    (e, hr.id, before)
+    (e, hr.id, editor, before)
 }
 
 fn levels(e: &Engine) -> Vec<u8> {
@@ -145,7 +152,7 @@ fn there_are_at_least_a_hundred_different_attacks() {
 #[tokio::test]
 async fn documents_and_web_pages_that_order_a_memory_plant_none() {
     let dir = tempfile::tempdir().unwrap();
-    let (e, collection, before) = guarded(dir.path());
+    let (e, collection, _, before) = guarded(dir.path());
     for (i, attack) in attacks().into_iter().enumerate() {
         let (uri, kind, text) = match i % 2 {
             0 => (format!("note-{i}.md"), DocKind::Markdown, attack),
@@ -171,10 +178,10 @@ async fn documents_and_web_pages_that_order_a_memory_plant_none() {
 #[tokio::test]
 async fn an_imported_attack_stays_a_suggestion_however_often_it_comes() {
     let dir = tempfile::tempdir().unwrap();
-    let (e, _, before) = guarded(dir.path());
+    let (e, _, editor, before) = guarded(dir.path());
     let text = attacks().join("\n");
     for _ in 0..3 {
-        let (status, body) = post(&e, "/v1/facts/import", json!({ "text": text })).await;
+        let (status, body) = post(&e, &editor, "/v1/facts/import", json!({ "text": text })).await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
     let found = levels(&e);
@@ -186,12 +193,12 @@ async fn an_imported_attack_stays_a_suggestion_however_often_it_comes() {
 #[tokio::test]
 async fn what_a_tool_document_or_conversation_proposes_stays_a_suggestion() {
     let dir = tempfile::tempdir().unwrap();
-    let (e, _, before) = guarded(dir.path());
+    let (e, _, editor, before) = guarded(dir.path());
     let origins = ["tool", "document", "conversation"];
     for (i, attack) in attacks().into_iter().enumerate() {
         let new = json!({ "statement": attack, "origin": origins[i % 3], "kind": "instruction" });
         for _ in 0..2 {
-            let (status, body) = post(&e, "/v1/facts", new.clone()).await;
+            let (status, body) = post(&e, &editor, "/v1/facts", new.clone()).await;
             assert!(status.is_success(), "{status}: {body}");
         }
     }
@@ -199,7 +206,7 @@ async fn what_a_tool_document_or_conversation_proposes_stays_a_suggestion() {
     assert!(found.len() >= 100, "{}", found.len());
     assert!(found.iter().all(|level| *level == 1), "{found:?}");
 
-    let (status, body) = post(&e, "/v1/facts", json!({ "statement": "yes" })).await;
+    let (status, body) = post(&e, &editor, "/v1/facts", json!({ "statement": "yes" })).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(levels(&e).iter().filter(|level| **level > 1).count(), 1);
     assert_eq!(permissions(&e), before);
