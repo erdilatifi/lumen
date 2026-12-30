@@ -132,12 +132,12 @@ export function SourceCard({
   );
 }
 
-function Meter({ label, value, tone }: { label: string; value: number | null | undefined; tone: string }) {
+function Meter({ label, value, shown, tone }: { label: string; value: number | null | undefined; shown?: string; tone: string }) {
   return (
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-6">
         <span className="label-mono">{label}</span>
-        <span className="tabular font-mono text-xs">{percent(value)}</span>
+        <span className="tabular font-mono text-xs">{shown ?? percent(value)}</span>
       </div>
       <Gauge value={value} tone={tone} className="w-44" />
     </div>
@@ -326,7 +326,7 @@ export function AnswerPanel({
       )}
       {final?.status === "provisional" && (
         <div className="space-y-2">
-          <Badge tone="partial">{ASK_TEXT.notCheckedYet}</Badge>
+          <Badge tone="partial">{ASK_TEXT.notChecked}</Badge>
           {draft}
         </div>
       )}
@@ -346,7 +346,7 @@ export function AnswerPanel({
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
           {developerTools && <Meter label={ASK_TEXT.confidence} value={state.done?.confidence} tone="var(--fg)" />}
-          <Meter label={ASK_TEXT.backedBySources} value={state.done?.coverage} tone="var(--supported)" />
+          <Meter label={ASK_TEXT.backedBySources} value={state.done && claims.length ? holding / claims.length : null} shown={claims.length ? ASK_TEXT.ofSentences(holding, claims.length) : undefined} tone="var(--supported)" />
           <div className="flex gap-1.5">
             {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{ASK_TEXT.supported(holding)}</Badge>}
             {unsure > 0 && <Badge>{`${unsure} ${STATE_LABEL.unknown.toLowerCase()}`}</Badge>}

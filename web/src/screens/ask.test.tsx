@@ -98,13 +98,13 @@ describe("AnswerPanel", () => {
 
   it("marks a provisional answer as not checked", () => {
     show(run([retrieval, tokens, done({ status: "provisional" })]));
-    expect(screen.getByText("not checked yet")).toBeInTheDocument();
+    expect(screen.getByText("not checked")).toBeInTheDocument();
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
   });
 
   it("shows what backs an answer and keeps the raw score for developer tools", () => {
     show(run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "unsupported"), done({ status: "verified", verified_answer: "Kept sentence." })]));
-    expect(screen.getByText("Backed by sources")).toBeInTheDocument();
+    expect(screen.getByText("Backed by sources").nextElementSibling).toHaveTextContent("1 of 2 sentences");
     expect(screen.queryByText("Confidence")).not.toBeInTheDocument();
     expect(screen.getByText(/Other apps that use Lumen get only the checked sentences/)).toBeInTheDocument();
     cleanup();
