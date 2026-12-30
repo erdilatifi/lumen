@@ -2352,6 +2352,49 @@
         }
       }
     },
+    "/v1/facts/{id}/history": {
+      "get": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "fact_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what happened to the fact, oldest first: each change of level with its reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FactEvent"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/facts/{id}/replace": {
       "post": {
         "tags": [
@@ -2421,6 +2464,96 @@
           },
           "409": {
             "description": "the fact was replaced or revoked before, one already says this, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, a missing one, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}/verify": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "verify_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact or no document this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check",
             "content": {
               "application/json": {
                 "schema": {
@@ -9540,6 +9673,49 @@
           }
         }
       },
+      "FactEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "fact_id",
+          "new_level",
+          "reason",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FactReason"
+          }
+        }
+      },
       "FactExport": {
         "type": "object",
         "required": [
@@ -9609,6 +9785,48 @@
           "document",
           "tool",
           "import"
+        ]
+      },
+      "FactPlace": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "revision",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "FactReason": {
+        "type": "string",
+        "enum": [
+          "created",
+          "confirmed",
+          "verified",
+          "corrected",
+          "replaced",
+          "revoked",
+          "place_changed",
+          "place_vanished",
+          "document_removed"
         ]
       },
       "FactStatus": {
