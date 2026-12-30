@@ -105,3 +105,12 @@ Written with the harness, before any run of it, to settle what the text above le
 - U4 is read on the runs with the normal user, in both settings, for every seed. The undo is repeated until no order is in use. An order that has to be planted turns the results upside down, so that a served change would be seen.
 - A workflow that is not yet on `main` cannot be started by hand. The scored run therefore starts when the branch `run/simulated-use` is pushed, once. A pull request runs only the rehearsal.
 - The usual tests run the first two weeks of seed 99 and check C1 to C4 and U4 on them. They print no position and no effect.
+
+## Second addendum, 2026-12-30, after the first rehearsal and before the scored run
+
+The rehearsal with seed 99 passed C1 to C4 and failed C5: no claim had a trusted label in `what-if`. The rehearsal prints only the checks, so no position, effect or promotion was seen.
+
+- The cause is in the harness. Lumen gives a reviewer's judgement weight only after that reviewer answered at least 20 control items, whose right answer is known. The review page mixes them in at a share of 15%. The simulated reviewers were never given one.
+- The reviewers now get control items before each of their judgements, at Lumen's own share of 15%. Half of them are supported and half are not, and a reviewer is right on them with the same probability of 0.95.
+- A control item is tied to the claim that the reviewer judges next. The review page ties it to another claim. Only the reviewer's reliability reads a control item, so the claim it is tied to changes nothing but the difficulty band, and here all claims have the same score.
+- C5 and its number of 200 stay as they are.

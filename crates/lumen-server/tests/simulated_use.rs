@@ -6,15 +6,16 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::events::StageTimings;
 use lumen_core::now_ms;
 use lumen_core::types::{Collection, DocKind, LlmPolicy, SourceDoc};
-use lumen_server::config::ConsolidationConfig;
+use lumen_server::config::{ConsolidationConfig, DEFAULT_CONTROL_SHARE};
 use lumen_server::rerank::Observe;
 use lumen_server::retrieve::{Retrieval, RetrieveRequest};
+use lumen_server::review::grade;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     ClaimDraft, ClaimEvidence, ClaimRecord, Judgement, LOCAL_WORKSPACE, Label, LabelSettings,
-    LabelStream, LearnSettings, MessageRole, MessageStatus, NewArtefact, NewMessage, NewProject,
-    NewProjectCollection, NewPromotion, Part, PromotionAction, RERANKER, ReviewMode, Sampling,
-    TraceRecord, project_scope, scope_of, unit,
+    LabelStream, LabelType, LearnSettings, MessageRole, MessageStatus, NewArtefact, NewMessage,
+    NewProject, NewProjectCollection, NewPromotion, Part, PromotionAction, RERANKER, ReviewItemRow,
+    ReviewMode, Sampling, TraceRecord, project_scope, scope_of, unit,
 };
 use serde_json::{Value, json};
 
@@ -623,6 +624,12 @@ impl World {
         let first = self.pick("reviewer", at, REVIEWERS);
         let second = (first + 1 + self.pick("second_reviewer", at, REVIEWERS - 1)) % REVIEWERS;
         for (turn, who) in [first, second].into_iter().enumerate() {
+            let mut served = 0;
+            while self.draw("control", &[at[0], at[1], at[2], turn, served]) < DEFAULT_CONTROL_SHARE
+            {
+                self.control(claim, who, &[at[0], at[1], at[2], turn, served]);
+                served += 1;
+            }
             let sees_it = self.draw("review", &[at[0], at[1], at[2], turn]) < 0.95;
             let label = if sees_it {
                 Label::Supported
@@ -638,6 +645,46 @@ impl World {
                 json!({}),
             ));
         }
+    }
+
+    fn control(&self, claim: &str, who: usize, at: &[usize; 5]) {
+        let store = &self.engine.store;
+        let (truth, right, wrong) = if self.draw("control_truth", at) < 0.5 {
+            ("supported", Label::Supported, Label::Unsupported)
+        } else {
+            ("unsupported", Label::Unsupported, Label::Supported)
+        };
+        let label = if self.draw("control_review", at) < 0.95 {
+            right
+        } else {
+            wrong
+        };
+        let mut row = ReviewItemRow::new(
+            &self.reviewers[who],
+            claim,
+            LabelStream::Control,
+            Value::Null,
+        );
+        row.control_kind = Some("number".into());
+        row.control_truth = Some(truth.into());
+        row.difficulty_band = Some(store.claim(claim).unwrap().unwrap().band() as u8);
+        assert!(store.insert_review_item(&row).unwrap());
+        let mut judgement = Judgement::new(
+            claim,
+            &self.reviewers[who],
+            label,
+            ReviewMode::Blind,
+            LabelStream::Control,
+            Value::Null,
+        );
+        judgement.label_type = LabelType::Control;
+        judgement.item_id = Some(row.id.clone());
+        let outcome = grade(truth, label);
+        assert!(
+            store
+                .answer_review_item(&row.id, &judgement, Some(outcome))
+                .unwrap()
+        );
     }
 
     fn correct(&self, claim: &str, on: &Retrieval, marked: Option<usize>) {
