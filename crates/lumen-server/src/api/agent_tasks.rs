@@ -267,7 +267,8 @@ pub async fn agent_offer(
 ) -> ApiResult<Json<AgentOffer>> {
     let basis = Basis::of(&e, &caller, &id, query.connection_id.as_deref()).await?;
     let tools = basis
-        .tools(&e)?
+        .tools(&e)
+        .await?
         .iter()
         .map(|tool| tool.tool().name().to_owned())
         .collect();
@@ -318,7 +319,7 @@ pub async fn start_agent_task(
     }
     let limits = body.limits.checked()?;
     let basis = Basis::of(&e, &caller, &id, body.connection_id.as_deref()).await?;
-    basis.tools(&e)?;
+    basis.tools(&e).await?;
     let new = NewAgentTask {
         conversation_id: basis.conversation.clone(),
         request_id: body.request_id,
