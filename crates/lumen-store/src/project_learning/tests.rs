@@ -27,6 +27,25 @@ fn desk() -> Desk {
     Desk { dir, store, other }
 }
 
+fn drafted(trace: &str) -> ClaimRecord {
+    let draft = ClaimDraft {
+        trace_id: trace.into(),
+        collection_id: None,
+        sentence_index: 0,
+        claim_text: "Refunds take a month.".into(),
+        evidence: vec![],
+        verdict: "supported".into(),
+        score: 0.9,
+        scores: serde_json::json!({}),
+        model_id: "m".into(),
+        backend: "b".into(),
+        probability: 0.9,
+        disagreement: false,
+        created_at: 1,
+    };
+    ClaimRecord::new(draft, &Sampling::default())
+}
+
 impl Desk {
     fn sql(&self) -> Connection {
         Connection::open(self.dir.path().join("lumen.db")).unwrap()
@@ -76,31 +95,22 @@ impl Desk {
             .add_message(HERE, &conversation, &new, "erin")
             .unwrap()
             .id;
-        let claim = self.claim(trace);
-        self.store.link_trace(HERE, &message, trace).unwrap();
-        (conversation, claim)
+        let claim = drafted(trace);
+        self.store
+            .insert_answer_trace(
+                &answer_trace(trace, false),
+                std::slice::from_ref(&claim),
+                &message,
+            )
+            .unwrap();
+        (conversation, claim.id)
     }
 
     fn claim(&self, trace: &str) -> String {
         self.store
             .insert_trace(&answer_trace(trace, false))
             .unwrap();
-        let draft = ClaimDraft {
-            trace_id: trace.into(),
-            collection_id: None,
-            sentence_index: 0,
-            claim_text: "Refunds take a month.".into(),
-            evidence: vec![],
-            verdict: "supported".into(),
-            score: 0.9,
-            scores: serde_json::json!({}),
-            model_id: "m".into(),
-            backend: "b".into(),
-            probability: 0.9,
-            disagreement: false,
-            created_at: 1,
-        };
-        let claim = ClaimRecord::new(draft, &Sampling::default());
+        let claim = drafted(trace);
         self.store
             .insert_claims(std::slice::from_ref(&claim))
             .unwrap();
@@ -304,8 +314,7 @@ fn a_restored_version_counts_until_the_result_is_deleted() {
     let first = NewVersion {
         content: "one".into(),
         made_by: MadeBy::Model,
-        message_id: None,
-        after: None,
+        ..NewVersion::default()
     };
     let new = NewOutput {
         project_id: DEFAULT_PROJECT.into(),
