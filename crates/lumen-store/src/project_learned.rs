@@ -221,6 +221,11 @@ impl Store {
         .map_err(db)?;
         drop_ranking(&tx, project)?;
         tx.execute(
+            "DELETE FROM holdouts WHERE scope = ?1",
+            [project_scope(project)],
+        )
+        .map_err(db)?;
+        tx.execute(
             "DELETE FROM learn_events WHERE scope = ?1 AND kind IN (?2, ?3)",
             params![project_scope(project), IGNORED_EVENT, SIGNALS_EVENT],
         )

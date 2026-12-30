@@ -46,7 +46,7 @@ pub async fn project_learned(
 }
 
 #[utoipa::path(put, path = "/v1/projects/{id}/learned/enabled", params(("id" = String, Path)), request_body = SwitchLearning,
-    responses((status = 200, description = "learning is on or off for this project; while it is off its own search order is not used and nothing done in that time is learned from later", body = Learned),
+    responses((status = 200, description = "learning is on or off for this project; while it is off its own search order is not used and this project does not learn from what is done in that time; the collections it uses still learn from its answers", body = Learned),
         (status = 403, description = "the caller is not an editor or did not show who it is", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem),
         (status = 422, description = "an unknown or missing field", body = Problem)))]
@@ -65,7 +65,7 @@ pub async fn switch_learning(
 }
 
 #[utoipa::path(delete, path = "/v1/projects/{id}/learned", params(("id" = String, Path)),
-    responses((status = 200, description = "everything learned for this project is gone and nothing done before now is learned from again; answers and feedback stay, and the switch keeps its position", body = Learned),
+    responses((status = 200, description = "what was learned for this project is gone and this project does not learn again from anything done before now; the collections it uses keep what they learned and still learn from its answers, answers and feedback stay, and the switch keeps its position", body = Learned),
         (status = 403, description = "the caller is not an editor or did not show who it is", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem)))]
 pub async fn reset_learning(
