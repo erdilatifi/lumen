@@ -1,5 +1,6 @@
 import type { StageTimings } from "@/api/types";
 import { formatMs } from "@/lib/utils";
+import { WATERFALL_TEXT } from "@/text/waterfall";
 
 interface Bar {
   label: string;
@@ -35,7 +36,7 @@ export function Waterfall({ timings }: { timings: StageTimings }) {
   const items = bars(timings);
   const total = Math.max(timings.total_ms, ...items.map((b) => b.start + b.ms), 1);
   return (
-    <div className="space-y-1.5" role="table" aria-label="Stage timings">
+    <div className="space-y-1.5" role="table" aria-label={WATERFALL_TEXT.stageTimings}>
       {items.map((b) => {
         const over = b.budget != null && b.ms > b.budget;
         return (
@@ -52,14 +53,14 @@ export function Waterfall({ timings }: { timings: StageTimings }) {
                 }}
               />
             </div>
-            <span role="cell" className={`tabular text-right font-mono ${over ? "text-unsupported" : "text-muted"}`} title={b.budget ? `budget ${b.budget} ms (p95)` : undefined}>
+            <span role="cell" className={`tabular text-right font-mono ${over ? "text-unsupported" : "text-muted"}`} title={b.budget ? WATERFALL_TEXT.budget(b.budget) : undefined}>
               {formatMs(b.ms)}
             </span>
           </div>
         );
       })}
       <p className="pt-1 text-[0.6875rem] text-faint">
-        Total {formatMs(timings.total_ms)}. BM25 runs alongside embedding and dense search; verification trails the stream and is off the critical path. Red values exceed the stage budget.
+        {WATERFALL_TEXT.total(formatMs(timings.total_ms))}
       </p>
     </div>
   );

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Empty, ErrorNote, Figure, ScreenHeader, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
 import { UploadDrop } from "@/components/upload-drop";
 import { cn, filesLabel, fileSize, roughTime, timeAgo } from "@/lib/utils";
+import { KNOWLEDGE_TEXT } from "@/text/knowledge";
 
 const STATES: Record<ConnectedFolder["state"], { label: string; tone: Tone; again: string }> = {
   reading: { label: "reading", tone: "dense", again: "Check again" },
@@ -35,18 +36,18 @@ function Estimate({ estimate }: { estimate: FolderEstimate }) {
     <>
       <p className="break-all font-mono text-xs text-muted">{estimate.location}</p>
       {files === 0 ? (
-        <p>There is no file in this folder that Lumen can read.</p>
+        <p>{KNOWLEDGE_TEXT.thereIsNoFile}</p>
       ) : (
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
-          <Figure label="Files to read" value={files.toLocaleString()} />
-          <Figure label="Size" value={fileSize(bytes)} />
-          <Figure label="Time on this computer" value={seconds == null ? "not known" : roughTime(seconds)} />
+          <Figure label={KNOWLEDGE_TEXT.filesToRead} value={files.toLocaleString()} />
+          <Figure label={KNOWLEDGE_TEXT.size} value={fileSize(bytes)} />
+          <Figure label={KNOWLEDGE_TEXT.timeOnThisComputer} value={seconds == null ? "not known" : roughTime(seconds)} />
         </dl>
       )}
       {leftOut > 0 && (
         <div>
-          <p className="text-muted">{filesLabel(leftOut)} or folders will be skipped:</p>
-          <ul className="mt-2 max-h-60 divide-y divide-line overflow-y-auto border border-line text-xs" tabIndex={0} aria-label="What will be skipped">
+          <p className="text-muted">{KNOWLEDGE_TEXT.willBeSkipped(filesLabel(leftOut))}</p>
+          <ul className="mt-2 max-h-60 divide-y divide-line overflow-y-auto border border-line text-xs" tabIndex={0} aria-label={KNOWLEDGE_TEXT.whatWillBeSkipped}>
             {left_out.map((group) => (
               <li key={group.reason} className="px-3 py-2">
                 <p><span className="tabular font-mono">{group.count.toLocaleString()}</span> · {group.reason}</p>
@@ -95,30 +96,30 @@ function AddFolder({ collection }: { collection: string }) {
     <div className="space-y-3 text-sm">
       <form onSubmit={submit} className="flex flex-wrap gap-2">
         <Input
-          aria-label="Folder to add"
-          placeholder="Full path of a folder on this computer"
+          aria-label={KNOWLEDGE_TEXT.folderToAdd}
+          placeholder={KNOWLEDGE_TEXT.fullPathOfA}
           value={path}
           onChange={(e) => change(e.target.value)}
           className="min-w-0 flex-1 basis-60 font-mono"
         />
         {window.lumenChooseFolder && (
           <Button type="button" variant="outline" onClick={choose}>
-            <FolderOpen /> Choose folder
+            <FolderOpen />{" "}{KNOWLEDGE_TEXT.chooseFolder}
           </Button>
         )}
         <Button type="submit" variant="outline" disabled={!typed || estimate.isPending}>
-          <FolderPlus /> {estimate.isPending ? "Looking…" : "Look at folder"}
+          <FolderPlus /> {estimate.isPending ? KNOWLEDGE_TEXT.looking : KNOWLEDGE_TEXT.lookAtFolder}
         </Button>
       </form>
-      <p className="text-xs text-muted">Lumen only reads the folder and first shows what it would read. Nothing in it is changed.</p>
+      <p className="text-xs text-muted">{KNOWLEDGE_TEXT.lumenOnlyReadsThe}</p>
       {estimate.data && (
         <div role="status" className="space-y-4 border border-line-strong p-4">
           <Estimate estimate={estimate.data} />
           <div className="flex gap-2">
             {estimate.data.files > 0 && (
-              <Button autoFocus size="sm" onClick={() => add.mutate(estimate.data.location)} disabled={add.isPending}>Start reading</Button>
+              <Button autoFocus size="sm" onClick={() => add.mutate(estimate.data.location)} disabled={add.isPending}>{KNOWLEDGE_TEXT.startReading}</Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => change("")}>Cancel</Button>
+            <Button size="sm" variant="ghost" onClick={() => change("")}>{KNOWLEDGE_TEXT.cancel}</Button>
           </div>
         </div>
       )}
@@ -140,12 +141,12 @@ function UnreadFiles({ folder, state, again }: { folder: ConnectedFolder; state:
               <p className="break-all font-mono">{file.path}</p>
               <p className="mt-0.5 text-muted">{file.reason}</p>
             </div>
-            {again && <Button size="sm" variant="outline" aria-label={`Try ${file.path} again`} onClick={() => again(file.path)}>Try again</Button>}
+            {again && <Button size="sm" variant="outline" aria-label={KNOWLEDGE_TEXT.tryAgainFile(file.path)} onClick={() => again(file.path)}>{KNOWLEDGE_TEXT.tryAgain}</Button>}
           </li>
         ))}
       </ul>
       {files.hasNextPage && (
-        <Button size="sm" variant="ghost" onClick={() => files.fetchNextPage()} disabled={files.isFetchingNextPage}>Show more</Button>
+        <Button size="sm" variant="ghost" onClick={() => files.fetchNextPage()} disabled={files.isFetchingNextPage}>{KNOWLEDGE_TEXT.showMore}</Button>
       )}
       <ErrorNote error={files.error} />
     </div>
@@ -159,7 +160,7 @@ function Progress({ folder }: { folder: ConnectedFolder }) {
     <div className="space-y-2">
       <div
         role="progressbar"
-        aria-label={`Reading ${folder.name}`}
+        aria-label={KNOWLEDGE_TEXT.reading(folder.name)}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={done}
@@ -168,7 +169,7 @@ function Progress({ folder }: { folder: ConnectedFolder }) {
         <div className="h-full bg-dense transition-[width]" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
       </div>
       <p className="text-muted">
-        {total ? `${done.toLocaleString()} of ${filesLabel(total)} checked.` : "Looking for new and changed files."}
+        {total ? `${done.toLocaleString()} of ${filesLabel(total)} checked.` : KNOWLEDGE_TEXT.lookingForNewAnd}
         {usable > 0 && ` You can already ask about ${filesLabel(usable)}.`}
       </p>
     </div>
@@ -212,23 +213,23 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
         {manages && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => sync.mutate(undefined)} disabled={busy}><RotateCw /> {again}</Button>
-            <Button ref={removeButton} size="sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${folder.name}`}><Trash2 /></Button>
+            <Button ref={removeButton} size="sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={KNOWLEDGE_TEXT.remove(folder.name)}><Trash2 /></Button>
           </div>
         )}
       </CardHeader>
       <CardBody className="space-y-3 text-sm">
         {folder.state === "reading" && <Progress folder={folder} />}
         {folder.state === "not_reachable" && (
-          <p>Lumen cannot reach this folder now. Nothing was deleted, and you can still ask about its files. If it is on another drive, connect the drive and try again.</p>
+          <p>{KNOWLEDGE_TEXT.lumenCannotReachThis}</p>
         )}
         {folder.state === "stopped" && (
           <p>
-            Reading stopped before the end. The files read so far can be used.
-            {folder.problem && <span className="block break-words text-muted">Reason: {folder.problem}</span>}
+            {KNOWLEDGE_TEXT.stoppedEarly}
+            {folder.problem && <span className="block break-words text-muted">{KNOWLEDGE_TEXT.reason(folder.problem)}</span>}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span>{filesLabel(folder.counts.ok)} read</span>
+          <span>{KNOWLEDGE_TEXT.filesRead(filesLabel(folder.counts.ok))}</span>
           {unread.map((state) => (
             <button
               key={state}
@@ -240,15 +241,15 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
               {folder.counts[state].toLocaleString()} {UNREAD[state]}
             </button>
           ))}
-          <span className="ml-auto">{folder.last_sync_at ? `Last update ${timeAgo(folder.last_sync_at)}` : "Not finished yet"}</span>
+          <span className="ml-auto">{folder.last_sync_at ? `Last update ${timeAgo(folder.last_sync_at)}` : KNOWLEDGE_TEXT.notFinishedYet}</span>
         </div>
         {shown && <UnreadFiles key={shown} folder={folder} state={shown} again={manages && !busy ? sync.mutate : undefined} />}
         {removing && (
           <div className="space-y-2 border border-line-strong p-3">
-            <p>Remove this folder from Lumen? Its files are no longer searched. The files on your disk stay, and Lumen keeps the text it has read, so that old answers can still show their sources.</p>
+            <p>{KNOWLEDGE_TEXT.removeThisFolderFrom}</p>
             <div className="flex gap-2">
-              <Button size="sm" variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>Remove folder</Button>
-              <Button autoFocus size="sm" variant="ghost" onClick={keep}>Keep it</Button>
+              <Button size="sm" variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>{KNOWLEDGE_TEXT.removeFolder}</Button>
+              <Button autoFocus size="sm" variant="ghost" onClick={keep}>{KNOWLEDGE_TEXT.keepIt}</Button>
             </div>
           </div>
         )}
@@ -263,7 +264,7 @@ function Folders({ collection }: { collection: string }) {
   if (folders.isLoading) return <Skeleton className="h-32" />;
   if (!folders.data) return <ErrorNote error={folders.error} />;
   if (folders.data.length === 0) {
-    return <Empty icon={<FolderOpen />} title="No folders yet">Add a folder above. Lumen reads it and answers from its files.</Empty>;
+    return <Empty icon={<FolderOpen />} title={KNOWLEDGE_TEXT.noFoldersYet}>{KNOWLEDGE_TEXT.addAFolderAbove}</Empty>;
   }
   return (
     <div className="space-y-3">
@@ -287,8 +288,8 @@ function BackgroundChecks() {
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
         <p>
           {paused
-            ? "Background checks are paused. Lumen checks a folder only when you ask."
-            : "Lumen checks your folders for changes in the background."}
+            ? KNOWLEDGE_TEXT.backgroundChecksArePaused
+            : KNOWLEDGE_TEXT.lumenChecksYourFolders}
         </p>
         <Button size="sm" variant="ghost" onClick={() => pause.mutate(!paused)} disabled={pause.isPending}>
           {paused ? <><Play /> Resume</> : <><Pause /> Pause</>}
@@ -304,12 +305,12 @@ export default function KnowledgeScreen() {
   const live = backend().mode === "live";
   return (
     <div className="mx-auto max-w-[1080px] space-y-8 px-4 py-6 sm:px-6">
-      <ScreenHeader index="02" title="Knowledge" caption="The folders Lumen reads and answers from.">
-        {collection && <Stat label="Documents" value={collection.document_count.toLocaleString()} />}
+      <ScreenHeader index="02" title={KNOWLEDGE_TEXT.knowledge} caption={KNOWLEDGE_TEXT.theFoldersLumenReads}>
+        {collection && <Stat label={KNOWLEDGE_TEXT.documents} value={collection.document_count.toLocaleString()} />}
       </ScreenHeader>
       <ErrorNote error={error} />
       {!live ? (
-        <Empty icon={<FolderOpen />} title="Not part of the recorded examples">Folders can be added when Lumen runs on your computer.</Empty>
+        <Empty icon={<FolderOpen />} title={KNOWLEDGE_TEXT.notPartOfThe}>{KNOWLEDGE_TEXT.foldersCanBeAdded}</Empty>
       ) : isLoading ? (
         <Skeleton className="h-24" />
       ) : (
@@ -317,17 +318,17 @@ export default function KnowledgeScreen() {
           {collection ? (
             <div key={collection.id} className="space-y-8">
               <section>
-                <SectionTitle>Add a folder</SectionTitle>
-                <p className="mb-3 text-xs text-muted"><HelpTopicLink topic="connect">How connecting a folder works</HelpTopicLink></p>
+                <SectionTitle>{KNOWLEDGE_TEXT.addAFolder}</SectionTitle>
+                <p className="mb-3 text-xs text-muted"><HelpTopicLink topic="connect">{KNOWLEDGE_TEXT.howConnectingAFolder}</HelpTopicLink></p>
                 <AddFolder collection={collection.id} />
               </section>
               <section>
-                <SectionTitle>Folders in {collection.name}</SectionTitle>
+                <SectionTitle>{KNOWLEDGE_TEXT.foldersIn(collection.name)}</SectionTitle>
                 <BackgroundChecks />
                 <Folders collection={collection.id} />
               </section>
               <section>
-                <SectionTitle>Add single files</SectionTitle>
+                <SectionTitle>{KNOWLEDGE_TEXT.addSingleFiles}</SectionTitle>
                 <div className="grid gap-6 md:grid-cols-2">
                   <UploadDrop collection={collection.id} />
                   <IngestProgress empty="No files added this way yet. Files added here are copied once and not updated later." />
@@ -335,10 +336,10 @@ export default function KnowledgeScreen() {
               </section>
             </div>
           ) : (
-            !error && <Empty icon={<FolderOpen />} title="No collection yet">A collection holds folders that belong together. Create one, then add a folder.</Empty>
+            !error && <Empty icon={<FolderOpen />} title={KNOWLEDGE_TEXT.noCollectionYet}>{KNOWLEDGE_TEXT.aCollectionHoldsFolders}</Empty>
           )}
           <section>
-            <SectionTitle>New collection</SectionTitle>
+            <SectionTitle>{KNOWLEDGE_TEXT.newCollection}</SectionTitle>
             <CreateCollection />
           </section>
         </>
