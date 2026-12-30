@@ -106,7 +106,10 @@ async fn a_task_that_panics_is_closed_as_failed_and_frees_its_place() {
         .insert(task.id.clone(), guard.stop.clone());
     let (_events, received) = mpsc::unbounded_channel();
 
-    see_through(guard, (*task).clone(), received, async { breaks() }).await;
+    see_through(guard, (*task).clone(), String::new(), received, async {
+        breaks()
+    })
+    .await;
 
     let after = engine
         .store

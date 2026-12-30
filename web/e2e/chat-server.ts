@@ -162,6 +162,7 @@ class StandIn implements ChatServer {
     const found = this.conversations.find((c) => c.id === id);
     if (!found) return json({ title: "Not Found", status: 404 }, 404);
     if (part === "messages") return json(this.messages.filter((m) => m.conversation_id === id));
+    if (part === "agent-tasks") return json([]);
     if (method === "DELETE") {
       this.conversations = this.conversations.filter((c) => c !== found);
       return json(null, 204);

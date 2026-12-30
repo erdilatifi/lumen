@@ -114,6 +114,25 @@ pub struct StartAgentTask {
     pub connection_id: Option<String>,
     #[serde(default)]
     pub limits: WantedLimits,
+    pub shown: Option<ShownOffer>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ShownOffer {
+    pub connection_id: String,
+    pub model: String,
+    pub host: Option<String>,
+    pub folder: Option<String>,
+}
+
+impl ShownOffer {
+    fn still_true_of(&self, basis: &Basis) -> bool {
+        self.connection_id == basis.connection
+            && self.model == basis.model
+            && self.host == basis.host
+            && self.folder == basis.folder
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -335,6 +354,16 @@ pub async fn start_agent_task(
     let limits = body.limits.checked()?;
     let basis = Basis::of(&e, &caller, &id, body.connection_id.as_deref()).await?;
     basis.tools(&e)?;
+    if body
+        .shown
+        .as_ref()
+        .is_some_and(|shown| !shown.still_true_of(&basis))
+    {
+        return Err(Error::Conflict(
+            "the model or the folder is no longer the one shown; check them and start again".into(),
+        )
+        .into());
+    }
     let new = NewAgentTask {
         conversation_id: basis.conversation.clone(),
         request_id: body.request_id,

@@ -11,12 +11,12 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{Next, from_fn};
 use lumen_core::now_ms;
-use lumen_core::types::LlmPolicy;
+use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::Engine;
 use lumen_server::mock::{MockOptions, router};
 use lumen_store::{
     AgentTask, AgentTaskState, ConnectionStatus, LOCAL_WORKSPACE, MessageRole, MessageStatus,
-    NewAgentTask, NewMessage, Part, ProjectChange, ProjectStatus, Role,
+    NewAgentTask, NewMessage, NewProjectCollection, Part, ProjectChange, ProjectStatus, Role,
 };
 use serde_json::{Value, json};
 use stub::{Keychain, open, provider, send};
@@ -822,6 +822,60 @@ async fn a_folder_list_backs_only_while_the_task_has_changed_nothing() {
     server.ended_unchecked(&task).await;
 }
 
+async fn add_source(server: &Server, fact: &str) -> String {
+    let new = NewProjectCollection {
+        display_name: "Files".into(),
+        llm_policy: LlmPolicy::LocalOnly,
+        read_groups: vec![],
+    };
+    let store = &server.engine.store;
+    let collection = store
+        .create_project_collection(LOCAL_WORKSPACE, &server.project, &new)
+        .unwrap()
+        .collection;
+    let doc = SourceDoc {
+        uri: "gateway.md".into(),
+        title: "gateway.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: fact.into(),
+    };
+    let pipeline = server.engine.pipeline(None).unwrap();
+    let stored = store.collection(&collection.id).unwrap().unwrap();
+    server
+        .engine
+        .ingest(&stored, vec![doc].into(), &pipeline, |_, _| {})
+        .await
+        .unwrap();
+    store.documents(&collection.id).unwrap()[0].id.clone()
+}
+
+#[tokio::test]
+async fn a_source_read_backs_only_while_the_task_has_changed_nothing() {
+    for writes in [false, true] {
+        let (url, current) = swappable_model().await;
+        let server = server_on(url, None).await;
+        let input = json!({"source": add_source(&server, FACT).await}).to_string();
+        let read = ("read_source", input.as_str());
+        let calls = if writes {
+            vec![WRITE_FACT, read]
+        } else {
+            vec![read]
+        };
+        *current.lock().unwrap() = router(options(&calls, Some(FACT)));
+        server.switch(true).await;
+        let task = server.start("a").await;
+        if writes {
+            server.approve(&task).await;
+            let ended = server.ended_unchecked(&task).await;
+            assert_eq!(ended["actions"][1]["state"], "done", "{ended}");
+        } else {
+            let ended = server.ended(&task).await;
+            assert_eq!(ended["checked"], true, "{ended}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn an_earlier_conversation_backs_nothing() {
     let (url, current) = swappable_model().await;
@@ -903,4 +957,30 @@ async fn a_checker_that_fails_leaves_the_answer_whole_and_unchecked() {
     assert_eq!(ended["ending"], "answered", "{ended}");
     let parts = server.answer_parts(&task).await;
     assert_eq!(parts[0]["text"], FACT, "{parts}");
+}
+
+#[tokio::test]
+async fn a_start_is_refused_when_what_was_shown_is_no_longer_true() {
+    let url = model(&[], Some(FACT)).await;
+    let server = server_on(url, None).await;
+    server.switch(true).await;
+    let offer_path = format!("/v1/conversations/{}/agent-offer", server.conversation);
+    let (status, offer) = server.call("GET", &offer_path, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{offer}");
+    let shown = json!({
+        "connection_id": offer["connection_id"],
+        "model": offer["model"],
+        "host": offer["host"],
+        "folder": offer["folder"],
+    });
+    for part in ["connection_id", "model", "host", "folder"] {
+        let mut stale = shown.clone();
+        stale[part] = json!("another");
+        let body = json!({"request_id": part, "text": "write the note", "shown": stale});
+        let (status, answer) = server.call("POST", &server.tasks(), body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{part}: {answer}");
+    }
+    let body = json!({"request_id": "as shown", "text": "write the note", "shown": shown});
+    let (status, answer) = server.call("POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
 }
