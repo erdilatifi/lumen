@@ -6283,7 +6283,7 @@ export interface operations {
                     "application/json": components["schemas"]["Fact"];
                 };
             };
-            /** @description the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet */
+            /** @description the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet */
             400: {
                 headers: {
                     [name: string]: unknown;
