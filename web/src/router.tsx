@@ -3,7 +3,7 @@ import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
 import { HomeScreen } from "@/screens/home";
-import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
+import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen, SkillsScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -100,6 +100,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/help",
     component: HelpScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/skills",
+    component: SkillsScreen,
   }),
   createRoute({
     getParentRoute: () => root,
