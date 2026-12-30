@@ -99,7 +99,7 @@ pub use project_file::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE, PROJECT_FILE_FORMAT,
     ProjectFile,
 };
-pub use project_learned::{LearnedChange, LearnedTrial, ProjectLearned};
+pub use project_learned::{LearnedAlarm, LearnedChange, LearnedTrial, ProjectLearned};
 pub use project_learning::{
     LearningSignal, NewPromotion, PROJECT_SIGNAL_LIMIT, ProjectSignals, Promotion, PromotionAction,
     Strength, project_scope,

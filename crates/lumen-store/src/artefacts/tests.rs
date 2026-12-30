@@ -699,3 +699,149 @@ fn an_adapter_trained_on_a_deleted_trace_neither_shadows_nor_is_promoted() {
     );
     assert!(s.record_adapter_export("again", &data, NOW + 3).is_err());
 }
+
+fn project(s: &Store, name: &str) -> String {
+    let new = crate::NewProject {
+        name: name.into(),
+        ..Default::default()
+    };
+    s.create_project(crate::LOCAL_WORKSPACE, &new, "erin")
+        .unwrap()
+        .id
+}
+
+fn own_order(s: &Store, project: &str, tag: &str) -> String {
+    let scope = format!("project:{project}");
+    let id = s
+        .promote_artefact(&learner(crate::RERANKER, &scope, tag), NOW)
+        .unwrap();
+    let new = crate::NewPromotion {
+        artefact_id: id.clone(),
+        action: crate::PromotionAction::Promoted,
+        score_before: 0.5,
+        score_after: 0.7,
+    };
+    s.record_promotion(crate::LOCAL_WORKSPACE, project, &new, "lumen")
+        .unwrap();
+    id
+}
+
+fn uses_collection_c(s: &Store, project: &str) {
+    s.write()
+        .execute_batch(&format!(
+            "INSERT INTO collections (id, name, created_at) VALUES ('c', 'c', 1);
+             INSERT INTO project_collections (project_id, collection_id, access) VALUES ('{project}', 'c', 'read');"
+        ))
+        .unwrap();
+}
+
+fn asked_in(s: &Store, project: &str, trace: &str) {
+    let here = crate::LOCAL_WORKSPACE;
+    let conversation = s.create_conversation(here, project, "tea", "erin").unwrap();
+    s.write()
+        .execute_batch(&format!(
+            "INSERT INTO messages (id, workspace_id, conversation_id, role, parts, status, created_by, created_at, updated_at)
+                 VALUES ('m', 'local', '{}', 'assistant', '[]', 'done', 'lumen', 1, 1);
+             INSERT INTO message_traces (message_id, trace_id) VALUES ('m', '{trace}');",
+            conversation.id
+        ))
+        .unwrap();
+}
+
+fn told(s: &Store, project: &str) -> crate::ProjectLearned {
+    s.project_learned(crate::LOCAL_WORKSPACE, project).unwrap()
+}
+
+fn answers_get_worse(s: &Store, now: i64) {
+    for n in 1..=80 {
+        claim(s, n, 0.99, "supported", Some(false));
+    }
+    assert!(s.learn(&LearnSettings::default(), now).unwrap()[0].rolled_back);
+}
+
+#[test]
+fn an_alarm_takes_back_the_order_of_every_project_that_uses_the_collection_and_says_so() {
+    let (_dir, s) = store();
+    let [linked, asked, other] = ["linked", "asked", "other"].map(|name| project(&s, name));
+    let orders = [&linked, &asked, &other].map(|p| own_order(&s, p, p));
+    uses_collection_c(&s, &linked);
+    claim(&s, 1000, 0.99, "supported", None);
+    asked_in(&s, &asked, "trace-1000");
+    answers_get_worse(&s, NOW + 1);
+    for (project, order) in [&linked, &asked].into_iter().zip(&orders) {
+        let learned = told(&s, project);
+        let alarm = learned.alarm.unwrap();
+        assert_eq!((alarm.at, alarm.order_id.as_ref()), (NOW + 1, Some(order)));
+        assert_eq!(learned.changes.len(), 2);
+        assert_eq!(learned.changes[0].action, crate::PromotionAction::Undone);
+        assert!(learned.changes[0].by_lumen);
+        assert!(learned.changes.iter().all(|c| !c.can_undo));
+    }
+    let learned = told(&s, &other);
+    assert_eq!(learned.alarm, None);
+    assert_eq!(learned.changes.len(), 1);
+    assert!(learned.changes[0].can_undo);
+}
+
+#[test]
+fn an_alarm_returns_a_project_to_its_last_order_and_ends_the_trial() {
+    let (_dir, s) = store();
+    let project = project(&s, "tea");
+    uses_collection_c(&s, &project);
+    let first = own_order(&s, &project, "one");
+    own_order(&s, &project, "two");
+    let scope = format!("project:{project}");
+    s.write()
+        .execute_batch(&format!(
+            "INSERT INTO artefacts (id, kind, scope, base_model, train_labels_hash, payload, status, status_at, created_at)
+                 VALUES ('trial', 'reranker', '{scope}', 'fused', 't', '{{}}', 'shadow', 1, 1);
+             INSERT INTO champions (scope, kind, artefact_id, updated_at)
+                 VALUES ('{scope}', 'reranker_shadow', 'trial', 1);"
+        ))
+        .unwrap();
+    assert!(told(&s, &project).trial.is_some());
+    answers_get_worse(&s, NOW + 1);
+    let now = s.champion_artefact(&scope, crate::RERANKER).unwrap();
+    assert_eq!(now.unwrap().id, first);
+    assert_eq!(told(&s, &project).trial, None);
+    assert_eq!(s.artefact_status("trial").unwrap().unwrap(), "retired");
+}
+
+#[test]
+fn two_collections_that_alarm_together_take_back_one_step_only() {
+    let (_dir, s) = store();
+    let project = project(&s, "tea");
+    uses_collection_c(&s, &project);
+    claim(&s, 1, 0.9, "supported", None);
+    asked_in(&s, &project, "trace-1");
+    s.write()
+        .execute("UPDATE traces SET collection_id = NULL", [])
+        .unwrap();
+    let first = own_order(&s, &project, "one");
+    own_order(&s, &project, "two");
+    for alarmed in ["collection:c", DEPLOYMENT] {
+        roll_back_projects(&s.write(), alarmed, NOW + 1).unwrap();
+    }
+    let scope = format!("project:{project}");
+    let kept = s.champion_artefact(&scope, crate::RERANKER).unwrap();
+    assert_eq!(kept.unwrap().id, first);
+    roll_back_projects(&s.write(), DEPLOYMENT, NOW + 2).unwrap();
+    assert!(
+        s.champion_artefact(&scope, crate::RERANKER)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_project_without_an_order_is_told_as_well_until_it_is_reset() {
+    let (_dir, s) = store();
+    let project = project(&s, "tea");
+    uses_collection_c(&s, &project);
+    answers_get_worse(&s, NOW + 1);
+    let alarm = told(&s, &project).alarm.unwrap();
+    assert_eq!((alarm.at, alarm.order_id), (NOW + 1, None));
+    s.reset_project_learning(crate::LOCAL_WORKSPACE, &project, NOW + 2)
+        .unwrap();
+    assert_eq!(told(&s, &project).alarm, None);
+}

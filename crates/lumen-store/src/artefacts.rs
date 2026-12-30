@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 
 use crate::learning::{claim_cut, hash, registry_cut};
 use crate::meta::{Store, collect, db, to_json};
+use crate::project_ranking::roll_back_projects;
 use crate::sampling::{Draw, drawn, unit};
 
 mod display;
@@ -26,7 +27,7 @@ pub const THRESHOLD: &str = "threshold";
 pub const CALIBRATION: &str = "calibration";
 pub const BOOST_DAYS: i64 = 30;
 const DAY_MS: i64 = 86_400_000;
-const DEPLOYMENT: &str = "deployment";
+pub(crate) const DEPLOYMENT: &str = "deployment";
 const UNLABELLED_LIMIT: i64 = 2000;
 
 pub fn scope_of(collection: Option<&str>) -> String {
@@ -906,6 +907,7 @@ impl Store {
                 "alarm",
                 json!({ "reverted_to": out.champion.cut, "rolled_back": failed, "regression_cases": cases.len() }),
             )?;
+            roll_back_projects(&tx, scope, now)?;
         } else if out.promoted_cut {
             let report = out.cut_report.as_ref().map(gate_json);
             let id = promote_in(&tx, &threshold(report), now)?;
