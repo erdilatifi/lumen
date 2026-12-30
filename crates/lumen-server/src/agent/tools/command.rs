@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use lumen_actions::{Action, Target, Tool};
+use lumen_actions::{Action, Tool};
 use lumen_core::{Error, Result};
 use lumen_store::{CheckRunEnd, ConfirmedCommand, NewCheckRun};
 use serde::{Deserialize, Serialize};

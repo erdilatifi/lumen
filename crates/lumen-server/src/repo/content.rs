@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use lumen_core::{Error, Result};
@@ -81,8 +81,15 @@ fn state(place: &Path) -> io::Result<Vec<u8>> {
     if !found.is_file() {
         return Ok(b"special".to_vec());
     }
+    let mut file = File::open(place)?;
     let mut content = Sha256::new();
-    io::copy(&mut File::open(place)?, &mut content)?;
+    let mut part = vec![0; 64 * 1024];
+    loop {
+        match file.read(&mut part)? {
+            0 => break,
+            read => content.update(&part[..read]),
+        }
+    }
     let kind: &[u8] = if can_be_started(&found) {
         b"program "
     } else {
