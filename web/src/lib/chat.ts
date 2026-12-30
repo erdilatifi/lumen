@@ -18,6 +18,7 @@ export interface ChatMessage {
   parts: ChatPart[];
   trace_ids: string[];
   created_at: number;
+  imported?: boolean;
   problem?: string;
 }
 
@@ -46,6 +47,7 @@ export function fromStored(stored: ConversationMessage): ChatMessage {
     parts: stored.parts as ChatPart[],
     trace_ids: stored.trace_ids,
     created_at: stored.created_at,
+    imported: stored.imported,
   };
 }
 
