@@ -229,8 +229,6 @@ async fn very_long_output_keeps_its_start_and_end() {
         assert!(output.last.ends_with("END"));
         assert!(output.dropped_bytes > 320 * 64 * 1024 - 10_001);
     }
-    let stored = std::fs::metadata(dir.path().join(format!("runs/{}.json", record.id))).unwrap();
-    assert!(stored.len() < 30_000);
 }
 
 #[tokio::test]
@@ -272,7 +270,7 @@ async fn a_program_does_not_see_the_environment_of_lumen() {
 }
 
 #[tokio::test]
-async fn the_result_is_stored_and_arguments_are_passed_as_they_are() {
+async fn arguments_are_passed_as_they_are_and_no_file_is_left() {
     let dir = tempfile::tempdir().unwrap();
     let runs = Runs::new(dir.path().join("runs"));
     let mut command = command("arguments", dir.path());
@@ -290,17 +288,12 @@ async fn the_result_is_stored_and_arguments_are_passed_as_they_are() {
     for arg in odd {
         assert!(record.stdout.first.contains(&format!("{arg:?}")), "{arg}");
     }
-    assert_eq!(runs.load(&record.id).unwrap(), record);
-    assert!(runs.load("../x").is_err());
-    let left: Vec<_> = std::fs::read_dir(dir.path().join("runs"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert_eq!(left, [format!("{}.json", record.id)]);
+    let left = std::fs::read_dir(dir.path().join("runs")).unwrap();
+    assert_eq!(left.count(), 0);
 }
 
 #[tokio::test]
-async fn a_program_that_cannot_start_is_a_stored_result() {
+async fn a_program_that_cannot_start_is_a_result() {
     let dir = tempfile::tempdir().unwrap();
     let runs = Runs::new(dir.path().join("runs"));
     let mut command = command("beat", dir.path());
@@ -310,7 +303,6 @@ async fn a_program_that_cannot_start_is_a_stored_result() {
         .await
         .unwrap();
     assert!(matches!(record.ending, Ending::NotStarted { .. }));
-    assert_eq!(runs.load(&record.id).unwrap(), record);
     for argv in [vec![], vec![String::new()]] {
         command.argv = argv;
         assert!(

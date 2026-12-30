@@ -15,9 +15,12 @@ pub struct Proposal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Preview {
-    pub before: Option<String>,
-    pub after: Option<String>,
+pub enum Preview {
+    Change {
+        before: Option<String>,
+        after: Option<String>,
+    },
+    Text(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +54,10 @@ pub trait AgentTool: Send + Sync {
 
     fn is_described_by_outside_text(&self) -> bool {
         false
+    }
+
+    fn repeats(&self, _id: &str, _action: &Action) -> Option<Action> {
+        None
     }
 }
 

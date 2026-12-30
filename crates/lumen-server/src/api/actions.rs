@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
 use crate::access::{Caller, Proof};
-use crate::agent::{Answer, Pending, Undo};
+use crate::agent::{Answer, Pending, Preview, Undo};
 use crate::engine::Engine;
 
 const LISTED_ACTIONS: usize = 100;
@@ -65,6 +65,7 @@ pub enum WhyAsked {
     OutcomeUnknown,
     AlwaysAsked,
     ToolHasNoClass,
+    FilesChanged,
 }
 
 impl From<AskedBecause> for WhyAsked {
@@ -76,6 +77,7 @@ impl From<AskedBecause> for WhyAsked {
             AskedBecause::OutcomeUnknown => Self::OutcomeUnknown,
             AskedBecause::AlwaysAsked => Self::AlwaysAsked,
             AskedBecause::ToolHasNoClass => Self::ToolHasNoClass,
+            AskedBecause::FilesChanged => Self::FilesChanged,
         }
     }
 }
@@ -112,11 +114,14 @@ pub struct QuestionView {
 impl From<Pending> for QuestionView {
     fn from(pending: Pending) -> Self {
         let expired = pending.record.is_expired(now_ms());
-        let (before, after) = pending
-            .preview
-            .map_or((None, None), |preview| (preview.before, preview.after));
+        let exact = || pending.action.content().into();
+        let (content, before, after) = match pending.preview {
+            Some(Preview::Change { before, after }) => (exact(), before, after),
+            Some(Preview::Text(text)) => (Shown::Text { text }, None, None),
+            None => (exact(), None, None),
+        };
         Self {
-            content: pending.action.content().into(),
+            content,
             before,
             after,
             reason: pending.reason.into(),

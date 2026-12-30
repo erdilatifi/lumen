@@ -1,6 +1,6 @@
 use crate::action::{Action, Fingerprint};
 use crate::class::Class;
-use crate::target::Place;
+use crate::target::{Place, Target};
 use std::marker::PhantomData;
 use std::time::{Duration, SystemTime};
 
@@ -59,6 +59,11 @@ pub(crate) enum Scope {
         task: Task,
         tool: String,
     },
+    TaskCommand {
+        task: Task,
+        tool: String,
+        command: Target,
+    },
     ProjectPlace {
         project: ProjectId,
         tool: String,
@@ -90,6 +95,14 @@ impl Scope {
         }
     }
 
+    pub(crate) fn task_command(task: &Task, action: &Action) -> Self {
+        Scope::TaskCommand {
+            task: task.clone(),
+            tool: action.tool().name().to_owned(),
+            command: action.target().clone(),
+        }
+    }
+
     pub(crate) fn project_place(task: &Task, action: &Action) -> Self {
         Scope::ProjectPlace {
             project: task.project.clone(),
@@ -117,6 +130,7 @@ impl Approval {
 pub enum AskedBecause {
     NotAllowedYet,
     AllowanceExpired,
+    FilesChanged,
     OutsideTextWasRead,
     OutcomeUnknown,
     AlwaysAsked,
@@ -127,6 +141,8 @@ pub enum AskedBecause {
 pub enum OutsideRead {}
 #[derive(Debug)]
 pub enum Change {}
+#[derive(Debug)]
+pub enum Command {}
 #[derive(Debug)]
 pub enum Irreversible {}
 
@@ -193,9 +209,20 @@ impl Request<Change> {
     }
 }
 
+impl Request<Command> {
+    pub fn yes_for_task(self, now: SystemTime, until: Option<SystemTime>) -> Approval {
+        Approval {
+            scope: Scope::task_command(&self.task, &self.action),
+            from: now,
+            until,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Question {
     OutsideRead(Request<OutsideRead>),
     PreviewChange(Request<Change>),
+    Command(Request<Command>),
     Irreversible(Request<Irreversible>),
 }

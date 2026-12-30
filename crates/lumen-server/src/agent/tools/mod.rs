@@ -1,4 +1,5 @@
 mod code;
+mod command;
 mod conversations;
 mod files;
 mod skills;
@@ -26,10 +27,11 @@ use super::{AgentTool, Backs, Outcome, Proposal};
 use crate::access::Caller;
 use crate::engine::Engine;
 
-pub use code::FindCode;
+pub use code::{ChangeCode, FindCode, ReadCode};
+pub use command::RunCommand;
 pub use conversations::{ListConversations, ReadConversation};
 pub(super) use files::read_bytes;
-pub use files::{ListProjectFolder, ProjectFolder, ReadProjectFile};
+pub use files::{ListProjectFolder, Names, ProjectFolder, ReadProjectFile};
 pub use skills::ReadSkill;
 pub use sources::{ReadSource, SearchSources};
 pub use web::OpenWebPage;

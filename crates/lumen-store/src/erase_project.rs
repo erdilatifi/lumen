@@ -532,18 +532,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::agent_task::{AgentTaskLimits, AgentTaskSpent, NewAgentTask};
+    use crate::agent_task::{AgentTaskLimits, AgentTaskSpent, AgentTaskStart, NewAgentTask};
     use crate::conversation::{MessageRole, MessageStatus, NewMessage, Part};
     use crate::fact::{FactKind, FactOrigin, NewFact};
     use crate::output::{NewOutput, NewVersion, OutputKind};
     use crate::records::TraceRecord;
+    use crate::repo_task::{CheckRunEnd, NewCheckRun};
     use crate::repository::NewRepository;
     use crate::schedule::{NewSchedule, Repeats};
     use crate::workspace::{LOCAL_WORKSPACE, NewProject, NewProjectCollection, ProjectAccess};
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 48] = [
+    const ERASED: [&str; 49] = [
         "actions",
         "agent_tasks",
         "artefacts",
@@ -582,6 +583,7 @@ mod tests {
         "project_tool_servers",
         "projections",
         "regression_cases",
+        "repo_tasks",
         "repositories",
         "scheduled_tasks",
         "retrieval_exposures",
@@ -594,7 +596,8 @@ mod tests {
         "sources",
     ];
 
-    const ERASED_TOO: [&str; 8] = [
+    const ERASED_TOO: [&str; 9] = [
+        "check_runs",
         "repository_commands",
         "spans",
         "symbol_scans",
@@ -613,7 +616,7 @@ mod tests {
         ),
     ];
 
-    const POINTERS: [&str; 18] = [
+    const POINTERS: [&str; 19] = [
         "action_id",
         "chunk_id",
         "claim_id",
@@ -631,6 +634,7 @@ mod tests {
         "scope",
         "source_id",
         "span_id",
+        "task_id",
         "trace_id",
     ];
 
@@ -679,7 +683,7 @@ mod tests {
                 "owner",
             )
             .unwrap();
-        store
+        let command = store
             .confirm_command(LOCAL_WORKSPACE, &repository.id, &[word.into()], "owner")
             .unwrap();
         let collection = store
@@ -738,7 +742,7 @@ mod tests {
                 "owner",
             )
             .unwrap();
-        store
+        let started = store
             .start_agent_task(
                 LOCAL_WORKSPACE,
                 &NewAgentTask {
@@ -747,6 +751,7 @@ mod tests {
                     connection_id: word.into(),
                     model: word.into(),
                     folder: Some(format!("/work/{word}")),
+                    repository_id: Some(repository.id.clone()),
                     text: word.into(),
                     limits: AgentTaskLimits::default(),
                 },
@@ -754,6 +759,32 @@ mod tests {
                 8,
             )
             .unwrap();
+        let AgentTaskStart::Started(task) = started else {
+            panic!("the task was there")
+        };
+        store
+            .note_worktree(LOCAL_WORKSPACE, &task.id, word, word)
+            .unwrap();
+        let check = crate::new_id();
+        store
+            .start_check_run(
+                LOCAL_WORKSPACE,
+                &NewCheckRun {
+                    id: &check,
+                    task_id: &task.id,
+                    command_id: &command.id,
+                    argv: &command.argv,
+                    content: word,
+                },
+            )
+            .unwrap();
+        let end = CheckRunEnd {
+            ending: word,
+            exit_code: Some(0),
+            content: Some(word),
+            output: word,
+        };
+        store.end_check_run(LOCAL_WORKSPACE, &check, &end).unwrap();
         store
             .create_output(
                 LOCAL_WORKSPACE,

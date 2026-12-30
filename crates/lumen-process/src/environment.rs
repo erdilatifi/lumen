@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const SYSTEM: &[&str] = &[
     "PATH",
@@ -39,7 +39,15 @@ const HOMES: &[&str] = if cfg!(windows) {
 pub fn for_program(home: &Path) -> Vec<(OsString, OsString)> {
     let mut env = kept(SYSTEM);
     env.extend(HOMES.iter().map(|name| (name.into(), home.into())));
+    env.extend(toolchains().map(|folder| ("RUSTUP_HOME".into(), folder.into())));
     env
+}
+
+fn toolchains() -> Option<PathBuf> {
+    std::env::var_os("RUSTUP_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(std::env::home_dir()?.join(".rustup")))
+        .filter(|folder| folder.is_dir())
 }
 
 pub fn for_git() -> Vec<(OsString, OsString)> {

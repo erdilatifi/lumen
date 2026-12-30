@@ -11,8 +11,11 @@ use lumen_ingest::load::decode_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::files::read_bytes;
-use super::{AgentTool, Outcome, ProjectFolder, Proposal, blocking, content, details, input, item};
+use super::files::{MAX_FILE_BYTES, read_bytes};
+use super::{
+    AgentTool, Backs, Outcome, ProjectFolder, Proposal, ReadProjectFile, Writer, blocking, content,
+    details, input, item,
+};
 
 const MAX_HITS: usize = 100;
 const MAX_LINE_CHARS: usize = 200;
@@ -239,5 +242,169 @@ impl AgentTool for FindCode {
 
     fn run(self: Arc<Self>, _: String, action: Action) -> BoxFuture<'static, Outcome> {
         blocking(move || self.search(&action)).boxed()
+    }
+}
+
+pub struct ReadCode(Arc<ReadProjectFile>);
+
+impl ReadCode {
+    pub fn new(folder: ProjectFolder) -> Self {
+        Self(Arc::new(ReadProjectFile(folder)))
+    }
+}
+
+impl AgentTool for ReadCode {
+    fn backs(&self) -> Backs {
+        Backs::OneItem
+    }
+
+    fn tool(&self) -> Tool {
+        Tool::classified("read_code", Class::ReadInside)
+    }
+
+    fn description(&self) -> &str {
+        "Read a text file of the repository, as it is in the working copy of this task. Long files come in parts."
+    }
+
+    fn parameters(&self) -> Value {
+        self.0.parameters()
+    }
+
+    fn propose(&self, value: Value) -> std::result::Result<Proposal, String> {
+        self.0.propose(value)
+    }
+
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome> {
+        Arc::clone(&self.0).run(id, action)
+    }
+}
+
+pub struct ChangeCode(pub Writer);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edited {
+    path: String,
+    text: Option<String>,
+    old: Option<String>,
+    #[serde(default)]
+    delete: bool,
+}
+
+impl AgentTool for ChangeCode {
+    fn tool(&self) -> Tool {
+        Tool::classified("change_code", Class::Undoable)
+    }
+
+    fn description(&self) -> &str {
+        "Change a text file of the repository, in the working copy of this task. With \"old\", its only occurrence is replaced by \"text\"; without it, \"text\" is the whole new content. \"delete\" removes the file. The folder must exist. The user sees the change and decides."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "path inside the repository, with /"},
+                "text": {"type": "string"},
+                "old": {"type": "string", "description": "the exact text to replace; it must occur once"},
+                "delete": {"type": "boolean"},
+            },
+            "required": ["path"],
+            "additionalProperties": false,
+        })
+    }
+
+    fn propose(&self, value: Value) -> std::result::Result<Proposal, String> {
+        let wanted: Edited = input(value)?;
+        let (path, before) = self.0.now(&wanted.path)?;
+        let after = match (wanted.delete, wanted.text, wanted.old) {
+            (true, None, None) if before.is_none() => return Err("there is no such file".into()),
+            (true, None, None) => None,
+            (false, Some(text), old) => Some(edited(before.as_deref(), old.as_deref(), &text)?),
+            _ => return Err("give \"text\", with or without \"old\", or only \"delete\"".into()),
+        };
+        if after
+            .as_ref()
+            .is_some_and(|text| text.len() as u64 > MAX_FILE_BYTES)
+        {
+            return Err("the text is too long".into());
+        }
+        if before == after {
+            return Err("the file already has exactly this content".into());
+        }
+        Ok(Writer::proposal(path, before, after))
+    }
+
+    fn run(self: Arc<Self>, id: String, action: Action) -> BoxFuture<'static, Outcome> {
+        self.0.clone().run(id, action)
+    }
+
+    fn brings_outside_text(&self) -> bool {
+        false
+    }
+}
+
+fn edited(
+    before: Option<&str>,
+    old: Option<&str>,
+    text: &str,
+) -> std::result::Result<String, String> {
+    let windows_lines = before.is_some_and(|before| before.contains("\r\n"));
+    let in_its_lines = |text: &str| {
+        if windows_lines && !text.contains("\r\n") {
+            text.replace('\n', "\r\n")
+        } else {
+            text.to_owned()
+        }
+    };
+    let text = in_its_lines(text);
+    let Some(old) = old.map(in_its_lines) else {
+        return Ok(text);
+    };
+    let before = before.ok_or("there is no such file")?;
+    if old.is_empty() {
+        return Err("\"old\" is empty".into());
+    }
+    match before.split_once(&old) {
+        None => Err("\"old\" does not occur in the file; read the file again".into()),
+        Some((_, rest)) if occurs_again(before, &old, rest) => {
+            Err("\"old\" occurs more than once; give more of the text around it".into())
+        }
+        Some((start, end)) => Ok([start, &text, end].concat()),
+    }
+}
+
+fn occurs_again(before: &str, old: &str, rest: &str) -> bool {
+    before.rfind(old) != Some(before.len() - rest.len() - old.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::edited;
+
+    #[test]
+    fn an_edit_replaces_the_only_occurrence() {
+        assert_eq!(edited(Some("a b c"), Some("b"), "x").unwrap(), "a x c");
+        assert_eq!(edited(Some("a"), None, "new").unwrap(), "new");
+        assert_eq!(edited(None, None, "new").unwrap(), "new");
+    }
+
+    #[test]
+    fn an_unclear_edit_is_refused() {
+        for (before, old) in [
+            (Some("a b b"), "b"),
+            (Some("aaa"), "aa"),
+            (Some("a"), "b"),
+            (Some("a"), ""),
+            (None, "a"),
+        ] {
+            assert!(edited(before, Some(old), "x").is_err(), "{before:?} {old}");
+        }
+    }
+
+    #[test]
+    fn an_edit_keeps_the_line_ends_of_the_file() {
+        let after = edited(Some("a\r\nb\r\nc\r\n"), Some("a\nb"), "x\ny").unwrap();
+        assert_eq!(after, "x\r\ny\r\nc\r\n");
     }
 }

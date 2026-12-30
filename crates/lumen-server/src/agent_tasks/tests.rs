@@ -63,6 +63,7 @@ fn guard_for(engine: &Arc<Engine>, conversation: String, project: Project) -> Gu
             conversation,
             project,
             folder: None,
+            repository: None,
             connection: "c".into(),
             model: "m".into(),
             provider: "mine".into(),
@@ -133,6 +134,7 @@ fn started(engine: &Engine, project: &Project) -> AgentTask {
         connection_id: "c".into(),
         model: "m".into(),
         folder: None,
+        repository_id: None,
         text: "Sort the files".into(),
         limits: DEFAULT_LIMITS,
     };

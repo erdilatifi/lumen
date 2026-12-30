@@ -24,6 +24,7 @@ mod project_learning;
 mod project_ranking;
 mod qdrant;
 mod records;
+mod repo_task;
 mod repository;
 mod rerank;
 mod review;
@@ -105,6 +106,7 @@ pub use project_learning::{
 pub use project_ranking::{PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use repo_task::{CheckRun, CheckRunEnd, NewCheckRun, RepoTask};
 pub use repository::{ConfirmedCommand, NewRepository, Repository};
 pub use rerank::{
     COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,

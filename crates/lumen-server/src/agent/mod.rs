@@ -1,5 +1,6 @@
 mod access;
 mod changes;
+mod code_space;
 mod limits;
 mod model;
 mod record_key;
@@ -28,6 +29,7 @@ use tokio::task::spawn_blocking;
 use crate::secrets::Secrets;
 
 pub use changes::Changes;
+pub use code_space::CodeSpace;
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
@@ -172,7 +174,7 @@ impl Agent {
             )));
         }
         let change = self.changes.find(id)?.ok_or_else(missing)?;
-        let folder = ProjectFolder::open(&change.root, &[])?;
+        let folder = ProjectFolder::open(&change.root, &[])?.with_names(change.names);
         if folder.root() != change.root {
             return Err(Error::Forbidden(
                 "the project folder now leads to another place".into(),
@@ -288,6 +290,7 @@ fn reason(question: &Question) -> AskedBecause {
         Question::OutsideRead(request) => request.reason(),
         Question::PreviewChange(request) => request.reason(),
         Question::Irreversible(request) => request.reason(),
+        Question::Command(request) => request.reason(),
     }
 }
 
@@ -304,6 +307,7 @@ fn answers(question: &Question) -> Vec<Answer> {
             }
             answers.push(Answer::ForProject);
         }
+        Question::Command(_) => answers.push(Answer::ForTask),
         Question::PreviewChange(_) | Question::Irreversible(_) => {}
     }
     answers
@@ -319,9 +323,12 @@ fn approval(question: Question, answer: Answer, now: SystemTime) -> Option<Appro
         (Question::OutsideRead(request), Answer::Once) => Some(request.yes_once(now)),
         (Question::PreviewChange(request), Answer::Once) => Some(request.yes_once(now)),
         (Question::Irreversible(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::Command(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::Command(request), Answer::ForTask) => Some(request.yes_for_task(now, None)),
         (
             Question::PreviewChange(_) | Question::Irreversible(_),
             Answer::ForTask | Answer::ForProject,
-        ) => None,
+        )
+        | (Question::Command(_), Answer::ForProject) => None,
     }
 }

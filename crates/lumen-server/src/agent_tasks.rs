@@ -12,19 +12,20 @@ use lumen_core::{Error, Result};
 use lumen_llm::{Ability, ChatRequest, Message, ModelAbilities, Tools, TurnStream};
 use lumen_store::{
     AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskState, ConnectionStatus,
-    LOCAL_WORKSPACE, MessageStatus, Part, PartContent, Project, ProjectStatus,
+    LOCAL_WORKSPACE, MessageStatus, Part, PartContent, Project, ProjectStatus, Repository, Role,
 };
 use reqwest::Url;
 use serde_json::Value;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::task::spawn_blocking;
 
 use crate::access::Caller;
 use crate::agent::tools::{
     ListProjectFolder, OpenWebPage, ProjectFolder, ReadProjectFile, Scope, Writer,
 };
 use crate::agent::{
-    AgentTool, Backs, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome, Proposal, Report,
-    Stop,
+    AgentTool, Backs, CodeSpace, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome,
+    Proposal, Report, Stop,
 };
 use crate::engine::Engine;
 
@@ -63,6 +64,7 @@ pub struct Basis {
     pub conversation: String,
     pub project: Project,
     pub folder: Option<String>,
+    pub repository: Option<Repository>,
     pub connection: String,
     pub model: String,
     pub provider: String,
@@ -76,6 +78,7 @@ impl Basis {
         caller: &Caller,
         conversation: &str,
         chosen: Option<&str>,
+        repository: Option<&str>,
     ) -> Result<Self> {
         switched_on(engine)?;
         let conversation = engine.writable_conversation(caller, conversation)?;
@@ -116,8 +119,12 @@ impl Basis {
             .store
             .project_folder(LOCAL_WORKSPACE, &project.id)?
             .map(|record| record.path);
+        let repository = repository
+            .map(|id| usable_repository(engine, caller, &project.id, id))
+            .transpose()?;
         Ok(Self {
             caller: caller.clone(),
+            repository,
             conversation: conversation.id,
             project,
             folder,
@@ -153,6 +160,12 @@ impl Basis {
             .map(|record| record.path);
         if folder != self.folder {
             return changed("the folder of the project");
+        }
+        if let Some(chosen) = &self.repository
+            && !usable_repository(engine, &caller, &project.id, &chosen.id)
+                .is_ok_and(|now| now == *chosen)
+        {
+            return changed("the repository, or the right to use it,");
         }
         engine.check_connection(&caller, &self.connection)?;
         let saved = engine.store.connection(LOCAL_WORKSPACE, &self.connection)?;
@@ -209,6 +222,20 @@ impl Basis {
         tools.push(Arc::new(OpenWebPage));
         Ok(tools)
     }
+}
+
+fn usable_repository(
+    engine: &Engine,
+    caller: &Caller,
+    project: &str,
+    id: &str,
+) -> Result<Repository> {
+    caller.require(Role::Admin)?;
+    let repository = engine.store.repository(LOCAL_WORKSPACE, id)?;
+    if repository.project_id != project {
+        return Err(Error::NotFound(format!("repository '{id}'")));
+    }
+    Ok(repository)
 }
 
 fn host_of(address: &str) -> Option<String> {
@@ -308,6 +335,10 @@ impl AgentTool for Guarded {
     fn is_described_by_outside_text(&self) -> bool {
         self.tool.is_described_by_outside_text()
     }
+
+    fn repeats(&self, id: &str, action: &Action) -> Option<Action> {
+        self.tool.repeats(id, action)
+    }
 }
 
 pub fn start(
@@ -403,7 +434,15 @@ async fn job(
     events: UnboundedSender<Event>,
 ) -> Result<Job> {
     let basis = &guard.basis;
-    let tools = basis.tools(&guard.engine).await?.into_iter().map(|tool| {
+    let mut tools = basis.tools(&guard.engine).await?;
+    if let Some(repository) = basis.repository.clone() {
+        let (engine, task) = (Arc::clone(&guard.engine), of_task(task));
+        let code = spawn_blocking(move || CodeSpace::make(&engine, task, &repository)?.tools())
+            .await
+            .map_err(|_| Error::Storage("the working copy could not be made".into()))??;
+        tools.extend(code);
+    }
+    let tools = tools.into_iter().map(|tool| {
         let guard = guard.clone();
         Arc::new(Guarded { tool, guard }) as Arc<dyn AgentTool>
     });

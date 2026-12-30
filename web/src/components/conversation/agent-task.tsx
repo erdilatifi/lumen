@@ -1,13 +1,13 @@
 import { Bot, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
-import { useAgentOffer, useStartAgentTask, useStopAgentTask } from "@/api/agent";
+import { useAgentOffer, useRepositories, useStartAgentTask, useStopAgentTask } from "@/api/agent";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import type { AgentLimits, AgentOffer, AgentTaskView } from "@/api/types";
 import { Question } from "@/components/actions-list";
 import { KeyForm } from "@/components/key-prompt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
 
 const LIMITS: { key: keyof AgentLimits; label: string }[] = [
@@ -55,8 +55,18 @@ function Offered({ offer }: { offer: AgentOffer }) {
   );
 }
 
-export function AgentStart({ conversation, text, onStarted, onClose }: { conversation: string; text: string; onStarted: () => void; onClose: () => void }) {
-  const offer = useAgentOffer(conversation);
+interface AgentStartProps {
+  conversation: string;
+  project: string;
+  text: string;
+  onStarted: () => void;
+  onClose: () => void;
+}
+
+export function AgentStart({ conversation, project, text, onStarted, onClose }: AgentStartProps) {
+  const repositories = useRepositories(project);
+  const [repository, setRepository] = useState<string>();
+  const offer = useAgentOffer(conversation, repository);
   const start = useStartAgentTask(conversation);
   const request = useRef({ sent: "", id: "" });
   const [wanted, setWanted] = useState<Partial<Record<keyof AgentLimits, string>>>({});
@@ -65,14 +75,29 @@ export function AgentStart({ conversation, text, onStarted, onClose }: { convers
     e.preventDefault();
     if (!offer.data) return;
     const limits = Object.fromEntries(LIMITS.map(({ key }) => [key, Number(wanted[key] ?? offer.data.limits[key])]));
-    const sent = JSON.stringify([text, limits]);
+    const sent = JSON.stringify([text, limits, repository]);
     if (request.current.sent !== sent) request.current = { sent, id: newRequestId() };
-    const { connection_id, model, host, folder } = offer.data;
-    start.mutate({ request_id: request.current.id, text, limits, shown: { connection_id, model, host, folder } }, { onSuccess: onStarted });
+    const { connection_id, model, host, folder, repository_id } = offer.data;
+    const shown = { connection_id, model, host, folder, repository_id };
+    start.mutate({ request_id: request.current.id, text, limits, repository_id, shown }, { onSuccess: onStarted });
   };
   return (
     <form aria-label="Start an agent task" onSubmit={submit} className="mb-2 space-y-3 border border-line-strong bg-bg p-3">
       <p className="text-sm">Lumen works on your text step by step and asks before it changes anything.</p>
+      {!!repositories.data?.length && (
+        <label className="grid gap-1 text-xs text-muted">
+          Code repository
+          <Select value={repository ?? ""} onChange={(e) => setRepository(e.target.value || undefined)}>
+            <option value="">None</option>
+            {repositories.data.map(({ id, path }) => (
+              <option key={id} value={id}>
+                {path}
+              </option>
+            ))}
+          </Select>
+          {repository && <span>The task works in a copy of its own on a new branch. Your files stay as they are.</span>}
+        </label>
+      )}
       {offer.isLoading && <Skeleton className="h-16" />}
       <ErrorNote error={offer.error} />
       {offer.data && (

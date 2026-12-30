@@ -203,7 +203,7 @@ async fn every_change_is_shown_and_asked_and_written_as_shown() {
         .await;
     assert_eq!(states(&report), [ActionState::Done; 2]);
     assert_eq!(report.read, Vec::<String>::new());
-    let shown = |before: Option<&str>, after: Option<&str>| Preview {
+    let shown = |before: Option<&str>, after: Option<&str>| Preview::Change {
         before: before.map(str::to_owned),
         after: after.map(str::to_owned),
     };

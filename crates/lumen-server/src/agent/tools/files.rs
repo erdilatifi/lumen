@@ -8,7 +8,7 @@ use futures::future::BoxFuture;
 use lumen_actions::{Action, Class, ProjectPath, Target, Tool};
 use lumen_core::{Error, Result};
 use lumen_ingest::load::decode_text;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{AgentTool, Backs, Outcome, Proposal, Start, blocking, content, details, input, item};
@@ -16,9 +16,36 @@ use super::{AgentTool, Backs, Outcome, Proposal, Start, blocking, content, detai
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 500;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Names {
+    #[default]
+    NotHidden,
+    NotGit,
+}
+
+impl Names {
+    fn refuse(self, part: &str) -> bool {
+        match self {
+            Self::NotHidden => part.starts_with('.'),
+            Self::NotGit => part.eq_ignore_ascii_case(".git"),
+        }
+    }
+
+    fn plain(self, path: &str) -> Result<ProjectPath> {
+        if path.split('/').any(|part| self.refuse(part)) {
+            return Err(Error::Forbidden(format!(
+                "'{path}' is hidden or not a plain path"
+            )));
+        }
+        ProjectPath::new(path).map_err(|error| Error::Invalid(format!("'{path}': {error}")))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ProjectFolder {
     root: PathBuf,
+    names: Names,
     private: Vec<PathBuf>,
 }
 
@@ -37,7 +64,19 @@ impl ProjectFolder {
                 "a folder of Lumen itself cannot be a project folder".into(),
             ));
         }
-        Ok(Self { root, private })
+        Ok(Self {
+            root,
+            names: Names::default(),
+            private,
+        })
+    }
+
+    pub fn with_names(self, names: Names) -> Self {
+        Self { names, ..self }
+    }
+
+    pub fn names(&self) -> Names {
+        self.names
     }
 
     pub fn root(&self) -> &Path {
@@ -60,7 +99,7 @@ impl ProjectFolder {
         if !folder.is_dir() {
             return Err(Error::Forbidden(format!("'{path}' cannot be written")));
         }
-        plain(&format!("{inside}{name}"))
+        self.names.plain(&format!("{inside}{name}"))
     }
 
     pub fn place(&self, path: &ProjectPath) -> Result<PathBuf> {
@@ -73,7 +112,7 @@ impl ProjectFolder {
     }
 
     pub(super) fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
-        let asked = plain(path)?;
+        let asked = self.names.plain(path)?;
         let mut place = self.root.clone();
         place.extend(asked.as_str().split('/'));
         let real = fs::canonicalize(place)
@@ -88,7 +127,7 @@ impl ProjectFolder {
             .map_err(|_| Error::Forbidden(format!("'{path}' leads outside the project")))?;
         let parts: Option<Vec<&str>> = inside.iter().map(|part| part.to_str()).collect();
         let inside = parts.ok_or_else(|| Error::Invalid(format!("'{path}' has no plain name")))?;
-        Ok((real.clone(), plain(&inside.join("/"))?))
+        Ok((real.clone(), self.names.plain(&inside.join("/"))?))
     }
 
     fn unchanged(&self, action: &Action) -> Result<PathBuf> {
@@ -110,15 +149,6 @@ pub fn path_of(action: &Action) -> Result<&ProjectPath> {
 
 fn leads_elsewhere(path: &ProjectPath) -> Error {
     Error::Forbidden(format!("'{}' now leads to another file", path.as_str()))
-}
-
-fn plain(path: &str) -> Result<ProjectPath> {
-    if path.split('/').any(|part| part.starts_with('.')) {
-        return Err(Error::Forbidden(format!(
-            "'{path}' is hidden or not a plain path"
-        )));
-    }
-    ProjectPath::new(path).map_err(|error| Error::Invalid(format!("'{path}': {error}")))
 }
 
 pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {
