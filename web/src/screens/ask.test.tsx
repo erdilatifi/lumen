@@ -102,6 +102,11 @@ describe("AnswerPanel", () => {
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
   });
 
+  it("counts a single backed sentence in the singular", () => {
+    show(run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), done({ status: "verified", verified_answer: "Kept sentence." })]));
+    expect(screen.getByText("Backed by sources").nextElementSibling).toHaveTextContent(/^1 of 1 sentence$/);
+  });
+
   it("shows what backs an answer and keeps the raw score for developer tools", () => {
     show(run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "unsupported"), done({ status: "verified", verified_answer: "Kept sentence." })]));
     expect(screen.getByText("Backed by sources").nextElementSibling).toHaveTextContent("1 of 2 sentences");
