@@ -65,4 +65,7 @@ jobs:
           prove rest $api 's/match self.running {/match false {/' code_tasks $who
           prove proven $api 's/^    proof.proven_caller()?;$/    let _ = proof;/' code_tasks $who
           prove admin $api 's/caller.require(Role::Admin)?;/caller.require(Role::Editor)?;/' code_tasks $who
+          push=only_the_shown_commit
+          prove remote $api 's/remote.shown == wanted.address/true/' code_tasks $push
+          prove newest $api 's/last.id != wanted.commit/false/' code_tasks $push
           exit $missed
