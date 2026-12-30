@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use lumen_core::config::PipelineConfig;
 use lumen_server::background::Machine;
 use lumen_server::config::{ConsolidationConfig, ReviewConfig};
@@ -1220,13 +1220,81 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
 
 #[test]
 fn health_checks_and_the_learning_panel_do_not_count_as_use() {
-    assert!(!lumen_server::api::wakes("/health"));
-    assert!(!lumen_server::api::wakes("/metrics"));
-    assert!(!lumen_server::api::wakes("/v1/learn"));
-    assert!(!lumen_server::api::wakes("/v1/events"));
-    assert!(!lumen_server::api::wakes("/v1/jobs"));
-    assert!(lumen_server::api::wakes("/v1/jobs/j1"));
-    assert!(lumen_server::api::wakes("/v1/query"));
+    let wakes = lumen_server::api::wakes;
+    assert!(!wakes(&Method::GET, "/health"));
+    assert!(!wakes(&Method::GET, "/metrics"));
+    assert!(!wakes(&Method::GET, "/v1/learn"));
+    assert!(!wakes(&Method::GET, "/v1/events"));
+    assert!(!wakes(&Method::GET, "/v1/jobs"));
+    assert!(wakes(&Method::GET, "/v1/jobs/j1"));
+    assert!(wakes(&Method::POST, "/v1/query"));
+}
+
+const POLLING_FILES: [(&str, usize); 3] = [
+    ("api/conversations.ts", 1),
+    ("api/queries.ts", 5),
+    ("lib/use-attachments.ts", 1),
+];
+
+const POLLED_UNATTENDED: [&str; 5] = [
+    "/health",
+    "/v1/jobs",
+    "/v1/actions",
+    "/v1/sources",
+    "/v1/traces/t1/claims",
+];
+
+const POLLED_UNTIL_THE_USERS_WORK_ENDS: [&str; 2] =
+    ["/v1/conversations/c1/messages", "/v1/jobs/j1"];
+
+fn polling_files(root: &Path, dir: &Path, found: &mut Vec<(String, usize)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            polling_files(root, &path, found);
+        } else if !name.contains(".test.") {
+            let polls = std::fs::read_to_string(&path)
+                .unwrap_or_default()
+                .matches("refetchInterval")
+                .count();
+            if polls > 0 {
+                let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+                found.push((relative.replace('\\', "/"), polls));
+            }
+        }
+    }
+}
+
+#[test]
+fn every_path_the_web_app_polls_is_known() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src");
+    let mut found = Vec::new();
+    polling_files(&root, &root, &mut found);
+    found.sort();
+    let known: Vec<(String, usize)> = POLLING_FILES
+        .iter()
+        .map(|(file, polls)| (file.to_string(), *polls))
+        .collect();
+    assert_eq!(
+        found, known,
+        "a poll was added or removed: decide here whether its path counts as use"
+    );
+    for path in POLLED_UNATTENDED {
+        assert!(!lumen_server::api::wakes(&Method::GET, path), "{path}");
+    }
+    for path in POLLED_UNTIL_THE_USERS_WORK_ENDS {
+        assert!(lumen_server::api::wakes(&Method::GET, path), "{path}");
+    }
+}
+
+#[test]
+fn answering_and_changing_count_as_use() {
+    let wakes = lumen_server::api::wakes;
+    assert!(wakes(&Method::POST, "/v1/actions/a1/answer"));
+    assert!(wakes(&Method::GET, "/v1/actions/a1"));
+    assert!(wakes(&Method::POST, "/v1/sources"));
+    assert!(wakes(&Method::GET, "/v1/traces/t1"));
 }
 
 fn displaying(dir: &Path, display_probability: bool) -> Arc<Engine> {

@@ -9,7 +9,8 @@ use crate::engine::Engine;
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
 const DAY_MS: i64 = 24 * HOUR_MS;
-const BETWEEN_NIGHTS_MS: i64 = 20 * HOUR_MS;
+const BETWEEN_NIGHTS_MS: i64 = 16 * HOUR_MS;
+const RETRY_WINDOW_MS: i64 = 6 * HOUR_MS;
 const PAUSE_AFTER_STOP_MS: i64 = HOUR_MS;
 const CATCH_UP_QUIET_MS: i64 = 15 * MINUTE_MS;
 const CATCH_UP_INPUT_MS: u64 = 10 * MINUTE_MS as u64;
@@ -79,8 +80,9 @@ pub fn occasion(
     let idle_ms = i64::try_from(config.idle_seconds)
         .unwrap_or(i64::MAX)
         .saturating_mul(1000);
-    let hour = now.rem_euclid(DAY_MS) / HOUR_MS;
-    if hour == i64::from(config.hour_utc)
+    let since_set_hour = (now - i64::from(config.hour_utc) * HOUR_MS).rem_euclid(DAY_MS);
+    let stopped_tonight = history.stopped.is_some_and(|t| t >= now - since_set_hour);
+    if (since_set_hour < HOUR_MS || stopped_tonight && since_set_hour < RETRY_WINDOW_MS)
         && !history.complete_within(now, BETWEEN_NIGHTS_MS)
         && now.saturating_sub(quiet.last_request) >= idle_ms
     {
@@ -240,8 +242,48 @@ mod tests {
             );
         }
         assert_eq!(
-            occasion(at(3, 3), history, &with_catch_up(), unused()),
+            occasion(at(3, 12), history, &with_catch_up(), unused()),
             Some(Occasion::CatchUp)
+        );
+    }
+
+    #[test]
+    fn a_stopped_night_is_tried_again_for_six_hours() {
+        let config = ConsolidationConfig::default();
+        let stopped = History {
+            complete: None,
+            stopped: Some(at(3, 2) + 10 * MINUTE_MS),
+        };
+        let due = |now, history| occasion(now, history, &config, unused());
+        let retry = at(3, 3) + 10 * MINUTE_MS;
+        assert_eq!(due(retry, stopped), Some(Occasion::Night));
+        assert_eq!(due(at(3, 8) - MINUTE_MS, stopped), Some(Occasion::Night));
+        assert_eq!(due(at(3, 8), stopped), None);
+        assert_eq!(due(at(3, 9), stopped), None);
+        assert_eq!(due(at(4, 3), stopped), None);
+        let finished = History {
+            complete: Some(retry),
+            stopped: None,
+        };
+        assert_eq!(due(at(3, 5), finished), None);
+        assert_eq!(due(at(4, 2), finished), Some(Occasion::Night));
+        let busy = Quiet {
+            last_request: retry - MINUTE_MS,
+            ..unused()
+        };
+        assert_eq!(occasion(retry, stopped, &config, busy), None);
+    }
+
+    #[test]
+    fn a_run_finished_late_in_the_retry_window_does_not_cost_the_next_night() {
+        let config = ConsolidationConfig::default();
+        let late = History {
+            complete: Some(at(3, 8)),
+            stopped: None,
+        };
+        assert_eq!(
+            occasion(at(4, 2), late, &config, unused()),
+            Some(Occasion::Night)
         );
     }
 
