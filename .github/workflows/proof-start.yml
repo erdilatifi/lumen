@@ -44,3 +44,8 @@ jobs:
       - run: |
           sed -i '0,/for statement in OF_AGENT {/s//for statement in OF_AGENT.iter().take(0) {/' crates/lumen-store/src/erase_project.rs
           cargo test -p lumen-store a_running_task_of_an_erased_project
+      - if: always()
+        run: |
+          git checkout -q crates
+          sed -i 's/self.tool.is_described_by_outside_text()/false/' crates/lumen-server/src/agent_tasks.rs
+          cargo test -p lumen-server --lib a_guarded_tool_still_says
