@@ -1,0 +1,86 @@
+name: proof learned
+on:
+  push:
+    branches: [proof/learned]
+permissions:
+  contents: read
+jobs:
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: crates/lumen-store/src/project_ranking.rs
+            old: "            || !still_learning(&tx, &project.project, &project.ignored)?\n"
+            new: ""
+            run: "-p lumen-server --test project_ranking"
+            test: a_project_switched_off_is_not_looked_at_and_its_shadow_is_not_promoted
+          - file: crates/lumen-store/src/project_ranking.rs
+            old: "if ignored.contains(&trace_id) {"
+            new: "if ignored.len() == usize::MAX {"
+            run: "-p lumen-server --test project_ranking"
+            test: after_a_reset_the_same_answers_teach_nothing_again
+          - file: crates/lumen-store/src/project_ranking.rs
+            old: "if !enabled_in(&self.read(), project)? {"
+            new: "if !enabled_in(&self.read(), project)? && false {"
+            run: "-p lumen-server --test project_ranking"
+            test: the_owner_reads_switches_and_resets_and_the_order_served_follows
+          - file: crates/lumen-store/src/project_learning.rs
+            old: "AND NOT {ignored}"
+            new: "AND ({ignored} OR 1)"
+            run: "-p lumen-store --lib"
+            test: what_happens_while_learning_is_off_is_never_counted
+          - file: crates/lumen-store/src/project_learned.rs
+            old: "        drop_ranking(&tx, project)?;\n"
+            new: ""
+            run: "-p lumen-store --lib"
+            test: a_reset_forgets_what_was_learned_and_keeps_what_the_user_said
+          - file: crates/lumen-store/src/project_learned.rs
+            old: "        if !enabled {\n            ignore(&tx, project, now, None)?;"
+            new: "        if false && !enabled {\n            ignore(&tx, project, now, None)?;"
+            run: "-p lumen-store --lib"
+            test: a_reset_leaves_a_switched_off_project_off
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: proof
+      - name: Green with the protection
+        run: cargo test ${{ matrix.run }} ${{ matrix.test }} 2>&1 | tee green.txt; grep -E "${{ matrix.test }} \.\.\. ok" green.txt
+      - name: Take the protection out
+        env:
+          FILE: ${{ matrix.file }}
+          OLD: ${{ matrix.old }}
+          NEW: ${{ matrix.new }}
+        run: |
+          python3 - <<'P'
+          import os
+          p = os.environ["FILE"]
+          s = open(p).read()
+          assert s.count(os.environ["OLD"]) == 1, s.count(os.environ["OLD"])
+          open(p, "w").write(s.replace(os.environ["OLD"], os.environ["NEW"]))
+          P
+          git diff
+      - name: Red without it
+        run: cargo test ${{ matrix.run }} ${{ matrix.test }} 2>&1 | tee red.txt; grep -E "${{ matrix.test }} \.\.\. FAILED" red.txt
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: proof
+      - run: cargo run -q -p lumen-cli -- openapi > openapi.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openapi
+          path: openapi.json
