@@ -316,7 +316,7 @@ export function AnswerPanel({
             <>
               <p className="text-xs text-muted">
                 {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
-                {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+                {withheld === 1 ? "it" : "them"}. Other apps that use Lumen get only the checked sentences.
               </p>
               <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
             </>
@@ -325,7 +325,7 @@ export function AnswerPanel({
       )}
       {final?.status === "provisional" && (
         <div className="space-y-2">
-          <Badge tone="partial">provisional: not checked</Badge>
+          <Badge tone="partial">not checked yet</Badge>
           {draft}
         </div>
       )}
@@ -344,8 +344,8 @@ export function AnswerPanel({
       {stored && <AnswerChange answer={stored} lineage={lineage} />}
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
-          <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
-          <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
+          {developerTools && <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />}
+          <Meter label="Backed by sources" value={state.done?.coverage} tone="var(--supported)" />
           <div className="flex gap-1.5">
             {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{holding} supported</Badge>}
             {unsure > 0 && <Badge>{`${unsure} ${STATE_LABEL.unknown.toLowerCase()}`}</Badge>}
@@ -498,7 +498,7 @@ export function AskScreen() {
 
   return (
     <div className="mx-auto max-w-[1480px] space-y-5 px-6 py-6">
-      <ScreenHeader index="01" title="Ask" heading={false} caption="Every sentence is linked to its evidence, checked against it, and withheld when the evidence is weak.">
+      <ScreenHeader index="01" title="Ask" heading={false} caption="Every sentence is linked to its source and checked against it. Weakly supported answers are not shown.">
         <Stat label="Collection" value={collection?.name ?? "–"} />
         <Stat label="Documents" value={collection?.document_count.toLocaleString() ?? "–"} />
         {developerTools && <Stat label="Indexes" value={indexes.data?.length ?? "–"} />}

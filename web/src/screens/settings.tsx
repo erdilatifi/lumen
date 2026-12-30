@@ -149,7 +149,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
               {p.name}
               {p.local ? <Badge tone="supported">this computer</Badge> : <Badge tone="partial">online</Badge>}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-1.5">
               {developerTools && <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>}
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
@@ -221,7 +221,7 @@ function ApiKeys() {
       </CardHeader>
       <CardBody className="space-y-4">
         {unproven ? (
-          <p className="text-xs text-muted">Make the first key with <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on, then save it below.</p>
+          <p className="text-xs text-muted">To make the first key, open a terminal on the computer that runs Lumen, type <code className="font-mono">lumen key create &lt;name&gt;</code>, then save the key below.</p>
         ) : (
           <form onSubmit={submit} className="flex gap-2">
             <Input aria-label="Key name" placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />

@@ -10,7 +10,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, dev
 await page.goto(BASE);
 await page.getByRole("button", { name: QUESTION }).first().click();
 const answer = page.getByRole("article");
-await answer.getByText("Confidence").waitFor({ timeout: 60_000 });
+await answer.getByText("Backed by sources").waitFor({ timeout: 60_000 });
 await page.getByRole("button", { name: "Stop" }).waitFor({ state: "hidden", timeout: 60_000 });
 await answer.getByRole("heading").first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(1500);
