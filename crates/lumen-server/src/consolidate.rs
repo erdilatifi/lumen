@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use crate::background::ThisMachine;
+use crate::background::{Machine, ThisMachine};
 use crate::engine::Engine;
 use crate::mutate::{entities_of, mutants, occurs_in};
 use crate::night::{History, Quiet, STOPPED, Watch, occasion};
