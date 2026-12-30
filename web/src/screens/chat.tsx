@@ -254,10 +254,11 @@ export default function ChatScreen() {
         {!gone && !archived && (
           <div className="shrink-0 px-3 pb-3 sm:px-6">
             <div className="mx-auto max-w-3xl">
-              {startingTask && (
+              {startingTask && inProject && (
                 <AgentStart
                   key={id}
                   conversation={id}
+                  project={inProject}
                   text={draft.trim()}
                   onStarted={() => {
                     setTasking(undefined);

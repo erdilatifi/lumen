@@ -8,6 +8,7 @@ import type { AgentTaskView, StartAgentTask } from "./types";
 const TASKS = "agent-tasks";
 const SETTINGS = "agent-settings";
 const FOLDER = "project-folder";
+const REPOSITORIES = "repositories";
 const FOLLOW_MS = 1000;
 
 const live = () => backend().mode === "live";
@@ -22,8 +23,16 @@ export function useSwitchAgent() {
   });
 }
 
-export const useAgentOffer = (conversation: string) =>
-  useQuery({ queryKey: [TASKS, "offer", conversation], queryFn: () => backend().agentOffer(conversation), retry: false, staleTime: 0 });
+export const useAgentOffer = (conversation: string, repository?: string) =>
+  useQuery({
+    queryKey: [TASKS, "offer", conversation, repository],
+    queryFn: () => backend().agentOffer(conversation, repository),
+    retry: false,
+    staleTime: 0,
+  });
+
+export const useRepositories = (project: string) =>
+  useQuery({ queryKey: [REPOSITORIES, project], queryFn: () => backend().repositories(project), enabled: live(), retry: false });
 
 export function useAgentTasks(conversation: string | undefined) {
   const client = useQueryClient();

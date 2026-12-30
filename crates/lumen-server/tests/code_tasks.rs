@@ -44,7 +44,10 @@ async fn code() -> Code {
     let server = server_on(url, None).await;
     server.switch(true).await;
     let checkout = tempfile::tempdir().unwrap();
-    git(checkout.path(), &["init", "--quiet", "--initial-branch=main"]);
+    git(
+        checkout.path(),
+        &["init", "--quiet", "--initial-branch=main"],
+    );
     std::fs::write(checkout.path().join("one.txt"), "first\n").unwrap();
     git(checkout.path(), &["add", "."]);
     git(checkout.path(), &["commit", "--quiet", "-m", "start"]);
@@ -197,9 +200,7 @@ async fn a_failed_command_is_never_a_pass() {
     assert!(!runs[0].passed_for(&runs[0].content_before));
 }
 
-#[tokio::test]
-async fn a_yes_for_the_task_holds_only_while_the_files_stay_as_they_are() {
-    let code = code().await;
+async fn run_twice_change_and_run(code: &Code) -> String {
     let passes = code.confirm(PASSES).await;
     code.says(&[
         run(&passes),
@@ -207,9 +208,14 @@ async fn a_yes_for_the_task_holds_only_while_the_files_stay_as_they_are() {
         ("change_code", NEW_TEXT.into()),
         run(&passes),
     ]);
-    let task = code.start().await;
-    let asked = code.waits_for(&task, "run_command").await;
-    code.answer(&asked, "for_task").await;
+    code.start().await
+}
+
+#[tokio::test]
+async fn a_yes_for_once_holds_only_while_the_files_stay_as_they_are() {
+    let code = code().await;
+    let task = run_twice_change_and_run(&code).await;
+    code.yes(&task, "run_command").await;
     code.yes(&task, "change_code").await;
     assert_eq!(code.runs(&task).len(), 2);
     let again = code.waits_for(&task, "run_command").await;
@@ -217,6 +223,17 @@ async fn a_yes_for_the_task_holds_only_while_the_files_stay_as_they_are() {
     code.answer(&again, "no").await;
     code.server.ended(&task).await;
     assert_eq!(code.runs(&task).len(), 2);
+}
+
+#[tokio::test]
+async fn a_yes_for_the_task_also_holds_after_further_changes() {
+    let code = code().await;
+    let task = run_twice_change_and_run(&code).await;
+    let asked = code.waits_for(&task, "run_command").await;
+    code.answer(&asked, "for_task").await;
+    code.yes(&task, "change_code").await;
+    code.server.ended(&task).await;
+    assert_eq!(code.runs(&task).len(), 3);
 }
 
 #[tokio::test]

@@ -86,6 +86,7 @@ export type AgentLimits = Schemas["AgentLimits"];
 export type AgentTaskView = Schemas["AgentTaskView"];
 export type StartAgentTask = Schemas["StartAgentTask"];
 export type ProjectFolderView = Schemas["ProjectFolderView"];
+export type Repository = Schemas["Repository"];
 export type Shown = Schemas["Shown"];
 export type AnswerChoice = Schemas["AnswerChoice"];
 export type UndoOutcome = Schemas["UndoOutcome"];

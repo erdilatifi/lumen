@@ -31,7 +31,10 @@ impl Writer {
         ]
     }
 
-    pub(super) fn now(&self, path: &str) -> std::result::Result<(ProjectPath, Option<String>), String> {
+    pub(super) fn now(
+        &self,
+        path: &str,
+    ) -> std::result::Result<(ProjectPath, Option<String>), String> {
         let path = self
             .folder
             .writable(path)

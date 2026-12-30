@@ -12,11 +12,11 @@ const chat = { id: "c", project_id: "default", title: "Garden", status: "active"
 const limits = { steps: 20, seconds: 600, tokens: 200000 };
 const offer = {
   connection_id: "k", model: "big-1", local: false, provider: "Example AI", host: "api.example.com",
-  sends: ["your text", "what the tools read"], price_known: false, folder: null, tools: ["read_source"],
+  sends: ["your text", "what the tools read"], price_known: false, folder: null, repository_id: null, tools: ["read_source"],
   limits, most_limits: { steps: 100, seconds: 3600, tokens: 2000000 },
 };
 const task = (over = {}) => ({
-  id: "t", conversation_id: "c", question_id: "q", answer_id: "a", connection_id: "k", model: "big-1", folder: null,
+  id: "t", conversation_id: "c", question_id: "q", answer_id: "a", connection_id: "k", model: "big-1", folder: null, repository_id: null,
   state: "running", ending: null, note: "", stop_requested: false, limits, steps: 2, input_tokens: 10, output_tokens: 5,
   created_at: 1, ended_at: null, checked: false, actions: [], waiting: [], ...over,
 });
@@ -30,10 +30,13 @@ let messages: unknown[];
 let starts: Record<string, unknown>[];
 let posted: string[];
 let refuseStart: boolean;
+let repositories: unknown[];
 
 const respond = (path: string, init?: RequestInit) => {
   if (path === "/v1/agent/settings") return Response.json({ enabled });
+  if (path === "/v1/projects/default/repositories") return Response.json(repositories);
   if (path === "/v1/conversations/c/agent-offer") return Response.json(offer);
+  if (path === "/v1/conversations/c/agent-offer?repository_id=r") return Response.json({ ...offer, repository_id: "r", tools: ["edit_code"] });
   if (path === "/v1/conversations/c/agent-tasks" && init?.method === "POST") {
     starts.push(JSON.parse(String(init.body)));
     if (refuseStart) return Response.json({ detail: "a task is already running here" }, { status: 409 });
@@ -83,6 +86,7 @@ describe("an agent task in a chat", { timeout: 20_000 }, () => {
     starts = [];
     posted = [];
     refuseStart = false;
+    repositories = [];
   });
   afterEach(cleanup);
 
@@ -113,7 +117,7 @@ describe("an agent task in a chat", { timeout: 20_000 }, () => {
     expect(starts).toHaveLength(2);
     expect(starts[1]).toEqual(starts[0]);
     expect(starts[0]).toMatchObject({ text: "Tidy the notes", limits: { steps: 5, seconds: 600, tokens: 200000 } });
-    expect(starts[0]!.shown).toEqual({ connection_id: "k", model: "big-1", host: "api.example.com", folder: null });
+    expect(starts[0]!.shown).toEqual({ connection_id: "k", model: "big-1", host: "api.example.com", folder: null, repository_id: null });
     expect(String(starts[0]!.request_id)).toMatch(/^[0-9a-f]{32}$/);
   });
 
@@ -142,6 +146,36 @@ describe("an agent task in a chat", { timeout: 20_000 }, () => {
     const ids = starts.map((s) => s.request_id);
     expect(new Set(ids.slice(0, 3)).size).toBe(3);
     expect(ids[3]).toBe(ids[2]);
+  });
+
+  it("works in the code repository a person chooses, and in none until then", async () => {
+    repositories = [{ id: "r", project_id: "default", path: "/home/me/garden", main_branch: "main", created_by: "me", created_at: 1 }];
+    refuseStart = true;
+    open();
+    fireEvent.click(await asTask());
+    write("Fix the watering");
+    const form = await screen.findByRole("form", { name: "Start an agent task" });
+    const choice = await within(form).findByLabelText("Code repository");
+    const start = within(form).getByRole("button", { name: "Start task" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(starts).toHaveLength(1));
+    fireEvent.change(choice, { target: { value: "r" } });
+    await waitFor(() => expect(form).toHaveTextContent("edit_code"));
+    expect(form).toHaveTextContent("Your files stay as they are.");
+    fireEvent.click(start);
+    await waitFor(() => expect(starts).toHaveLength(2));
+    expect(starts[0]).toMatchObject({ repository_id: null, shown: { repository_id: null } });
+    expect(starts[1]).toMatchObject({ repository_id: "r", shown: { repository_id: "r" } });
+    expect(starts[1]!.request_id).not.toBe(starts[0]!.request_id);
+  });
+
+  it("offers no code repository where there is none", async () => {
+    open();
+    fireEvent.click(await asTask());
+    const form = await screen.findByRole("form", { name: "Start an agent task" });
+    await waitFor(() => expect(form).toHaveTextContent("run by Example AI"));
+    expect(within(form).queryByLabelText("Code repository")).toBeNull();
   });
 
   it("cannot be started by a browser that has no key", async () => {

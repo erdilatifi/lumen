@@ -10,12 +10,15 @@ use lumen_core::now_ms;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::mock::{MockOptions, router};
 use lumen_store::{
-    AgentTaskState, ConnectionStatus, LOCAL_WORKSPACE, MessageRole, MessageStatus,
-    NewAgentTask, NewMessage, NewProjectCollection, Part, ProjectChange, ProjectStatus, Role,
+    AgentTaskState, ConnectionStatus, LOCAL_WORKSPACE, MessageRole, MessageStatus, NewAgentTask,
+    NewMessage, NewProjectCollection, Part, ProjectChange, ProjectStatus, Role,
 };
 use serde_json::{Value, json};
 use server::stub::{Keychain, open, provider};
-use server::{Server, call, can_use_tools, held_judge, key, model, options, served, server, server_on, server_saying, swappable_model};
+use server::{
+    Server, call, can_use_tools, held_judge, key, model, options, served, server, server_on,
+    server_saying, swappable_model,
+};
 use tokio::sync::Notify;
 
 const WRITE: &[(&str, &str)] = &[(

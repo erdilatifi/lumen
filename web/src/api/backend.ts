@@ -87,6 +87,7 @@ import type {
   AgentSettings,
   AgentTaskView,
   ProjectFolderView,
+  Repository,
   StartAgentTask,
   SkillFile,
   SkillsView,
@@ -214,7 +215,8 @@ export interface Backend {
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   agentSettings(): Promise<AgentSettings>;
   setAgentSettings(enabled: boolean): Promise<AgentSettings>;
-  agentOffer(conversation: string): Promise<AgentOffer>;
+  agentOffer(conversation: string, repository?: string): Promise<AgentOffer>;
+  repositories(project: string): Promise<Repository[]>;
   startAgentTask(conversation: string, body: StartAgentTask): Promise<AgentTaskView>;
   agentTasks(conversation: string): Promise<AgentTaskView[]>;
   stopAgentTask(id: string): Promise<AgentTaskView>;
@@ -457,7 +459,9 @@ export class LiveBackend implements Backend {
   actions = () => this.request<ActionView[]>("GET", "/v1/actions");
   agentSettings = () => this.request<AgentSettings>("GET", "/v1/agent/settings");
   setAgentSettings = (enabled: boolean) => this.request<AgentSettings>("PUT", "/v1/agent/settings", { enabled });
-  agentOffer = (conversation: string) => this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer`);
+  agentOffer = (conversation: string, repository?: string) =>
+    this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer${qs({ repository_id: repository })}`);
+  repositories = (project: string) => this.request<Repository[]>("GET", `/v1/projects/${encodeURIComponent(project)}/repositories`);
   startAgentTask = (conversation: string, body: StartAgentTask) =>
     this.request<AgentTaskView>("POST", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`, body);
   agentTasks = (conversation: string) => this.request<AgentTaskView[]>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`);
@@ -904,6 +908,7 @@ export class ReplayBackend implements Backend {
   agentOffer = async (): Promise<AgentOffer> => {
     throw new ReadOnlyError();
   };
+  repositories = async () => [] as Repository[];
   startAgentTask = async (): Promise<AgentTaskView> => {
     throw new ReadOnlyError();
   };

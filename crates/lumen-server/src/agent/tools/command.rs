@@ -229,7 +229,9 @@ impl Started {
         };
         let changed = match now {
             Ok(files) if files == self.files => "",
-            _ => "\nThe command changed files, so this result is not about the files as they are now.",
+            _ => {
+                "\nThe command changed files, so this result is not about the files as they are now."
+            }
         };
         Outcome::Done(format!(
             "{command}: {said}{changed}\n\n{}",

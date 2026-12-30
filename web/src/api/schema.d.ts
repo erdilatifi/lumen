@@ -2078,6 +2078,7 @@ export interface components {
             most_limits: components["schemas"]["AgentLimits"];
             price_known: boolean;
             provider: string;
+            repository_id?: string | null;
             sends: string[];
             tools: string[];
         };
@@ -2105,6 +2106,7 @@ export interface components {
             /** Format: int64 */
             output_tokens: number;
             question_id: string;
+            repository_id?: string | null;
             state: string;
             /** Format: int32 */
             steps: number;
@@ -4153,6 +4155,7 @@ export interface components {
             folder?: string | null;
             host?: string | null;
             model: string;
+            repository_id?: string | null;
         };
         Signals: {
             /** Format: float */
@@ -4275,6 +4278,7 @@ export interface components {
         StartAgentTask: {
             connection_id?: string | null;
             limits?: components["schemas"]["WantedLimits"];
+            repository_id?: string | null;
             request_id: string;
             shown?: components["schemas"]["ShownOffer"] | null;
             text: string;
@@ -4595,7 +4599,7 @@ export interface components {
             tokens?: number | null;
         };
         /** @enum {string} */
-        WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class";
+        WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class" | "files_changed";
     };
     responses: never;
     parameters: never;
@@ -6088,6 +6092,7 @@ export interface operations {
         parameters: {
             query?: {
                 connection_id?: string;
+                repository_id?: string;
             };
             header?: never;
             path: {

@@ -24,8 +24,8 @@ use crate::agent::tools::{
     ListProjectFolder, OpenWebPage, ProjectFolder, ReadProjectFile, Scope, Writer,
 };
 use crate::agent::{
-    AgentTool, Backs, CodeSpace, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome, Proposal, Report,
-    Stop,
+    AgentTool, Backs, CodeSpace, Connected, Ending, Event, Job, Kit, Limits, Model, Outcome,
+    Proposal, Report, Stop,
 };
 use crate::engine::Engine;
 
