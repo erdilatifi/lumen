@@ -1,14 +1,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use lumen_actions::{Action, Class, Tool};
 use lumen_core::Result;
 use lumen_core::config::PipelineConfig;
-use lumen_store::{AgentTaskStart, AgentTaskState, LOCAL_WORKSPACE, NewAgentTask, NewProject};
+use lumen_store::{
+    AgentTaskStart, AgentTaskState, LOCAL_WORKSPACE, NewAgentTask, NewProject, Project,
+};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::{Basis, DEFAULT_LIMITS, ENABLED, Guard, see_through};
+use super::{Basis, DEFAULT_LIMITS, ENABLED, Guard, Guarded, see_through};
 use crate::access::Caller;
-use crate::agent::{Report, Stop};
+use crate::agent::{AgentTool, Kit, Outcome, Proposal, Report, Stop};
 use crate::config::{ConsolidationConfig, ServerConfig};
 use crate::engine::Engine;
 
@@ -48,6 +54,73 @@ fn open(dir: &Path) -> Arc<Engine> {
     .unwrap()
 }
 
+fn guard_for(engine: &Arc<Engine>, conversation: String, project: Project) -> Guard {
+    Guard {
+        engine: Arc::clone(engine),
+        basis: Arc::new(Basis {
+            caller: Caller::Owner,
+            conversation,
+            project,
+            folder: None,
+            connection: "c".into(),
+            model: "m".into(),
+            provider: "mine".into(),
+            host: None,
+            local: true,
+        }),
+        broken: Arc::default(),
+        stop: Stop::default(),
+    }
+}
+
+struct DescribedOutside;
+
+impl AgentTool for DescribedOutside {
+    fn tool(&self) -> Tool {
+        Tool::classified("described", Class::ReadInside)
+    }
+
+    fn description(&self) -> &str {
+        "a tool whose description came from a file"
+    }
+
+    fn parameters(&self) -> Value {
+        Value::Null
+    }
+
+    fn propose(&self, _input: Value) -> std::result::Result<Proposal, String> {
+        Err("never proposed".into())
+    }
+
+    fn run(self: Arc<Self>, _id: String, _action: Action) -> BoxFuture<'static, Outcome> {
+        async { Outcome::Failed("never run".into()) }.boxed()
+    }
+
+    fn is_described_by_outside_text(&self) -> bool {
+        true
+    }
+}
+
+#[tokio::test]
+async fn a_guarded_tool_still_says_its_description_is_outside_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(dir.path());
+    let new = NewProject {
+        name: "work".into(),
+        ..Default::default()
+    };
+    let project = engine
+        .store
+        .create_project(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap();
+    let guarded: Arc<dyn AgentTool> = Arc::new(Guarded {
+        tool: Arc::new(DescribedOutside),
+        guard: guard_for(&engine, "chat".into(), project),
+    });
+
+    assert!(Kit::new([guarded]).unwrap().holds_outside_text());
+}
+
 fn breaks() -> Result<Report> {
     panic!("the model broke")
 }
@@ -85,22 +158,7 @@ async fn a_task_that_panics_is_closed_as_failed_and_frees_its_place() {
     let AgentTaskStart::Started(task) = started else {
         panic!("the task was already there");
     };
-    let guard = Guard {
-        engine: Arc::clone(&engine),
-        basis: Arc::new(Basis {
-            caller: Caller::Owner,
-            conversation: chat.id,
-            project,
-            folder: None,
-            connection: "c".into(),
-            model: "m".into(),
-            provider: "mine".into(),
-            host: None,
-            local: true,
-        }),
-        broken: Arc::default(),
-        stop: Stop::default(),
-    };
+    let guard = guard_for(&engine, chat.id, project);
     engine
         .agent_stops()
         .insert(task.id.clone(), guard.stop.clone());
