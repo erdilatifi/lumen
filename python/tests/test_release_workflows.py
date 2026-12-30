@@ -257,6 +257,19 @@ def test_the_dco_check_needs_a_matching_sign_off_on_each_human_commit(tmp_path: 
     assert "aaaaaaa" not in failed.stdout
 
 
+def test_each_system_goes_to_its_own_journey_and_loses_no_round() -> None:
+    jobs = load("desktop-journey.yml")["jobs"]
+    systems = {name: job for name, job in jobs.items() if name != "versions"}
+    assert {name: json.loads(job["with"]["rounds"]) for name, job in systems.items()} == {
+        "windows": ["--updates 20", "--failures 10"],
+        "linux": ["--updates 20", "--failures 10", "--by-hand 3"],
+        "macos": ["--by-hand 3"],
+    }
+    for job in systems.values():
+        assert job["needs"] == "versions"
+        assert job["uses"] == "./.github/workflows/desktop-journey-system.yml"
+
+
 def test_expected_files_match_the_build_matrix() -> None:
     matrix = load("release.yml")["jobs"]["binaries"]["strategy"]["matrix"]["include"]
     expected = set((ROOT / "deploy" / "release" / "expected-files.txt").read_text(encoding="utf-8").split())
