@@ -58,3 +58,22 @@ const answers: { topic: HelpTopic; question: string; paragraphs: string[]; list?
 ];
 
 export const HELP = { title: "Common questions", answers };
+
+export const HELP_TEXT = {
+  crashFiles: "Crash files",
+  nothingIsSentBy: "Nothing is sent by itself.",
+  noCrashFiles: "No crash files",
+  aCrashFileSays: "A crash file says where Lumen stopped. It holds no document text, question or key. To report a problem, save a copy and attach it to your message.",
+  saveACopy: "Save a copy",
+  thisLumen: "This Lumen",
+  version: "Version",
+  channel: "Channel",
+  dataFolder: "Data folder",
+  logs: "Logs",
+  spaceUsed: "Space used",
+  checks: "Checks",
+  whatToDo: "What to do:",
+  helpAndStatus: "Help and status",
+  commonQuestionsVersionSpace: "Common questions, version, space used, checks and crash files.",
+  statusIsShownOn: "Status is shown on a running server",
+};

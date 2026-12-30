@@ -11,6 +11,7 @@ import { ErrorNote } from "@/components/ui/misc";
 import { DISPUTE_REASONS, reasonLabel } from "@/lib/review-options";
 import { cn } from "@/lib/utils";
 import { SpanPicker } from "./span-picker";
+import { CLAIM_JUDGE_TEXT } from "@/text/claim-judge";
 
 interface JudgeSource {
   tag: string;
@@ -32,7 +33,7 @@ function WherePicker({
   const marks = span && span.source === source.tag ? [{ start: span.start, end: span.end }] : [];
   return (
     <div className="space-y-2">
-      <Select aria-label="Source to mark" className="h-7 w-auto font-mono text-xs" value={source.tag} onChange={(e) => setTag(e.target.value)}>
+      <Select aria-label={CLAIM_JUDGE_TEXT.sourceToMark} className="h-7 w-auto font-mono text-xs" value={source.tag} onChange={(e) => setTag(e.target.value)}>
         {sources.map((s) => (
           <option key={s.tag} value={s.tag}>
             {s.tag}
@@ -46,9 +47,9 @@ function WherePicker({
       />
       {span && (
         <p className="font-mono text-[0.6875rem] text-muted">
-          Marked {span.source} · characters {span.start}–{span.end}{" "}
+          {CLAIM_JUDGE_TEXT.marked(span.source, span.start, span.end)}{" "}
           <button type="button" className="underline" onClick={() => onChange(null)}>
-            clear
+            {CLAIM_JUDGE_TEXT.clear}
           </button>
         </p>
       )}
@@ -74,31 +75,31 @@ export function ClaimJudge({ traceId, sentenceIndex, sources = [] }: { traceId: 
   });
 
   if (backend().mode !== "live") return null;
-  if (!ref) return <span className="label-mono text-faint">saving claim…</span>;
+  if (!ref) return <span className="label-mono text-faint">{CLAIM_JUDGE_TEXT.savingClaim}</span>;
   if (ref.stance) {
     const label = ref.stance === "confirm" ? "Confirmed" : `Disputed${reasonLabel(ref.reason) ? ` · ${reasonLabel(ref.reason)}` : ""}`;
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="judged">
         <Badge>{label}</Badge>
-        <span>Queued for blind review.</span>
+        <span>{CLAIM_JUDGE_TEXT.queuedForBlindReview}</span>
       </div>
     );
   }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="label-mono mr-1">your call</span>
+        <span className="label-mono mr-1">{CLAIM_JUDGE_TEXT.yourCall}</span>
         <Button size="sm" variant="outline" disabled={send.isPending} onClick={() => send.mutate({ stance: "confirm" })}>
-          <Check /> Confirm
+          <Check />{" "}{CLAIM_JUDGE_TEXT.confirm}
         </Button>
         <Button size="sm" variant="outline" aria-expanded={disputing} onClick={() => setDisputing(!disputing)}>
-          <X /> Dispute
+          <X />{" "}{CLAIM_JUDGE_TEXT.dispute}
         </Button>
       </div>
       {disputing && (
         <fieldset className="space-y-3 border-l border-line-strong pl-3">
-          <legend className="label-mono mb-1.5">Why is it wrong?</legend>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Reason">
+          <legend className="label-mono mb-1.5">{CLAIM_JUDGE_TEXT.whyIsItWrong}</legend>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={CLAIM_JUDGE_TEXT.reason}>
             {DISPUTE_REASONS.map((r) => (
               <button
                 key={r.value}
@@ -119,7 +120,7 @@ export function ClaimJudge({ traceId, sentenceIndex, sources = [] }: { traceId: 
           {sources.length > 0 && (
             <div className="space-y-2">
               <Button size="sm" variant="ghost" aria-expanded={where} onClick={() => setWhere(!where)}>
-                <Crosshair /> Show me where
+                <Crosshair />{" "}{CLAIM_JUDGE_TEXT.showMeWhere}
               </Button>
               {where && <WherePicker sources={sources} span={span} onChange={setSpan} />}
             </div>
@@ -130,10 +131,10 @@ export function ClaimJudge({ traceId, sentenceIndex, sources = [] }: { traceId: 
               disabled={!reason || send.isPending}
               onClick={() => send.mutate({ stance: "dispute", reason: reason ?? undefined, span: span ?? undefined })}
             >
-              Send dispute
+              {CLAIM_JUDGE_TEXT.sendDispute}
             </Button>
             <span className="inline-flex items-center gap-1 text-[0.6875rem] text-faint">
-              <CircleHelp className="size-3" /> A reviewer re-checks it without seeing your call.
+              <CircleHelp className="size-3" />{" "}{CLAIM_JUDGE_TEXT.aReviewerReChecks}
             </span>
           </div>
         </fieldset>

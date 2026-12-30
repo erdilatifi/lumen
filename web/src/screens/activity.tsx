@@ -7,6 +7,7 @@ import { Empty, ErrorNote, ScreenHeader, Skeleton } from "@/components/ui/misc";
 import { day, STATE_LABEL } from "@/lib/standing";
 import { timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
+import { ACTIVITY_TEXT } from "@/text/activity";
 
 const ORDER: [SentenceState, Tone][] = [
   ["withdrawn", "unsupported"],
@@ -26,7 +27,7 @@ function Change({ change }: { change: AnswerChanges }) {
       >
         <span className="min-w-0 flex-1 basis-60">
           <span className="block truncate text-sm">{change.question}</span>
-          <span className="mt-1 block text-xs text-muted">Answer from {day(change.answered_at)}</span>
+          <span className="mt-1 block text-xs text-muted">{ACTIVITY_TEXT.answerFrom(day(change.answered_at))}</span>
         </span>
         <span className="flex flex-wrap gap-1.5">
           {ORDER.map(([state, tone]) => {
@@ -44,17 +45,17 @@ export default function Activity() {
   const changes = useAnswerChanges();
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-6">
-      <ScreenHeader index="A" title="Activity" caption="What Lumen asks to do and has done, and answers whose sources changed after they were written." />
+      <ScreenHeader index="A" title={ACTIVITY_TEXT.activity} caption={ACTIVITY_TEXT.whatLumenAsksTo} />
       <ActionsList />
       <ErrorNote error={changes.error} />
       {changes.isLoading && <Skeleton className="h-40" />}
       {changes.data?.length === 0 && (
-        <Empty icon={<History />} title="Nothing changed">
-          When a document changes, the answers that rest on it are listed here.
+        <Empty icon={<History />} title={ACTIVITY_TEXT.nothingChanged}>
+          {ACTIVITY_TEXT.whenADocumentChanges}
         </Empty>
       )}
       {!!changes.data?.length && (
-        <ul aria-label="Changed answers" className="brackets panel divide-y divide-line">
+        <ul aria-label={ACTIVITY_TEXT.changedAnswers} className="brackets panel divide-y divide-line">
           {changes.data.map((c) => (
             <Change key={c.answer_id} change={c} />
           ))}

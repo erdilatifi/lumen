@@ -1,0 +1,18 @@
+export const ACTIONS_LIST_TEXT = {
+  now: "Now",
+  after: "After",
+  exactContent: "Exact content",
+  thisQuestionHasExpired: "This question has expired. Only No can be given.",
+  theFileChangedAfter: "The file changed after this action. Undoing replaces what is there now.",
+  thereNow: "There now",
+  wouldBeRestored: "Would be restored",
+  undoAnyway: "Undo anyway",
+  keepTheFile: "Keep the file",
+  undo: "Undo",
+  actions: "Actions",
+  toSayYesOr: "To say yes or to undo, this browser needs a key. Run",
+  onTheComputerThe: "on the computer the server runs on and enter the key here. No needs none.",
+  notText: (size: number, sha: string) => `Not text: ${size} bytes, SHA-256 ${sha}`,
+  askedBy: (who: string) => `, asked by ${who}`,
+  lineEndings: (first: string, was: string, second: string, will: string) => `Line endings differ. ${first}: ${was}. ${second}: ${will}.`,
+};
