@@ -50,6 +50,7 @@ async fn code() -> Code {
         checkout.path(),
         &["init", "--quiet", "--initial-branch=main"],
     );
+    git(checkout.path(), &["config", "core.autocrlf", "false"]);
     std::fs::write(checkout.path().join("one.txt"), "first\n").unwrap();
     git(checkout.path(), &["add", "."]);
     git(checkout.path(), &["commit", "--quiet", "-m", "start"]);
@@ -425,9 +426,13 @@ async fn the_offer_names_exactly_the_tools_the_model_gets() {
     let (_, offer) = code.server.call("GET", &path, Value::Null).await;
     let task = code.start().await;
     code.server.ended(&task).await;
-    let given = given.lock().unwrap().clone();
+    let sorted = |mut names: Vec<Value>| {
+        names.sort_by_key(Value::to_string);
+        names
+    };
+    let given = sorted(given.lock().unwrap().clone());
     assert!(given.contains(&json!("run_command")), "{given:?}");
-    assert_eq!(offer["tools"], json!(given));
+    assert_eq!(sorted(offer["tools"].as_array().unwrap().clone()), given);
 }
 
 #[tokio::test]
