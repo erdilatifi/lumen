@@ -39,6 +39,7 @@ const preview = {
   outputs: 2,
   facts: 0,
   actions: 0,
+  task_copies: 0,
   folders: ["/home/me/plants"],
   collections: [
     { id: "notes", name: "Notes", documents: 2, only_by_deleted_projects: false },

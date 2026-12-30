@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setApiKey } from "@/api/backend-context";
 import type { TaskCopy } from "@/api/types";
 import { TaskCopyList } from "./task-copies";
 
@@ -32,11 +33,15 @@ describe("working copies of tasks", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => respond(String(url).replace(/^https?:\/\/[^/]+/, ""), init?.method ?? "GET")));
+    setApiKey("lmn_test");
     copies = [COPY];
     work = [];
     removals = [];
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setApiKey("");
+  });
 
   it("removes a copy only after a yes", async () => {
     show();
@@ -58,6 +63,17 @@ describe("working copies of tasks", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove it and this work" }));
     await waitFor(() => expect(screen.queryByText("Working copies")).toBeNull());
     expect(removals.at(-1)).toBe("/v1/projects/p/task-copies/t1?with_work=true");
+  });
+
+  it("asks for a key before work is removed, and not before", async () => {
+    setApiKey("");
+    work = ["src/one.txt"];
+    show();
+    await ask();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByRole("button", { name: "Remove it and this work" })).toBeDisabled();
+    expect(screen.getByText(/this browser needs a key/)).toBeInTheDocument();
   });
 
   it("starts from the first question again after the work was kept", async () => {

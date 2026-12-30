@@ -305,7 +305,8 @@ fn a_shallow_copy_and_a_linked_copy_work() {
         let before = snapshot(repo);
         let tree = f.worktrees.create(repo, "task").unwrap();
         assert_eq!(tree.base, head);
-        assert_eq!(f.worktrees.remove(repo, "task").unwrap(), Cleanup::Removed);
+        let removed = f.worktrees.remove(Some(repo), "task").unwrap();
+        assert_eq!(removed, Cleanup::Removed);
         assert!(snapshot(repo) == before);
     }
 }
@@ -503,7 +504,8 @@ fn long_paths_and_spaces_work() {
     let worktrees = Worktrees::new(&dir.path().join("lumen data")).unwrap();
     let made = worktrees.create(&repo, "t").unwrap();
     assert!(made.path.join(&deep).join("f.txt").is_file());
-    assert_eq!(worktrees.remove(&repo, "t").unwrap(), Cleanup::Removed);
+    let removed = worktrees.remove(Some(&repo), "t").unwrap();
+    assert_eq!(removed, Cleanup::Removed);
     assert!(!made.path.exists());
 }
 
