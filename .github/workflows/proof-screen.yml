@@ -31,3 +31,34 @@ jobs:
       - run: pnpm e2e
         env:
           FRAME_BUDGET_MS: 200
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo run -q -p lumen-cli -- openapi > openapi.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openapi
+          path: openapi.json
+      - run: cargo test -p lumen-server --test agent_tasks
+      - run: cargo clippy -p lumen-server --all-targets -- -D warnings
+        if: always()
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: |
+          sed -i 's/!shown\.still_true_of(&basis))/!shown.still_true_of(\&basis) \&\& false)/' crates/lumen-server/src/api/agent_tasks.rs
+          test "$(git diff --numstat | wc -l)" = 1
+      - run: cargo test -p lumen-server --test agent_tasks a_start_is_refused
