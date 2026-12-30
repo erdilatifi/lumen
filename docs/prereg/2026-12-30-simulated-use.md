@@ -95,3 +95,13 @@ A failed check is fixed, not softened, and before the scored run.
 ## Stopping rules
 
 The run stops only when it finishes. No run is repeated after a number is seen, except for a code defect that a check above finds, which is fixed and the whole set is run again. No setting, seed, collection or bar is added after a number is seen.
+
+## Addendum, 2026-12-30, before the first run
+
+Written with the harness, before any run of it, to settle what the text above leaves open.
+
+- The harness is `crates/lumen-server/tests/simulated_use.rs`, the summary `python/lumen_lab/learnsim/simulated_use.py`.
+- When the right passage is not among the sources, the user has nothing to mark, so the correction names no passage. The same holds for a wrong correction when no other passage of the topic is among the sources.
+- U4 is read on the runs with the normal user, in both settings, for every seed. The undo is repeated until no order is in use. An order that has to be planted turns the results upside down, so that a served change would be seen.
+- A workflow that is not yet on `main` cannot be started by hand. The scored run therefore starts when the branch `run/simulated-use` is pushed, once. A pull request runs only the rehearsal.
+- The usual tests run the first two weeks of seed 99 and check C1 to C4 and U4 on them. They print no position and no effect.

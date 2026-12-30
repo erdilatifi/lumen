@@ -1,0 +1,106 @@
+name: simulated-use
+
+on:
+  workflow_dispatch:
+    inputs:
+      rerun_of:
+        description: id of the rejected experiment this dispatch repeats, such as E0024
+        required: false
+        type: string
+      rerun_prereg:
+        description: path of the new preregistration that names it
+        required: false
+        type: string
+  push:
+    branches: [run/simulated-use]
+  pull_request:
+    paths:
+      - crates/lumen-server/tests/simulated_use.rs
+      - python/lumen_lab/learnsim/simulated_use.py
+      - .github/workflows/simulated-use.yml
+
+permissions:
+  contents: read
+
+env:
+  SEEDS: ${{ github.event_name == 'pull_request' && '99' || '1 2 3 4 5' }}
+
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - name: Experiment memory
+        working-directory: python
+        env:
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RERUN_PREREG: ${{ inputs.rerun_prereg }}
+        run: |
+          uv sync --frozen
+          mkdir -p "$RUNNER_TEMP/experiment-row"
+          printf '{"data": "simulated-use", "model": "project-ranking", "seeds": "%s"}\n' "$SEEDS" > "$RUNNER_TEMP/experiment.json"
+          rerun=()
+          [ -z "$RERUN_OF" ] || rerun=(--rerun-of "$RERUN_OF" --prereg "$RERUN_PREREG")
+          uv run --no-sync lumen-lab experiments check --subsystem retrieval --config "$RUNNER_TEMP/experiment.json" \
+            --code "$GITHUB_SHA" --out "$RUNNER_TEMP/experiment-row/retrieval.json" "${rerun[@]}"
+          cat "$RUNNER_TEMP/experiment-row/retrieval.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experiment-row-simulated-use
+          path: ${{ runner.temp }}/experiment-row
+
+  half-a-year:
+    needs: memory
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(github.event_name == 'pull_request' && '[99]' || '[1,2,3,4,5]') }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Half a year of one seed
+        env:
+          SIMULATED_USE_SEED: ${{ matrix.seed }}
+          SIMULATED_USE_OUT: ${{ runner.temp }}/seed-${{ matrix.seed }}.json
+        run: cargo test --release -p lumen-server --test simulated_use half_a_year_of_simulated_use -- --ignored --exact
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: simulated-use-seed-${{ matrix.seed }}
+          path: ${{ runner.temp }}/seed-${{ matrix.seed }}.json
+
+  summary:
+    if: github.event_name != 'pull_request'
+    needs: half-a-year
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: simulated-use-seed-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/seeds
+      - name: Intervals and the reading of U1 to U4
+        working-directory: python
+        run: |
+          uv sync --frozen
+          uv run --no-sync python -m lumen_lab.learnsim.simulated_use "$RUNNER_TEMP"/seeds/*.json --out "$RUNNER_TEMP/simulated-use.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: simulated-use
+          path: ${{ runner.temp }}/simulated-use.json
