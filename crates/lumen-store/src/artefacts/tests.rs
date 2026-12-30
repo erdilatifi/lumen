@@ -783,13 +783,7 @@ fn an_alarm_takes_back_the_order_of_every_project_that_uses_the_collection_and_s
     assert!(learned.changes[0].can_undo);
 }
 
-#[test]
-fn an_alarm_returns_a_project_to_its_last_order_and_ends_the_trial() {
-    let (_dir, s) = store();
-    let project = project(&s, "tea");
-    uses_collection_c(&s, &project);
-    let first = own_order(&s, &project, "one");
-    own_order(&s, &project, "two");
+fn trial(s: &Store, project: &str) -> String {
     let scope = format!("project:{project}");
     s.write()
         .execute_batch(&format!(
@@ -799,6 +793,17 @@ fn an_alarm_returns_a_project_to_its_last_order_and_ends_the_trial() {
                  VALUES ('{scope}', 'reranker_shadow', 'trial', 1);"
         ))
         .unwrap();
+    scope
+}
+
+#[test]
+fn an_alarm_returns_a_project_to_its_last_order_and_ends_the_trial() {
+    let (_dir, s) = store();
+    let project = project(&s, "tea");
+    uses_collection_c(&s, &project);
+    let first = own_order(&s, &project, "one");
+    own_order(&s, &project, "two");
+    let scope = trial(&s, &project);
     assert!(told(&s, &project).trial.is_some());
     answers_get_worse(&s, NOW + 1);
     let now = s.champion_artefact(&scope, crate::RERANKER).unwrap();
@@ -838,9 +843,12 @@ fn a_project_without_an_order_is_told_as_well_until_it_is_reset() {
     let (_dir, s) = store();
     let project = project(&s, "tea");
     uses_collection_c(&s, &project);
+    trial(&s, &project);
     answers_get_worse(&s, NOW + 1);
-    let alarm = told(&s, &project).alarm.unwrap();
+    let learned = told(&s, &project);
+    let alarm = learned.alarm.unwrap();
     assert_eq!((alarm.at, alarm.order_id), (NOW + 1, None));
+    assert_eq!(learned.trial, None);
     s.reset_project_learning(crate::LOCAL_WORKSPACE, &project, NOW + 2)
         .unwrap();
     assert_eq!(told(&s, &project).alarm, None);
