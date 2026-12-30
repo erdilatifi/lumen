@@ -18,7 +18,7 @@ const CONVERSATION_SQL: &str =
     c.created_at, c.updated_at FROM conversations c JOIN projects p ON p.id = c.project_id
     WHERE c.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL";
 const MESSAGE_SQL: &str = "SELECT m.id, m.workspace_id, m.conversation_id, m.parent_id, m.role, m.parts,
-    m.answer_kind, m.connection_id, m.model, m.status, m.created_by, m.created_at, m.updated_at
+    m.answer_kind, m.connection_id, m.model, m.status, m.created_by, m.created_at, m.updated_at, m.imported
     FROM messages m JOIN conversations c ON c.id = m.conversation_id JOIN projects p ON p.id = c.project_id
     WHERE m.workspace_id = ?1 AND c.deleted_at IS NULL AND p.deleted_at IS NULL";
 
@@ -191,6 +191,8 @@ pub struct Message {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -202,6 +204,7 @@ pub struct NewMessage {
     pub connection_id: Option<String>,
     pub model: Option<String>,
     pub status: MessageStatus,
+    pub imported: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,6 +246,7 @@ fn message_row(r: &Row) -> rusqlite::Result<Message> {
         created_by: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
+        imported: r.get(13)?,
     })
 }
 
@@ -304,8 +308,8 @@ pub(crate) fn insert_message(
     let now = now_ms();
     conn.execute(
         "INSERT INTO messages (id, workspace_id, conversation_id, parent_id, role, parts, answer_kind,
-         connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
+         connection_id, model, status, owner_id, heartbeat_at, created_by, created_at, updated_at, imported)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15)",
         params![
             id,
             workspace,
@@ -320,7 +324,8 @@ pub(crate) fn insert_message(
             owner,
             owner.map(|_| now),
             created_by,
-            now
+            now,
+            new.imported
         ],
     )
     .map_err(db)?;
@@ -1075,6 +1080,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 38);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 39);
     }
 }

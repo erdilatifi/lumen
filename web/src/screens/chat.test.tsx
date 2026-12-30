@@ -7,6 +7,7 @@ import { router } from "@/router";
 
 const slow = { timeout: 8000 };
 let status: "active" | "archived";
+let imported: boolean;
 
 const message = { status: "done", trace_ids: [], created_at: 1 };
 const bodies = (): Record<string, unknown> => ({
@@ -18,12 +19,13 @@ const bodies = (): Record<string, unknown> => ({
   "/v1/facts": [{ id: "f", statement: "I sow in May.", kind: "fact", level: 2, status: "active", origin: "user", local_only: false, project_id: null, created_at: 1, updated_at: 1 }],
   "/v1/projects": [],
   "/v1/conversations/t/messages": [
-    { ...message, id: "q", role: "user", parts: [{ type: "text", version: 1, text: "Which first?" }] },
-    { ...message, id: "a", parent_id: "q", role: "assistant", answer_kind: "model", parts: [{ type: "text", version: 1, text: "Beans." }, { type: "memory", version: 1, facts: ["f", "gone"] }] },
+    { ...message, imported, id: "q", role: "user", parts: [{ type: "text", version: 1, text: "Which first?" }] },
+    { ...message, imported, id: "a", parent_id: "q", role: "assistant", answer_kind: "model", parts: [{ type: "text", version: 1, text: "Beans." }, { type: "memory", version: 1, facts: ["f", "gone"] }] },
   ],
 });
 
 beforeEach(() => {
+  imported = false;
   Element.prototype.scrollIntoView = () => {};
   vi.stubGlobal(
     "ResizeObserver",
@@ -83,4 +85,15 @@ it("shows the memories an answer used, with the means to change them, and offers
   expect(within(used).getByRole("button", { name: "Change: I sow in May." })).toBeInTheDocument();
   expect(within(used).getByRole("button", { name: "Forget: I sow in May." })).toBeInTheDocument();
   expect(screen.getByText("1 of them is no longer kept.")).toBeInTheDocument();
+});
+
+it("says once, above the imported part, that it came from a project file", { timeout: 20_000 }, async () => {
+  status = "active";
+  await open();
+  expect(screen.queryByText("From an imported project file")).toBeNull();
+  cleanup();
+  imported = true;
+  await open();
+  const line = screen.getByText("From an imported project file");
+  expect(line.compareDocumentPosition(screen.getByText("Which first?"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });

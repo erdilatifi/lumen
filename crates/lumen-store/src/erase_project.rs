@@ -791,6 +791,7 @@ mod tests {
 
     fn said(word: &str) -> NewMessage {
         NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::User,
             parts: vec![Part::text(word)],

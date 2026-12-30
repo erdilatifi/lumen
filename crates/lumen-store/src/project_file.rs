@@ -445,6 +445,7 @@ fn fill_project(
         for message in &conversation.messages {
             let parts: Vec<Part> = message.parts.iter().map(|p| local(p, &outputs)).collect();
             let new = NewMessage {
+                imported: true,
                 parent_id: message.parent.map(|at| messages[at].clone()),
                 role: message.role,
                 answer_kind: message.answer_kind.map(|_| AnswerKind::Model),

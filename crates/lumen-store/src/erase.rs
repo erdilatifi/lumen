@@ -372,6 +372,7 @@ mod tests {
             .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "notes", "owner")
             .unwrap();
         let asked = NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::User,
             parts: vec![Part::text("where")],

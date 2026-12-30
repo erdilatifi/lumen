@@ -82,6 +82,7 @@ impl Desk {
             .unwrap()
             .id;
         let new = NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::Assistant,
             parts: vec![Part::text("Refunds take a month.")],

@@ -218,8 +218,14 @@ export default function ChatScreen() {
                   followsEnd.current = false;
                   setChosen((all) => ({ ...all, [id!]: { ...choice, [versionKey(message)]: version } }));
                 };
+                const from = message.imported && !path[i - 1]?.message.imported && <p className="label-mono -mb-4 text-muted">From an imported project file</p>;
                 if (message.role === "user") {
-                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived || !!running} onChoose={choose} onEdit={(text) => send(id!, text, versionKey(message))} />;
+                  return (
+                    <Fragment key={versionKey(message)}>
+                      {from}
+                      <QuestionMessage step={step} busy={writing || archived || !!running} onChoose={choose} onEdit={(text) => send(id!, text, versionKey(message))} />
+                    </Fragment>
+                  );
                 }
                 const question = path[i - 1]?.message;
                 const again = () => {
@@ -231,6 +237,7 @@ export default function ChatScreen() {
                 const here = message.status !== "streaming" || !!task || (writing && message.id === run.answer.id);
                 return (
                   <Fragment key={message.id}>
+                    {from}
                     {task && <AgentTaskCard task={task} />}
                     <AnswerMessage step={step} here={here} busy={writing || archived || !!running} onChoose={choose} onAgain={again} onKeep={archived ? undefined : () => setKeeping({ id: message.id, text: answerText(message) })} />
                   </Fragment>
