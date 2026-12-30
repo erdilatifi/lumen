@@ -12,6 +12,7 @@ pub mod facts;
 pub mod guard;
 pub mod help;
 pub mod learn;
+pub mod learned;
 pub mod openai;
 pub mod output_lineage;
 pub mod outputs;
@@ -35,7 +36,7 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{Method, Uri};
-use axum::routing::{any, delete, get, post};
+use axum::routing::{any, delete, get, post, put};
 use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
@@ -162,6 +163,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::preview_erase,
         projects::erase_project,
         projects::undo_ranking,
+        learned::project_learned,
+        learned::switch_learning,
+        learned::reset_learning,
         projects::list_project_collections,
         projects::create_project_collection,
         projects::link_collection,
@@ -487,6 +491,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/ranking/undo",
             post(projects::undo_ranking),
+        )
+        .route(
+            "/v1/projects/{id}/learned",
+            get(learned::project_learned).delete(learned::reset_learning),
+        )
+        .route(
+            "/v1/projects/{id}/learned/enabled",
+            put(learned::switch_learning),
         )
         .route(
             "/v1/projects/{id}/folder",

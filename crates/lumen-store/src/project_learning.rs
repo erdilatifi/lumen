@@ -3,19 +3,21 @@ use std::collections::BTreeMap;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, Row, params};
 use serde::Serialize;
+use utoipa::ToSchema;
 
 use crate::meta::{collect, db, to_json};
+use crate::project_learned::inside_ignored;
 use crate::workspace::{need_open_project, need_project};
 use crate::{Store, new_id};
 
-const SIGNALS_EVENT: &str = "project_signals";
+pub(crate) const SIGNALS_EVENT: &str = "project_signals";
 pub const PROJECT_SIGNAL_LIMIT: usize = 500;
 
 pub fn project_scope(project: &str) -> String {
     format!("project:{project}")
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ProjectSignals {
     pub signals: usize,
     pub more: bool,
@@ -51,7 +53,8 @@ pub struct LearningSignal {
     pub created_at: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum PromotionAction {
     Promoted,
     Undone,
@@ -62,6 +65,13 @@ impl PromotionAction {
         match self {
             Self::Promoted => "promoted",
             Self::Undone => "undone",
+        }
+    }
+
+    pub(crate) fn parse(text: &str) -> Self {
+        match text {
+            "undone" => Self::Undone,
+            _ => Self::Promoted,
         }
     }
 }
@@ -96,14 +106,10 @@ fn signal_row(r: &Row) -> rusqlite::Result<LearningSignal> {
 }
 
 fn promotion_row(r: &Row) -> rusqlite::Result<Promotion> {
-    let action = match r.get::<_, String>(2)?.as_str() {
-        "undone" => PromotionAction::Undone,
-        _ => PromotionAction::Promoted,
-    };
     Ok(Promotion {
         id: r.get(0)?,
         artefact_id: r.get(1)?,
-        action,
+        action: PromotionAction::parse(&r.get::<_, String>(2)?),
         score_before: r.get(3)?,
         score_after: r.get(4)?,
         created_by: r.get(5)?,
@@ -175,16 +181,22 @@ impl Store {
 
     pub fn project_signals(&self, workspace: &str, project: &str) -> Result<ProjectSignals> {
         let conn = self.read();
+        let ignored = inside_ignored("?4", "s.created_at");
         let mut stmt = conn
-            .prepare(
-                "SELECT kind, subject_id, created_at FROM learning_signals
-                 WHERE workspace_id = ?1 AND project_id = ?2
-                 ORDER BY created_at DESC, kind, subject_id LIMIT ?3",
-            )
+            .prepare(&format!(
+                "SELECT kind, subject_id, created_at FROM learning_signals s
+                 WHERE workspace_id = ?1 AND project_id = ?2 AND NOT {ignored}
+                 ORDER BY created_at DESC, kind, subject_id LIMIT ?3"
+            ))
             .map_err(db)?;
         let mut read: Vec<LearningSignal> = collect(
             stmt.query_map(
-                params![workspace, project, PROJECT_SIGNAL_LIMIT as i64 + 1],
+                params![
+                    workspace,
+                    project,
+                    PROJECT_SIGNAL_LIMIT as i64 + 1,
+                    project_scope(project)
+                ],
                 signal_row,
             )
             .map_err(db)?,

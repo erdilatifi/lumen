@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::artefacts::{StoredArtefact, point_in, scope_of};
 use crate::meta::{collect, db};
+use crate::project_learned::{IgnoredPeriod, enabled_in, learning_off, still_learning};
 use crate::project_learning::project_scope;
 use crate::project_learning::{NewPromotion, PromotionAction, insert_promotion};
 use crate::rerank::{
@@ -18,7 +19,7 @@ use crate::workspace::need_open_project;
 use crate::{LOCAL_WORKSPACE, Store, learning::hash};
 
 pub const PROJECT_SCOPE: &str = "project:";
-const BY_LEARNING: &str = "lumen";
+pub(crate) const BY_LEARNING: &str = "lumen";
 
 type Champions = BTreeMap<String, Option<String>>;
 
@@ -29,6 +30,7 @@ pub struct ProjectCandidate {
     pub train: Vec<Group>,
     pub held: Vec<Group>,
     against: Champions,
+    ignored: Vec<IgnoredPeriod>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +41,7 @@ pub struct ProjectShadow {
     pub live: Vec<Group>,
     pub answers: usize,
     against: Champions,
+    ignored: Vec<IgnoredPeriod>,
 }
 
 impl ProjectShadow {
@@ -87,7 +90,7 @@ pub(crate) fn drop_ranking(conn: &Connection, project: &str) -> Result<()> {
     Ok(())
 }
 
-fn champion_in(conn: &Connection, scope: &str) -> Result<Option<String>> {
+pub(crate) fn champion_in(conn: &Connection, scope: &str) -> Result<Option<String>> {
     conn.query_row(
         "SELECT artefact_id FROM champions WHERE scope = ?1 AND kind = ?2",
         params![scope, RERANKER],
@@ -127,14 +130,15 @@ fn question_key(trace_query: &str, query: &Query, chunks: &[String]) -> String {
 impl Store {
     pub fn ranked_projects(&self) -> Result<Vec<String>> {
         let conn = self.read();
+        let off = learning_off("'project:' || p.id");
         let mut stmt = conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT p.id FROM projects p WHERE p.workspace_id = ?1 AND p.deleted_at IS NULL
-                 AND p.status <> 'archived' AND EXISTS (SELECT 1 FROM conversations c
+                 AND p.status <> 'archived' AND NOT {off} AND EXISTS (SELECT 1 FROM conversations c
                      JOIN messages m ON m.conversation_id = c.id
                      JOIN message_traces t ON t.message_id = m.id
-                     WHERE c.workspace_id = ?1 AND c.project_id = p.id) ORDER BY p.id",
-            )
+                     WHERE c.workspace_id = ?1 AND c.project_id = p.id) ORDER BY p.id"
+            ))
             .map_err(db)?;
         collect(
             stmt.query_map([LOCAL_WORKSPACE], |r| r.get(0))
@@ -164,9 +168,13 @@ impl Store {
             )?
         };
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
+        let ignored = self.ignored_traces(project)?;
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for (trace_id, collection, created_at, asked) in traces {
+            if ignored.contains(&trace_id) {
+                continue;
+            }
             let Some(query) = self.labelled_query(&trace_id, &trusted, Clicks::Editors)? else {
                 continue;
             };
@@ -281,6 +289,7 @@ impl Store {
 
     pub fn project_candidate(&self, project: &str, now: i64) -> Result<Option<ProjectCandidate>> {
         let scope = project_scope(project);
+        let ignored = self.ignored_periods(project)?;
         let late = self.first_used_after(now)?;
         let mut queries = self.project_queries(project)?;
         queries.retain(|(_, q)| !late.contains(&q.trace_id));
@@ -347,6 +356,7 @@ impl Store {
             train: train_groups,
             held: held_groups,
             against,
+            ignored,
         }))
     }
 
@@ -363,6 +373,7 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         if need_open_project(&tx, LOCAL_WORKSPACE, &project.project).is_err()
             || !unchanged(&tx, &project.against)?
+            || !still_learning(&tx, &project.project, &project.ignored)?
         {
             return Ok(false);
         }
@@ -376,6 +387,7 @@ impl Store {
 
     pub fn project_shadow(&self, project: &str) -> Result<Option<ProjectShadow>> {
         let scope = project_scope(project);
+        let ignored = self.ignored_periods(project)?;
         let Some(artefact) = self.champion_artefact(&scope, RERANKER_SHADOW)? else {
             return Ok(None);
         };
@@ -415,6 +427,7 @@ impl Store {
             live,
             answers: answers.max(0) as usize,
             against,
+            ignored,
         }))
     }
 
@@ -434,7 +447,10 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(db)?;
-        if !waiting || need_open_project(&tx, LOCAL_WORKSPACE, &shadow.project).is_err() {
+        if !waiting
+            || need_open_project(&tx, LOCAL_WORKSPACE, &shadow.project).is_err()
+            || !still_learning(&tx, &shadow.project, &shadow.ignored)?
+        {
             return Ok(false);
         }
         let promoted = verdict.promote && unchanged(&tx, &shadow.against)?;
@@ -536,6 +552,9 @@ impl Store {
     }
 
     pub fn project_weights(&self, project: &str) -> Result<Option<Weights>> {
+        if !enabled_in(&self.read(), project)? {
+            return Ok(None);
+        }
         Ok(self
             .champion_artefact(&project_scope(project), RERANKER)?
             .and_then(|a| weights_of(&a.payload))
