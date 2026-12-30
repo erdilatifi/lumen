@@ -28,6 +28,9 @@ BASE_QUESTIONS = [
     "How do lifetimes appear in function signatures?",
     "What is interior mutability?",
 ]
+BUDGET_MS = 20_000
+REFERENCE_PACE_MS = 0.0
+SLOWEST_PACE = 2.0
 SUFFIXES = ["", " Explain briefly.", " Give an example.", " Answer from the book.", " Say it in detail."]
 
 args = None
@@ -244,7 +247,8 @@ def baseline(data):
         ask("rust", BASE_QUESTIONS[0])
     finally:
         first.stop()
-    running = server(data)
+    results["load_budget_ms"] = load_budget_ms(args.pace_ms)
+    running = server(data, LUMEN_LATENCY_BUDGET_MS=results["load_budget_ms"])
     try:
         cold = ask("rust", BASE_QUESTIONS[0])
         check("cold query answers", cold["done"] and not cold["error"], cold.get("error"))
@@ -333,6 +337,13 @@ def redaction():
         results["redaction"] = {"reviewed": labelled, "previews": shown, "preview_ms": spread(times), "found": found}
     finally:
         running.stop()
+
+
+def load_budget_ms(pace_ms):
+    slower = max(1.0, pace_ms / REFERENCE_PACE_MS)
+    if slower > SLOWEST_PACE:
+        raise RuntimeError(f"this machine is {slower:.2f} times slower than the reference, too slow to judge the load")
+    return round(BUDGET_MS * slower)
 
 
 def shed_total():
@@ -577,11 +588,14 @@ def main():
     parser.add_argument("--small-disk", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--pace", type=Path, required=True)
     parser.add_argument("--duration", default="60s")
     parser.add_argument("--long-sections", type=int, default=1000)
     parser.add_argument("--documents", type=int, default=5000)
     args = parser.parse_args()
     args.lumen, args.work = args.lumen.resolve(), args.work.resolve()
+    pace = json.loads(args.pace.read_text())
+    args.pace_ms = pace["median_ms"]
     prepare()
     data = args.work / "data"
     cpu = next(
@@ -592,7 +606,7 @@ def main():
         "run_id": os.environ.get("GITHUB_RUN_ID"),
         "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
         "commit": os.environ.get("E2E_COMMIT"),
-        "runner": {"cpu": cpu, "vcpus": os.cpu_count(), "ram_gb": round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)},
+        "runner": {"cpu": cpu, "pace": pace, "vcpus": os.cpu_count(), "ram_gb": round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)},
         "settings": {
             "pipeline": "default with verify.repair at its defaults",
             "generator": "lumen mock-llm, extractive, with one unsupported sentence appended; generate_ms is not a model's",

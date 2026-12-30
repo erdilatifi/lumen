@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - benchmarks/next-level/e2e/run.py
+      - benchmarks/next-level/e2e/pace.py
       - benchmarks/load/lumen.js
       - .github/workflows/e2e.yml
 
@@ -41,6 +42,12 @@ jobs:
       - run: cargo build --release -p lumen-cli
       - name: Fetch the Rust Book
         run: cd python && uv sync --frozen && uv run lumen-lab corpora rust-book
+      - name: Measure the speed of this machine without Lumen
+        run: |
+          target/release/lumen pull nli-deberta-v3-xsmall
+          cd python
+          uv sync --frozen --extra channels
+          uv run --frozen --extra channels python ../benchmarks/next-level/e2e/pace.py --models "$LUMEN_MODELS_DIR" --out ../pace.json
       - name: Mount a small disk
         run: |
           mkdir -p "$RUNNER_TEMP/small"
@@ -53,6 +60,7 @@ jobs:
           --corpus data/corpora/rust-book
           --small-disk "$RUNNER_TEMP/small"
           --work "$RUNNER_TEMP/work"
+          --pace pace.json
           --out e2e-results.json
       - name: Logs
         if: always()
