@@ -506,6 +506,12 @@ impl Store {
             params![workspace, id, now_ms()],
         )
         .map_err(db)?;
+        tx.execute(
+            "DELETE FROM feedback WHERE trace_id IN (SELECT t.trace_id FROM messages m
+             JOIN message_traces t ON t.message_id = m.id WHERE m.conversation_id = ?1)",
+            [id],
+        )
+        .map_err(db)?;
         tx.commit().map_err(db)
     }
 
