@@ -186,6 +186,10 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 | https://crates.io/crates/is_terminal_polyfill/1.70.2 |
 | itertools | 0.14.0 | MIT OR Apache-2.0 | https://crates.io/crates/itertools/0.14.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 | https://crates.io/crates/itoa/1.0.19 |
+| jiff | 1.1.1 | Unlicense OR MIT | https://crates.io/crates/jiff/1.1.1 |
+| jiff-core | 1.1.1 | Unlicense OR MIT | https://crates.io/crates/jiff-core/1.1.1 |
+| jiff-tzdb | 1.0.0 | Unlicense OR MIT | https://crates.io/crates/jiff-tzdb/1.0.0 |
+| jiff-tzdb-platform | 1.0.0 | Unlicense OR MIT | https://crates.io/crates/jiff-tzdb-platform/1.0.0 |
 | keyring-core | 1.1.0 | MIT OR Apache-2.0 | https://crates.io/crates/keyring-core/1.1.0 |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | https://crates.io/crates/lazy_static/1.5.1 |
 | levenshtein_automata | 0.2.1 | MIT | https://crates.io/crates/levenshtein_automata/0.2.1 |
