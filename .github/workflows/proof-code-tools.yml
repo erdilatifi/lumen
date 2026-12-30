@@ -46,7 +46,7 @@ jobs:
           }
           server=crates/lumen-server/src
           if [ "${{ matrix.part }}" = asking ]; then
-            prove content $server/agent/code_space.rs 's/content::fingerprint(&self\.path, written)/Ok(written.into_iter().take(0).collect())/' a_yes_for_once
+            prove content $server/agent/code_space.rs 's/content::fingerprint(&self\.path, written)/{ let _ = written; Ok(String::new()) }/' a_yes_for_once
             prove changed-before-run $server/agent/tools/command.rs 's/space\.content()? != files/false/' files_changed_after_the_yes
             prove withdrawn crates/lumen-store/src/repo_task.rs 's/if !may_be_run(&tx, workspace, run)?/if false/' a_command_withdrawn
             prove repeats $server/agent/run.rs 's/if state == ActionState::Done$/if false/' a_yes_for_once
