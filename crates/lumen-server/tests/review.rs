@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
+use lumen_server::background::Machine;
 use lumen_server::config::{ConsolidationConfig, ReviewConfig};
+use lumen_server::night::{History, Occasion, Watch};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
     ClaimDraft, ClaimEvidence, ClaimRecord, LabelStream, LabelType, ReviewMode, Role, Sampling,
@@ -990,7 +993,7 @@ async fn consolidation_runs_where_no_lock_file_can_be_made() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("owners"), "").unwrap();
     let engine = engine(dir.path(), plain(0.0, 10));
-    let done = lumen_server::consolidate::run(engine.clone(), &|| true)
+    let done = lumen_server::consolidate::run(engine.clone(), &|| Some("low"))
         .await
         .unwrap();
     assert!(done.is_some());
@@ -1000,13 +1003,13 @@ async fn consolidation_runs_where_no_lock_file_can_be_made() {
 async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), plain(0.0, 10));
-    let stopped = lumen_server::consolidate::run(engine.clone(), &|| true)
+    let stopped = lumen_server::consolidate::run(engine.clone(), &|| Some("low"))
         .await
         .unwrap()
         .unwrap();
     assert!(!stopped.steps.is_empty());
     assert!(stopped.steps.iter().all(|s| s.status == "stopped"));
-    let done = lumen_server::consolidate::run(engine.clone(), &|| false)
+    let done = lumen_server::consolidate::run(engine.clone(), &|| None)
         .await
         .unwrap()
         .unwrap();
@@ -1038,6 +1041,142 @@ async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     assert_eq!(kept, design, "{names:?}");
 }
 
+struct Laptop {
+    battery: AtomicBool,
+    free_mb: AtomicU64,
+    input_idle_ms: AtomicU64,
+    awake_ms: AtomicU64,
+}
+
+impl Default for Laptop {
+    fn default() -> Self {
+        Self {
+            battery: AtomicBool::new(false),
+            free_mb: AtomicU64::new(u64::MAX),
+            input_idle_ms: AtomicU64::new(u64::MAX),
+            awake_ms: AtomicU64::new(0),
+        }
+    }
+}
+
+impl Machine for Laptop {
+    fn on_battery(&self) -> bool {
+        self.battery.load(Ordering::Relaxed)
+    }
+
+    fn free_mb(&self) -> Option<u64> {
+        Some(self.free_mb.load(Ordering::Relaxed))
+    }
+
+    fn input_idle_ms(&self) -> Option<u64> {
+        Some(self.input_idle_ms.load(Ordering::Relaxed))
+    }
+
+    fn awake_ms(&self) -> Option<u64> {
+        Some(self.awake_ms.load(Ordering::Relaxed))
+    }
+}
+
+fn stops_for(
+    occasion: Occasion,
+    after_ms: i64,
+    change: fn(&Engine, &Laptop),
+) -> Option<&'static str> {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let laptop = Laptop::default();
+    let began = lumen_core::now_ms();
+    let watch = Watch::new(&engine, &laptop, occasion, began);
+    assert_eq!(watch.reason_to_stop(began), None);
+    change(&engine, &laptop);
+    watch.reason_to_stop(began + after_ms)
+}
+
+#[test]
+fn a_run_stops_when_the_server_stops() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| engine.background.stop());
+    assert_eq!(reason, Some("the server stops"));
+}
+
+#[test]
+fn a_run_stops_when_background_work_is_paused() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| {
+        engine.pause_background().unwrap();
+    });
+    assert_eq!(reason, Some("paused"));
+}
+
+#[test]
+fn a_run_stops_when_a_request_arrives() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| {
+        engine
+            .last_request
+            .store(lumen_core::now_ms() + 1000, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("a request arrived"));
+}
+
+#[test]
+fn a_catch_up_run_stops_when_the_user_comes_back() {
+    let typed = |_: &Engine, laptop: &Laptop| laptop.input_idle_ms.store(500, Ordering::Relaxed);
+    assert_eq!(
+        stops_for(Occasion::CatchUp, 60_000, typed),
+        Some("the keyboard or mouse is in use")
+    );
+    assert_eq!(stops_for(Occasion::Night, 60_000, typed), None);
+}
+
+#[test]
+fn a_run_stops_on_battery() {
+    let reason = stops_for(Occasion::Night, 0, |_, laptop| {
+        laptop.battery.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("the computer runs on battery"));
+}
+
+#[test]
+fn a_run_stops_when_memory_is_low() {
+    let reason = stops_for(Occasion::Night, 0, |_, laptop| {
+        laptop.free_mb.store(0, Ordering::Relaxed);
+    });
+    assert_eq!(reason, Some("too little free memory"));
+}
+
+#[test]
+fn a_run_stops_after_the_computer_slept() {
+    let ten_minutes = 10 * 60_000;
+    let slept = stops_for(Occasion::Night, ten_minutes, |_, laptop| {
+        laptop.awake_ms.store(1000, Ordering::Relaxed);
+    });
+    assert_eq!(slept, Some("the computer slept"));
+    let worked = stops_for(Occasion::Night, ten_minutes, |_, laptop| {
+        laptop.awake_ms.store(10 * 60_000, Ordering::Relaxed);
+    });
+    assert_eq!(worked, None);
+}
+
+#[tokio::test]
+async fn a_stopped_run_says_why_and_is_not_complete() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let asked = AtomicBool::new(false);
+    let halt = || asked.swap(true, Ordering::Relaxed).then_some("paused");
+    let report = lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.steps[0].status, "done");
+    assert!(
+        report.steps[1..]
+            .iter()
+            .all(|s| s.status == "stopped" && s.detail == "paused")
+    );
+    let events = engine.store.learn_events(Some("deployment"), 10).unwrap();
+    let history = History::of(events.iter().filter(|e| e.kind == "consolidation"));
+    assert_eq!(history.complete, None);
+    assert!(history.stopped.is_some());
+}
+
 #[tokio::test]
 async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease() {
     let dir = tempfile::tempdir().unwrap();
@@ -1050,7 +1189,7 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
             .unwrap()
     );
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_none()
@@ -1065,14 +1204,14 @@ async fn a_second_process_cannot_start_a_consolidation_while_one_holds_the_lease
         .update_job(&job.id, "running", 0.1, None)
         .unwrap();
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_none()
     );
     engine.store.update_job(&job.id, "done", 1.0, None).unwrap();
     assert!(
-        lumen_server::consolidate::run(engine.clone(), &|| false)
+        lumen_server::consolidate::run(engine.clone(), &|| None)
             .await
             .unwrap()
             .is_some()

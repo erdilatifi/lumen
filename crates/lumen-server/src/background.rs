@@ -40,6 +40,14 @@ pub trait Work: Send + Sync {
 pub trait Machine: Send + Sync {
     fn on_battery(&self) -> bool;
     fn free_mb(&self) -> Option<u64>;
+
+    fn input_idle_ms(&self) -> Option<u64> {
+        None
+    }
+
+    fn awake_ms(&self) -> Option<u64> {
+        None
+    }
 }
 
 pub struct ThisMachine;
@@ -51,6 +59,14 @@ impl Machine for ThisMachine {
 
     fn free_mb(&self) -> Option<u64> {
         lumen_models::free_ram_mb()
+    }
+
+    fn input_idle_ms(&self) -> Option<u64> {
+        lumen_models::input_idle_ms()
+    }
+
+    fn awake_ms(&self) -> Option<u64> {
+        lumen_models::awake_ms()
     }
 }
 
@@ -79,7 +95,7 @@ impl Signals {
         self.asked_again.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         *self.stopping.borrow()
     }
 
@@ -121,7 +137,7 @@ impl Engine {
         self.config.data_dir.join(PAUSED).exists()
     }
 
-    fn user_waits(&self) -> bool {
+    pub(crate) fn user_waits(&self) -> bool {
         self.metrics.in_flight.load(Ordering::Relaxed) > 0
     }
 }

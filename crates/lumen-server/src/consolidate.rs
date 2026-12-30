@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use lumen_core::traits::EmbedKind;
@@ -14,8 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
+use crate::background::ThisMachine;
 use crate::engine::Engine;
 use crate::mutate::{entities_of, mutants, occurs_in};
+use crate::night::{History, Quiet, STOPPED, Watch, occasion};
 use crate::review::evidence_for;
 
 pub const EVENT: &str = "consolidation";
@@ -24,8 +26,8 @@ const DEPLOYMENT: &str = "deployment";
 const PROBE_LIMIT: usize = 50;
 const NEAR_LIMIT: usize = 200;
 const HOUR_MS: i64 = 3_600_000;
-const DAY_MS: i64 = 86_400_000;
 const CHECK_EVERY: Duration = Duration::from_secs(60);
+const AFTER_FAILURE: Duration = Duration::from_secs(3600);
 const CALIBRATION_GAIN: f64 = 0.0;
 const LEASE: &str = "consolidation";
 const LEASE_MS: i64 = 6 * HOUR_MS;
@@ -66,31 +68,31 @@ pub fn low_memory(min_free_mb: u64) -> bool {
     lumen_models::free_ram_mb().is_some_and(|free| free < min_free_mb)
 }
 
-pub fn due(now: i64, last_run: Option<i64>, hour_utc: u32) -> bool {
-    let hour = now.rem_euclid(DAY_MS) / HOUR_MS;
-    hour == i64::from(hour_utc) && last_run.is_none_or(|t| now - t >= 20 * HOUR_MS)
-}
+pub type Halt<'a> = &'a (dyn Fn() -> Option<&'static str> + Send + Sync);
 
 struct Run<'a> {
     engine: Arc<Engine>,
     report: Consolidation,
-    pressure: &'a (dyn Fn() -> bool + Send + Sync),
-    stopped: bool,
+    halt: Halt<'a>,
+    stopped: OnceLock<&'static str>,
 }
 
 impl Run<'_> {
-    fn pressed(&self) -> bool {
-        (self.pressure)()
+    fn halted(&self) -> Option<&'static str> {
+        if self.stopped.get().is_none()
+            && let Some(reason) = (self.halt)()
+        {
+            let _ = self.stopped.set(reason);
+        }
+        self.stopped.get().copied()
     }
 
     fn may(&mut self, name: &str) -> bool {
-        if !self.stopped && (self.pressure)() {
-            self.stopped = true;
+        let reason = self.halted();
+        if let Some(reason) = reason {
+            self.push(name, STOPPED, reason);
         }
-        if self.stopped {
-            self.push(name, "stopped", "memory pressure");
-        }
-        !self.stopped
+        reason.is_none()
     }
 
     fn push(&mut self, name: &str, status: &str, detail: impl Into<String>) {
@@ -153,7 +155,7 @@ impl Run<'_> {
         if !pending.is_empty() {
             let embedder = self.engine.embedder(&id).await?;
             for item in pending {
-                if self.pressed() {
+                if self.halted().is_some() {
                     break;
                 }
                 let Some(evidence) = evidence_for(&self.engine, &item.claim) else {
@@ -280,7 +282,7 @@ impl Run<'_> {
         let mut taken = 0;
         let mut scored = 0;
         for probe in pending {
-            if taken == PROBE_LIMIT || self.pressed() {
+            if taken == PROBE_LIMIT || self.halted().is_some() {
                 break;
             }
             let Some(claim) = store.claim(&probe.claim_id)? else {
@@ -386,10 +388,7 @@ impl Run<'_> {
     }
 }
 
-pub async fn run(
-    engine: Arc<Engine>,
-    pressure: &(dyn Fn() -> bool + Send + Sync),
-) -> Result<Option<Consolidation>> {
+pub async fn run(engine: Arc<Engine>, halt: Halt<'_>) -> Result<Option<Consolidation>> {
     let Some(_heavy) = Heavy::take(&engine.consolidating) else {
         return Ok(None);
     };
@@ -400,23 +399,20 @@ pub async fn run(
     {
         return Ok(None);
     }
-    let result = steps(engine.clone(), pressure).await;
+    let result = steps(engine.clone(), halt).await;
     engine.store.release_lease(LEASE, &owner)?;
     result.map(Some)
 }
 
-async fn steps(
-    engine: Arc<Engine>,
-    pressure: &(dyn Fn() -> bool + Send + Sync),
-) -> Result<Consolidation> {
+async fn steps(engine: Arc<Engine>, halt: Halt<'_>) -> Result<Consolidation> {
     let mut run = Run {
         report: Consolidation {
             started_at: now_ms(),
             ..Consolidation::default()
         },
         engine,
-        pressure,
-        stopped: false,
+        halt,
+        stopped: OnceLock::new(),
     };
     if run.may("labels") {
         let result = run.labels();
@@ -465,40 +461,41 @@ async fn steps(
     Ok(run.report)
 }
 
-fn last_run(engine: &Engine) -> Option<i64> {
-    engine
-        .store
-        .learn_events(Some(DEPLOYMENT), 200)
-        .ok()?
-        .into_iter()
-        .find(|e| e.kind == EVENT)
-        .map(|e| e.created_at)
+fn history(engine: &Engine) -> Result<History> {
+    let events = engine.store.learn_events(Some(DEPLOYMENT), 200)?;
+    Ok(History::of(events.iter().filter(|e| e.kind == EVENT)))
 }
 
-fn idle(engine: &Engine, now: i64) -> bool {
-    let quiet = i64::try_from(engine.config.consolidation.idle_seconds)
-        .unwrap_or(i64::MAX)
-        .saturating_mul(1000);
-    now.saturating_sub(engine.last_request.load(Ordering::Relaxed)) >= quiet
+async fn run_when_free(engine: &Arc<Engine>, started: i64) -> Result<()> {
+    let config = engine.config.consolidation;
+    let machine = ThisMachine;
+    let now = now_ms();
+    let quiet = Quiet {
+        started,
+        last_request: engine.last_request.load(Ordering::Relaxed),
+        input_idle_ms: config.catch_up.then(|| machine.input_idle_ms()).flatten(),
+    };
+    let Some(occasion) = occasion(now, history(engine)?, &config, quiet) else {
+        return Ok(());
+    };
+    let watch = Watch::new(engine, &machine, occasion, now);
+    if watch.reason_to_stop(now).is_some() || engine.store.heavy_work_running()? {
+        return Ok(());
+    }
+    run(engine.clone(), &|| watch.reason_to_stop(now_ms())).await?;
+    Ok(())
 }
 
 pub fn spawn(engine: Arc<Engine>) {
     tokio::spawn(async move {
+        let started = now_ms();
+        let mut pause = CHECK_EVERY;
         loop {
-            tokio::time::sleep(CHECK_EVERY).await;
-            let config = engine.config.consolidation;
-            let now = now_ms();
-            if !due(now, last_run(&engine), config.hour_utc)
-                || !idle(&engine, now)
-                || engine.store.heavy_work_running().unwrap_or(true)
-                || lumen_models::on_battery()
-                || low_memory(config.min_free_mb)
-            {
-                continue;
-            }
-            let pressure = move || low_memory(config.min_free_mb);
-            if let Err(error) = run(engine.clone(), &pressure).await {
+            tokio::time::sleep(pause).await;
+            pause = CHECK_EVERY;
+            if let Err(error) = run_when_free(&engine, started).await {
                 tracing::warn!(%error, "consolidation failed");
+                pause = AFTER_FAILURE;
             }
         }
     });
@@ -507,15 +504,6 @@ pub fn spawn(engine: Arc<Engine>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_run_is_due_once_in_its_hour() {
-        let at = |day: i64, hour: i64| day * DAY_MS + hour * HOUR_MS;
-        assert!(due(at(3, 2), None, 2));
-        assert!(!due(at(3, 3), None, 2));
-        assert!(!due(at(3, 2) + 60_000, Some(at(3, 2)), 2));
-        assert!(due(at(4, 2), Some(at(3, 2)), 2));
-    }
 
     #[test]
     fn only_one_heavy_job_runs_at_a_time() {
