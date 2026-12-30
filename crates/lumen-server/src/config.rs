@@ -36,6 +36,7 @@ pub struct ServerConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsolidationConfig {
     pub nightly: bool,
+    pub catch_up: bool,
     pub hour_utc: u32,
     pub idle_seconds: u64,
     pub min_free_mb: u64,
@@ -51,6 +52,7 @@ impl Default for ConsolidationConfig {
     fn default() -> Self {
         Self {
             nightly: true,
+            catch_up: false,
             hour_utc: 2,
             idle_seconds: 300,
             min_free_mb: 1024,
@@ -157,6 +159,7 @@ fn consolidation() -> ConsolidationConfig {
         |name: &str, fallback: u64| env(name).and_then(|v| v.parse().ok()).unwrap_or(fallback);
     ConsolidationConfig {
         nightly: on_unless_off(env("LUMEN_LEARNING_CONSOLIDATE")),
+        catch_up: env("LUMEN_LEARNING_CATCH_UP").is_some_and(|v| v == "1" || v == "true"),
         hour_utc: read("LUMEN_LEARNING_CONSOLIDATE_HOUR", default.hour_utc.into()).min(23) as u32,
         idle_seconds: read("LUMEN_LEARNING_IDLE_SECONDS", default.idle_seconds),
         min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),

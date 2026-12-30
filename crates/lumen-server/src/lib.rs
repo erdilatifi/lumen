@@ -24,6 +24,7 @@ pub mod mcp;
 pub mod metrics;
 pub mod mock;
 pub mod mutate;
+pub mod night;
 pub mod organise;
 pub mod output_docx;
 pub mod output_text;

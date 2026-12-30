@@ -31,6 +31,7 @@ const KEYS: [(&str, &str, Kind); 20] = [
         Kind::Flag,
     ),
     ("learning.adapter", "LUMEN_LEARNING_ADAPTER", Kind::Flag),
+    ("learning.catch_up", "LUMEN_LEARNING_CATCH_UP", Kind::Flag),
     ("learning.explore", "LUMEN_LEARNING_EXPLORE", Kind::Flag),
     (
         "learning.project_ranking",

@@ -286,6 +286,21 @@ mod tests {
     }
 
     #[test]
+    fn a_claimed_run_is_a_running_task_until_it_ends_or_runs_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("lumen.db")).unwrap();
+        let project = project(&store);
+        enabled(&store, &project);
+        assert!(!store.task_running(2_000).unwrap());
+        let due = store.due_schedules(HERE, 2_000).unwrap().remove(0);
+        assert!(store.claim_schedule(HERE, &due, None, 2_000).unwrap());
+        assert!(store.task_running(2_001).unwrap());
+        assert!(!store.task_running(i64::MAX).unwrap());
+        store.finish_schedule(HERE, &due.id, "done").unwrap();
+        assert!(!store.task_running(2_001).unwrap());
+    }
+
+    #[test]
     fn a_missed_run_is_claimed_once_also_by_two_servers() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("lumen.db");

@@ -333,7 +333,8 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT id, scope, kind, detail, created_at FROM learn_events
-                 WHERE (?1 IS NULL OR scope = ?1) ORDER BY created_at DESC, id LIMIT ?2",
+                 WHERE scope = ?1 OR (?1 IS NULL AND scope NOT LIKE 'project:%')
+                 ORDER BY created_at DESC, id LIMIT ?2",
             )
             .map_err(db)?;
         collect(

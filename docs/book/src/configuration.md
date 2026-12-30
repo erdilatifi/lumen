@@ -27,6 +27,7 @@ The file holds `key = value` lines and `#` comments, nothing else: no tables, no
 | `onnx_threads` | integer 1 to 256 | `LUMEN_ONNX_THREADS` |
 | `learning.capture_verify` | `true` or `false` | `LUMEN_LEARNING_CAPTURE_VERIFY` |
 | `learning.adapter` | `true` or `false` | `LUMEN_LEARNING_ADAPTER` |
+| `learning.catch_up` | `true` or `false` | `LUMEN_LEARNING_CATCH_UP` |
 | `learning.explore` | `true` or `false` | `LUMEN_LEARNING_EXPLORE` |
 | `learning.project_ranking` | `true` or `false` | `LUMEN_LEARNING_PROJECT_RANKING` |
 | `learning.display` | `true` or `false` | `LUMEN_LEARNING_DISPLAY` |
@@ -135,7 +136,11 @@ A trusted label is remembered for the pair of claim and evidence it was given on
 
 In answers, a remembered verdict that differs from the checker's is served only after the collection's own audit labels show that remembered verdicts beat the checker: the memory gate needs at least eight audited cases where they disagreed and the reviewer sided with memory before the first switch, and it goes back to shadow if memory later loses. A served sentence is marked "reviewed" with the date of the review; its checker score is unchanged. The Observatory's learning panel shows each collection's gate as `shadow` or `served` with its right and wrong counts. `/v1/verify`, the proxy and certified responses always keep the checker's verdict.
 
-While `lumen serve` runs, a consolidation starts once a day at the set UTC hour, after the server has had no request for the idle time (health checks, metrics and the learning panel do not count), on mains power (read on Linux and Windows), with enough free memory and with no ingest job or index build running. Only one consolidation runs at a time, also across processes. It runs the label model, refits calibration, updates near-memory features, counts where each disagreement is routed, lists contradicting trusted claims, makes and scores probes, and records a report the Observatory shows. Its steps run in the order of design 6.7: labels, calibration, replay, re-ranker, contradictions, probes, gates. It stops at the next step when free memory drops below the minimum. `lumen learn consolidate` runs it now.
+While `lumen serve` runs, a consolidation starts once a day at the set UTC hour, after the server has had no request for the idle time (health checks, metrics, the learning panel and the reads the web app repeats by itself do not count), on mains power (read on Linux and Windows), with enough free memory, with background work not paused and with no ingest job or index build running.
+
+With `learning.catch_up` on (off by default), a run also starts at any hour when no run has completed in the last 24 hours, Lumen has had no request for 15 minutes and, on Windows, the keyboard and mouse have been unused for 10 minutes. This helps a computer that is off at the set hour.
+
+A run started by `lumen serve` stops before its next step or item when a request arrives, background work is paused, the server stops, the computer changes to battery power, free memory drops below the minimum the computer has slept or an agent task or scheduled run is going; no run starts beside one. A catch-up run also stops when the keyboard or mouse is used again. Finished steps keep their results. A stopped run does not count as a completed run, and the next try is at least one hour later. A stopped nightly run is tried again until six hours after the set hour. A run also counts the learning signals of up to 20 open projects, those not looked at longest first, at most 500 of the newest signals each, and keeps one row of counts per project. The counts change nothing else and are removed with the project. Only one consolidation runs at a time, also across processes. It runs the label model, refits calibration, updates near-memory features, counts where each disagreement is routed, lists contradicting trusted claims, makes and scores probes, and records a report the Observatory shows. Its steps run in the order of design 6.7: labels, calibration, replay, re-ranker, contradictions, probes, gates. `lumen learn consolidate` runs it now, and stops early only when memory runs low.
 
 Probes are mutated copies of trusted supported claims, kept apart from claims and judgements: they never train a model and never enter a risk estimate. Only negation probes are made, because it is the one mutation type whose human-label agreement meets the 0.97 bar (design section 6.9).
 
@@ -156,7 +161,8 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | `LUMEN_LEARNING_CHECK_AGAIN` | off | `1` or `true` checks the sentences of old answers again in the background after a document they rest on has changed. At most 200 sentences are checked for each change, the newest answers first. |
 | `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
-| `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly run off. |
+| `LUMEN_LEARNING_CONSOLIDATE` | on | `0` or `false` turns the nightly and catch-up runs off. |
+| `LUMEN_LEARNING_CATCH_UP` | off | `1` or `true` also starts a run when the computer is free and none has completed in 24 hours. |
 | `LUMEN_LEARNING_CONSOLIDATE_HOUR` | `2` | UTC hour of the run, 0 to 23. |
 | `LUMEN_LEARNING_IDLE_SECONDS` | `300` | Quiet time needed before the run. |
 | `LUMEN_LEARNING_MIN_FREE_MB` | `1024` | Free memory below which the run does not start or stops. |

@@ -99,7 +99,8 @@ pub use project_file::{
     ProjectFile,
 };
 pub use project_learning::{
-    LearningSignal, NewPromotion, Promotion, PromotionAction, Strength, project_scope,
+    LearningSignal, NewPromotion, PROJECT_SIGNAL_LIMIT, ProjectSignals, Promotion, PromotionAction,
+    Strength, project_scope,
 };
 pub use project_ranking::{PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict};
 pub use qdrant::{QdrantIndex, QdrantParams};

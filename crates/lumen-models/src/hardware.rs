@@ -29,6 +29,40 @@ pub fn on_battery() -> bool {
     false
 }
 
+#[cfg(windows)]
+pub fn input_idle_ms() -> Option<u64> {
+    let mut last = windows::LastInput {
+        size: size_of::<windows::LastInput>() as u32,
+        time: 0,
+    };
+    let ok = unsafe { windows::GetLastInputInfo(&mut last) };
+    (ok != 0).then(|| u64::from(unsafe { windows::GetTickCount() }.wrapping_sub(last.time)))
+}
+
+#[cfg(not(windows))]
+pub fn input_idle_ms() -> Option<u64> {
+    None
+}
+
+#[cfg(windows)]
+pub fn awake_ms() -> Option<u64> {
+    let mut hundred_ns = 0;
+    let ok = unsafe { windows::QueryUnbiasedInterruptTime(&mut hundred_ns) };
+    (ok != 0).then_some(hundred_ns / 10_000)
+}
+
+#[cfg(not(windows))]
+pub fn awake_ms() -> Option<u64> {
+    static FIRST: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    u64::try_from(
+        FIRST
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis(),
+    )
+    .ok()
+}
+
 pub fn free_ram_mb() -> Option<u64> {
     memory_mb().1
 }
@@ -181,9 +215,22 @@ mod windows {
         pub full_life_seconds: u32,
     }
 
+    #[repr(C)]
+    pub struct LastInput {
+        pub size: u32,
+        pub time: u32,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        pub fn GetLastInputInfo(last: *mut LastInput) -> i32;
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
         pub fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
+        pub fn GetTickCount() -> u32;
+        pub fn QueryUnbiasedInterruptTime(hundred_ns: *mut u64) -> i32;
         pub fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
         pub fn GetLogicalProcessorInformation(buffer: *mut ProcessorInfo, length: *mut u32) -> i32;
     }

@@ -34,7 +34,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::Uri;
+use axum::http::{Method, Uri};
 use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
 use serde_json::Value;
@@ -743,11 +743,17 @@ pub fn router(engine: Arc<Engine>) -> Router {
     }
 }
 
-pub fn wakes(path: &str) -> bool {
+pub fn wakes(method: &Method, path: &str) -> bool {
     !matches!(
         path,
         "/health" | "/metrics" | "/v1/learn" | "/v1/events" | "/v1/jobs"
-    )
+    ) && !(method == Method::GET && is_polled_read(path))
+}
+
+fn is_polled_read(path: &str) -> bool {
+    matches!(path, "/v1/actions" | "/v1/sources")
+        || path.starts_with("/v1/traces/") && path.ends_with("/claims")
+        || path.starts_with("/v1/conversations/") && path.ends_with("/agent-tasks")
 }
 
 async fn touch(
@@ -755,7 +761,7 @@ async fn touch(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    if wakes(request.uri().path()) {
+    if wakes(request.method(), request.uri().path()) {
         engine
             .last_request
             .store(lumen_core::now_ms(), std::sync::atomic::Ordering::Relaxed);

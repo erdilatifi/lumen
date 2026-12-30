@@ -442,6 +442,17 @@ impl Store {
         Ok(())
     }
 
+    pub fn task_running(&self, now: i64) -> Result<bool> {
+        self.read()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM agent_tasks WHERE state = 'running')
+                     OR EXISTS (SELECT 1 FROM scheduled_tasks WHERE running_until > ?1)",
+                [now],
+                |r| r.get(0),
+            )
+            .map_err(db)
+    }
+
     pub fn heavy_work_running(&self) -> Result<bool> {
         self.read()
             .query_row(
