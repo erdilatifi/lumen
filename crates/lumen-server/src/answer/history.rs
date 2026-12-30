@@ -601,6 +601,7 @@ mod tests {
         History {
             turns: (0..n)
                 .map(|i| Turn {
+                    imported: false,
                     speaker: if i % 2 == 0 { "User" } else { "Assistant" },
                     text: format!("message {i}. {text}"),
                     policy: LlmPolicy::LocalOnly,

@@ -12432,6 +12432,9 @@
           "id": {
             "type": "string"
           },
+          "imported": {
+            "type": "boolean"
+          },
           "model": {
             "type": [
               "string",

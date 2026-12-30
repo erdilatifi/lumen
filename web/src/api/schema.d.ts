@@ -3179,6 +3179,7 @@ export interface components {
             created_at: number;
             created_by: string;
             id: string;
+            imported?: boolean;
             model?: string | null;
             parent_id?: string | null;
             parts: components["schemas"]["MessagePart"][];
