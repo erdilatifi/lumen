@@ -26,6 +26,7 @@ pub mod share;
 pub mod skills;
 pub mod sources;
 pub mod starters;
+pub mod task_copies;
 pub mod tools;
 pub mod usage;
 pub mod verify;
@@ -173,6 +174,8 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         repositories::remove_repository,
         repositories::confirm_command,
         repositories::withdraw_command,
+        task_copies::list_task_copies,
+        task_copies::remove_task_copy,
         project_file::export_project,
         project_file::import_project,
         conversations::list_conversations,
@@ -509,6 +512,14 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/repositories",
             get(repositories::list_repositories).post(repositories::add_repository),
+        )
+        .route(
+            "/v1/projects/{id}/task-copies",
+            get(task_copies::list_task_copies),
+        )
+        .route(
+            "/v1/projects/{id}/task-copies/{task}",
+            axum::routing::delete(task_copies::remove_task_copy),
         )
         .route(
             "/v1/repositories/{id}",

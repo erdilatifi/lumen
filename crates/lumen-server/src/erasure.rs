@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use lumen_core::{Error, Result};
@@ -27,6 +28,16 @@ pub struct ProjectErased {
     pub finished: bool,
     pub kept: Vec<String>,
     pub shared_records: Vec<String>,
+}
+
+fn delete_folder(folder: &Path) -> bool {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::warn!(%error, folder = %folder.display(), "a folder of an erased project is still there");
+            false
+        }
+        _ => true,
+    }
 }
 
 impl Engine {
@@ -107,18 +118,21 @@ impl Engine {
         }
         let (store, id) = (self.store.clone(), project.to_owned());
         let changes = self.changes.clone();
-        let (shared, words_gone) = tokio::task::spawn_blocking(move || {
+        let copies = self.worktrees_folder(project);
+        let (shared, all_gone) = tokio::task::spawn_blocking(move || {
             let shared = store.erase_project_rows(&id, &erasure)?;
             changes.clean_up();
-            Ok::<_, Error>((shared, store.drop_deleted_words(&erasure.workspace)?))
+            let copies_gone = delete_folder(&copies);
+            let words_gone = store.drop_deleted_words(&erasure.workspace)?;
+            Ok::<_, Error>((shared, copies_gone && words_gone))
         })
         .await
         .map_err(|_| Error::Storage("erasing stopped before it was done".into()))??;
         drop(locks);
-        if words_gone {
+        if all_gone {
             self.store.end_project_erasure(project)?;
         }
-        Ok((words_gone, shared))
+        Ok((all_gone, shared))
     }
 
     pub fn kept_after_erasing(&self) -> Result<Vec<String>> {

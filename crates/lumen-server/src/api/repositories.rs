@@ -37,7 +37,7 @@ pub struct RepositoryDetail {
     pub suggested: Vec<SuggestedCommand>,
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(work)

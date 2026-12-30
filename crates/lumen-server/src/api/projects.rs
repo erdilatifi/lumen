@@ -267,6 +267,7 @@ pub async fn delete_project(
 pub struct ErasePreview {
     #[serde(flatten)]
     pub holdings: ProjectHoldings,
+    pub task_copies: usize,
     pub kept: Vec<String>,
 }
 
@@ -338,6 +339,7 @@ pub async fn preview_erase(
     caller.require_everything()?;
     Ok(Json(ErasePreview {
         holdings: e.store.project_holdings(LOCAL_WORKSPACE, &id)?,
+        task_copies: e.worktrees(&id)?.held()?.len(),
         kept: e.kept_after_erasing()?,
     }))
 }

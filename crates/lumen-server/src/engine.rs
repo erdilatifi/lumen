@@ -97,8 +97,12 @@ impl Engine {
         ProjectFolder::open(root, &private)
     }
 
-    pub(crate) fn worktrees(&self) -> Result<Worktrees> {
-        Worktrees::new(&self.config.data_dir.join("worktrees"))
+    pub(crate) fn worktrees_folder(&self, project: &str) -> PathBuf {
+        self.config.data_dir.join("worktrees").join(project)
+    }
+
+    pub(crate) fn worktrees(&self, project: &str) -> Result<Worktrees> {
+        Worktrees::new(&self.worktrees_folder(project))
     }
 
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {

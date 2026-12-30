@@ -27,7 +27,7 @@ impl CodeSpace {
     pub const TOOLS: [&str; 4] = ["find_code", "read_code", "change_code", "run_command"];
 
     pub fn make(engine: &Engine, task: Task, repository: &Repository) -> Result<Self> {
-        let worktrees = engine.worktrees()?;
+        let worktrees = engine.worktrees(&repository.project_id)?;
         let from = repository.path.as_ref();
         let made = worktrees.create(from, task.id())?;
         let noted =
@@ -35,7 +35,7 @@ impl CodeSpace {
                 .store
                 .note_worktree(LOCAL_WORKSPACE, task.id(), &made.branch, &made.base);
         if let Err(error) = noted {
-            worktrees.remove(from, task.id())?;
+            worktrees.remove(Some(from), task.id())?;
             return Err(error);
         }
         Ok(Self {
