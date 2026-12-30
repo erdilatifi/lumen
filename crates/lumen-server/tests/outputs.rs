@@ -501,8 +501,7 @@ fn cited(e: &Engine, message: &str, title: &str) {
             "chunk_ids": [], "start": 0, "end": 10, "text": "Two seats.", "tokens": 3, "score": 1.0}]
     }))
     .unwrap();
-    e.store.insert_trace(&trace).unwrap();
-    e.store.link_trace(LOCAL_WORKSPACE, message, title).unwrap();
+    e.store.insert_answer_trace(&trace, &[], message).unwrap();
 }
 
 #[tokio::test]
