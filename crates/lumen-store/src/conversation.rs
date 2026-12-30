@@ -1037,6 +1037,21 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_answer_rating_outlives_retention_and_a_deleted_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let c = chat(&s);
+        let answer = say(&s, &c, "a", None);
+        s.insert_answer_trace(&answer_trace("t1", false), &[], &answer.id)
+            .unwrap();
+        s.insert_feedback("t1", "helpful", None).unwrap();
+        s.prune_learning(i64::MAX).unwrap();
+        assert_eq!(s.feedback("t1").unwrap().len(), 1);
+        s.delete_conversation(HERE, &c.id).unwrap();
+        assert_eq!(s.feedback("t1").unwrap().len(), 1);
+    }
+
+    #[test]
     fn a_trace_is_linked_once_and_goes_when_it_is_pruned() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
