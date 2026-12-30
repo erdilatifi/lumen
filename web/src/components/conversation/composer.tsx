@@ -77,7 +77,7 @@ export function Composer({
         setOver(false);
         pick(e.dataTransfer.files);
       }}
-      className={cn("border border-line-strong bg-bg p-2 transition-colors focus-within:border-fg", over && "border-dashed border-fg bg-raised")}
+      className={cn("border border-control bg-bg p-2 transition-colors focus-within:border-fg", over && "border-dashed border-fg bg-raised")}
     >
       {(attached || files.waiting || files.error) && (
         <div className="space-y-1 border-b border-line px-2 pb-2 text-xs text-muted">

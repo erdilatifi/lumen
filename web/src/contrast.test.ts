@@ -29,4 +29,14 @@ describe("contrast in both themes", () => {
     for (const theme of themes)
       for (const ground of ["bg", "surface", "raised"]) expect(ratio(theme.control!, theme[ground]!)).toBeGreaterThanOrEqual(3);
   });
+
+  it.each(["supported", "partial", "unsupported", "dense", "keyword"])("keeps %s status text readable on every ground", (name) => {
+    for (const theme of themes)
+      for (const ground of ["bg", "surface", "raised"]) expect(ratio(theme[name]!, theme[ground]!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["src/screens/ask.tsx", "src/components/conversation/composer.tsx"])("draws the question box in %s with the form edge", (file) => {
+    const form = /<form\b[\s\S]*?className=[^\n]*/.exec(readFileSync(file, "utf8"))?.[0];
+    expect(form).toContain("border-control");
+  });
 });

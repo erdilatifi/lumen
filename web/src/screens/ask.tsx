@@ -509,7 +509,7 @@ export function AskScreen() {
         <Suspense fallback={fieldFallback}>
           <CorpusField indexId={fieldIndex} state={state} activeTag={activeTag} onPickTag={setActiveTag} />
         </Suspense>
-        <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
+        <form onSubmit={submit} className="brackets mt-3 border border-control bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
           <label htmlFor="question" className="sr-only">{ASK_TEXT.question2}</label>
           <Textarea
             ref={field}
