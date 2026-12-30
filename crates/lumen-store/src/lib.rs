@@ -1,5 +1,6 @@
 mod action;
 mod adapter;
+mod agent_task;
 mod alive;
 mod artefacts;
 mod background;
@@ -26,6 +27,7 @@ mod repository;
 mod rerank;
 mod review;
 mod sampling;
+mod schedule;
 mod search;
 mod search_index;
 mod shadow;
@@ -40,6 +42,10 @@ mod workspace;
 
 pub use action::{ActionRecord, ActionState};
 pub use adapter::{AdapterCounts, AdapterExample, AdapterExport, ChampionAdapter, VERIFIER};
+pub use agent_task::{
+    AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskStart, AgentTaskState,
+    NewAgentTask, ProjectFolderRecord,
+};
 pub use alive::{Alive, in_use};
 pub use artefacts::{
     BOOST_DAYS, CALIBRATION, DISPLAY, DISPLAY_LABELS, DisplayChecker, DisplayFit, DisplayStatus,
@@ -104,6 +110,7 @@ pub use rerank::{
 };
 pub use review::{Candidate, ReviewItemRow, ServedBands};
 pub use sampling::{Draw, Priority, Sampling, drawn, unit};
+pub use schedule::{NewSchedule, Repeats, Schedule};
 pub use search::{Found, Searchable};
 pub use shadow::{ShadowOutcome, ShadowPending, ShadowReport, ShadowScore, ShadowTarget};
 pub use share::{ShareConsent, ShareRecord, ShareTrusted, ShareVote};

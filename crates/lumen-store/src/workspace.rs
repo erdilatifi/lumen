@@ -1,4 +1,4 @@
-use lumen_core::types::{Collection, LlmPolicy};
+use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ pub(crate) const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
-    created_by, created_at, updated_at FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
+    created_by, created_at, updated_at, instructions_held, goal_held FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Workspace {
@@ -88,6 +88,24 @@ pub struct Project {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default)]
+    pub instructions_held: bool,
+    #[serde(default)]
+    pub goal_held: bool,
+}
+
+impl Project {
+    pub fn accepted_goal(&self) -> &str {
+        if self.goal_held { "" } else { self.goal.trim() }
+    }
+
+    pub fn accepted_instructions(&self) -> &str {
+        if self.instructions_held {
+            ""
+        } else {
+            self.instructions.trim()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -107,6 +125,7 @@ pub struct ProjectChange {
     pub llm_policy: Option<LlmPolicy>,
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    pub accept_imported: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -147,6 +166,8 @@ fn project_row(r: &Row) -> rusqlite::Result<Project> {
         created_by: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
+        instructions_held: r.get(11)?,
+        goal_held: r.get(12)?,
     })
 }
 
@@ -449,7 +470,9 @@ impl Store {
         tx.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
-             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9
+             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9,
+             instructions_held = instructions_held AND NOT ?10 AND (?5 IS NULL OR ?5 = instructions),
+             goal_held = goal_held AND NOT ?10 AND (?4 IS NULL OR ?4 = goal)
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![
                 workspace,
@@ -460,7 +483,8 @@ impl Store {
                 change.llm_policy.map(LlmPolicy::as_str),
                 change.status.map(ProjectStatus::as_str),
                 connection,
-                now_ms()
+                now_ms(),
+                change.accept_imported
             ],
         )
         .map_err(db)?;
@@ -487,13 +511,20 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        for table in ["actions", "agent_tasks", "project_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
+                [workspace, id],
+            )
+            .map_err(db)?;
+        }
         tx.execute(
             "DELETE FROM learn_events WHERE scope = ?1",
             [project_scope(id)],
         )
         .map_err(db)?;
         tx.execute(
-            "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
+            "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],
         )
         .map_err(db)?;
@@ -546,6 +577,43 @@ impl Store {
             .ok_or_else(|| Error::Storage("collection vanished".into()))?;
         tx.commit().map_err(db)?;
         Ok(created)
+    }
+
+    pub fn delete_collection(&self, workspace: &str, id: &str) -> Result<Vec<IndexInfo>> {
+        let indexes = self.indexes(id)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let (busy, projects): (bool, i64) = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM jobs WHERE collection_id = k.id AND status IN ('queued', 'running')),
+                 (SELECT count(*) FROM project_collections l JOIN projects p ON p.id = l.project_id
+                  WHERE l.collection_id = k.id AND p.deleted_at IS NULL)
+                 FROM collections k WHERE k.workspace_id = ?1 AND k.id = ?2",
+                [workspace, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{id}'")))?;
+        if busy {
+            return Err(Error::Conflict(
+                "files of this collection are being read; try again when that is done".into(),
+            ));
+        }
+        if projects > 1 {
+            return Err(Error::Conflict(format!(
+                "{projects} projects use this collection; remove it from the others first"
+            )));
+        }
+        tx.execute(
+            "UPDATE documents SET removed_at = ?2 WHERE collection_id = ?1 AND removed_at IS NULL",
+            params![id, now_ms()],
+        )
+        .map_err(db)?;
+        tx.execute("DELETE FROM collections WHERE id = ?1", [id])
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(indexes)
     }
 
     pub fn link_collection(

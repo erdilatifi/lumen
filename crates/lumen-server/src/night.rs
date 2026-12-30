@@ -132,6 +132,8 @@ impl<'a> Watch<'a> {
             || self.engine.last_request.load(Ordering::Relaxed) > self.began
         {
             Some("a request arrived")
+        } else if self.engine.store.task_running(now).unwrap_or(true) {
+            Some("a task is running")
         } else if self.input_returned(now) {
             Some("the keyboard or mouse is in use")
         } else if self.machine.on_battery() {

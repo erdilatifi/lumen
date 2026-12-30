@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Download, PanelLeft } from "lucide-react";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Bot, Download, PanelLeft } from "lucide-react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useAgentSettings, useAgentTasks, useStopAgentTask } from "@/api/agent";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { announce, useConversation, useConversations, useConversationSync, useMessages } from "@/api/conversations";
 import { keys, useCollection, useProject } from "@/api/queries";
+import { AgentStart, AgentTaskCard } from "@/components/conversation/agent-task";
 import { Composer } from "@/components/conversation/composer";
 import { ConversationList } from "@/components/conversation/list";
 import { AnswerMessage, QuestionMessage } from "@/components/conversation/message";
@@ -24,15 +26,16 @@ const NEAR_THE_END = 120;
 const NO_CHOICE = {};
 
 export default function ChatScreen() {
-  const { c: id, project, r: result } = useSearch({ from: "/chat" });
+  const { c: id, project, r: result, ask: prepared = "" } = useSearch({ from: "/chat" });
   const client = useQueryClient();
   const navigate = useNavigate();
   const { collection } = useCollection();
   const [title, setTitle] = useState("");
   const [listOpen, setListOpen] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({ "": prepared });
   const [chosen, setChosen] = useState<Record<string, Record<string, string>>>({});
   const [mode, setMode] = useState<AnswerMode>("auto");
+  const [tasking, setTasking] = useState<string>();
   const [memory, setMemory] = useState(false);
   const [keeping, setKeeping] = useState<{ id: string; text: string }>();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -44,6 +47,10 @@ export default function ChatScreen() {
 
   const run = useRuns((s) => (id ? s.runs[id] : undefined));
   const writing = !!run?.active;
+  const agent = useAgentSettings().data?.enabled;
+  const tasks = useAgentTasks(id);
+  const running = tasks.data?.find((t) => t.state === "running");
+  const stopTask = useStopAgentTask();
   const conversation = useConversation(id);
   const messages = useMessages(id, writing);
   const inProject = conversation.data?.project_id ?? project;
@@ -104,10 +111,25 @@ export default function ChatScreen() {
     send(id, query, last?.message.id ?? null);
   };
 
+  const stopRunning = stopTask.mutate;
+  const runningId = running?.id;
   const stop = useCallback(() => {
-    if (id) stopRun(id);
+    if (runningId) stopRunning(runningId);
+    else if (id) stopRun(id);
     else stopped.current = true;
-  }, [id]);
+  }, [id, runningId, stopRunning]);
+
+  const draft = drafts[id ?? ""] ?? "";
+  const prepare = useMutation({
+    mutationFn: () => backend().createConversation(titleFrom(draft.trim()), project),
+    onSuccess: (created) => {
+      setDrafts((all) => ({ ...all, "": "", [created.id]: draft }));
+      setTasking(created.id);
+      announce(client, created.id);
+      open(created.id);
+    },
+  });
+  const startingTask = !!id && tasking === id && !running;
 
   const exported = useMutation({
     mutationFn: async () => {
@@ -197,7 +219,7 @@ export default function ChatScreen() {
                   setChosen((all) => ({ ...all, [id!]: { ...choice, [versionKey(message)]: version } }));
                 };
                 if (message.role === "user") {
-                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived} onChoose={choose} onEdit={(text) => send(id!, text, versionKey(message))} />;
+                  return <QuestionMessage key={versionKey(message)} step={step} busy={writing || archived || !!running} onChoose={choose} onEdit={(text) => send(id!, text, versionKey(message))} />;
                 }
                 const question = path[i - 1]?.message;
                 const again = () => {
@@ -205,9 +227,16 @@ export default function ChatScreen() {
                   if (question.id === "asked") send(id!, questionText(question), question.parent_id);
                   else send(id!, questionText(question), question.id, question);
                 };
-                return <AnswerMessage key={message.id} step={step} here={message.status !== "streaming" || (writing && message.id === run.answer.id)} busy={writing || archived} onChoose={choose} onAgain={again} onKeep={archived ? undefined : () => setKeeping({ id: message.id, text: answerText(message) })} />;
+                const task = tasks.data?.find((t) => t.answer_id === message.id);
+                const here = message.status !== "streaming" || !!task || (writing && message.id === run.answer.id);
+                return (
+                  <Fragment key={message.id}>
+                    {task && <AgentTaskCard task={task} />}
+                    <AnswerMessage step={step} here={here} busy={writing || archived || !!running} onChoose={choose} onAgain={again} onKeep={archived ? undefined : () => setKeeping({ id: message.id, text: answerText(message) })} />
+                  </Fragment>
+                );
               })}
-            <ErrorNote error={start.error ?? exported.error} />
+            <ErrorNote error={start.error ?? prepare.error ?? stopTask.error ?? exported.error} />
             <div ref={end} />
           </div>
         </div>
@@ -218,17 +247,34 @@ export default function ChatScreen() {
         {!gone && !archived && (
           <div className="shrink-0 px-3 pb-3 sm:px-6">
             <div className="mx-auto max-w-3xl">
+              {startingTask && (
+                <AgentStart
+                  key={id}
+                  conversation={id}
+                  text={draft.trim()}
+                  onStarted={() => {
+                    setTasking(undefined);
+                    setDrafts((all) => ({ ...all, [id]: "" }));
+                  }}
+                  onClose={() => setTasking(undefined)}
+                />
+              )}
+              {agent && !startingTask && !running && !writing && (
+                <Button size="sm" variant="ghost" className="mb-1" disabled={(!id && !draft.trim()) || prepare.isPending} onClick={() => (id ? setTasking(id) : prepare.mutate())}>
+                  <Bot /> Run as an agent task
+                </Button>
+              )}
               <Composer
                 key={id ?? ""}
                 project={inProject}
                 collection={collection?.id}
-                draft={drafts[id ?? ""] ?? ""}
+                draft={draft}
                 onDraft={(text) => setDrafts((all) => ({ ...all, [id ?? ""]: text }))}
                 mode={mode}
                 onMode={setMode}
                 memory={memory}
                 onMemory={setMemory}
-                writing={writing || start.isPending}
+                writing={writing || start.isPending || !!running}
                 onAsk={ask}
                 onStop={stop}
                 inputRef={input}

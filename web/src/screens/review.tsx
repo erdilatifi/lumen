@@ -6,19 +6,20 @@ import type { ReviewProgress } from "@/api/types";
 import { ReviewCard } from "@/components/review-card";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
+import { REVIEW } from "@/text/review";
 
 export function Budget({ progress }: { progress: ReviewProgress }) {
   const cells = Math.min(progress.budget, 40);
   const filled = progress.budget === 0 ? 0 : Math.round((Math.min(progress.answered_today, progress.budget) / progress.budget) * cells);
   return (
-    <div className="flex items-center gap-3" aria-label={`${progress.answered_today} of ${progress.budget} reviewed today`}>
+    <div className="flex items-center gap-3" aria-label={REVIEW.reviewedToday(progress.answered_today, progress.budget)}>
       <div className="flex gap-0.5" aria-hidden>
         {Array.from({ length: cells }, (_, i) => (
           <span key={i} className={cn("h-3 w-1.5 border", i < filled ? "border-fg bg-fg" : "border-line")} />
         ))}
       </div>
       <span className="tabular font-mono text-xs">
-        {progress.answered_today} / {progress.budget} today
+        {REVIEW.countToday(progress.answered_today, progress.budget)}
       </span>
     </div>
   );
@@ -36,16 +37,16 @@ export default function ReviewScreen() {
   const progress = data?.progress;
   return (
     <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
-      <ScreenHeader index="08" title="Review" caption="Check claims against their sources without seeing what the checker said.">
+      <ScreenHeader index="08" title={REVIEW.title} caption={REVIEW.caption}>
         {progress && (
           <>
-            <Stat label="Today" value={`${progress.answered_today} / ${progress.budget}`} hint="claims reviewed" />
-            <Stat label="Left" value={progress.remaining} hint="daily budget" />
+            <Stat label={REVIEW.today} value={`${progress.answered_today} / ${progress.budget}`} hint={REVIEW.reviewed} />
+            <Stat label={REVIEW.left} value={progress.remaining} hint={REVIEW.budget} />
           </>
         )}
       </ScreenHeader>
       {backend().mode !== "live" ? (
-        <Empty icon={<ListChecks />} title="Review runs on a live server" />
+        <Empty icon={<ListChecks />} title={REVIEW.liveOnly} />
       ) : next.isLoading ? (
         <Skeleton className="h-72" />
       ) : next.error ? (
@@ -63,11 +64,11 @@ export default function ReviewScreen() {
           ) : (
             <Empty
               icon={<ListChecks />}
-              title={data.progress.remaining === 0 ? "Done for today" : "Nothing to review"}
+              title={data.progress.remaining === 0 ? REVIEW.doneToday : REVIEW.nothing}
             >
               {data.progress.remaining === 0
-                ? "Today's review budget is used. More claims are waiting tomorrow."
-                : "No claims are waiting for you. Disputes and sampled claims appear here."}
+                ? REVIEW.budgetUsed
+                : REVIEW.noClaims}
             </Empty>
           )}
           <ErrorNote error={label.error} />

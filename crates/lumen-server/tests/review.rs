@@ -1202,6 +1202,83 @@ fn a_catch_up_run_stops_when_the_user_comes_back() {
     assert_eq!(stops_for(Occasion::Night, 60_000, typed), None);
 }
 
+fn start_agent_task(engine: &Engine) {
+    let conversation = engine
+        .store
+        .create_conversation(
+            lumen_store::LOCAL_WORKSPACE,
+            lumen_store::DEFAULT_PROJECT,
+            "Task",
+            "owner",
+        )
+        .unwrap();
+    engine
+        .store
+        .start_agent_task(
+            lumen_store::LOCAL_WORKSPACE,
+            &lumen_store::NewAgentTask {
+                conversation_id: conversation.id,
+                request_id: "r1".into(),
+                connection_id: "c".into(),
+                model: "m".into(),
+                folder: None,
+                text: "Sort the files".into(),
+                limits: lumen_store::AgentTaskLimits::default(),
+            },
+            "owner",
+            8,
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_run_stops_when_an_agent_task_starts() {
+    let reason = stops_for(Occasion::Night, 0, |engine, _| start_agent_task(engine));
+    assert_eq!(reason, Some("a task is running"));
+}
+
+#[test]
+fn no_run_starts_beside_a_running_scheduled_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let store = &engine.store;
+    let weekly = lumen_store::NewSchedule {
+        instruction: "sum up the week".into(),
+        provider: "local".into(),
+        repeats: lumen_store::Repeats::Weekly,
+        time_zone: "Europe/Belgrade".into(),
+        starts_at: 1_000,
+        max_minutes: 1,
+        max_steps: 10,
+    };
+    let added = store
+        .add_schedule(
+            lumen_store::LOCAL_WORKSPACE,
+            lumen_store::DEFAULT_PROJECT,
+            &weekly,
+            "owner",
+        )
+        .unwrap();
+    store
+        .enable_schedule(lumen_store::LOCAL_WORKSPACE, &added.id, 1_000)
+        .unwrap();
+    let now = lumen_core::now_ms();
+    let due = store
+        .due_schedules(lumen_store::LOCAL_WORKSPACE, now)
+        .unwrap()
+        .remove(0);
+    assert!(
+        store
+            .claim_schedule(lumen_store::LOCAL_WORKSPACE, &due, None, now)
+            .unwrap()
+    );
+    let laptop = Laptop::default();
+    for occasion in [Occasion::Night, Occasion::CatchUp] {
+        let watch = Watch::new(&engine, &laptop, occasion, now);
+        assert_eq!(watch.reason_to_stop(now), Some("a task is running"));
+    }
+}
+
 #[test]
 fn a_run_stops_on_battery() {
     let reason = stops_for(Occasion::Night, 0, |_, laptop| {
@@ -1306,18 +1383,20 @@ fn health_checks_and_the_learning_panel_do_not_count_as_use() {
     assert!(wakes(&Method::POST, "/v1/query"));
 }
 
-const POLLING_FILES: [(&str, usize); 3] = [
+const POLLING_FILES: [(&str, usize); 4] = [
+    ("api/agent.ts", 1),
     ("api/conversations.ts", 1),
     ("api/queries.ts", 5),
     ("lib/use-attachments.ts", 1),
 ];
 
-const POLLED_UNATTENDED: [&str; 5] = [
+const POLLED_UNATTENDED: [&str; 6] = [
     "/health",
     "/v1/jobs",
     "/v1/actions",
     "/v1/sources",
     "/v1/traces/t1/claims",
+    "/v1/conversations/c1/agent-tasks",
 ];
 
 const POLLED_UNTIL_THE_USERS_WORK_ENDS: [&str; 2] =

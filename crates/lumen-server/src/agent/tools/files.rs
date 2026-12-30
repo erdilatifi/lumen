@@ -11,7 +11,7 @@ use lumen_ingest::load::decode_text;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{AgentTool, Outcome, Proposal, Start, blocking, content, details, input, item};
+use super::{AgentTool, Backs, Outcome, Proposal, Start, blocking, content, details, input, item};
 
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 500;
@@ -72,7 +72,7 @@ impl ProjectFolder {
         Ok(place)
     }
 
-    fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
+    pub(super) fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
         let asked = plain(path)?;
         let mut place = self.root.clone();
         place.extend(asked.as_str().split('/'));
@@ -153,6 +153,10 @@ struct FileInput {
 }
 
 impl AgentTool for ReadProjectFile {
+    fn backs(&self) -> Backs {
+        Backs::OneItem
+    }
+
     fn tool(&self) -> Tool {
         Tool::classified("read_project_file", Class::ReadInside)
     }
@@ -246,6 +250,10 @@ impl ListProjectFolder {
 }
 
 impl AgentTool for ListProjectFolder {
+    fn backs(&self) -> Backs {
+        Backs::Several
+    }
+
     fn tool(&self) -> Tool {
         Tool::classified("list_project_folder", Class::ReadInside)
     }

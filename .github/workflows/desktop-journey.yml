@@ -1,0 +1,93 @@
+name: desktop journey
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - desktop/journey_*.py
+      - desktop/update_server.py
+      - .github/workflows/desktop-journey.yml
+      - .github/workflows/desktop-journey-system.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-journey-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ steps.choose.outputs.candidate }}
+      new: ${{ steps.choose.outputs.new }}
+      previous: ${{ steps.choose.outputs.previous }}
+      old: ${{ steps.choose.outputs.old }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: The candidate and the newest earlier release that can go back
+        id: choose
+        run: |
+          candidate="$(git rev-parse HEAD)"
+          new="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          previous="$candidate"
+          old=0.0.1
+          while read -r tag; do
+            lower="$(printf '%s\n' "${tag#v}" "$new" | sort -V | head -1)"
+            if [ "${tag#v}" != "$new" ] && [ "${tag#v}" = "$lower" ] && git cat-file -e "$tag:desktop/src/rollback.rs" 2>/dev/null; then
+              previous="$tag"
+              old="${tag#v}"
+              break
+            fi
+          done < <(git tag --list --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
+          printf '%s\n' "candidate=$candidate" "new=$new" "previous=$previous" "old=$old" | tee -a "$GITHUB_OUTPUT"
+
+  windows:
+    needs: versions
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: windows-latest
+      target: x86_64-pc-windows-msvc
+      exe: ".exe"
+      rounds: '["--updates 20", "--failures 10"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}
+
+  linux:
+    needs: versions
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: ubuntu-24.04
+      target: x86_64-unknown-linux-gnu
+      exe: ""
+      rounds: '["--updates 20", "--failures 10", "--by-hand 3"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}
+
+  macos:
+    needs: versions
+    uses: ./.github/workflows/desktop-journey-system.yml
+    with:
+      os: macos-latest
+      target: aarch64-apple-darwin
+      exe: ""
+      rounds: '["--by-hand 3"]'
+      candidate: ${{ needs.versions.outputs.candidate }}
+      previous: ${{ needs.versions.outputs.previous }}
+      old: ${{ needs.versions.outputs.old }}
+      new: ${{ needs.versions.outputs.new }}

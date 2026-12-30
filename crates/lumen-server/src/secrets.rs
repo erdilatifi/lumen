@@ -221,14 +221,22 @@ impl Secrets {
 
     pub fn keep_sign_in(&self, secret: &Secret) -> Result<(SecretRef, SecretPlace)> {
         let name = SecretRef::new();
+        let place = self.replace(&name, secret)?;
+        Ok((name, place))
+    }
+
+    pub fn replace(&self, name: &SecretRef, secret: &Secret) -> Result<SecretPlace> {
         if let Some(keychain) = &self.keychain {
-            match save_in_parts(keychain.as_ref(), &name, secret) {
-                Ok(()) => return Ok((name, SecretPlace::Keychain)),
+            match replace_in_parts(keychain.as_ref(), name, secret) {
+                Ok(()) => {
+                    self.memory.remove(name)?;
+                    return Ok(SecretPlace::Keychain);
+                }
                 Err(e) => tracing::warn!("a sign-in is kept only until Lumen closes: {e}"),
             }
         }
-        self.memory.save(&name, secret)?;
-        Ok((name, SecretPlace::UntilClosed))
+        self.memory.save(name, secret)?;
+        Ok(SecretPlace::UntilClosed)
     }
 
     pub fn read(&self, name: &SecretRef) -> Result<Option<Secret>> {
@@ -245,22 +253,40 @@ impl Secrets {
     }
 
     pub fn remove(&self, name: &SecretRef) -> Result<()> {
-        if self.memory.remove(name)? {
-            return Ok(());
-        }
+        let in_memory = self.memory.remove(name)?;
         match &self.keychain {
-            Some(keychain) => {
-                if let Some(entry) = keychain.read(name)? {
-                    remove_all(keychain.as_ref(), &parts_named(&entry))?;
+            Some(keychain) => match remove_whole(keychain.as_ref(), name) {
+                Err(e) if in_memory => {
+                    tracing::warn!("an earlier key may still be in the keychain: {e}");
+                    Ok(())
                 }
-                keychain.remove(name).map(drop)
-            }
+                removed => removed,
+            },
+            None if in_memory => Ok(()),
             None => Err(Error::Storage(
                 "the keychain of this computer cannot be used now, so a key saved in it earlier was not removed"
                     .into(),
             )),
         }
     }
+}
+
+fn replace_in_parts(keychain: &dyn SecretStore, name: &SecretRef, secret: &Secret) -> Result<()> {
+    let earlier = keychain.read(name)?;
+    save_in_parts(keychain, name, secret)?;
+    if let Some(earlier) = earlier
+        && let Err(error) = remove_all(keychain, &parts_named(&earlier))
+    {
+        tracing::warn!(%error, "parts of an earlier sign-in were not removed");
+    }
+    Ok(())
+}
+
+fn remove_whole(keychain: &dyn SecretStore, name: &SecretRef) -> Result<()> {
+    if let Some(entry) = keychain.read(name)? {
+        remove_all(keychain, &parts_named(&entry))?;
+    }
+    keychain.remove(name).map(drop)
 }
 
 fn save_in_parts(keychain: &dyn SecretStore, name: &SecretRef, secret: &Secret) -> Result<()> {

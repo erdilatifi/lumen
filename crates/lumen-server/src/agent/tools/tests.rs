@@ -10,6 +10,7 @@ use lumen_store::{
     ProjectAccess, ProjectChange, Role, SeenFile, SourceListing, TraceRecord,
 };
 
+use super::code::Limits;
 use super::*;
 use crate::config::ServerConfig;
 
@@ -127,6 +128,8 @@ async fn no_way_of_writing_a_path_leaves_the_project() {
         "readme.md ",
         "NUL",
         "GIT~1/config",
+        ".GIT/config",
+        ".git./config",
         "LONGFI~1.TXT",
         "OUTSID~1/secret.txt",
         absolute.to_str().unwrap(),
@@ -744,4 +747,93 @@ async fn every_reading_tool_brings_outside_text_and_refuses_unknown_input() {
         assert!(tool.propose(input).is_err(), "{name}");
     }
     crate::agent::Kit::new(tools).unwrap();
+}
+
+async fn found(folder: &Folder, text: &str) -> String {
+    let finder: Arc<dyn AgentTool> = Arc::new(FindCode::new(folder.folder.clone()));
+    read(&finder, json!({"text": text})).await.unwrap()
+}
+
+#[tokio::test]
+async fn text_is_found_in_names_and_lines_but_not_in_hidden_or_ignored_files() {
+    let folder = folder();
+    std::fs::create_dir_all(folder.path("project/built")).unwrap();
+    std::fs::write(folder.path("project/.gitignore"), "built/\n").unwrap();
+    std::fs::write(folder.path("project/built/out.txt"), "two url KEY").unwrap();
+
+    assert_eq!(found(&folder, "TWO").await, "notes/plan.md:2: two");
+    assert_eq!(found(&folder, "plan").await, "notes/plan.md");
+    assert_eq!(found(&folder, "url").await, "nothing found");
+    assert_eq!(found(&folder, "KEY").await, "nothing found");
+
+    std::fs::remove_dir_all(folder.path("project/.git")).unwrap();
+    assert_eq!(found(&folder, "url").await, "nothing found");
+}
+
+#[tokio::test]
+async fn a_search_does_not_leave_the_folder_through_a_link() {
+    let folder = folder();
+    link_folder(&folder.path("outside"), &folder.path("project/out"));
+
+    assert_eq!(found(&folder, SECRET).await, "nothing found");
+    assert_eq!(found(&folder, "secret").await, "nothing found");
+}
+
+#[tokio::test]
+async fn a_search_returns_a_bounded_number_of_short_lines_and_skips_large_files() {
+    let folder = folder();
+    let long = format!("mark {}\n", "é".repeat(500));
+    std::fs::write(folder.path("project/many.txt"), long.repeat(150)).unwrap();
+    std::fs::write(folder.path("project/z.txt"), "mark\n".repeat(300_000)).unwrap();
+
+    let text = found(&folder, "mark").await;
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 101, "{text}");
+    assert_eq!(lines[0].chars().count(), "many.txt:1: ".len() + 200);
+    assert!(lines[100].contains("there is more"), "{}", lines[100]);
+    let rest = found(&folder, "nowhere").await;
+    assert!(rest.contains("too large to search: 1"), "{rest}");
+}
+
+async fn found_within(folder: &Folder, limits: Limits, text: &str) -> String {
+    let finder: Arc<dyn AgentTool> = Arc::new(FindCode::within(folder.folder.clone(), limits));
+    read(&finder, json!({"text": text})).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_search_that_ran_out_of_files_or_time_says_what_it_left_out() {
+    let folder = folder();
+
+    let few = Limits {
+        files: 1,
+        ..Limits::default()
+    };
+    let text = found_within(&folder, few, "nowhere").await;
+    assert!(
+        text.contains("only the first 1 files were searched"),
+        "{text}"
+    );
+
+    let none = Limits {
+        time: Duration::ZERO,
+        ..Limits::default()
+    };
+    let text = found_within(&folder, none, "two").await;
+    assert!(text.contains("stopped after 0 seconds"), "{text}");
+    assert!(!text.contains("plan.md"), "{text}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_search_counts_the_files_it_could_not_search() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = folder();
+    let closed = folder.path("project/closed.txt");
+    std::fs::write(&closed, "text").unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    std::fs::write(folder.path("project/odd:name.txt"), "text").unwrap();
+
+    let text = found(&folder, "nowhere").await;
+    assert!(text.contains("could not be searched: 2"), "{text}");
 }
