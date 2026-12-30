@@ -1,3 +1,4 @@
+use std::path::Path as FilePath;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -115,6 +116,94 @@ pub async fn get_project(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Project>> {
     Ok(Json(e.readable_project(&caller, &id)?))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetProjectFolder {
+    pub path: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProjectFolderView {
+    pub path: Option<String>,
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    responses((status = 200, description = "the folder a task may work in, or null", body = ProjectFolderView),
+        (status = 403, description = "the key is not the owner or an admin in group '*'", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn get_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ProjectFolderView>> {
+    caller.require_everything()?;
+    let project = e.readable_project(&caller, &id)?;
+    let folder = e.store.project_folder(LOCAL_WORKSPACE, &project.id)?;
+    Ok(Json(ProjectFolderView {
+        path: folder.map(|folder| folder.path),
+    }))
+}
+
+#[utoipa::path(put, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    request_body = SetProjectFolder,
+    responses((status = 200, body = ProjectFolderView),
+        (status = 400, description = "the path is not the full path of a folder", body = Problem),
+        (status = 403, description = "not an admin in group '*', no key or start secret, or a folder of Lumen itself", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the project is archived", body = Problem)))]
+pub async fn set_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(body): Json<SetProjectFolder>,
+) -> ApiResult<Json<ProjectFolderView>> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    let project = e.writable_project(&caller, &id)?;
+    let path = folder_path(&e, &body.path)?;
+    let folder =
+        e.store
+            .set_project_folder(LOCAL_WORKSPACE, &project.id, &path, &caller.principal())?;
+    Ok(Json(ProjectFolderView {
+        path: Some(folder.path),
+    }))
+}
+
+#[utoipa::path(delete, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    responses((status = 204, description = "tasks of this project no longer get file tools"),
+        (status = 403, description = "not an admin in group '*', or no key or start secret", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn clear_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    let project = e.writable_project(&caller, &id)?;
+    e.store.clear_project_folder(LOCAL_WORKSPACE, &project.id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn folder_path(engine: &Engine, asked: &str) -> Result<String, Error> {
+    let refused = || Error::Invalid("give the full path of a folder on this computer".into());
+    let asked = FilePath::new(asked);
+    if !asked.is_absolute() {
+        return Err(refused());
+    }
+    let folder = engine.project_folder(asked).map_err(|error| match error {
+        Error::Io(_) => refused(),
+        other => other,
+    })?;
+    folder
+        .root()
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(refused)
 }
 
 #[utoipa::path(patch, path = "/v1/projects/{id}", params(("id" = String, Path)), request_body = UpdateProject,

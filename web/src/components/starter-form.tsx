@@ -12,13 +12,14 @@ import { addFiles, addPages, fileKeys, pageAddresses, useProjectFiles } from "@/
 import { said } from "@/lib/said";
 import { problemsWith } from "@/lib/use-attachments";
 import { StarterFiles } from "./starter-files";
+import { STARTER_FORM } from "@/text/starter";
 
 const AT_MOST_PAGES = 10;
 
 function pageProblem(text: string): string | undefined {
   const { pages, wrong } = pageAddresses(text);
-  if (wrong.length) return `“${wrong[0]}” is not a web address. Addresses start with https://.`;
-  if (pages.length > AT_MOST_PAGES) return `Lumen reads at most ${AT_MOST_PAGES} pages at once.`;
+  if (wrong.length) return STARTER_FORM.notAnAddress(wrong[0]!);
+  if (pages.length > AT_MOST_PAGES) return STARTER_FORM.tooManyPages(AT_MOST_PAGES);
 }
 
 export function StarterForm({
@@ -67,14 +68,14 @@ export function StarterForm({
       let document_ids = starter.files === "required" ? [] : chosen;
       let unread = 0;
       if (starter.files === "links") {
-        setStep("Reading the pages…");
+        setStep(STARTER_FORM.readingPages);
         const { pages } = pageAddresses(links);
         document_ids = (await addPages(project, pages, signal)).map((d) => d.id);
         unread = pages.length - document_ids.length;
       }
-      setStep("Writing… This can take a minute.");
+      setStep(STARTER_FORM.writing);
       const made = await backend().runStarter(starter.id, { project_id: project, fields, document_ids }, signal);
-      return unread > 0 ? { ...made, notes: [...made.notes, unread === 1 ? "One page could not be read." : `${unread} pages could not be read.`] } : made;
+      return unread > 0 ? { ...made, notes: [...made.notes, STARTER_FORM.unread(unread)] } : made;
     },
     onSuccess: (made) => {
       keep(made);
@@ -105,27 +106,27 @@ export function StarterForm({
         if (!missing && !waiting) running.mutate();
       }}
     >
-      <Button type="button" size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft /> Home</Button>
+      <Button type="button" size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft /> {STARTER_FORM.home}</Button>
       <header>
         <h1 id={`${id}-title`} className="text-2xl font-semibold tracking-tight">{starter.title}</h1>
         <p className="mt-1 text-sm text-muted">{starter.summary}</p>
       </header>
       <fieldset disabled={running.isPending} className="min-w-0 space-y-6">
-        <legend className="sr-only">What Lumen needs to know</legend>
+        <legend className="sr-only">{STARTER_FORM.needs}</legend>
         {starter.fields.map((field, i) => {
           const props = {
             id: `${id}-${field.name}`,
             autoFocus: i === 0,
             required: field.required,
             maxLength: 4000,
-            placeholder: field.example ? `For example: ${field.example}` : undefined,
+            placeholder: field.example ? STARTER_FORM.example(field.example) : undefined,
             value: fields[field.name] ?? "",
           };
           const change = (value: string) => setFields((now) => ({ ...now, [field.name]: value }));
           return (
             <div key={field.name} className="space-y-1.5">
               <label htmlFor={props.id} className="text-sm font-medium">
-                {field.label} {!field.required && <span className="font-normal text-faint">(not needed)</span>}
+                {field.label} {!field.required && <span className="font-normal text-faint">{STARTER_FORM.optional}</span>}
               </label>
               {field.long ? <Textarea {...props} className="min-h-32 resize-y" onChange={(e) => change(e.target.value)} /> : <Input {...props} onChange={(e) => change(e.target.value)} />}
             </div>
@@ -133,14 +134,14 @@ export function StarterForm({
         })}
         {starter.files === "links" && (
           <div className="space-y-1.5">
-            <label htmlFor={`${id}-links`} className="text-sm font-medium">Which web pages should be read?</label>
-            <Textarea id={`${id}-links`} required aria-describedby={`${id}-links-hint`} aria-invalid={!!linkProblem} value={links} placeholder={"https://example.org/article"} className="resize-y font-mono text-xs" onChange={(e) => setLinks(e.target.value)} />
-            <p id={`${id}-links-hint`} className="text-xs text-muted">{linkProblem ?? "One address on each line. Lumen does not search the web itself yet, so it reads only the pages you name. They are kept with your files."}</p>
+            <label htmlFor={`${id}-links`} className="text-sm font-medium">{STARTER_FORM.links}</label>
+            <Textarea id={`${id}-links`} required aria-describedby={`${id}-links-hint`} aria-invalid={!!linkProblem} value={links} placeholder={STARTER_FORM.linkExample} className="resize-y font-mono text-xs" onChange={(e) => setLinks(e.target.value)} />
+            <p id={`${id}-links-hint`} className="text-xs text-muted">{linkProblem ?? STARTER_FORM.linkHint}</p>
           </div>
         )}
         {projects.length > 1 && (
           <div className="space-y-1.5">
-            <label htmlFor={`${id}-project`} className="text-sm font-medium">Project</label>
+            <label htmlFor={`${id}-project`} className="text-sm font-medium">{STARTER_FORM.project}</label>
             <Select id={`${id}-project`} value={project} onChange={(e) => (setChosen([]), onProject(e.target.value))}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
@@ -153,11 +154,11 @@ export function StarterForm({
       <ErrorNote error={said(running.error)} />
       <div className="flex flex-wrap items-center gap-3">
         {running.isPending ? (
-          <Button type="button" variant="subtle" onClick={() => controller.current.abort()}><Square /> Stop</Button>
+          <Button type="button" variant="subtle" onClick={() => controller.current.abort()}><Square /> {STARTER_FORM.stop}</Button>
         ) : (
-          <Button type="submit" disabled={missing || waiting}>Start</Button>
+          <Button type="submit" disabled={missing || waiting}>{STARTER_FORM.start}</Button>
         )}
-        <p role="status" className="text-xs text-muted">{step || (adding.isPending ? "Reading your files…" : "")}</p>
+        <p role="status" className="text-xs text-muted">{step || (adding.isPending ? STARTER_FORM.readingFiles : "")}</p>
       </div>
     </form>
   );

@@ -12,6 +12,7 @@ import type {
   Comparison,
   Conversation,
   ConversationMessage,
+  ConnectionView,
   ConversationStatus,
   CorrectFact,
   DocumentDetail,
@@ -34,6 +35,8 @@ import type {
   Job,
   Labels,
   LocalServer,
+  ModelOffer,
+  NewConnection,
   Output,
   OutputText,
   OutputVersion,
@@ -42,6 +45,7 @@ import type {
   Passage,
   Problem,
   Project,
+  ProjectStart,
   DeletedProject,
   ErasePreview,
   EraseProject,
@@ -79,6 +83,11 @@ import type {
   UpdateConversation,
   UpdateProject,
   ActionView,
+  AgentOffer,
+  AgentSettings,
+  AgentTaskView,
+  ProjectFolderView,
+  StartAgentTask,
   SkillFile,
   SkillsView,
   AnswerChanges,
@@ -123,8 +132,13 @@ export interface Backend {
   updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
   projects(): Promise<Project[]>;
   project(id: string): Promise<Project>;
-  createProject(name: string): Promise<Project>;
+  createProject(name: string, start?: ProjectStart): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
+  deleteCollection(id: string): Promise<void>;
+  projectModels(id: string): Promise<ModelOffer[]>;
+  addConnection(wanted: NewConnection): Promise<ConnectionView>;
+  removeConnection(id: string): Promise<void>;
   deletedProjects(): Promise<DeletedProject[]>;
   erasePreview(id: string): Promise<ErasePreview>;
   eraseProject(id: string, body: EraseProject): Promise<ProjectErased>;
@@ -198,6 +212,15 @@ export interface Backend {
   forgetSkill(name: string): Promise<void>;
   undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
+  agentSettings(): Promise<AgentSettings>;
+  setAgentSettings(enabled: boolean): Promise<AgentSettings>;
+  agentOffer(conversation: string): Promise<AgentOffer>;
+  startAgentTask(conversation: string, body: StartAgentTask): Promise<AgentTaskView>;
+  agentTasks(conversation: string): Promise<AgentTaskView[]>;
+  stopAgentTask(id: string): Promise<AgentTaskView>;
+  projectFolder(project: string): Promise<ProjectFolderView>;
+  setProjectFolder(project: string, path: string): Promise<ProjectFolderView>;
+  removeProjectFolder(project: string): Promise<ProjectFolderView>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
   reviewNext(): Promise<ReviewNext>;
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
@@ -321,7 +344,7 @@ export class LiveBackend implements Backend {
     this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
   projects = () => this.request<Project[]>("GET", "/v1/projects");
   project = (id: string) => this.request<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
-  createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
+  createProject = (name: string, start?: ProjectStart) => this.request<Project>("POST", "/v1/projects", { name, ...start });
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
   deletedProjects = () => this.request<DeletedProject[]>("GET", "/v1/deleted-projects");
@@ -432,6 +455,17 @@ export class LiveBackend implements Backend {
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
   actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  agentSettings = () => this.request<AgentSettings>("GET", "/v1/agent/settings");
+  setAgentSettings = (enabled: boolean) => this.request<AgentSettings>("PUT", "/v1/agent/settings", { enabled });
+  agentOffer = (conversation: string) => this.request<AgentOffer>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-offer`);
+  startAgentTask = (conversation: string, body: StartAgentTask) =>
+    this.request<AgentTaskView>("POST", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`, body);
+  agentTasks = (conversation: string) => this.request<AgentTaskView[]>("GET", `/v1/conversations/${encodeURIComponent(conversation)}/agent-tasks`);
+  stopAgentTask = (id: string) => this.request<AgentTaskView>("POST", `/v1/agent-tasks/${encodeURIComponent(id)}/stop`);
+  projectFolder = (project: string) => this.request<ProjectFolderView>("GET", `/v1/projects/${encodeURIComponent(project)}/folder`);
+  setProjectFolder = (project: string, path: string) =>
+    this.request<ProjectFolderView>("PUT", `/v1/projects/${encodeURIComponent(project)}/folder`, { path });
+  removeProjectFolder = (project: string) => this.request<ProjectFolderView>("DELETE", `/v1/projects/${encodeURIComponent(project)}/folder`);
   skills = () => this.request<SkillsView>("GET", "/v1/skills");
   skillFile = (name: string, path: string) =>
     this.request<SkillFile>("GET", `/v1/skills/${encodeURIComponent(name)}/file${qs({ path })}`);
@@ -492,6 +526,13 @@ export class LiveBackend implements Backend {
   createProjectCollection = (id: string, display_name: string) =>
     this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
   localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
+  deleteProject = (id: string) => this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(id)}`);
+  deleteCollection = (id: string) => this.request<undefined>("DELETE", `/v1/collections/${encodeURIComponent(id)}`);
+  projectModels = (id: string) => this.request<ModelOffer[]>("GET", `/v1/projects/${encodeURIComponent(id)}/models`);
+  addConnection = (wanted: NewConnection) => this.request<ConnectionView>("POST", "/v1/connections", wanted);
+  removeConnection = async (id: string) => {
+    await this.request("DELETE", `/v1/connections/${encodeURIComponent(id)}`);
+  };
   starters = () => this.request<Starter[]>("GET", "/v1/starters");
   runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
     this.request<StarterResult>("POST", `/v1/starters/${encodeURIComponent(id)}/run`, run, signal);
@@ -856,6 +897,27 @@ export class ReplayBackend implements Backend {
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
   actions = async () => [] as ActionView[];
+  agentSettings = async (): Promise<AgentSettings> => ({ enabled: false });
+  setAgentSettings = async (): Promise<AgentSettings> => {
+    throw new ReadOnlyError();
+  };
+  agentOffer = async (): Promise<AgentOffer> => {
+    throw new ReadOnlyError();
+  };
+  startAgentTask = async (): Promise<AgentTaskView> => {
+    throw new ReadOnlyError();
+  };
+  agentTasks = async () => [] as AgentTaskView[];
+  stopAgentTask = async (): Promise<AgentTaskView> => {
+    throw new ReadOnlyError();
+  };
+  projectFolder = async (): Promise<ProjectFolderView> => ({ path: null });
+  setProjectFolder = async (): Promise<ProjectFolderView> => {
+    throw new ReadOnlyError();
+  };
+  removeProjectFolder = async (): Promise<ProjectFolderView> => {
+    throw new ReadOnlyError();
+  };
   skills = async (): Promise<SkillsView> => ({ folder: "", skills: [], refused: [] });
   skillFile = async (): Promise<SkillFile> => {
     throw new ReadOnlyError();
@@ -936,6 +998,11 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   localServers = async () => [] as LocalServer[];
+  deleteProject = refused;
+  deleteCollection = refused;
+  projectModels = async () => [] as ModelOffer[];
+  addConnection = refused;
+  removeConnection = refused;
   starters = async () => [] as Starter[];
   runStarter = refused;
   outputs = async () => [] as Output[];

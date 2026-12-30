@@ -406,6 +406,11 @@ impl Store {
         }
         let again = need_version(&tx, output, version)?;
         let changed = append(&tx, workspace, output, &again, created_by)?;
+        tx.execute(
+            "UPDATE output_versions SET restored_from = ?2 WHERE id = ?1",
+            [changed.current_version_id.as_str(), version],
+        )
+        .map_err(db)?;
         tx.commit().map_err(db)?;
         Ok(changed)
     }

@@ -5,6 +5,7 @@ import { AlertDialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
+import { AgentFolder } from "@/components/agent-folder";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
 import { EraseProject } from "@/components/erase-project";
@@ -339,6 +340,7 @@ function ProjectPage({ id }: { id: string }) {
             <Details project={project} />
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
+              <AgentFolder project={project.id} />
               <ProjectConversations project={project} />
               <ResultsList project={project.id} />
               <ArchiveProject project={project} />

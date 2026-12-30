@@ -110,13 +110,9 @@ fn summarise(older: &[&Turn]) -> Option<String> {
 
 impl History {
     pub(super) fn new(project: &Project) -> Self {
-        let usable = |text: &str, held: bool| {
-            let text = if held { "" } else { text };
-            text.trim().to_string()
-        };
         Self {
-            instructions: usable(&project.instructions, project.instructions_held),
-            goal: usable(&project.goal, project.goal_held),
+            instructions: project.accepted_instructions().to_owned(),
+            goal: project.accepted_goal().to_owned(),
             turns: Vec::new(),
             facts: Vec::new(),
         }

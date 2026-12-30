@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod agent_tasks;
 pub mod background;
 pub mod backup;
 pub mod certify;
@@ -19,6 +20,7 @@ pub mod projects;
 pub mod repositories;
 pub mod review;
 pub mod routes;
+pub mod schedules;
 pub mod search;
 pub mod share;
 pub mod skills;
@@ -95,6 +97,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         list_collections,
         create_collection,
         get_collection,
+        delete_collection,
         organise,
         list_indexes,
         list_documents,
@@ -152,6 +155,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::get_project,
         projects::update_project,
         projects::delete_project,
+        projects::get_project_folder,
+        projects::set_project_folder,
+        projects::clear_project_folder,
         projects::list_deleted_projects,
         projects::preview_erase,
         projects::erase_project,
@@ -175,8 +181,20 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::delete_conversation,
         conversations::list_messages,
         actions::list_actions,
+        agent_tasks::get_agent_settings,
+        agent_tasks::put_agent_settings,
+        agent_tasks::agent_offer,
+        agent_tasks::start_agent_task,
+        agent_tasks::list_agent_tasks,
+        agent_tasks::get_agent_task,
+        agent_tasks::stop_agent_task,
         actions::answer_action,
         actions::undo_action,
+        schedules::list_schedules,
+        schedules::add_schedule,
+        schedules::enable_schedule,
+        schedules::disable_schedule,
+        schedules::delete_schedule,
         outputs::list_outputs,
         outputs::get_output,
         outputs::delete_output,
@@ -306,11 +324,22 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         SystemInfo,
         crate::discover::LocalServer,
         actions::ActionView,
+        agent_tasks::AgentSettings,
+        agent_tasks::AgentLimits,
+        agent_tasks::WantedLimits,
+        agent_tasks::AgentAction,
+        agent_tasks::AgentOffer,
+        agent_tasks::StartAgentTask,
+        agent_tasks::AgentTaskView,
+        agent_tasks::AgentWaiting,
         actions::QuestionView,
         actions::AnswerChoice,
         actions::WhyAsked,
         actions::AnswerAction,
         actions::UndoAction,
+        schedules::RepeatChoice,
+        schedules::AddSchedule,
+        schedules::ScheduleView,
         actions::UndoOutcome,
         skills::SkillsView,
         skills::SkillStanding,
@@ -369,7 +398,9 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route(
             "/v1/collections/{id}",
-            get(get_collection).patch(update_collection),
+            get(get_collection)
+                .patch(update_collection)
+                .delete(delete_collection),
         )
         .route(
             "/v1/collections/{id}/erase-removed",
@@ -453,6 +484,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/projects/{id}/erase", post(projects::erase_project))
         .route(
+            "/v1/projects/{id}/folder",
+            get(projects::get_project_folder)
+                .put(projects::set_project_folder)
+                .delete(projects::clear_project_folder),
+        )
+        .route(
             "/v1/projects/{id}/collections",
             get(projects::list_project_collections).post(projects::create_project_collection),
         )
@@ -494,6 +531,23 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
         )
+        .route(
+            "/v1/agent/settings",
+            get(agent_tasks::get_agent_settings).put(agent_tasks::put_agent_settings),
+        )
+        .route(
+            "/v1/conversations/{id}/agent-offer",
+            get(agent_tasks::agent_offer),
+        )
+        .route(
+            "/v1/conversations/{id}/agent-tasks",
+            get(agent_tasks::list_agent_tasks).post(agent_tasks::start_agent_task),
+        )
+        .route("/v1/agent-tasks/{id}", get(agent_tasks::get_agent_task))
+        .route(
+            "/v1/agent-tasks/{id}/stop",
+            post(agent_tasks::stop_agent_task),
+        )
         .route("/v1/skills", get(skills::list_skills))
         .route("/v1/skills/{name}/file", get(skills::skill_file))
         .route(
@@ -503,6 +557,22 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
+        .route(
+            "/v1/projects/{id}/schedules",
+            get(schedules::list_schedules).post(schedules::add_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}",
+            axum::routing::delete(schedules::delete_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}/enable",
+            post(schedules::enable_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}/disable",
+            post(schedules::disable_schedule),
+        )
         .route(
             "/v1/outputs",
             get(outputs::list_outputs).post(outputs::create_output),
@@ -728,8 +798,10 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     tokio::task::spawn_blocking(lumen_process::stop_leftovers);
+    crate::schedule::spawn(engine.clone());
     crate::capture::link_older_answers(engine.store.clone());
     crate::connections::spawn(engine.clone());
+    warm_checker(engine.clone());
     evidence::watch(engine.clone());
     if let Some(dir) = crate::backup::folder() {
         crate::backup::spawn(engine.clone(), dir);
@@ -748,6 +820,15 @@ pub async fn serve(
     .await;
     background.stop().await;
     served
+}
+
+fn warm_checker(engine: Arc<Engine>) {
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        if let Err(reason) = runtime.block_on(engine.warm_checker()) {
+            tracing::info!(%reason, "the checking model is not loaded ahead of the first answer");
+        }
+    });
 }
 
 pub async fn serve_until(

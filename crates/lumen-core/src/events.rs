@@ -437,6 +437,9 @@ pub enum AppEvent {
         status: String,
         progress: f64,
     },
+    AgentTask {
+        task_id: String,
+    },
     Answer {
         answer_id: String,
         collection_id: Option<String>,
@@ -455,6 +458,7 @@ impl AppEvent {
         match self {
             Self::Resync => "resync",
             Self::Job { .. } => "job",
+            Self::AgentTask { .. } => "agent_task",
             Self::Answer { .. } => "answer",
         }
     }

@@ -27,6 +27,13 @@ pub enum Outcome {
     Unknown(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backs {
+    Nothing,
+    OneItem,
+    Several,
+}
+
 pub trait AgentTool: Send + Sync {
     fn tool(&self) -> Tool;
     fn description(&self) -> &str;
@@ -36,6 +43,10 @@ pub trait AgentTool: Send + Sync {
 
     fn brings_outside_text(&self) -> bool {
         true
+    }
+
+    fn backs(&self) -> Backs {
+        Backs::Nothing
     }
 
     fn is_described_by_outside_text(&self) -> bool {

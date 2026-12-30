@@ -1,4 +1,4 @@
-use lumen_core::types::{Collection, LlmPolicy};
+use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -91,6 +91,20 @@ pub struct Project {
     pub instructions_held: bool,
     #[serde(default)]
     pub goal_held: bool,
+}
+
+impl Project {
+    pub fn accepted_goal(&self) -> &str {
+        if self.goal_held { "" } else { self.goal.trim() }
+    }
+
+    pub fn accepted_instructions(&self) -> &str {
+        if self.instructions_held {
+            ""
+        } else {
+            self.instructions.trim()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -496,8 +510,15 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        for table in ["actions", "agent_tasks", "project_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
+                [workspace, id],
+            )
+            .map_err(db)?;
+        }
         tx.execute(
-            "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
+            "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],
         )
         .map_err(db)?;
@@ -550,6 +571,43 @@ impl Store {
             .ok_or_else(|| Error::Storage("collection vanished".into()))?;
         tx.commit().map_err(db)?;
         Ok(created)
+    }
+
+    pub fn delete_collection(&self, workspace: &str, id: &str) -> Result<Vec<IndexInfo>> {
+        let indexes = self.indexes(id)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let (busy, projects): (bool, i64) = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM jobs WHERE collection_id = k.id AND status IN ('queued', 'running')),
+                 (SELECT count(*) FROM project_collections l JOIN projects p ON p.id = l.project_id
+                  WHERE l.collection_id = k.id AND p.deleted_at IS NULL)
+                 FROM collections k WHERE k.workspace_id = ?1 AND k.id = ?2",
+                [workspace, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{id}'")))?;
+        if busy {
+            return Err(Error::Conflict(
+                "files of this collection are being read; try again when that is done".into(),
+            ));
+        }
+        if projects > 1 {
+            return Err(Error::Conflict(format!(
+                "{projects} projects use this collection; remove it from the others first"
+            )));
+        }
+        tx.execute(
+            "UPDATE documents SET removed_at = ?2 WHERE collection_id = ?1 AND removed_at IS NULL",
+            params![id, now_ms()],
+        )
+        .map_err(db)?;
+        tx.execute("DELETE FROM collections WHERE id = ?1", [id])
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(indexes)
     }
 
     pub fn link_collection(

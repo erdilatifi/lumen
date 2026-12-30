@@ -57,7 +57,7 @@ function EndingsNote({ labels, before, after }: { labels: [string, string]; befo
   );
 }
 
-function Question({ id, question, unproven }: { id: string; question: QuestionView; unproven: boolean }) {
+export function Question({ id, question, unproven }: { id: string; question: QuestionView; unproven: boolean }) {
   const answer = useAnswerAction();
   const changes = question.before != null || question.after != null;
   return (

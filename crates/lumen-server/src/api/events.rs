@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::stream::Stream;
 use lumen_core::events::AppEvent;
+use lumen_store::LOCAL_WORKSPACE;
 use tokio::sync::broadcast::{self, Receiver, Sender, error::RecvError};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -136,6 +137,12 @@ fn follow(
 fn shows(engine: &Engine, caller: &Caller, event: &AppEvent) -> bool {
     match event {
         AppEvent::Resync => true,
+        AppEvent::AgentTask { task_id } => engine
+            .store
+            .agent_task(LOCAL_WORKSPACE, task_id)
+            .ok()
+            .flatten()
+            .is_some_and(|task| caller.owns(&task.created_by)),
         AppEvent::Job { collection_id, .. } | AppEvent::Answer { collection_id, .. } => {
             engine.sees(caller, collection_id.as_deref())
         }

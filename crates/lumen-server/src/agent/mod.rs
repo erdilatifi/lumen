@@ -32,7 +32,7 @@ pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
-pub use tool::{AgentTool, Kit, Outcome, Preview, Proposal};
+pub use tool::{AgentTool, Backs, Kit, Outcome, Preview, Proposal};
 use tools::ProjectFolder;
 
 const NO_FILE: &str = "no file";
@@ -219,6 +219,7 @@ impl Agent {
             before: now_hash.as_deref(),
             after: saved.as_deref(),
             access: change.access.as_ref(),
+            undoes: Some(id),
         };
         let done = self.changes.apply(&folder, edit, || true);
         let ended = match done {
