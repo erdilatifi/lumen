@@ -368,3 +368,41 @@ async fn only_one_of_two_on_a_data_folder_erases() {
 
     assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
 }
+
+#[tokio::test]
+async fn an_erase_waits_for_a_search_index_server_it_cannot_reach() {
+    let kept = kept().await;
+    let store = &kept.engine.store;
+    store
+        .find_or_create_index(&kept.collection.id, "", "", "qdrant", 256, &Value::Null)
+        .unwrap();
+    let held = store
+        .project_holdings(LOCAL_WORKSPACE, &kept.project)
+        .unwrap();
+    store
+        .begin_project_erasure(
+            LOCAL_WORKSPACE,
+            &kept.project,
+            &held.name,
+            std::slice::from_ref(&kept.collection.id),
+            &held.seen,
+        )
+        .unwrap();
+
+    let erased = kept.engine.finish_erasing(&kept.project).await.unwrap();
+
+    assert!(!erased.finished);
+    assert!(
+        erased.kept[0].contains("search index server"),
+        "{:?}",
+        erased.kept
+    );
+    assert!(store.collection(&kept.collection.id).unwrap().is_some());
+    assert_eq!(store.indexes(&kept.collection.id).unwrap().len(), 2);
+    assert!(
+        store
+            .unfinished_project_erasures()
+            .unwrap()
+            .contains_key(&kept.project)
+    );
+}

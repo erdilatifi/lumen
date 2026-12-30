@@ -67,7 +67,7 @@ impl Engine {
         if !finished {
             kept.insert(
                 0,
-                "Not finished yet: a file was in use. Lumen tries again when it next starts."
+                "Not finished yet: a file was in use, or the search index server could not be reached. Lumen tries again when it next starts."
                     .into(),
             );
         }
