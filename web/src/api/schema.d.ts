@@ -1364,6 +1364,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/task-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_task_copies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/task-copies/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_task_copy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/tool-servers": {
         parameters: {
             query?: never;
@@ -2673,6 +2705,7 @@ export interface components {
         };
         ErasePreview: components["schemas"]["ProjectHoldings"] & {
             kept: string[];
+            task_copies: number;
         };
         EraseProject: {
             collections?: string[];
@@ -4366,6 +4399,28 @@ export interface components {
             profile: components["schemas"]["ProfileInfo"];
             quality: components["schemas"]["QualityInfo"];
             runtime: components["schemas"]["RuntimeInfo"];
+        };
+        TaskCopies: {
+            /** Format: int64 */
+            bytes: number;
+            copies: components["schemas"]["TaskCopy"][];
+        };
+        TaskCopy: {
+            branch: string;
+            /** Format: int64 */
+            bytes: number;
+            conversation_id?: string | null;
+            /** Format: int64 */
+            created_at?: number | null;
+            running: boolean;
+            task_id: string;
+        };
+        TaskCopyRemoval: {
+            changed: string[];
+            commits: string[];
+            hidden: string[];
+            ignored: string[];
+            removed: boolean;
         };
         TextEdit: {
             find: string;
@@ -8931,6 +8986,107 @@ export interface operations {
                 };
             };
             /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_task_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the working copies of agent tasks that are on the disk, and the bytes of all of them with their shared history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCopies"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_task_copy: {
+        parameters: {
+            query?: {
+                with_work?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description removed, or kept with the work that is only in this copy; with_work=true removes that work too */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCopyRemoval"];
+                };
+            };
+            /** @description the copy no longer belongs to its repository, so its work cannot be checked */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an admin, or with_work=true and the caller did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project or copy */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the task is still running, or a file is in use */
             409: {
                 headers: {
                     [name: string]: unknown;

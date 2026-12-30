@@ -5466,6 +5466,142 @@
         }
       }
     },
+    "/v1/projects/{id}/task-copies": {
+      "get": {
+        "tags": [
+          "task_copies"
+        ],
+        "operationId": "list_task_copies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the working copies of agent tasks that are on the disk, and the bytes of all of them with their shared history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCopies"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/task-copies/{task}": {
+      "delete": {
+        "tags": [
+          "task_copies"
+        ],
+        "operationId": "remove_task_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "with_work",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "removed, or kept with the work that is only in this copy; with_work=true removes that work too",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCopyRemoval"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the copy no longer belongs to its repository, so its work cannot be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin, or with_work=true and the caller did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project or copy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the task is still running, or a file is in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/tool-servers": {
       "get": {
         "tags": [
@@ -10438,6 +10574,7 @@
           {
             "type": "object",
             "required": [
+              "task_copies",
               "kept"
             ],
             "properties": {
@@ -10446,6 +10583,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "task_copies": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -17203,6 +17344,103 @@
           },
           "runtime": {
             "$ref": "#/components/schemas/RuntimeInfo"
+          }
+        }
+      },
+      "TaskCopies": {
+        "type": "object",
+        "required": [
+          "copies",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCopy"
+            }
+          }
+        }
+      },
+      "TaskCopy": {
+        "type": "object",
+        "required": [
+          "task_id",
+          "branch",
+          "bytes",
+          "running"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskCopyRemoval": {
+        "type": "object",
+        "required": [
+          "removed",
+          "changed",
+          "ignored",
+          "hidden",
+          "commits"
+        ],
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "boolean"
           }
         }
       },

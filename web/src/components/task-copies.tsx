@@ -2,7 +2,9 @@ import { Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState } from "react";
 import { useRemoveTaskCopy, useTaskCopies } from "@/api/agent";
+import { lacksProof } from "@/api/backend-context";
 import type { TaskCopy, TaskCopyRemoval } from "@/api/types";
+import { KeyForm } from "@/components/key-prompt";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { fileSize, timeAgo } from "@/lib/utils";
@@ -35,6 +37,7 @@ function Copy({ project, copy }: { project: string; copy: TaskCopy }) {
   const [open, setOpen] = useState(false);
   const remove = useRemoveTaskCopy(project, copy.task_id);
   const kept = remove.data?.removed === false ? remove.data : undefined;
+  const unproven = !!kept && lacksProof();
   const change = (next: boolean) => {
     setOpen(next);
     if (!next) remove.reset();
@@ -61,12 +64,20 @@ function Copy({ project, copy }: { project: string; copy: TaskCopy }) {
                 {kept ? "Nothing was removed. If you remove it now, this work is lost for good." : "Lumen first looks for work that is only in this copy. Your own checkout is not touched."}
               </AlertDialog.Description>
               {kept && <Work kept={kept} />}
+              {unproven && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted">
+                    To remove work this browser needs a key. Run <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on and enter the key here.
+                  </p>
+                  <KeyForm />
+                </div>
+              )}
               <ErrorNote error={remove.error} />
               <div className="flex flex-wrap justify-end gap-2">
                 <AlertDialog.Cancel asChild>
                   <Button variant="outline">Keep it</Button>
                 </AlertDialog.Cancel>
-                <Button disabled={remove.isPending} onClick={() => remove.mutate(!!kept, { onSuccess: (done) => done.removed && setOpen(false) })}>
+                <Button disabled={remove.isPending || unproven} onClick={() => remove.mutate(!!kept, { onSuccess: (done) => done.removed && setOpen(false) })}>
                   {kept ? "Remove it and this work" : "Remove"}
                 </Button>
               </div>

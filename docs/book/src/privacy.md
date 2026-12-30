@@ -4,7 +4,7 @@ Lumen runs on your computer. It needs no account, and it has no usage statistics
 
 ## What it keeps
 
-Everything is in the data directory: your documents' text, the search indexes, your conversations and the records of answers. [Running and scaling](operations.md#one-process) lists the files. Models are in the models folder.
+Everything is in the data directory: your documents' text, the search indexes, your conversations, the records of answers and the working copies of tasks in a repository. [Running and scaling](operations.md#one-process) lists the files. Models are in the models folder.
 
 Rows about single answers, your feedback on them and the stored checks of the `/verify` endpoint and the proxy are deleted after 90 days (`learning.retention_days`; `0` keeps them).
 
