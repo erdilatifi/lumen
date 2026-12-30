@@ -1,3 +1,5 @@
+import { PROJECTION_WORDS } from "@/text/projection";
+
 export interface ProjectionBuffer {
   count: number;
   pks: Uint32Array;
@@ -11,7 +13,7 @@ export interface ProjectionBuffer {
 export function decodeProjection(buffer: ArrayBuffer, bounds: number[]): ProjectionBuffer {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== "LMN2") throw new Error(`unknown projection format ${magic}`);
+  if (magic !== "LMN2") throw new Error(PROJECTION_WORDS.unknownProjectionFormat(magic));
   const count = view.getUint32(4, true);
   let offset = 8;
   const pks = new Uint32Array(count);

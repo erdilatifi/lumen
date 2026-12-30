@@ -10,6 +10,7 @@ import { kindName } from "@/lib/markdown";
 import { timeAgo } from "@/lib/utils";
 import { AskScreen } from "./ask";
 import { Welcome } from "./welcome";
+import { HOME_TEXT } from "@/text/home";
 
 const DEFAULT_PROJECT = "default";
 const RECENT = 8;
@@ -39,7 +40,7 @@ function StarterCard({ starter, onOpen }: { starter: Starter; onOpen: () => void
 function Results({ outputs, onOpen }: { outputs: Output[]; onOpen: (id: string) => void }) {
   return (
     <section>
-      <SectionTitle>Your results</SectionTitle>
+      <SectionTitle>{HOME_TEXT.yourResults}</SectionTitle>
       <ul className="divide-y divide-line border border-line">
         {outputs.slice(0, RECENT).map((output) => (
           <li key={output.id}>
@@ -79,15 +80,15 @@ function LiveHome() {
       ) : (
         <div className="space-y-10">
           <header>
-            <h1 className="text-2xl font-semibold tracking-tight">What do you want to do?</h1>
-            <p className="mt-1 text-sm text-muted">Each of these ends in a result that is saved here and that you can change.</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{HOME_TEXT.whatDoYouWant}</h1>
+            <p className="mt-1 text-sm text-muted">{HOME_TEXT.eachOfTheseEnds}</p>
           </header>
           <Welcome project={projects.data?.find((p) => p.id === project)} projects={projects.data ?? []} onProject={(id) => open({ project: id })} />
           <ErrorNote error={starters.error} />
           {starters.isPending ? (
             <Skeleton className="h-64" />
           ) : (
-            <ul aria-label="Ways to start" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul aria-label={HOME_TEXT.waysToStart} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {starters.data?.map((s) => <StarterCard key={s.id} starter={s} onOpen={() => open({ starter: s.id })} />)}
             </ul>
           )}

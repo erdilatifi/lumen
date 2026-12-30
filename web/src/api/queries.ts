@@ -13,6 +13,7 @@ export const keys = {
   projectCollections: (id: string) => ["projects", id, "collections"] as const,
   projectConversations: (id: string, status: ProjectStatus) => ["projects", id, "conversations", status] as const,
   facts: ["facts"] as const,
+  learned: (id: string) => ["projects", id, "learned"] as const,
   search: (query: string, project?: string) => ["search", query, project] as const,
   indexes: (c: string) => ["indexes", c] as const,
   documents: (c: string) => ["documents", c] as const,
@@ -70,6 +71,9 @@ export function useRefreshFacts() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: keys.facts });
 }
+
+export const useLearned = (id: string) =>
+  useQuery({ queryKey: keys.learned(id), queryFn: () => backend().learned(id), enabled: backend().mode === "live", retry: false });
 
 export const useProject = (id: string | undefined) =>
   useQuery({ queryKey: keys.project(id ?? ""), queryFn: () => backend().project(id!), enabled: !!id, retry: false });

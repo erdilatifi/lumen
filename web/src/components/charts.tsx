@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { CurvePoint, FrontierPoint } from "@/api/types";
 import { placeLabels } from "@/lib/labels";
 import { formatMs } from "@/lib/utils";
+import { CHARTS_TEXT } from "@/text/charts";
 
 export function IntervalBar({ value, low, high, max = 1 }: { value: number; low: number; high: number; max?: number }) {
   const x = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
@@ -38,7 +39,7 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
 
   return (
     <figure>
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label={`Pareto chart of ${metric} against p95 latency`}>
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label={CHARTS_TEXT.paretoOf(metric)}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={w - pad.r} y1={sy(t)} y2={sy(t)} stroke="var(--line)" />
@@ -48,7 +49,7 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
         {xticks.map((t) => (
           <text key={t} x={sx(t)} y={h - pad.b + 16} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[0.625rem]">{formatMs(t)}</text>
         ))}
-        <text x={(w + pad.l) / 2} y={h - 6} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">p95 latency (log scale)</text>
+        <text x={(w + pad.l) / 2} y={h - 6} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">{CHARTS_TEXT.p95LatencyLogScale}</text>
         <text x={14} y={(h - pad.b) / 2} textAnchor="middle" transform={`rotate(-90 14 ${(h - pad.b) / 2})`} className="fill-[var(--muted)] text-[0.6875rem]">{metric.replace(/_/g, " ")}</text>
         {frontier.length > 1 && (
           <path d={frontier.map((p, i) => `${i ? "L" : "M"}${sx(p.latency_ms)},${sy(p.quality)}`).join(" ")} fill="none" stroke="var(--dense)" strokeOpacity={0.6} strokeDasharray="4 3" />
@@ -59,7 +60,7 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
               <line x1={sx(p.latency_ms)} x2={sx(p.latency_ms)} y1={sy(p.quality_low)} y2={sy(p.quality_high)} stroke={p.on_frontier ? "var(--dense)" : "var(--line-strong)"} />
             )}
             <circle cx={sx(p.latency_ms)} cy={sy(p.quality)} r={hover === p.config_name ? 6 : 4.5} fill={p.on_frontier ? "var(--dense)" : "var(--surface)"} stroke={p.on_frontier ? "var(--dense)" : "var(--muted)"} />
-            <title>{`${p.config_name}: ${p.quality.toFixed(3)} at ${formatMs(p.latency_ms)}`}</title>
+            <title>{CHARTS_TEXT.pointTitle(p.config_name, p.quality.toFixed(3), formatMs(p.latency_ms))}</title>
           </g>
         ))}
         {labels
@@ -75,7 +76,7 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
         )}
       </svg>
       <figcaption className="mt-1 text-xs text-muted">
-        Filled points are on the Pareto frontier: no other configuration is both better and faster. Vertical bars are bootstrap 95% intervals.
+        {CHARTS_TEXT.filledPointsAreOn}
       </figcaption>
     </figure>
   );
@@ -91,7 +92,7 @@ export function RiskCoverage({ curve, target, share, chosen }: { curve: CurvePoi
   const sorted = [...curve].sort((a, b) => a.coverage - b.coverage);
   const pick = chosen != null ? curve.reduce((best, c) => (Math.abs(c.threshold - chosen) < Math.abs(best.threshold - chosen) ? c : best), curve[0]!) : undefined;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Risk against coverage as the abstention threshold moves">
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label={CHARTS_TEXT.riskAgainstCoverageAs}>
       {[0, 0.25, 0.5, 0.75, 1].map((c) => (
         <text key={c} x={sx(c)} y={h - pad.b + 14} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[0.625rem]">{Math.round(c * 100)}%</text>
       ))}
@@ -102,13 +103,13 @@ export function RiskCoverage({ curve, target, share, chosen }: { curve: CurvePoi
         </g>
       ))}
       <line x1={pad.l} x2={w - pad.r} y1={sy(target)} y2={sy(target)} stroke="var(--partial)" strokeDasharray="5 4" />
-      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[0.625rem]">target risk {(target * 100).toFixed(0)}% {share}</text>
+      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[0.625rem]">{CHARTS_TEXT.targetRisk((target * 100).toFixed(0))} {share}</text>
       {sorted.some((c) => c.risk_upper != null) && (
         <path d={sorted.map((c, i) => `${i ? "L" : "M"}${sx(c.coverage)},${sy(c.risk_upper ?? c.risk)}`).join(" ")} fill="none" stroke="var(--unsupported)" strokeOpacity={0.6} strokeDasharray="2 3" />
       )}
       <path d={sorted.map((c, i) => `${i ? "L" : "M"}${sx(c.coverage)},${sy(c.risk)}`).join(" ")} fill="none" stroke="var(--dense)" strokeWidth={1.8} />
       {pick && <circle cx={sx(pick.coverage)} cy={sy(pick.risk)} r={5} fill="var(--dense)" />}
-      <text x={(w + pad.l) / 2} y={h - 4} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">coverage (share of questions answered)</text>
+      <text x={(w + pad.l) / 2} y={h - 4} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">{CHARTS_TEXT.coverageShareOfQuestions}</text>
     </svg>
   );
 }

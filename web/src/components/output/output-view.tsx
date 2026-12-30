@@ -15,6 +15,8 @@ import { said } from "@/lib/said";
 import { timeAgo } from "@/lib/utils";
 import { Compare } from "./compare";
 import { OutputBody } from "./output-text";
+import { OUTPUT_VIEW_TEXT } from "@/text/output-view";
+import { OUTPUT_VIEW_WORDS } from "@/text/output-view";
 
 export const TICK_WAIT_MS = 800;
 
@@ -77,12 +79,12 @@ function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
         saving.mutate(text);
       }}
     >
-      <Textarea autoFocus aria-label="Text of the result" value={text} onChange={(e) => change(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[0.8125rem] leading-6" />
+      <Textarea autoFocus aria-label={OUTPUT_VIEW_TEXT.textOfTheResult} value={text} onChange={(e) => change(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[0.8125rem] leading-6" />
       <ErrorNote error={said(saving.error)} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={saving.isPending || text === shown.content || !text.trim()}>Save as a new version</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={close}>Cancel</Button>
-        <span className="text-xs text-faint">Version {shown.version.number} is kept.</span>
+        <Button type="submit" size="sm" disabled={saving.isPending || text === shown.content || !text.trim()}>{OUTPUT_VIEW_TEXT.saveAsANew}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>{OUTPUT_VIEW_TEXT.cancel}</Button>
+        <span className="text-xs text-faint">{OUTPUT_VIEW_TEXT.kept(shown.version.number)}</span>
       </div>
     </form>
   );
@@ -103,23 +105,23 @@ function AskForChange({ shown, onDone }: { shown: OutputText; onDone: (made: Out
   );
   return (
     <form
-      aria-label="Ask the AI model for a change"
+      aria-label={OUTPUT_VIEW_TEXT.askTheAiModel}
       className="space-y-2 border-t border-line pt-4"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         if (request.trim()) changing.mutate(request.trim());
       }}
     >
-      <label htmlFor="change" className="text-sm font-medium">Ask the AI model for a change</label>
+      <label htmlFor="change" className="text-sm font-medium">{OUTPUT_VIEW_TEXT.askTheAiModel}</label>
       <div className="flex flex-wrap gap-2">
-        <Input id="change" className="min-w-48 flex-1" maxLength={4000} placeholder="Make the summary shorter" value={request} disabled={changing.isPending} onChange={(e) => setRequest(e.target.value)} />
+        <Input id="change" className="min-w-48 flex-1" maxLength={4000} placeholder={OUTPUT_VIEW_TEXT.makeTheSummaryShorter} value={request} disabled={changing.isPending} onChange={(e) => setRequest(e.target.value)} />
         {changing.isPending ? (
-          <Button type="button" variant="subtle" onClick={() => controller.current?.abort()}><Square /> Stop</Button>
+          <Button type="button" variant="subtle" onClick={() => controller.current?.abort()}><Square />{" "}{OUTPUT_VIEW_TEXT.stop}</Button>
         ) : (
-          <Button type="submit" variant="outline" disabled={!request.trim()}><Sparkles /> Change</Button>
+          <Button type="submit" variant="outline" disabled={!request.trim()}><Sparkles />{" "}{OUTPUT_VIEW_TEXT.change}</Button>
         )}
       </div>
-      <p role="status" className="text-xs text-muted">{changing.isPending ? "Writing a new version…" : "It writes a new version and shows you what is different. Your text is kept."}</p>
+      <p role="status" className="text-xs text-muted">{changing.isPending ? OUTPUT_VIEW_TEXT.writingANewVersion : OUTPUT_VIEW_TEXT.itWritesANew}</p>
       <ErrorNote error={said(changing.error)} />
     </form>
   );
@@ -128,10 +130,10 @@ function AskForChange({ shown, onDone }: { shown: OutputText; onDone: (made: Out
 function Sources({ shown }: { shown: OutputText }) {
   if (!shown.sources?.length) return null;
   return (
-    <section aria-label="Sources" className="space-y-1">
-      <h2 className="label-mono">Sources</h2>
+    <section aria-label={OUTPUT_VIEW_TEXT.sources} className="space-y-1">
+      <h2 className="label-mono">{OUTPUT_VIEW_TEXT.sources}</h2>
       <ul className="text-xs text-muted">
-        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? "this source is no longer known"}`}</li>)}
+        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? OUTPUT_VIEW_WORDS.thisSourceIsNo}`}</li>)}
       </ul>
     </section>
   );
@@ -189,10 +191,10 @@ function Exports({ shown, disabled }: { shown: OutputText; disabled: boolean }) 
   const rows = shown.output.kind === "table" || shown.output.kind === "checklist";
   return (
     <>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("markdown")}><Download /> Markdown</Button>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("word")}><Download /> Word</Button>
-      {rows && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("csv")}><Download /> CSV</Button>}
-      <Button size="sm" variant="ghost" onClick={() => window.print()}><Printer /> Print</Button>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("markdown")}><Download />{" "}{OUTPUT_VIEW_TEXT.markdown}</Button>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("word")}><Download />{" "}{OUTPUT_VIEW_TEXT.word}</Button>
+      {rows && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("csv")}><Download />{" "}{OUTPUT_VIEW_TEXT.csv}</Button>}
+      <Button size="sm" variant="ghost" onClick={() => window.print()}><Printer />{" "}{OUTPUT_VIEW_TEXT.print}</Button>
       <ErrorNote error={said(exporting.error)} />
     </>
   );
@@ -201,12 +203,12 @@ function Exports({ shown, disabled }: { shown: OutputText; disabled: boolean }) 
 function Remove({ id, onGone }: { id: string; onGone: () => void }) {
   const [sure, setSure] = useState(false);
   const removing = useDeleteOutput(onGone);
-  if (!sure) return <Button size="sm" variant="ghost" onClick={() => setSure(true)}><Trash2 /> Delete</Button>;
+  if (!sure) return <Button size="sm" variant="ghost" onClick={() => setSure(true)}><Trash2 />{" "}{OUTPUT_VIEW_TEXT.delete}</Button>;
   return (
     <span className="flex flex-wrap items-center gap-1 text-xs">
-      Delete this result and its versions?
-      <Button autoFocus size="sm" variant="danger" disabled={removing.isPending} onClick={() => removing.mutate(id)}>Delete</Button>
-      <Button size="sm" variant="ghost" onClick={() => setSure(false)}>Keep</Button>
+      {OUTPUT_VIEW_TEXT.deleteThisResultAnd}
+      <Button autoFocus size="sm" variant="danger" disabled={removing.isPending} onClick={() => removing.mutate(id)}>{OUTPUT_VIEW_TEXT.delete}</Button>
+      <Button size="sm" variant="ghost" onClick={() => setSure(false)}>{OUTPUT_VIEW_TEXT.keep}</Button>
       <ErrorNote error={said(removing.error)} />
     </span>
   );
@@ -231,12 +233,12 @@ export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBac
     setEditing(false);
   };
   const restoring = useChange((earlier: string) => backend().restoreOutput(id, earlier), () => show({}));
-  const back = beside ? null : <Button size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft /> Home</Button>;
+  const back = beside ? null : <Button size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft />{" "}{OUTPUT_VIEW_TEXT.home}</Button>;
   if (found.error) {
     return (
       <div className="space-y-4">
         {back}
-        <Empty title="This result is not here">{said(found.error)?.message}</Empty>
+        <Empty title={OUTPUT_VIEW_TEXT.thisResultIsNot}>{said(found.error)?.message}</Empty>
       </div>
     );
   }
@@ -249,7 +251,7 @@ export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBac
       <header className="space-y-2">
         <h1 id="result-title" ref={focus} tabIndex={-1} className="outline-none break-words text-2xl font-semibold tracking-tight">{shown.output.title}</h1>
         <p className="text-xs text-muted">
-          {kindName[shown.output.kind]} · version {shown.version.number}, written by {shown.version.made_by === "model" ? "the AI model" : "you"} {timeAgo(shown.version.created_at)}
+          {OUTPUT_VIEW_TEXT.byline(kindName[shown.output.kind], shown.version.number, shown.version.made_by === "model" ? OUTPUT_VIEW_TEXT.theAiModel : OUTPUT_VIEW_TEXT.you, timeAgo(shown.version.created_at))}
         </p>
         <p className="text-xs font-medium">{checkNote(shown.version)}</p>
         {latest && notes.length > 0 && (
@@ -261,14 +263,14 @@ export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBac
       {!editing && (
         <div className="flex flex-wrap items-center gap-1 border-y border-line py-1.5">
           {versions.length > 1 && (
-            <Select aria-label="Version" className="mr-1 h-7 w-auto text-xs" value={shown.version.id} onChange={(e) => show({ version: e.target.value === current ? undefined : e.target.value })}>
-              {[...versions].reverse().map((v) => <option key={v.id} value={v.id}>Version {v.number}, {writer(v)}, {checkName[v.checked]}</option>)}
+            <Select aria-label={OUTPUT_VIEW_TEXT.version} className="mr-1 h-7 w-auto text-xs" value={shown.version.id} onChange={(e) => show({ version: e.target.value === current ? undefined : e.target.value })}>
+              {[...versions].reverse().map((v) => <option key={v.id} value={v.id}>{OUTPUT_VIEW_TEXT.versionOption(v.number, writer(v), checkName[v.checked])}</option>)}
             </Select>
           )}
           {before && (
-            <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}><FileDiff /> {comparing ? "Show the text" : "What changed"}</Button>
+            <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}><FileDiff /> {comparing ? OUTPUT_VIEW_TEXT.showTheText : OUTPUT_VIEW_TEXT.whatChanged}</Button>
           )}
-          {latest && !readOnly && <Button size="sm" variant="ghost" disabled={ticks.unsaved} onClick={() => (setEditing(true), setComparing(false))}><Pencil /> Edit</Button>}
+          {latest && !readOnly && <Button size="sm" variant="ghost" disabled={ticks.unsaved} onClick={() => (setEditing(true), setComparing(false))}><Pencil />{" "}{OUTPUT_VIEW_TEXT.edit}</Button>}
           <CopyButton text={shown.output.kind === "code" ? ticks.content : `${ticks.content}\n\n${checkNote(shown.version)}`} />
           <Exports shown={shown} disabled={ticks.unsaved} />
           {!readOnly && <span className="ml-auto"><Remove id={id} onGone={onBack} /></span>}
@@ -276,15 +278,15 @@ export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBac
       )}
       {!latest && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span>This is an earlier version.</span>
-          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(shown.version.id)}><RotateCcw /> Use this version again</Button>
+          <span>{OUTPUT_VIEW_TEXT.thisIsAnEarlier}</span>
+          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(shown.version.id)}><RotateCcw />{" "}{OUTPUT_VIEW_TEXT.useThisVersionAgain}</Button>
         </div>
       )}
       {latest && comparing && before && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span>{shown.version.made_by === "model" ? "The AI model wrote this version." : "You wrote this version."} The one before it is kept.</span>
-          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(before.id)}><RotateCcw /> Go back to version {before.number}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setComparing(false)}>Keep version {shown.version.number}</Button>
+          <span>{OUTPUT_VIEW_TEXT.beforeKept(shown.version.made_by === "model" ? OUTPUT_VIEW_TEXT.theAiModelWrote : OUTPUT_VIEW_TEXT.youWroteThisVersion)}</span>
+          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(before.id)}><RotateCcw />{" "}{OUTPUT_VIEW_TEXT.goBack(before.number)}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setComparing(false)}>{OUTPUT_VIEW_TEXT.keepVersion(shown.version.number)}</Button>
         </div>
       )}
       <ErrorNote error={said(restoring.error ?? ticks.failed)} />

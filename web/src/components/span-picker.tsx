@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
+import { SPAN_PICKER_TEXT } from "@/text/span-picker";
 
 interface CharSpan {
   start: number;
@@ -74,7 +75,7 @@ export function SpanPicker({
         )}
       </pre>
       <p className="mt-1.5 text-[0.6875rem] text-faint">
-        Characters {from.toLocaleString()}–{to.toLocaleString()} of {chars.length.toLocaleString()}.
+        {SPAN_PICKER_TEXT.range(from.toLocaleString(), to.toLocaleString(), chars.length.toLocaleString())}
         {onPick && " Select text in the passage to set it as the gold span."}
       </p>
     </div>

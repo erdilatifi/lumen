@@ -1,3 +1,4 @@
+import { LearnedSection } from "@/screens/learned";
 import { useMutation } from "@tanstack/react-query";
 import { Brain, Download, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -204,6 +205,7 @@ export default function MemoryScreen() {
           <NewFact />
           <ErrorNote error={facts.error ?? projects.error} />
           {facts.isPending ? <Skeleton className="h-32" /> : facts.data && <FactList facts={facts.data} projects={projects.data ?? []} />}
+          <LearnedSection />
         </>
       )}
     </div>

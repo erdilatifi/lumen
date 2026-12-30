@@ -70,6 +70,7 @@ import type {
   ShareItem,
   ShareList,
   SharePreviewBody,
+  Learned,
   LearnStatus,
   Settings,
   SystemInfo,
@@ -226,6 +227,10 @@ export interface Backend {
   reviewLabel(item: string, body: ReviewLabelBody): Promise<ReviewLabelled>;
   reviewSettings(): Promise<ReviewSettings>;
   learnStatus(): Promise<LearnStatus>;
+  learned(id: string): Promise<Learned>;
+  setLearning(id: string, enabled: boolean): Promise<Learned>;
+  resetLearning(id: string): Promise<Learned>;
+  undoRanking(id: string, champion: string): Promise<void>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
   connections(): Promise<Connection[]>;
   usage(): Promise<UsageView>;
@@ -285,7 +290,7 @@ async function reach(url: string, init?: RequestInit): Promise<Response> {
 
 class ReadOnlyError extends Error {
   constructor() {
-    super("Replay mode is read-only. Run the server to make changes.");
+    super("This is a demo, so nothing can be changed. Install Lumen to make changes.");
   }
 }
 
@@ -493,6 +498,12 @@ export class LiveBackend implements Backend {
     this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
   reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
   learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
+  learned = (id: string) => this.request<Learned>("GET", `/v1/projects/${encodeURIComponent(id)}/learned`);
+  setLearning = (id: string, enabled: boolean) => this.request<Learned>("PUT", `/v1/projects/${encodeURIComponent(id)}/learned/enabled`, { enabled });
+  resetLearning = (id: string) => this.request<Learned>("DELETE", `/v1/projects/${encodeURIComponent(id)}/learned`);
+  undoRanking = async (id: string, champion: string) => {
+    await this.request("POST", `/v1/projects/${encodeURIComponent(id)}/ranking/undo`, { champion });
+  };
   connections = () => this.request<Connection[]>("GET", "/v1/connections");
   usage = () => this.request<UsageView>("GET", "/v1/usage");
   usageSummary = () => this.request<UsageSummary>("GET", "/v1/usage/summary");
@@ -948,6 +959,18 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   learnStatus = async (): Promise<LearnStatus> => {
+    throw new ReadOnlyError();
+  };
+  learned = async (): Promise<Learned> => {
+    throw new ReadOnlyError();
+  };
+  setLearning = async (): Promise<Learned> => {
+    throw new ReadOnlyError();
+  };
+  resetLearning = async (): Promise<Learned> => {
+    throw new ReadOnlyError();
+  };
+  undoRanking = async (): Promise<void> => {
     throw new ReadOnlyError();
   };
   setReviewBudget = async (): Promise<ReviewSettings> => {

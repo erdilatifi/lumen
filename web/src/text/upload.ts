@@ -9,3 +9,7 @@ export const UPLOAD = {
   unsupported: (files: number) => `Skipped ${files} unsupported (images, Office files, binaries).`,
   tooLarge: (files: number) => `Skipped ${files} over the size limit.`,
 };
+
+export const UPLOAD_WORDS = {
+  newOrChangedUnchanged: (v1: string | number, v2: string | number, v3: string | number, v4: string | number, v5: string | number, v6: string | number, v7: string | number) => `${v1} ${v2} · ${v3} new or changed · ${v4} unchanged${v5} · ${v6} s${v7}`,
+};

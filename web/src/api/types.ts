@@ -28,6 +28,7 @@ export type ProjectStatus = Schemas["ProjectStatus"];
 export type UpdateProject = Schemas["UpdateProject"];
 export type ProjectStart = Pick<Schemas["CreateProject"], "goal" | "llm_policy">;
 export type Fact = Schemas["Fact"];
+export type Learned = Schemas["Learned"] & { alarm?: { at: number; order_id: string | null } | null };
 export type FactExport = Schemas["FactExport"];
 export type ForgottenFacts = Schemas["ForgottenFacts"];
 export type CorrectFact = Schemas["CorrectFact"];

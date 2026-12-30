@@ -26,25 +26,27 @@ import { fallbackHint, hintParts } from "@/lib/fallback";
 import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
 import { plainError, PROBLEMS } from "@/text/errors";
+import { ASK_TEXT } from "@/text/ask";
+import { ASK_WORDS } from "@/text/ask";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
 const fieldFallback = (
   <div className="brackets grid h-[clamp(360px,52vh,580px)] place-items-center border border-line">
-    <span className="label-mono animate-pulse-soft">Loading field</span>
+    <span className="label-mono animate-pulse-soft">{ASK_TEXT.loadingField}</span>
   </div>
 );
 
 const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
-  no_evidence: "Lumen found no answer to this in your documents.",
-  weak_retrieval: "Your documents do not say enough to answer this.",
-  unsupported_answer: "Your documents do not support this answer well enough to show it.",
+  no_evidence: ASK_WORDS.lumenFoundNoAnswer,
+  weak_retrieval: ASK_WORDS.yourDocumentsDoNot,
+  unsupported_answer: ASK_WORDS.yourDocumentsDoNot2,
 };
 
 const PRINCIPLES = [
-  { icon: Quote, title: "Cited", body: "Every sentence shows which of your documents it came from, and those sources appear first." },
-  { icon: ShieldCheck, title: "Checked", body: "Lumen marks each sentence supported, partly supported, unsupported, contradicted or uncertain, with an icon beside the underline." },
-  { icon: ScanSearch, title: "Holds back", body: "When your documents do not say enough, or never mention what you ask about, Lumen says so instead of guessing." },
+  { icon: Quote, title: ASK_WORDS.cited, body: ASK_WORDS.everySentenceShowsWhich },
+  { icon: ShieldCheck, title: ASK_WORDS.checked, body: ASK_WORDS.lumenMarksEachSentence },
+  { icon: ScanSearch, title: ASK_WORDS.holdsBack, body: ASK_WORDS.whenYourDocumentsDo },
 ];
 
 function highlight(text: string, needles: string[]) {
@@ -120,9 +122,9 @@ export function SourceCard({
       <p className={cn("mt-2 text-xs leading-5 text-muted", !active && "line-clamp-5")}>{highlight(source.text, evidence)}</p>
       {developerTools && hit && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {hit.dense_rank != null && <Badge tone="dense">dense #{hit.dense_rank + 1}</Badge>}
-          {hit.keyword_rank != null && <Badge tone="keyword">bm25 #{hit.keyword_rank + 1}</Badge>}
-          {hit.rerank_score != null && <Badge>rerank {formatScore(hit.rerank_score, 2)}</Badge>}
+          {hit.dense_rank != null && <Badge tone="dense">{ASK_TEXT.denseRank(hit.dense_rank + 1)}</Badge>}
+          {hit.keyword_rank != null && <Badge tone="keyword">{ASK_TEXT.keywordRank(hit.keyword_rank + 1)}</Badge>}
+          {hit.rerank_score != null && <Badge>{ASK_TEXT.rerankScore(formatScore(hit.rerank_score, 2))}</Badge>}
           <Badge className="ml-auto">{source.start}..{source.end}</Badge>
         </div>
       )}
@@ -130,12 +132,12 @@ export function SourceCard({
   );
 }
 
-function Meter({ label, value, tone }: { label: string; value: number | null | undefined; tone: string }) {
+function Meter({ label, value, shown, tone }: { label: string; value: number | null | undefined; shown?: string; tone: string }) {
   return (
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-6">
         <span className="label-mono">{label}</span>
-        <span className="tabular font-mono text-xs">{percent(value)}</span>
+        <span className="tabular font-mono text-xs">{shown ?? percent(value)}</span>
       </div>
       <Gauge value={value} tone={tone} className="w-44" />
     </div>
@@ -148,13 +150,13 @@ function Feedback({ traceId }: { traceId: string }) {
     mutationFn: (verdict: string) => backend().feedback(traceId, verdict),
     onSuccess: (_, verdict) => setSent(verdict),
   });
-  if (sent) return <span className="text-xs text-muted">Thanks. Recorded as “{sent.replace("_", " ")}”.</span>;
+  if (sent) return <span className="text-xs text-muted">{ASK_TEXT.recordedAs(sent.replace("_", " "))}</span>;
   return (
     <div className="flex items-center gap-1">
-      <span className="mr-1 text-xs text-faint">Was this right?</span>
-      <Button size="sm" variant="ghost" onClick={() => send.mutate("helpful")} aria-label="Helpful"><ThumbsUp /></Button>
-      <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong")} aria-label="Wrong"><ThumbsDown /></Button>
-      <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong_source")} aria-label="Wrong source"><FileX /></Button>
+      <span className="mr-1 text-xs text-faint">{ASK_TEXT.wasThisRight}</span>
+      <Button size="sm" variant="ghost" onClick={() => send.mutate("helpful")} aria-label={ASK_TEXT.helpful}><ThumbsUp /></Button>
+      <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong")} aria-label={ASK_TEXT.wrong}><ThumbsDown /></Button>
+      <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong_source")} aria-label={ASK_TEXT.wrongSource}><FileX /></Button>
       {send.error && <span className="text-xs text-unsupported">{plainError(send.error)}</span>}
     </div>
   );
@@ -165,7 +167,7 @@ function Unverified({ label, children }: { label: string; children: ReactNode })
   return (
     <div className="space-y-3">
       <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Hide" : label}
+        {open ? ASK_TEXT.hide : label}
       </Button>
       {open && <div className="border-l-2 border-dashed border-line pl-4">{children}</div>}
     </div>
@@ -180,11 +182,11 @@ function CorrectedText({ text, repairs }: { text: string; repairs: RepairRecord[
           <span
             key={i}
             data-corrected
-            title="Corrected from the source: the original sentence was not supported"
+            title={ASK_TEXT.correctedFromTheSource}
             className="underline decoration-1 decoration-dotted underline-offset-[5px]"
           >
             {p.text}
-            <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">corrected</span>
+            <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">{ASK_TEXT.corrected}</span>
           </span>
         ) : (
           <span key={i}>{p.text}</span>
@@ -199,13 +201,13 @@ function Originals({ repairs }: { repairs: RepairRecord[] }) {
     <details className="text-xs text-muted">
       <summary className="cursor-pointer">
         {repairs.length === 1
-          ? "1 sentence was corrected from the source"
-          : `${repairs.length} sentences were corrected from the source`}
+          ? ASK_TEXT.n1SentenceWasCorrected
+          : ASK_WORDS.sentencesWereCorrectedFrom(repairs.length)}
       </summary>
       <ul className="mt-2 space-y-2 border-l-2 border-dashed border-line pl-4">
         {repairs.map((r) => (
           <li key={r.sentence_index}>
-            <span className="label-mono">original, not supported</span>
+            <span className="label-mono">{ASK_TEXT.originalNotSupported}</span>
             <p className="mt-0.5 text-faint line-through decoration-1">{r.original}</p>
           </li>
         ))}
@@ -265,23 +267,23 @@ export function AnswerPanel({
       standing={standing}
     />
   );
-  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
+  const lost = state.status === "incomplete" ? ASK_WORDS.connectionLostBeforeChecking : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
 
   const next = state.failedModel?.next;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
       <div className="border-l border-fg pl-4">
-        <p className="label-mono mb-1.5">question</p>
+        <p className="label-mono mb-1.5">{ASK_TEXT.question}</p>
         <h1 className="text-[1.375rem] font-normal leading-7 tracking-tight">{state.query}</h1>
       </div>
-      {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Searching your documents…</p>}
+      {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">{ASK_TEXT.searchingYourDocuments}</p>}
       {state.failedModel && (
         <div className="space-y-3" data-testid="failed-model">
           <ErrorNote error={state.failedModel.message} />
           {next && !streaming && (
             <Button size="sm" variant="outline" onClick={() => onRetry(next.provider)}>
-              Ask {next.name} ({next.model}, {next.local ? "on this computer" : "online"})
+              {ASK_TEXT.tryNext(next.name, next.model, next.local ? ASK_TEXT.onThisComputer : ASK_TEXT.online)}
             </Button>
           )}
         </div>
@@ -290,18 +292,18 @@ export function AnswerPanel({
         <div className="flex gap-3 border border-partial/40 bg-partial/10 p-4">
           <CircleSlash className="mt-0.5 size-5 shrink-0 text-partial" />
           <div>
-            <p className="font-medium text-partial">Not answered{developerTools && `: ${state.abstain.reason.replace(/_/g, " ")}`}</p>
+            <p className="font-medium text-partial">{ASK_TEXT.notAnsweredTitle}{developerTools && `: ${state.abstain.reason.replace(/_/g, " ")}`}</p>
             <p className="mt-1 text-sm text-muted">{(!developerTools && PLAIN_ABSTAIN[state.abstain.reason]) || state.abstain.message}</p>
             {developerTools && (state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
-              <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
+              <p className="mt-1 text-xs text-faint">{ASK_TEXT.belowThreshold(formatScore(state.abstain.confidence, 2))}</p>
             )}
-            <p className="mt-2 text-xs"><HelpTopicLink topic="not-found">Why does this happen?</HelpTopicLink></p>
+            <p className="mt-2 text-xs"><HelpTopicLink topic="not-found">{ASK_TEXT.whyDoesThisHappen}</HelpTopicLink></p>
           </div>
         </div>
       )}
       {streaming && state.answer && (
         <div className="space-y-2" data-testid="draft">
-          <p className="label-mono animate-pulse-soft text-muted">Draft, checking…</p>
+          <p className="label-mono animate-pulse-soft text-muted">{ASK_TEXT.draftChecking}</p>
           {draft}
         </div>
       )}
@@ -315,54 +317,53 @@ export function AnswerPanel({
           {withheld > 0 && (
             <>
               <p className="text-xs text-muted">
-                {withheld === 1 ? "1 sentence is withheld" : `${withheld} sentences are withheld`}: the sources do not fully support{" "}
-                {withheld === 1 ? "it" : "them"}. Only the verified sentences are returned to API and agent clients.
+                {ASK_TEXT.withheldNote(withheld)}
               </p>
-              <Unverified label={`Show ${withheld} withheld ${withheld === 1 ? "sentence" : "sentences"} (unverified)`}>{draft}</Unverified>
+              <Unverified label={ASK_TEXT.showWithheld(withheld)}>{draft}</Unverified>
             </>
           )}
         </>
       )}
       {final?.status === "provisional" && (
         <div className="space-y-2">
-          <Badge tone="partial">provisional: not checked</Badge>
+          <Badge tone="partial">{ASK_TEXT.notChecked}</Badge>
           {draft}
         </div>
       )}
-      {final?.status === "verified" && <p className="text-xs text-muted"><HelpTopicLink topic="marks">What the marks mean</HelpTopicLink></p>}
-      {final?.status === "abstained" && state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
+      {final?.status === "verified" && <p className="text-xs text-muted"><HelpTopicLink topic="marks">{ASK_TEXT.whatTheMarksMean}</HelpTopicLink></p>}
+      {final?.status === "abstained" && state.answer && <Unverified label={ASK_TEXT.showUnverifiedDraft}>{draft}</Unverified>}
       {lost && (
         <div className="space-y-3">
           {!state.failedModel && <ErrorNote error={lost} />}
           <Button size="sm" variant="outline" onClick={() => onRetry()}>
-            Retry
+            {ASK_TEXT.retry}
           </Button>
-          {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
+          {state.answer && <Unverified label={ASK_TEXT.showUnverifiedDraft}>{draft}</Unverified>}
         </div>
       )}
       {lineageFailed && <SourcesUnknown />}
       {stored && <AnswerChange answer={stored} lineage={lineage} />}
       {(state.done || claims.length > 0) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 border-t border-line pt-4">
-          <Meter label="Confidence" value={state.done?.confidence} tone="var(--fg)" />
-          <Meter label="Evidence" value={state.done?.coverage} tone="var(--supported)" />
+          {developerTools && <Meter label={ASK_TEXT.confidence} value={state.done?.confidence} tone="var(--fg)" />}
+          <Meter label={ASK_TEXT.backedBySources} value={state.done && claims.length ? holding / claims.length : null} shown={claims.length ? ASK_TEXT.ofSentences(holding, claims.length) : undefined} tone="var(--supported)" />
           <div className="flex gap-1.5">
-            {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{holding} supported</Badge>}
+            {(holding > 0 || counts.supported === 0) && <Badge tone="supported">{ASK_TEXT.supported(holding)}</Badge>}
             {unsure > 0 && <Badge>{`${unsure} ${STATE_LABEL.unknown.toLowerCase()}`}</Badge>}
-            {changed > 0 && <Badge tone="partial">{changed} with a changed source</Badge>}
-            {counts.partial > 0 && <Badge tone="partial">{counts.partial} partial</Badge>}
-            {counts.unsupported > 0 && <Badge tone="unsupported">{counts.unsupported} unsupported</Badge>}
+            {changed > 0 && <Badge tone="partial">{ASK_TEXT.changedSource(changed)}</Badge>}
+            {counts.partial > 0 && <Badge tone="partial">{ASK_TEXT.partial(counts.partial)}</Badge>}
+            {counts.unsupported > 0 && <Badge tone="unsupported">{ASK_TEXT.unsupported(counts.unsupported)}</Badge>}
           </div>
         </div>
       )}
       {state.done && traceId && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => openTrace(traceId)}>
-            <ScrollText /> {developerTools ? "Trace" : "Details"}
+            <ScrollText /> {developerTools ? ASK_TEXT.trace : ASK_TEXT.details}
           </Button>
           {developerTools && (
             <Button size="sm" variant="outline" onClick={() => navigate({ to: "/observatory", search: { trace: traceId, mode: "replay" } })}>
-              <Orbit /> Observatory
+              <Orbit />{" "}{ASK_TEXT.observatory}
             </Button>
           )}
           <span className="font-mono text-[0.6875rem] text-faint">
@@ -372,8 +373,8 @@ export function AnswerPanel({
         </div>
       )}
       {state.done && traceId && backend().mode === "live" && claims.length > 0 && (
-        <section aria-label="Judge claims" className="space-y-3 border-t border-line pt-4">
-          <SectionTitle>Judge each claim</SectionTitle>
+        <section aria-label={ASK_TEXT.judgeClaims} className="space-y-3 border-t border-line pt-4">
+          <SectionTitle>{ASK_TEXT.judgeEachClaim}</SectionTitle>
           <ol className="space-y-3">
             {claims.map((c) => (
               <li key={c.sentence_index} className="border border-line p-3">
@@ -418,7 +419,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
   if (!answers.length) return null;
   return (
     <section className="mt-10">
-      <SectionTitle>Recent questions</SectionTitle>
+      <SectionTitle>{ASK_TEXT.recentQuestions}</SectionTitle>
       <ul className="brackets panel divide-y divide-line">
         {answers.map((t, i) => (
           <li key={t.id} className="group flex items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-raised/60">
@@ -427,14 +428,14 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
               {t.query}
             </button>
             {t.abstained ? (
-              <Badge tone="partial">not answered</Badge>
+              <Badge tone="partial">{ASK_TEXT.notAnswered}</Badge>
             ) : changed.has(t.id) ? (
-              <Badge tone="partial">source changed</Badge>
+              <Badge tone="partial">{ASK_TEXT.sourceChanged}</Badge>
             ) : (
-              <Badge>{percent(t.coverage)} evidence when written</Badge>
+              <Badge>{ASK_TEXT.evidenceWhenWritten(percent(t.coverage))}</Badge>
             )}
             <span className="hidden font-mono text-[0.6875rem] text-faint sm:inline">{timeAgo(t.created_at)}</span>
-            <Button size="sm" variant="ghost" aria-label={developerTools ? "Open trace" : "Open details"} onClick={() => openTrace(t.id)}>
+            <Button size="sm" variant="ghost" aria-label={developerTools ? ASK_TEXT.openTrace : ASK_TEXT.openDetails} onClick={() => openTrace(t.id)}>
               <ScrollText />
             </Button>
           </li>
@@ -498,10 +499,10 @@ export function AskScreen() {
 
   return (
     <div className="mx-auto max-w-[1480px] space-y-5 px-6 py-6">
-      <ScreenHeader index="01" title="Ask" heading={false} caption="Every sentence is linked to its evidence, checked against it, and withheld when the evidence is weak.">
-        <Stat label="Collection" value={collection?.name ?? "–"} />
-        <Stat label="Documents" value={collection?.document_count.toLocaleString() ?? "–"} />
-        {developerTools && <Stat label="Indexes" value={indexes.data?.length ?? "–"} />}
+      <ScreenHeader index="01" title={ASK_TEXT.ask} heading={false} caption={ASK_TEXT.everySentenceIsLinked}>
+        <Stat label={ASK_TEXT.collection} value={collection?.name ?? "–"} />
+        <Stat label={ASK_TEXT.documents} value={collection?.document_count.toLocaleString() ?? "–"} />
+        {developerTools && <Stat label={ASK_TEXT.indexes} value={indexes.data?.length ?? "–"} />}
       </ScreenHeader>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
@@ -509,7 +510,7 @@ export function AskScreen() {
           <CorpusField indexId={fieldIndex} state={state} activeTag={activeTag} onPickTag={setActiveTag} />
         </Suspense>
         <form onSubmit={submit} className="brackets mt-3 border border-line-strong bg-bg/80 p-2 backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-fg focus-within:shadow-[0_0_32px_-12px_var(--fg)]">
-          <label htmlFor="question" className="sr-only">Question</label>
+          <label htmlFor="question" className="sr-only">{ASK_TEXT.question2}</label>
           <Textarea
             ref={field}
             id="question"
@@ -518,7 +519,7 @@ export function AskScreen() {
             onKeyDown={(e) => {
               if (submitsQuestion(e)) submit(e);
             }}
-            placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Knowledge first"}
+            placeholder={collection ? ASK_TEXT.askCollection(collection.name) : isLoading ? ASK_TEXT.loadingCollections : ASK_TEXT.createACollectionIn}
             className="border-0 bg-transparent text-[0.9375rem] focus-visible:ring-0"
             rows={2}
           />
@@ -526,10 +527,10 @@ export function AskScreen() {
             {developerTools && (
               <>
                 <label className="flex items-center gap-2 text-xs text-muted">
-                  <Switch checked={rerank} onCheckedChange={setRerank} aria-label="Rerank" /> Rerank
+                  <Switch checked={rerank} onCheckedChange={setRerank} aria-label={ASK_TEXT.rerank} />{" "}{ASK_TEXT.rerank}
                 </label>
-                <Select aria-label="Index" className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
-                  <option value="">default index</option>
+                <Select aria-label={ASK_TEXT.index} className="h-7 w-auto max-w-56 font-mono text-xs" value={indexId} onChange={(e) => setIndexId(e.target.value)}>
+                  <option value="">{ASK_TEXT.defaultIndex}</option>
                   {(indexes.data ?? []).map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.pipeline || i.chunker} · {i.embedder}
@@ -539,16 +540,16 @@ export function AskScreen() {
               </>
             )}
             <span className="hidden text-[0.6875rem] text-faint sm:inline">
-              <Kbd>Enter</Kbd> to ask
+              <Kbd>{ASK_TEXT.enter}</Kbd>{" "}{ASK_TEXT.toAsk}
             </span>
             <div className="ml-auto">
               {streaming ? (
                 <Button type="button" size="sm" variant="subtle" onClick={stop}>
-                  <Square /> Stop
+                  <Square />{" "}{ASK_TEXT.stop}
                 </Button>
               ) : (
                 <Button type="submit" size="sm" disabled={!query.trim() || !collection}>
-                  <ArrowUp /> Ask
+                  <ArrowUp />{" "}{ASK_TEXT.ask}
                 </Button>
               )}
             </div>
@@ -585,12 +586,12 @@ export function AskScreen() {
         <Recent onPick={(q) => (setQuery(q), submit(undefined, q))} />
       </div>
 
-      <aside aria-label="Sources" className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+      <aside aria-label={ASK_TEXT.sources} className="min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
         <SectionTitle>
-          Sources {state.retrieval && developerTools && <span className="normal-case tracking-normal">· {state.retrieval.sources.length} packed of {state.retrieval.hits.length}</span>}
+          {ASK_TEXT.sources} {state.retrieval && developerTools && <span className="normal-case tracking-normal">· {ASK_TEXT.packed(state.retrieval.sources.length, state.retrieval.hits.length)}</span>}
         </SectionTitle>
         {!state.retrieval ? (
-          <p className="border border-dashed border-line px-4 py-8 text-center text-xs leading-5 text-faint">Sources appear here before the answer does.</p>
+          <p className="border border-dashed border-line px-4 py-8 text-center text-xs leading-5 text-faint">{ASK_TEXT.sourcesAppearHereBefore}</p>
         ) : (
           <ul className="space-y-3">
             {state.retrieval.sources.map((s) => (
@@ -611,9 +612,9 @@ export function AskScreen() {
           </ul>
         )}
         {developerTools && state.retrieval && (
-          <Tooltip content="Signals feed the calibrated abstention decision.">
+          <Tooltip content={ASK_WORDS.signalsFeedTheCalibrated}>
             <p className="mt-4 font-mono text-[0.6875rem] text-faint">
-              top {formatScore(state.retrieval.signals.top_score)} · gap {formatScore(state.retrieval.signals.gap)} · retrieval {formatMs(state.retrieval.timings.total_ms)}
+              {ASK_TEXT.signals(formatScore(state.retrieval.signals.top_score), formatScore(state.retrieval.signals.gap), formatMs(state.retrieval.timings.total_ms))}
             </p>
           </Tooltip>
         )}

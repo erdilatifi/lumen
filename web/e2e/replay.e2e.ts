@@ -39,7 +39,7 @@ test("a recorded answer streams with verdicts, opens its trace and replays in th
 
   const answer = page.getByRole("article");
   await expect(answer.getByRole("heading", { name: QUESTION })).toBeVisible();
-  await expect(answer.getByText("Confidence")).toBeVisible({ timeout: 45_000 });
+  await expect(answer.getByText("Backed by sources")).toBeVisible({ timeout: 45_000 });
   await expect(answer.getByRole("img", { name: "supported" }).first()).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Sources" }).getByRole("listitem").first()).toBeVisible();
 

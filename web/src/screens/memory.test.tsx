@@ -42,6 +42,7 @@ async function answer(url: string, init?: RequestInit) {
   const path = url.split("?")[0]!;
   const body = init?.body ? (JSON.parse(String(init.body)) as Partial<Fact>) : undefined;
   if (path === "/v1/projects") return json(projects);
+  if (path.endsWith("/learned")) return json({ available: true, enabled: true, signals: { signals: 0, more: false, strong: 0, medium: 0, weak: 0, kinds: {} }, trial: null, changes: [] });
   if (path === "/v1/facts/export") return json({ version: 1, exported_at: 1, facts: stored });
   if (!path.startsWith("/v1/facts")) return json([]);
   if (method === "GET") return json(stored);

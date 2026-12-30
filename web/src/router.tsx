@@ -90,6 +90,9 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: "/memory",
+    validateSearch: (s: Record<string, unknown>): { project?: string } => ({
+      project: typeof s.project === "string" ? s.project : undefined,
+    }),
     component: MemoryScreen,
   }),
   createRoute({

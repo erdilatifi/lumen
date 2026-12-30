@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import type { ConnectionView, NewConnection, Project, ProviderStatus, Settings } from "@/api/types";
+import { FIRST_RUN_WORDS } from "@/text/first-run";
 
 export interface KeyProvider {
   name: string;
@@ -11,11 +12,11 @@ export interface KeyProvider {
 }
 
 export const KEY_PROVIDERS: KeyProvider[] = [
-  { name: "openai", label: "OpenAI", base_url: "https://api.openai.com/v1" },
-  { name: "anthropic", label: "Anthropic", usual: "claude-opus-5-5" },
-  { name: "gemini", label: "Google Gemini", usual: "gemini-3.5-flash-lite" },
-  { name: "groq", label: "Groq", usual: "qwen/qwen3.8-27b" },
-  { name: "openrouter", label: "OpenRouter", usual: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+  { name: "openai", label: FIRST_RUN_WORDS.openai, base_url: "https://api.openai.com/v1" },
+  { name: "anthropic", label: FIRST_RUN_WORDS.anthropic, usual: "claude-opus-5-5" },
+  { name: "gemini", label: FIRST_RUN_WORDS.googleGemini, usual: "gemini-3.5-flash-lite" },
+  { name: "groq", label: FIRST_RUN_WORDS.groq, usual: "qwen/qwen3.8-27b" },
+  { name: "openrouter", label: FIRST_RUN_WORDS.openrouter, usual: "nvidia/nemotron-3-ultra-550b-a55b:free" },
 ];
 
 export type Readiness = { step: "unknown" } | { step: "connect" } | { step: "privacy"; provider: string } | { step: "ready" };
@@ -57,5 +58,5 @@ export async function connect(wanted: NewConnection): Promise<ConnectionView> {
   const made = await backend().addConnection(wanted);
   if (made.status === "working") return made;
   await backend().removeConnection(made.id).catch(() => undefined);
-  throw new ApiError(422, { detail: made.problem ?? "This model did not answer. Nothing was saved." });
+  throw new ApiError(422, { detail: made.problem ?? FIRST_RUN_WORDS.thisModelDidNot });
 }

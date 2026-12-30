@@ -13,8 +13,10 @@ import { TITLE_LIMIT, titleFrom } from "@/lib/output";
 import { DEFAULT_PROJECT } from "@/lib/project";
 import { said } from "@/lib/said";
 import { ChangedLines } from "./compare";
+import { SAVE_TEXT } from "@/text/save";
+import { SAVE_WORDS } from "@/text/save";
 
-const MOVED = "The result changed meanwhile. These are the differences from its newest text.";
+const MOVED = SAVE_WORDS.theResultChangedMeanwhile;
 
 function NewResult({ message, text, onSaved }: { message: string; text: string; onSaved: (id: string) => void }) {
   const [title, setTitle] = useState(() => titleFrom(text));
@@ -27,17 +29,17 @@ function NewResult({ message, text, onSaved }: { message: string; text: string; 
   return (
     <form onSubmit={submit} className="space-y-3">
       <label className="grid gap-1.5 text-xs text-muted">
-        Title
+        {SAVE_TEXT.title}
         <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={TITLE_LIMIT} required autoComplete="off" />
       </label>
       <label className="grid gap-1.5 text-xs text-muted">
-        Kind
+        {SAVE_TEXT.kind}
         <Select value={kind} onChange={(e) => setKind(e.target.value as OutputKind)}>
           {Object.entries(kindName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </label>
       <ErrorNote error={said(create.error)} />
-      <Button type="submit" size="sm" disabled={!title.trim() || create.isPending}>Save result</Button>
+      <Button type="submit" size="sm" disabled={!title.trim() || create.isPending}>{SAVE_TEXT.saveResult}</Button>
     </form>
   );
 }
@@ -61,11 +63,11 @@ function NewVersion({ message, project, onSaved }: { message: string; project?: 
   };
   if (!results.data?.length) return <ErrorNote error={said(results.error)} />;
   return (
-    <section aria-label="Use as a new version" className="space-y-3 border-t border-line pt-4">
+    <section aria-label={SAVE_TEXT.useAsANew} className="space-y-3 border-t border-line pt-4">
       <label className="grid gap-1.5 text-xs text-muted">
-        Or use it as a new version of
+        {SAVE_TEXT.orUseItAs}
         <Select value={target} onChange={(e) => choose(e.target.value)}>
-          <option value="">Choose a result</option>
+          <option value="">{SAVE_TEXT.chooseAResult}</option>
           {results.data.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}
         </Select>
       </label>
@@ -75,8 +77,8 @@ function NewVersion({ message, project, onSaved }: { message: string; project?: 
         <>
           <ChangedLines lines={preview.lines} />
           <div className="flex gap-2">
-            <Button size="sm" disabled={add.isPending || look.isPending || preview.lines.every((l) => l.change === "same")} onClick={save}>Save as new version</Button>
-            <Button size="sm" variant="ghost" onClick={() => choose("")}>Cancel</Button>
+            <Button size="sm" disabled={add.isPending || look.isPending || preview.lines.every((l) => l.change === "same")} onClick={save}>{SAVE_TEXT.saveAsNewVersion}</Button>
+            <Button size="sm" variant="ghost" onClick={() => choose("")}>{SAVE_TEXT.cancel}</Button>
           </div>
         </>
       )}
@@ -90,7 +92,7 @@ export function SaveAnswer({ open, onOpenChange, message, text, project, onSaved
     onSaved(id);
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} side="center" title="Save as result" description="Keep this answer as a text you can edit and export" className="max-h-[76vh]">
+    <Sheet open={open} onOpenChange={onOpenChange} side="center" title={SAVE_TEXT.saveAsResult} description={SAVE_WORDS.keepThisAnswerAs} className="max-h-[76vh]">
       <div className="space-y-5 p-5">
         <NewResult message={message} text={text} onSaved={done} />
         <NewVersion message={message} project={project} onSaved={done} />

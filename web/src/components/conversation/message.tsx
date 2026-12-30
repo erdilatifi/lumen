@@ -10,6 +10,8 @@ import { useApp } from "@/state/app";
 import { CopyButton } from "./copy-button";
 import { MessageSources } from "./sources";
 import { UsedMemories } from "./used-memories";
+import { MESSAGE_TEXT } from "@/text/message";
+import { MESSAGE_WORDS } from "@/text/message";
 
 function Versions({ step, onChoose }: { step: Step; onChoose: (id: string) => void }) {
   const { versions, message } = step;
@@ -17,10 +19,10 @@ function Versions({ step, onChoose }: { step: Step; onChoose: (id: string) => vo
   const at = versions.indexOf(message.id);
   const what = message.role === "user" ? "question" : "answer";
   return (
-    <div role="group" aria-label={`Versions of this ${what}`} className="flex items-center text-xs text-muted">
-      <Button size="icon" variant="ghost" className="size-7" aria-label={`Earlier ${what}`} disabled={at === 0} onClick={() => onChoose(versions[at - 1]!)}><ChevronLeft /></Button>
-      <span className="tabular font-mono text-[0.6875rem]">{at + 1} of {versions.length}</span>
-      <Button size="icon" variant="ghost" className="size-7" aria-label={`Later ${what}`} disabled={at === versions.length - 1} onClick={() => onChoose(versions[at + 1]!)}><ChevronRight /></Button>
+    <div role="group" aria-label={MESSAGE_TEXT.versionsOf(what)} className="flex items-center text-xs text-muted">
+      <Button size="icon" variant="ghost" className="size-7" aria-label={MESSAGE_TEXT.earlier(what)} disabled={at === 0} onClick={() => onChoose(versions[at - 1]!)}><ChevronLeft /></Button>
+      <span className="tabular font-mono text-[0.6875rem]">{MESSAGE_TEXT.position(at + 1, versions.length)}</span>
+      <Button size="icon" variant="ghost" className="size-7" aria-label={MESSAGE_TEXT.later(what)} disabled={at === versions.length - 1} onClick={() => onChoose(versions[at + 1]!)}><ChevronRight /></Button>
     </div>
   );
 }
@@ -35,7 +37,7 @@ function EditQuestion({ text, onAsk, onClose }: { text: string; onAsk: (text: st
     <form onSubmit={(e: FormEvent) => submit(e)} className="space-y-2">
       <Textarea
         autoFocus
-        aria-label="Edit your question"
+        aria-label={MESSAGE_TEXT.editYourQuestion}
         value={value}
         rows={3}
         onChange={(e) => setValue(e.target.value)}
@@ -47,9 +49,9 @@ function EditQuestion({ text, onAsk, onClose }: { text: string; onAsk: (text: st
         }}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={!value.trim()}>Ask again</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
-        <span className="text-xs text-faint">The earlier answer is kept.</span>
+        <Button type="submit" size="sm" disabled={!value.trim()}>{MESSAGE_TEXT.askAgain}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>{MESSAGE_TEXT.cancel}</Button>
+        <span className="text-xs text-faint">{MESSAGE_TEXT.theEarlierAnswerIs}</span>
       </div>
     </form>
   );
@@ -64,14 +66,14 @@ export function QuestionMessage({ step, busy, onChoose, onEdit }: { step: Step; 
   };
   const text = questionText(step.message);
   return (
-    <article aria-label="Your question" className="border-l border-fg pl-4">
+    <article aria-label={MESSAGE_TEXT.yourQuestion} className="border-l border-fg pl-4">
       {editing ? (
         <EditQuestion text={text} onClose={close} onAsk={(t) => (setEditing(false), onEdit(t))} />
       ) : (
         <>
           <p className="whitespace-pre-wrap break-words text-[1.0625rem] leading-7">{text}</p>
           <div className="-ml-2.5 mt-1 flex flex-wrap items-center">
-            <Button ref={edit} size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>
+            <Button ref={edit} size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil />{" "}{MESSAGE_TEXT.edit}</Button>
             <CopyButton text={text} />
             <Versions step={step} onChoose={onChoose} />
           </div>
@@ -105,8 +107,8 @@ function Written({ text, streaming, active, onCite }: { text: string; streaming:
 const Note = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted">{children}</p>;
 
 function progress(message: ChatMessage, here: boolean) {
-  if (!here) return "This answer is being written in another window and is not checked yet.";
-  return blocks(message).length ? "Writing, not checked yet…" : "Looking for an answer…";
+  if (!here) return MESSAGE_WORDS.thisAnswerIsBeing;
+  return blocks(message).length ? "Writing, not checked yet…" : MESSAGE_WORDS.lookingForAnAnswer;
 }
 
 export function AnswerMessage({
@@ -142,7 +144,7 @@ export function AnswerMessage({
     setShowSources(true);
   };
   return (
-    <article aria-label="Answer" aria-busy={streaming} className="space-y-3">
+    <article aria-label={MESSAGE_TEXT.answer} aria-busy={streaming} className="space-y-3">
       {streaming && <p className="label-mono animate-pulse-soft text-muted">{progress(message, here)}</p>}
       {message.answer_kind === "not_found" ? (
         <p className="border border-line bg-surface p-3 text-sm">{(developerTools && written[0]?.text) || NOT_FOUND}</p>
@@ -158,10 +160,10 @@ export function AnswerMessage({
           ),
         )
       )}
-      {message.status === "stopped" && <Note>{written.length ? "Not finished. This part was written and not checked." : "Not finished. Nothing was written."}</Note>}
-      {message.status === "failed" && written.length > 0 && <Note>This part was written and not checked.</Note>}
+      {message.status === "stopped" && <Note>{written.length ? MESSAGE_TEXT.notFinishedThisPart : MESSAGE_TEXT.notFinishedNothingWas}</Note>}
+      {message.status === "failed" && written.length > 0 && <Note>{MESSAGE_TEXT.thisPartWasWritten}</Note>}
       {message.status === "failed" && (
-        <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? "Something went wrong while this answer was written."}</p>
+        <p role="alert" className="border-l-2 border-unsupported pl-3 text-sm text-unsupported">{message.problem ?? MESSAGE_WORDS.somethingWentWrongWhile}</p>
       )}
       {message.status === "done" && message.answer_kind === "checked" && <Note>{CHECKED}.</Note>}
       {message.status === "done" && message.answer_kind === "model" && !mixed && <Note>{NOT_CHECKED}.</Note>}
@@ -172,13 +174,13 @@ export function AnswerMessage({
         <div className="-ml-2.5 flex flex-wrap items-center">
           {copied && <CopyButton text={copied} />}
           {onKeep && message.status === "done" && !incomplete && message.answer_kind !== "not_found" && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={onKeep}><FileOutput /> Save as result</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onKeep}><FileOutput />{" "}{MESSAGE_TEXT.saveAsResult}</Button>
           )}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onAgain}><RotateCcw /> Try again</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={onAgain}><RotateCcw />{" "}{MESSAGE_TEXT.tryAgain}</Button>
           {cites && (
-            <Button size="sm" variant="ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}><Quote /> {showSources ? "Hide sources" : "Sources"}</Button>
+            <Button size="sm" variant="ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}><Quote /> {showSources ? MESSAGE_TEXT.hideSources : MESSAGE_TEXT.sources}</Button>
           )}
-          {trace && developerTools && <Button size="sm" variant="ghost" onClick={() => openTrace(trace)}><ScrollText /> Trace</Button>}
+          {trace && developerTools && <Button size="sm" variant="ghost" onClick={() => openTrace(trace)}><ScrollText />{" "}{MESSAGE_TEXT.trace}</Button>}
           <Versions step={step} onChoose={onChoose} />
         </div>
       )}
