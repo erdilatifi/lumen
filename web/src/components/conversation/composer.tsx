@@ -21,6 +21,8 @@ export function Composer({
   onDraft,
   mode,
   onMode,
+  memory,
+  onMemory,
   writing,
   onAsk,
   onStop,
@@ -32,6 +34,8 @@ export function Composer({
   onDraft: (text: string) => void;
   mode: AnswerMode;
   onMode: (mode: AnswerMode) => void;
+  memory: boolean;
+  onMemory: (memory: boolean) => void;
   writing: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
@@ -107,7 +111,7 @@ export function Composer({
           e.preventDefault();
           pick(e.clipboardData.files);
         }}
-        className="max-h-60 min-h-14 border-0 bg-transparent text-[15px] [field-sizing:content] focus-visible:ring-0"
+        className="max-h-60 min-h-14 border-0 bg-transparent text-[0.9375rem] [field-sizing:content] focus-visible:ring-0"
       />
       <div className="flex flex-wrap items-center gap-2 px-1">
         <Button type="button" size="sm" variant="ghost" disabled={files.waiting} onClick={() => picker.current?.click()}><Paperclip /> Add files</Button>
@@ -125,7 +129,11 @@ export function Composer({
         <Select aria-label="Answer from" className="h-7 w-auto text-xs" value={mode} onChange={(e) => onMode(e.target.value as AnswerMode)}>
           {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </Select>
-        <span className="hidden text-[11px] text-faint md:inline">
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          <input type="checkbox" checked={memory} onChange={(e) => onMemory(e.target.checked)} className="accent-fg" />
+          Use memory
+        </label>
+        <span className="hidden text-[0.6875rem] text-faint md:inline">
           {writing ? <><Kbd>Esc</Kbd> to stop</> : <><Kbd>Enter</Kbd> to ask</>}
         </span>
         <div className="ml-auto">

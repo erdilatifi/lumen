@@ -11,6 +11,7 @@ on:
       - python/lumen_lab/licences/**
       - .github/workflows/desktop-packages.yml
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - desktop/**
       - python/lumen_lab/licence_texts.py
@@ -35,6 +36,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:

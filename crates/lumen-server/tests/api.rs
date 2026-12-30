@@ -4655,3 +4655,48 @@ async fn a_key_for_one_group_cannot_delete_the_old_copies() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
     assert!(previous.exists());
 }
+
+#[tokio::test]
+async fn a_remembered_verdict_never_decides_whether_a_fact_is_verified() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let (_, done) = asked(&engine, "What happens when the owner goes out of scope?").await;
+    let claims = engine
+        .store
+        .claims_for_trace(done["trace_id"].as_str().unwrap())
+        .unwrap();
+    let target = claims
+        .iter()
+        .find(|c| c.verdict == "supported" && !c.evidence.is_empty())
+        .expect("a supported claim with evidence");
+    sql(
+        dir.path(),
+        "INSERT INTO claim_labels (claim_id, status, supported, posterior, pessimistic, votes,
+         blind_votes, champion_supported, run_id, updated_at)
+         VALUES (?1, 'trusted', 0, 0.0, 0.999, 1, 1, NULL, 'r', 1)",
+        &[&target.id],
+    );
+    let scope = format!("collection:{}", target.collection_id.clone().unwrap());
+    sql(
+        dir.path(),
+        "INSERT INTO memory_gates (scope, applies, wins, losses, e_value, switches, updated_at)
+         VALUES (?1, 1, 8, 0, 1.0, 1, 1)",
+        &[&scope],
+    );
+    let said = json!({ "statement": target.claim_text });
+    let (status, fact) = call_json(&engine, "POST", "/v1/facts", Some(said)).await;
+    assert_eq!(status, StatusCode::CREATED, "{fact}");
+    let at = &target.evidence[0];
+    let place = json!({
+        "document_id": at.source_id,
+        "revision": at.revision.as_ref().unwrap().parse::<u32>().unwrap(),
+        "start": at.start,
+        "end": at.end,
+    });
+    let uri = format!("/v1/facts/{}/verify", fact["id"].as_str().unwrap());
+
+    let (status, verified) = call_json(&engine, "POST", &uri, Some(place)).await;
+
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["level"], 3);
+}

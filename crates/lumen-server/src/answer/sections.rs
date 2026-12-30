@@ -23,6 +23,14 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
     .expect("inline label regex")
 });
 
+pub(super) fn without_marks(text: &str) -> String {
+    let mut kept = text.to_string();
+    while TAG.is_match(&kept) {
+        kept = TAG.replace_all(&kept, "").into_owned();
+    }
+    kept
+}
+
 pub(super) fn without_labels(text: &str) -> String {
     let mut fenced = false;
     let lines: Vec<String> = text
@@ -35,7 +43,7 @@ pub(super) fn without_labels(text: &str) -> String {
             }
             let line = LEADING_LABEL.replace(line, "$1");
             let line = INLINE_LABEL.replace_all(&line, "");
-            TAG.replace_all(&line, "").into_owned()
+            without_marks(&line)
         })
         .collect();
     lines.join("\n").trim().to_string()

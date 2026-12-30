@@ -8,6 +8,8 @@ import { backend } from "@/api/backend-context";
 import { AgentFolder } from "@/components/agent-folder";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
+import { EraseProject } from "@/components/erase-project";
+import { ResultsList } from "@/components/output/list";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -105,7 +107,7 @@ function Details({ project }: { project: Project }) {
                   value={choice.value}
                   checked={shown.llm_policy === choice.value}
                   onChange={() => edit({ llm_policy: choice.value })}
-                  className="mt-0.5 accent-fg focus-visible:outline-none"
+                  className="mt-0.5 accent-fg"
                 />
                 <span>
                   <span className="block text-sm">{choice.label}</span>
@@ -251,7 +253,13 @@ function ProjectConversations({ project }: { project: Project }) {
 
 function ArchiveProject({ project }: { project: Project }) {
   const keep = useKeepProject();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const archived = project.status === "archived";
+  const onErased = () => {
+    void client.invalidateQueries({ queryKey: keys.projects, exact: true });
+    return navigate({ to: "/projects" });
+  };
   const move = useMutation({
     mutationFn: () => backend().updateProject(project.id, { status: archived ? "active" : "archived" }),
     onSuccess: keep,
@@ -265,6 +273,8 @@ function ArchiveProject({ project }: { project: Project }) {
         {archived ? <Undo2 /> : <Archive />} {archived ? "Bring back" : "Archive project"}
       </Button>
       <ErrorNote error={move.error} />
+      <p className="text-xs text-muted">Erasing removes the project and its text for good.</p>
+      <EraseProject id={project.id} name={project.name} onGone={onErased} />
     </section>
   );
 }
@@ -289,6 +299,7 @@ function ProjectPage({ id }: { id: string }) {
               <ProjectFiles project={project} />
               <AgentFolder project={project.id} />
               <ProjectConversations project={project} />
+              <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>

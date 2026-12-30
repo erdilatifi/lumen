@@ -2,7 +2,8 @@ import { createHashHistory, createRootRoute, createRoute, createRouter } from "@
 import { replayOnly } from "@/api/backend-context";
 import { Shell } from "@/components/shell";
 import { AskScreen } from "@/screens/ask";
-import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen } from "@/screens/lazy";
+import { HomeScreen } from "@/screens/home";
+import { ActivityScreen, CertifyScreen, ChatScreen, CorpusScreen, HelpScreen, KnowledgeScreen, LabScreen, MemoryScreen, ObservatoryScreen, ProjectScreen, ProjectsScreen, ReviewScreen, SettingsScreen, ShareScreen, SkillsScreen } from "@/screens/lazy";
 
 const root = createRootRoute({ component: Shell });
 
@@ -12,8 +13,24 @@ export interface ObservatorySearch {
   view?: "3d" | "2d" | "table";
 }
 
+export interface HomeSearch {
+  project?: string;
+  starter?: string;
+  result?: string;
+}
+
 const routes = [
-  createRoute({ getParentRoute: () => root, path: "/", component: AskScreen }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/",
+    validateSearch: (s: Record<string, unknown>): HomeSearch => ({
+      project: typeof s.project === "string" ? s.project : undefined,
+      starter: typeof s.starter === "string" ? s.starter : undefined,
+      result: typeof s.result === "string" ? s.result : undefined,
+    }),
+    component: HomeScreen,
+  }),
+  createRoute({ getParentRoute: () => root, path: "/ask", component: AskScreen }),
   createRoute({
     getParentRoute: () => root,
     path: "/observatory",
@@ -27,7 +44,8 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: "/chat",
-    validateSearch: (s: Record<string, unknown>): { c?: string; project?: string } => ({
+    validateSearch: (s: Record<string, unknown>): { c?: string; project?: string; r?: string } => ({
+      r: typeof s.r === "string" ? s.r : undefined,
       c: typeof s.c === "string" ? s.c : undefined,
       project: typeof s.project === "string" ? s.project : undefined,
     }),
@@ -82,6 +100,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/help",
     component: HelpScreen,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/skills",
+    component: SkillsScreen,
   }),
   createRoute({
     getParentRoute: () => root,

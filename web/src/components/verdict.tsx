@@ -11,10 +11,10 @@ const verdictLabel: Record<Verdict, string> = {
 };
 
 export function VerdictIcon({ verdict, className }: { verdict?: Verdict | null; className?: string }) {
-  if (verdict === "supported") return <CircleCheck aria-label="supported" className={className} />;
-  if (verdict === "partial") return <CircleHelp aria-label="partly supported" className={className} />;
-  if (verdict === "unsupported") return <CircleAlert aria-label="unsupported" className={className} />;
-  return <CircleDashed aria-label="checking" className={className} />;
+  if (verdict === "supported") return <CircleCheck role="img" aria-label="supported" className={className} />;
+  if (verdict === "partial") return <CircleHelp role="img" aria-label="partly supported" className={className} />;
+  if (verdict === "unsupported") return <CircleAlert role="img" aria-label="unsupported" className={className} />;
+  return <CircleDashed role="img" aria-label="checking" className={className} />;
 }
 
 export function VerdictBadge({ verdict, score }: { verdict: Verdict; score?: number }) {

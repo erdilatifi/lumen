@@ -40,6 +40,10 @@ impl Decoder {
         std::mem::take(&mut self.unseen)
     }
 
+    pub(crate) fn usage(&self) -> Usage {
+        self.usage
+    }
+
     pub(crate) fn line(&mut self, line: &str) -> Result<Option<String>, String> {
         let parsed = self.kind.parse(line);
         if let StreamLine::Fail(message) = parsed {
@@ -163,9 +167,7 @@ impl Decoder {
     }
 
     fn openai(&mut self, value: &Value) {
-        let usage = &value["usage"];
-        keep(&mut self.usage.input, usage["prompt_tokens"].as_u64());
-        keep(&mut self.usage.output, usage["completion_tokens"].as_u64());
+        count(self.kind, value, &mut self.usage);
         let delta = &value["choices"][0]["delta"];
         self.unseen += ["reasoning_content", "reasoning"]
             .iter()
@@ -210,20 +212,9 @@ impl Decoder {
     fn anthropic(&mut self, value: &Value) {
         let index = value["index"].as_u64().unwrap_or_default();
         match value["type"].as_str() {
-            Some("message_start") => {
-                let usage = &value["message"]["usage"];
-                if let Some(input) = usage["input_tokens"].as_u64() {
-                    let cached = ["cache_read_input_tokens", "cache_creation_input_tokens"]
-                        .iter()
-                        .filter_map(|field| usage[*field].as_u64())
-                        .sum::<u64>();
-                    self.usage.input = Some(input + cached);
-                }
+            Some("message_start" | "message_delta") => {
+                count(self.kind, value, &mut self.usage);
             }
-            Some("message_delta") => keep(
-                &mut self.usage.output,
-                value["usage"]["output_tokens"].as_u64(),
-            ),
             Some("content_block_start") => {
                 let block = &value["content_block"];
                 match block["type"].as_str() {
@@ -276,13 +267,7 @@ impl Decoder {
     }
 
     fn gemini(&mut self, value: &Value) {
-        let usage = &value["usageMetadata"];
-        keep(&mut self.usage.input, usage["promptTokenCount"].as_u64());
-        let answered = usage["candidatesTokenCount"].as_u64();
-        let thought = usage["thoughtsTokenCount"].as_u64();
-        if answered.is_some() || thought.is_some() {
-            self.usage.output = Some(answered.unwrap_or(0) + thought.unwrap_or(0));
-        }
+        count(self.kind, value, &mut self.usage);
         for part in pieces(&value["candidates"][0]["content"]["parts"]) {
             self.say(part["text"].as_str().filter(|text| !text.is_empty()));
             let function = &part["functionCall"];
@@ -303,8 +288,7 @@ impl Decoder {
     }
 
     fn ollama(&mut self, value: &Value) {
-        keep(&mut self.usage.input, value["prompt_eval_count"].as_u64());
-        keep(&mut self.usage.output, value["eval_count"].as_u64());
+        count(self.kind, value, &mut self.usage);
         let thinking = value["message"]["thinking"].as_str();
         self.unseen += thinking.map_or(0, str::len);
         for piece in pieces(&value["message"]["tool_calls"]) {
@@ -346,6 +330,55 @@ pub(crate) fn carries_call(kind: ProviderKind, line: &str) -> bool {
 
 fn pieces(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
+}
+
+pub(crate) fn count_line(kind: ProviderKind, line: &str, usage: &mut Usage) {
+    if let Some(value) = kind
+        .data(line)
+        .and_then(|data| serde_json::from_str::<Value>(data).ok())
+    {
+        count(kind, &value, usage);
+    }
+}
+
+pub(crate) fn count(kind: ProviderKind, value: &Value, usage: &mut Usage) {
+    match kind {
+        ProviderKind::Openai | ProviderKind::Azure => {
+            let told = &value["usage"];
+            keep(&mut usage.input, told["prompt_tokens"].as_u64());
+            keep(&mut usage.output, told["completion_tokens"].as_u64());
+        }
+        ProviderKind::Anthropic => match value["type"].as_str() {
+            Some("message_start") => {
+                let told = &value["message"]["usage"];
+                if let Some(input) = told["input_tokens"].as_u64() {
+                    let cached = ["cache_read_input_tokens", "cache_creation_input_tokens"]
+                        .iter()
+                        .filter_map(|field| told[*field].as_u64())
+                        .sum::<u64>();
+                    usage.input = Some(input + cached);
+                    usage.cache_write = told["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+                }
+            }
+            Some("message_delta") => {
+                keep(&mut usage.output, value["usage"]["output_tokens"].as_u64());
+            }
+            _ => {}
+        },
+        ProviderKind::Gemini => {
+            let told = &value["usageMetadata"];
+            keep(&mut usage.input, told["promptTokenCount"].as_u64());
+            let answered = told["candidatesTokenCount"].as_u64();
+            let thought = told["thoughtsTokenCount"].as_u64();
+            if answered.is_some() || thought.is_some() {
+                usage.output = Some(answered.unwrap_or(0) + thought.unwrap_or(0));
+            }
+        }
+        ProviderKind::Ollama => {
+            keep(&mut usage.input, value["prompt_eval_count"].as_u64());
+            keep(&mut usage.output, value["eval_count"].as_u64());
+        }
+    }
 }
 
 fn keep(slot: &mut Option<u64>, seen: Option<u64>) {

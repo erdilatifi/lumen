@@ -1,8 +1,14 @@
-use lumen_store::{Output, OutputKind};
+use std::sync::LazyLock;
+
+use lumen_store::{MadeBy, Output, OutputCheck, OutputKind, OutputVersion};
+use regex::{Captures, Regex};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 const MAX_COMPARED_CELLS: usize = 4_000_000;
+
+static TAG_START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(\\*)<([A-Za-z/!?])").expect("valid pattern"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -83,7 +89,7 @@ pub fn compare(old: &str, new: &str) -> Vec<ComparedLine> {
     lines
 }
 
-fn cells(row: &str) -> Vec<String> {
+pub fn table_cells(row: &str) -> Vec<String> {
     let row = row.trim();
     let row = row.strip_prefix('|').unwrap_or(row);
     let mut cells = vec![String::new()];
@@ -108,16 +114,22 @@ fn divides(row: &[String]) -> bool {
         .all(|cell| cell.contains('-') && cell.chars().all(|c| matches!(c, '-' | ':')))
 }
 
-pub fn table_rows(text: &str) -> Vec<Vec<String>> {
-    text.lines()
-        .map(str::trim)
-        .skip_while(|row| !row.starts_with('|'))
-        .take_while(|row| row.starts_with('|'))
-        .map(cells)
+pub fn rows_of<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Vec<String>> {
+    lines
+        .map(table_cells)
         .enumerate()
         .filter(|(i, row)| *i != 1 || !divides(row))
         .map(|(_, row)| row)
         .collect()
+}
+
+pub fn table_rows(text: &str) -> Vec<Vec<String>> {
+    rows_of(
+        text.lines()
+            .map(str::trim)
+            .skip_while(|row| !row.starts_with('|'))
+            .take_while(|row| row.starts_with('|')),
+    )
 }
 
 pub fn checklist_items(text: &str) -> Vec<(bool, String)> {
@@ -144,8 +156,111 @@ fn csv_cell(cell: &str) -> String {
     }
 }
 
-pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
-    let rows = match kind {
+fn check_note(version: &OutputVersion) -> &'static str {
+    match (version.checked, version.made_by) {
+        (OutputCheck::Checked, _) => "Checked against your files when it was written.",
+        (OutputCheck::PartlyChecked, _) => "Only some sentences were checked against your files.",
+        (OutputCheck::NotChecked, MadeBy::Model) => "Written by the AI model and not checked.",
+        (OutputCheck::NotChecked, MadeBy::User) => "Last changed by hand and not checked.",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+pub struct OutputSource {
+    pub tag: String,
+    pub name: Option<String>,
+}
+
+impl OutputSource {
+    fn said(&self) -> &str {
+        self.name
+            .as_deref()
+            .unwrap_or("this source is no longer known")
+    }
+}
+
+pub fn notice(version: &OutputVersion) -> Option<&'static str> {
+    (version.checked != OutputCheck::Checked).then(|| check_note(version))
+}
+
+pub fn csv_file(
+    output: &Output,
+    version: &OutputVersion,
+    text: &str,
+    sources: &[OutputSource],
+) -> Option<String> {
+    to_csv(output.kind, text, Some(check_note(version)), sources)
+}
+
+pub fn markdown_file(
+    output: &Output,
+    version: &OutputVersion,
+    text: &str,
+    sources: &[OutputSource],
+) -> String {
+    let body = match output.kind {
+        OutputKind::Code => fenced(text),
+        _ => loads_nothing(text.trim()),
+    };
+    let sources: Vec<String> = sources
+        .iter()
+        .map(|s| inert(&format!("- {} {}", s.tag, s.said())))
+        .collect();
+    let note = format!("*{}*", check_note(version));
+    assembled(body, &inert(&output.title), &sources, &note)
+}
+
+pub fn word_text(
+    output: &Output,
+    version: &OutputVersion,
+    text: &str,
+    sources: &[OutputSource],
+) -> String {
+    let body = match output.kind {
+        OutputKind::Code => fenced(text),
+        _ => text.trim().to_owned(),
+    };
+    let sources: Vec<String> = sources
+        .iter()
+        .map(|s| format!("- {} {}", s.tag, s.said()))
+        .collect();
+    assembled(body, &output.title, &sources, check_note(version))
+}
+
+fn fenced(text: &str) -> String {
+    let mut fence = "```".to_owned();
+    while text.contains(&fence) {
+        fence.push('`');
+    }
+    format!("{fence}\n{}\n{fence}", text.trim_end())
+}
+
+fn assembled(body: String, title: &str, sources: &[String], note: &str) -> String {
+    let (heading, body) = match body.starts_with("# ") {
+        true => match body.split_once('\n') {
+            Some((heading, rest)) => (heading.to_owned(), rest.trim_start().to_owned()),
+            None => (body, String::new()),
+        },
+        false => (format!("# {title}"), body),
+    };
+    let listed = match sources.is_empty() {
+        true => String::new(),
+        false => format!("## Sources\n\n{}", sources.join("\n")),
+    };
+    let parts: Vec<&str> = [heading.as_str(), &body, &listed, note]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    format!("{}\n", parts.join("\n\n"))
+}
+
+fn to_csv(
+    kind: OutputKind,
+    text: &str,
+    note: Option<&str>,
+    sources: &[OutputSource],
+) -> Option<String> {
+    let mut rows = match kind {
         OutputKind::Table => table_rows(text),
         OutputKind::Checklist => std::iter::once(vec!["Done".to_owned(), "Item".to_owned()])
             .chain(checklist_items(text).into_iter().map(|(done, item)| {
@@ -155,6 +270,15 @@ pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
             .collect(),
         OutputKind::Document | OutputKind::Code => return None,
     };
+    if !sources.is_empty() {
+        rows.push(vec!["Sources".to_owned()]);
+        rows.extend(
+            sources
+                .iter()
+                .map(|s| vec![s.tag.clone(), s.said().to_owned()]),
+        );
+    }
+    rows.extend(note.map(|note| vec![note.to_owned()]));
     let lines: Vec<String> = rows
         .iter()
         .map(|row| {
@@ -165,21 +289,51 @@ pub fn to_csv(kind: OutputKind, text: &str) -> Option<String> {
     Some(lines.concat())
 }
 
-pub fn to_markdown(output: &Output, text: &str) -> String {
-    let body = match output.kind {
-        OutputKind::Code => {
-            let mut fence = "```".to_owned();
-            while text.contains(&fence) {
-                fence.push('`');
+fn inert(line: &str) -> String {
+    TAG_START
+        .replace_all(&line.replace("![", "!\\["), |found: &Captures| {
+            let escape = if found[1].len() % 2 == 0 { "\\" } else { "" };
+            format!("{}{escape}<{}", &found[1], &found[2])
+        })
+        .into_owned()
+}
+
+fn fence(line: &str) -> Option<(char, usize, &str)> {
+    let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let rest = line.trim_start_matches(mark);
+    let length = line.len() - rest.len();
+    (length >= 3).then_some((mark, length, rest))
+}
+
+fn closes(line: &str, mark: char, length: usize) -> bool {
+    let start = line.trim_start_matches(' ');
+    line.len() - start.len() <= 3
+        && fence(start)
+            .is_some_and(|(m, l, rest)| m == mark && l >= length && rest.trim().is_empty())
+}
+
+fn loads_nothing(text: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut open = None;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| match open {
+            Some((mark, length)) => {
+                if closes(line, mark, length) {
+                    open = None;
+                }
+                line.to_owned()
             }
-            format!("{fence}\n{}\n{fence}", text.trim_end())
-        }
-        _ => text.trim().to_owned(),
-    };
-    match body.starts_with("# ") {
-        true => format!("{body}\n"),
-        false => format!("# {}\n\n{body}\n", output.title),
-    }
+            None => match fence(line) {
+                Some((mark, length, rest)) if mark == '~' || !rest.contains('`') => {
+                    open = Some((mark, length));
+                    line.to_owned()
+                }
+                _ => inert(line),
+            },
+        })
+        .collect();
+    lines.join("\n")
 }
 
 pub fn file_name(title: &str, ending: &str) -> String {
@@ -242,7 +396,7 @@ mod tests {
     fn a_table_becomes_csv_and_a_formula_stays_text() {
         let table = "Costs:\n\n| Item | Price |\n| --- | ---: |\n| Rent, flat | -5 |\n| a \\| \"b\" | =1+1 |\n\nEnd";
         assert_eq!(
-            to_csv(OutputKind::Table, table).unwrap(),
+            to_csv(OutputKind::Table, table, None, &[]).unwrap(),
             "Item,Price\r\n\"Rent, flat\",-5\r\n\"a | \"\"b\"\"\",'=1+1\r\n"
         );
     }
@@ -257,13 +411,33 @@ mod tests {
         assert_eq!(
             to_csv(
                 OutputKind::Checklist,
-                "## Week 1\n- [ ] Book, pay\n* [x] Pack"
+                "## Week 1\n- [ ] Book, pay\n* [x] Pack",
+                None,
+                &[]
             )
             .unwrap(),
             "Done,Item\r\nno,\"Book, pay\"\r\nyes,Pack\r\n"
         );
-        assert_eq!(to_csv(OutputKind::Document, "text"), None);
-        assert_eq!(to_csv(OutputKind::Code, "text"), None);
+        assert_eq!(to_csv(OutputKind::Document, "text", None, &[]), None);
+        assert_eq!(to_csv(OutputKind::Code, "text", None, &[]), None);
+    }
+
+    #[test]
+    fn an_exported_text_loads_nothing_and_keeps_its_code() {
+        for (text, expected) in [
+            ("![x](https://a.example)", "!\\[x](https://a.example)"),
+            ("<img src=x>", "\\<img src=x>"),
+            ("\\\\<img src=x>", "\\\\\\<img src=x>"),
+            ("\\<b> 1 < 2", "\\<b> 1 < 2"),
+            ("[here](https://a.example)", "[here](https://a.example)"),
+            ("```html\n<img>\n```\n<img>", "```html\n<img>\n```\n\\<img>"),
+            ("~~~\n```\n~~~\n<img>", "~~~\n```\n~~~\n\\<img>"),
+            ("```\n    ```\n```\n<img>", "```\n    ```\n```\n\\<img>"),
+            ("- a\n  ```\n<img>", "- a\n  ```\n\\<img>"),
+            ("```\r<b>\r```\r<img>", "```\n<b>\n```\n\\<img>"),
+        ] {
+            assert_eq!(loads_nothing(text), expected, "{text}");
+        }
     }
 
     #[test]

@@ -74,9 +74,19 @@ pub struct NewVersion {
     pub after: Option<String>,
 }
 
+fn without_ticks(text: &str) -> String {
+    text.replace("- [x]", "- [ ]")
+        .replace("- [X]", "- [ ]")
+        .replace("* [x]", "* [ ]")
+        .replace("* [X]", "* [ ]")
+}
+
 impl NewVersion {
-    fn edited_from(&self, before: &Self) -> Self {
-        let checked = if self.content == before.content {
+    fn edited_from(&self, before: &Self, kind: OutputKind) -> Self {
+        let same = self.content == before.content
+            || (kind == OutputKind::Checklist
+                && without_ticks(&self.content) == without_ticks(&before.content));
+        let checked = if same {
             before.checked
         } else {
             OutputCheck::NotChecked
@@ -220,7 +230,7 @@ fn insert_version(
     Ok(())
 }
 
-fn append(
+pub(crate) fn append(
     conn: &Connection,
     workspace: &str,
     output: &str,
@@ -236,6 +246,68 @@ fn append(
     )
     .map_err(db)?;
     need_output(conn, workspace, output)
+}
+
+fn saved_from(
+    conn: &Connection,
+    workspace: &str,
+    new: &NewOutput,
+    created_by: &str,
+) -> Result<Option<String>> {
+    let Some(message) = &new.first.message_id else {
+        return Ok(None);
+    };
+    conn.query_row(
+        "SELECT o.id FROM outputs o JOIN output_versions v ON v.output_id = o.id AND v.number = 1
+         WHERE o.workspace_id = ?1 AND o.project_id = ?2 AND o.kind = ?3 AND o.created_by = ?4
+         AND v.message_id = ?5 AND o.deleted_at IS NULL",
+        params![
+            workspace,
+            new.project_id,
+            new.kind.as_str(),
+            created_by,
+            message
+        ],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(db)
+}
+
+pub(crate) fn insert_output(
+    conn: &Connection,
+    workspace: &str,
+    new: &NewOutput,
+    title: &str,
+    created_by: &str,
+) -> Result<String> {
+    let (id, version) = (new_id(), new_id());
+    let now = now_ms();
+    let project = &new.project_id;
+    let added = conn
+        .execute(
+            "INSERT INTO outputs (id, workspace_id, project_id, conversation_id, kind, title,
+             current_version_id, created_by, created_at, updated_at)
+             SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?7, ?8, ?9, ?9 FROM projects
+             WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
+            params![
+                id,
+                workspace,
+                project,
+                new.conversation_id,
+                new.kind.as_str(),
+                title,
+                version,
+                created_by,
+                now
+            ],
+        )
+        .map_err(db)?;
+    if added == 0 {
+        return Err(Error::NotFound(format!("project '{project}'")));
+    }
+    insert_version(conn, &version, &id, &new.first, created_by, now)?;
+    Ok(id)
 }
 
 impl Store {
@@ -261,31 +333,10 @@ impl Store {
                 message,
             )?;
         }
-        let (id, version) = (new_id(), new_id());
-        let now = now_ms();
-        let added = tx
-            .execute(
-                "INSERT INTO outputs (id, workspace_id, project_id, conversation_id, kind, title,
-                 current_version_id, created_by, created_at, updated_at)
-                 SELECT ?1, workspace_id, id, ?4, ?5, ?6, ?7, ?8, ?9, ?9 FROM projects
-                 WHERE workspace_id = ?2 AND id = ?3 AND deleted_at IS NULL",
-                params![
-                    id,
-                    workspace,
-                    project,
-                    new.conversation_id,
-                    new.kind.as_str(),
-                    title,
-                    version,
-                    created_by,
-                    now
-                ],
-            )
-            .map_err(db)?;
-        if added == 0 {
-            return Err(Error::NotFound(format!("project '{project}'")));
+        if let Some(id) = saved_from(&tx, workspace, new, created_by)? {
+            return need_output(&tx, workspace, &id);
         }
-        insert_version(&tx, &version, &id, &new.first, created_by, now)?;
+        let id = insert_output(&tx, workspace, new, title, created_by)?;
         let made = need_output(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(made)
@@ -301,6 +352,12 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         let found = need_output(&tx, workspace, output)?;
+        if new.message_id.is_some() {
+            let current = need_version(&tx, output, &found.current_version_id)?;
+            if current.message_id == new.message_id && current.content == new.content {
+                return Ok(found);
+            }
+        }
         if let Some(after) = &new.after
             && *after != found.current_version_id
         {
@@ -312,10 +369,20 @@ impl Store {
             need_message(&tx, workspace, &found.project_id, None, message)?;
         }
         let changed = match new.made_by {
-            MadeBy::Model => append(&tx, workspace, output, new, created_by)?,
+            MadeBy::Model => {
+                let mut new = new.clone();
+                if new.message_id.is_some() {
+                    let before = need_version(&tx, output, &found.current_version_id)?;
+                    new.llm_policy = match (new.llm_policy, before.llm_policy) {
+                        (Some(one), Some(other)) => Some(one.strictest(other)),
+                        (one, other) => one.and(other),
+                    };
+                }
+                append(&tx, workspace, output, &new, created_by)?
+            }
             MadeBy::User => {
                 let before = need_version(&tx, output, &found.current_version_id)?;
-                let edited = new.edited_from(&before);
+                let edited = new.edited_from(&before, found.kind);
                 append(&tx, workspace, output, &edited, created_by)?
             }
         };
@@ -817,6 +884,61 @@ mod tests {
             .into_iter()
             .map(|v| (v.checked, v.llm_policy))
             .collect()
+    }
+
+    #[test]
+    fn the_same_answer_saved_twice_makes_one_output_and_one_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let (chat, said) = message(&s, HERE, DEFAULT_PROJECT);
+        let from = |content: &str, policy| NewVersion {
+            message_id: Some(said.clone()),
+            ..by_model(content, OutputCheck::Checked, Some(policy))
+        };
+        let new = NewOutput {
+            conversation_id: Some(chat),
+            first: from("one", LlmPolicy::LocalOnly),
+            ..plan(DEFAULT_PROJECT)
+        };
+        let made = make(&s, &new);
+        assert_eq!(make(&s, &new).id, made.id);
+        assert_eq!(s.outputs(HERE, DEFAULT_PROJECT, None).unwrap().len(), 1);
+
+        for _ in 0..2 {
+            let next = from("two", LlmPolicy::RemoteAllowed);
+            s.add_output_version(HERE, &made.id, &next, "owner")
+                .unwrap();
+        }
+        let checked = (OutputCheck::Checked, LlmPolicy::LocalOnly);
+        assert_eq!(origins(&s, &made.id), [checked, checked]);
+    }
+
+    #[test]
+    fn ticking_a_box_keeps_the_checked_state_and_changing_its_words_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let new = NewOutput {
+            kind: OutputKind::Checklist,
+            first: by_model("- [ ] Pay", OutputCheck::Checked, None),
+            ..plan(DEFAULT_PROJECT)
+        };
+        let made = make(&s, &new);
+        for content in ["- [x] Pay", "- [x] Pay twice"] {
+            let new = NewVersion {
+                made_by: MadeBy::User,
+                ..text(content)
+            };
+            s.add_output_version(HERE, &made.id, &new, "owner").unwrap();
+        }
+        let checked: Vec<OutputCheck> = origins(&s, &made.id).into_iter().map(|o| o.0).collect();
+        assert_eq!(
+            checked,
+            [
+                OutputCheck::Checked,
+                OutputCheck::Checked,
+                OutputCheck::NotChecked
+            ]
+        );
     }
 
     #[test]
