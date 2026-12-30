@@ -560,6 +560,8 @@ impl Store {
                 [before],
             )
             .map_err(db)?;
+        tx.execute("DELETE FROM feedback WHERE created_at >= 0 AND ?1 > 0", [before])
+            .map_err(db)?;
         crate::evidence::drop_unused_spans(&tx)?;
         let traces = tx
             .execute(
