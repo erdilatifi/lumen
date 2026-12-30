@@ -1,0 +1,60 @@
+name: proof night learning
+on:
+  push:
+    branches: [proof/night-learning]
+permissions:
+  contents: read
+jobs:
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: crates/lumen-server/src/night.rs
+            old: "if !was_stopped(run) {"
+            new: "if !was_stopped(run) || age < usize::MAX {"
+            run: "-p lumen-server --lib"
+            test: a_stopped_run_is_not_the_last_complete_run
+          - file: crates/lumen-server/src/night.rs
+            old: "self.engine.store.task_running(now).unwrap_or(true)"
+            new: "self.engine.store.task_running(now).is_err()"
+            run: "-p lumen-server --test review"
+            test: a_run_stops_when_an_agent_task_starts
+          - file: crates/lumen-server/src/api/mod.rs
+            old: 'matches!(path, "/v1/actions" | "/v1/sources")'
+            new: 'matches!(path, "/v1/sources")'
+            run: "-p lumen-server --test review"
+            test: every_path_the_web_app_polls_is_known
+          - file: crates/lumen-store/src/workspace.rs
+            old: '"DELETE FROM learn_events WHERE scope = ?1",'
+            new: '"DELETE FROM learn_events WHERE scope = ?1 AND 0",'
+            run: "-p lumen-store --lib"
+            test: a_deleted_project_loses_its_row_and_gets_no_new_one
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: proof
+      - name: Green with the protection
+        run: cargo test ${{ matrix.run }} ${{ matrix.test }} 2>&1 | tee green.txt; grep -E "${{ matrix.test }} \.\.\. ok" green.txt
+      - name: Take the protection out
+        env:
+          FILE: ${{ matrix.file }}
+          OLD: ${{ matrix.old }}
+          NEW: ${{ matrix.new }}
+        run: |
+          python3 - <<'P'
+          import os
+          p = os.environ["FILE"]
+          s = open(p).read()
+          assert s.count(os.environ["OLD"]) == 1, s.count(os.environ["OLD"])
+          open(p, "w").write(s.replace(os.environ["OLD"], os.environ["NEW"]))
+          P
+          git diff
+      - name: Red without it
+        run: cargo test ${{ matrix.run }} ${{ matrix.test }} 2>&1 | tee red.txt; grep -E "${{ matrix.test }} \.\.\. FAILED" red.txt
