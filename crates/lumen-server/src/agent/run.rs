@@ -390,9 +390,9 @@ impl<'a> Run<'a> {
         let target = action.target().clone();
         let changes = !matches!(action.class(), Class::ReadInside | Class::ReadOutside);
         let mut work = AbortOnDrop(tokio::spawn(started(
-            tool,
+            Arc::clone(&tool),
             tracked.record.id.clone(),
-            action,
+            action.clone(),
         )));
         let outcome = tokio::select! {
             biased;
@@ -416,6 +416,11 @@ impl<'a> Run<'a> {
             None => (ActionState::Unknown, BROKE_OFF, BROKE_OFF.into()),
         };
         tracked.advance(state, None, note)?;
+        if state == ActionState::Done
+            && let Some(repeat) = tool.repeats(&tracked.record.id, &action)
+        {
+            locked(&self.agent.permissions).command_may_repeat(&self.job.task, &repeat);
+        }
         if changes && matches!(state, ActionState::Done | ActionState::Unknown) {
             self.evidence.changed.push(target);
         } else if state == ActionState::Done {
@@ -527,6 +532,9 @@ fn words(because: AllowedBecause) -> &'static str {
         AllowedBecause::ApprovedOnce => "the user said yes to this action",
         AllowedBecause::AllowedForTask => "the user allowed this for the task",
         AllowedBecause::RememberedForProject => "the user allowed this place for the project",
+        AllowedBecause::UnchangedSinceYes => {
+            "the user said yes to this command and the files are as its run left them"
+        }
     }
 }
 

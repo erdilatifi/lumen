@@ -498,6 +498,7 @@ async fn stop_closes_a_running_task_that_nothing_is_running() {
         connection_id: server.connection.clone(),
         model: "m1".into(),
         folder: None,
+        repository_id: None,
         text: "write the note".into(),
         limits: lumen_server::agent_tasks::DEFAULT_LIMITS,
     };

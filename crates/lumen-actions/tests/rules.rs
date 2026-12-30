@@ -205,3 +205,76 @@ fn an_unknown_outcome_asks_again_for_that_tool_and_target_only() {
     permissions.record(request.yes_once(NOW));
     assert!(is_allowed(permissions.decide(&task(), write(note()), NOW)));
 }
+
+fn run(command: &str, files: &str) -> Action {
+    let target = Target::ProjectItem {
+        kind: "command".into(),
+        id: command.into(),
+    };
+    Action::new(Tool::command("run_command"), target, files)
+}
+
+fn run_once(permissions: &mut Permissions, action: Action, reason: AskedBecause) {
+    match permissions.decide(&task(), action.clone(), NOW) {
+        Decision::Ask(Question::Command(request)) => {
+            assert_eq!(request.reason(), reason);
+            permissions.record(request.yes_once(NOW));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(is_allowed(permissions.decide(&task(), action, NOW)));
+}
+
+#[test]
+fn a_command_repeats_only_on_the_files_its_approved_run_left() {
+    let mut permissions = Permissions::default();
+    permissions.command_may_repeat(&task(), &run("tests", "a"));
+    run_once(
+        &mut permissions,
+        run("tests", "a"),
+        AskedBecause::NotAllowedYet,
+    );
+    permissions.command_may_repeat(&task(), &run("tests", "b"));
+    assert!(is_allowed(permissions.decide(
+        &task(),
+        run("tests", "b"),
+        NOW
+    )));
+    permissions.command_may_repeat(&task(), &run("tests", "c"));
+    assert!(!is_allowed(permissions.decide(
+        &task(),
+        run("tests", "a"),
+        NOW
+    )));
+    run_once(
+        &mut permissions,
+        run("tests", "c"),
+        AskedBecause::FilesChanged,
+    );
+    assert!(!is_allowed(permissions.decide(
+        &task(),
+        run("tests", "b"),
+        NOW
+    )));
+}
+
+#[test]
+fn a_command_allowed_for_the_task_lets_no_other_command_run() {
+    let mut permissions = Permissions::default();
+    match permissions.decide(&task(), run("tests", "a"), NOW) {
+        Decision::Ask(Question::Command(request)) => {
+            permissions.record(request.yes_for_task(NOW, None));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(is_allowed(permissions.decide(
+        &task(),
+        run("tests", "b"),
+        NOW
+    )));
+    assert!(!is_allowed(permissions.decide(
+        &task(),
+        run("deploy", "a"),
+        NOW
+    )));
+}

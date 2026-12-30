@@ -52,6 +52,10 @@ pub trait AgentTool: Send + Sync {
     fn is_described_by_outside_text(&self) -> bool {
         false
     }
+
+    fn repeats(&self, _id: &str, _action: &Action) -> Option<Action> {
+        None
+    }
 }
 
 #[derive(Clone, Default)]

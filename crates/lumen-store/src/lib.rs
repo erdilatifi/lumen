@@ -23,6 +23,7 @@ mod project_file;
 mod project_learning;
 mod qdrant;
 mod records;
+mod repo_task;
 mod repository;
 mod rerank;
 mod review;
@@ -100,6 +101,7 @@ pub use project_file::{
 pub use project_learning::{LearningSignal, NewPromotion, Promotion, PromotionAction, Strength};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use repo_task::{CheckRun, CheckRunEnd, NewCheckRun, RepoTask};
 pub use repository::{ConfirmedCommand, NewRepository, Repository};
 pub use rerank::{
     COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,

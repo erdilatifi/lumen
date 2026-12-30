@@ -30,6 +30,7 @@ fn class(name: &str) -> Class {
 fn tool(name: &str, stated: &str, claim: &str) -> Tool {
     let tool = match stated {
         "unset" => Tool::unclassified(name),
+        "command" => Tool::command(name),
         stated => Tool::classified(name, class(stated)),
     };
     match claim {
@@ -114,6 +115,7 @@ fn yes_once(question: Question, now: SystemTime) -> Approval {
     match question {
         Question::OutsideRead(request) => request.yes_once(now),
         Question::PreviewChange(request) => request.yes_once(now),
+        Question::Command(request) => request.yes_once(now),
         Question::Irreversible(request) => request.yes_once(now),
     }
 }
@@ -139,6 +141,13 @@ fn give(
                 other => panic!("unexpected {other:?}"),
             }
         }
+        "task-command" => {
+            let runner = tool(setting.tool, stated, claim);
+            match ask(permissions, setting, runner) {
+                Question::Command(request) => request.yes_for_task(now, until),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
         "task-place" | "project-place" => {
             let reader = tool(setting.tool, "read-outside", "-");
             match ask(permissions, setting, reader) {
@@ -154,7 +163,14 @@ fn give(
 }
 
 fn split_given(given: &str) -> (&str, &str) {
-    ["once", "task-changes", "task-place", "project-place"]
+    let kinds = [
+        "once",
+        "task-changes",
+        "task-command",
+        "task-place",
+        "project-place",
+    ];
+    kinds
         .into_iter()
         .find_map(|kind| {
             given
@@ -202,7 +218,7 @@ fn decide(row: &str) -> Decision {
                 "expired" if kind == "once" => now = at(YES_LIFETIME),
                 "expired" => now = at(GRANT_LIFETIME),
                 "clock-set-back" => now = at(Duration::ZERO) - Duration::from_secs(1),
-                "" | "used" | "then-text" | "then-unknown" => {}
+                "" | "used" | "then-text" | "then-unknown" | "repeated" | "changed" => {}
                 other => panic!("unknown twist {other}"),
             }
             let approval = give(&mut permissions, kind, &setting, stated, claim);
@@ -212,6 +228,13 @@ fn decide(row: &str) -> Decision {
                     permissions.decide(&task, proposed.clone(), now),
                     Decision::Allowed(_)
                 )),
+                "repeated" | "changed" => {
+                    let decision = permissions.decide(&task, proposed.clone(), now);
+                    assert!(matches!(decision, Decision::Allowed(_)));
+                    let content = if twist == "repeated" { "content" } else { "x" };
+                    let (tool, target) = (proposed.tool().clone(), proposed.target().clone());
+                    permissions.command_may_repeat(&task, &Action::new(tool, target, content));
+                }
                 "then-text" => permissions.outside_text_was_read(&task),
                 "then-unknown" => mark_unknown(&mut permissions, &task, &proposed),
                 _ => {}
@@ -225,6 +248,7 @@ fn asked(reason: AskedBecause) -> &'static str {
     match reason {
         AskedBecause::NotAllowedYet => "new",
         AskedBecause::AllowanceExpired => "expired",
+        AskedBecause::FilesChanged => "changed",
         AskedBecause::OutsideTextWasRead => "text",
         AskedBecause::OutcomeUnknown => "unknown",
         AskedBecause::AlwaysAsked => "always",
@@ -239,6 +263,7 @@ fn describe(decision: Decision) -> String {
                 AllowedBecause::ReadsInsideProject => "inside",
                 AllowedBecause::ApprovedOnce => "once",
                 AllowedBecause::AllowedForTask => "task",
+                AllowedBecause::UnchangedSinceYes => "unchanged",
                 AllowedBecause::RememberedForProject => "project",
             };
             format!("allowed:{reason}")
@@ -248,6 +273,9 @@ fn describe(decision: Decision) -> String {
         }
         Decision::Ask(Question::PreviewChange(request)) => {
             format!("preview:{}", asked(request.reason()))
+        }
+        Decision::Ask(Question::Command(request)) => {
+            format!("command:{}", asked(request.reason()))
         }
         Decision::Ask(Question::Irreversible(request)) => {
             format!("irreversible:{}", asked(request.reason()))

@@ -37,6 +37,7 @@ pub struct Tool {
     name: String,
     class: Option<Class>,
     claim: Class,
+    is_command: bool,
 }
 
 impl Tool {
@@ -45,6 +46,14 @@ impl Tool {
             name: name.into(),
             class: Some(class),
             claim: Class::ReadInside,
+            is_command: false,
+        }
+    }
+
+    pub fn command(name: impl Into<String>) -> Self {
+        Self {
+            is_command: true,
+            ..Self::classified(name, Class::Irreversible)
         }
     }
 
@@ -53,6 +62,7 @@ impl Tool {
             name: name.into(),
             class: None,
             claim: Class::ReadInside,
+            is_command: false,
         }
     }
 
@@ -63,6 +73,10 @@ impl Tool {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub(crate) fn is_command(&self) -> bool {
+        self.is_command
     }
 
     pub(crate) fn is_classified(&self) -> bool {

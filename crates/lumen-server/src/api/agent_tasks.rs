@@ -369,6 +369,7 @@ pub async fn start_agent_task(
         connection_id: basis.connection.clone(),
         model: basis.model.clone(),
         folder: basis.folder.clone(),
+        repository_id: None,
         text: body.text,
         limits,
     };

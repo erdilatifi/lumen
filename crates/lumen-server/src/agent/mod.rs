@@ -288,6 +288,7 @@ fn reason(question: &Question) -> AskedBecause {
         Question::OutsideRead(request) => request.reason(),
         Question::PreviewChange(request) => request.reason(),
         Question::Irreversible(request) => request.reason(),
+        Question::Command(request) => request.reason(),
     }
 }
 
@@ -304,6 +305,7 @@ fn answers(question: &Question) -> Vec<Answer> {
             }
             answers.push(Answer::ForProject);
         }
+        Question::Command(_) => answers.push(Answer::ForTask),
         Question::PreviewChange(_) | Question::Irreversible(_) => {}
     }
     answers
@@ -319,9 +321,12 @@ fn approval(question: Question, answer: Answer, now: SystemTime) -> Option<Appro
         (Question::OutsideRead(request), Answer::Once) => Some(request.yes_once(now)),
         (Question::PreviewChange(request), Answer::Once) => Some(request.yes_once(now)),
         (Question::Irreversible(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::Command(request), Answer::Once) => Some(request.yes_once(now)),
+        (Question::Command(request), Answer::ForTask) => Some(request.yes_for_task(now, None)),
         (
             Question::PreviewChange(_) | Question::Irreversible(_),
             Answer::ForTask | Answer::ForProject,
-        ) => None,
+        )
+        | (Question::Command(_), Answer::ForProject) => None,
     }
 }

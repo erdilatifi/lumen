@@ -24,6 +24,7 @@ const REASON_LABEL: Record<QuestionView["reason"], string> = {
   outcome_unknown: "An earlier try may or may not have happened",
   always_asked: "This is always asked",
   tool_has_no_class: "Nobody has said how risky this tool is",
+  files_changed: "Files changed since your yes",
 };
 
 function Content({ label, text }: { label: string; text: string | Shown }) {

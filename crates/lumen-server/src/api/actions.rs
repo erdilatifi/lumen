@@ -65,6 +65,7 @@ pub enum WhyAsked {
     OutcomeUnknown,
     AlwaysAsked,
     ToolHasNoClass,
+    FilesChanged,
 }
 
 impl From<AskedBecause> for WhyAsked {
@@ -76,6 +77,7 @@ impl From<AskedBecause> for WhyAsked {
             AskedBecause::OutcomeUnknown => Self::OutcomeUnknown,
             AskedBecause::AlwaysAsked => Self::AlwaysAsked,
             AskedBecause::ToolHasNoClass => Self::ToolHasNoClass,
+            AskedBecause::FilesChanged => Self::FilesChanged,
         }
     }
 }

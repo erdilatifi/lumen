@@ -108,6 +108,7 @@ fn answer(question: Question, rng: &mut Rng, now: SystemTime) -> (Approval, bool
         .then(|| now + Duration::from_secs(rng.u64(..2000)));
     match (question, rng.usize(..3)) {
         (Question::Irreversible(request), _) => (request.yes_once(now), true),
+        (Question::Command(request), _) => panic!("no tool here runs commands: {request:?}"),
         (Question::OutsideRead(request), 0) => (request.yes_once(now), false),
         (Question::OutsideRead(request), 1) => (request.yes_for_task(now, until), false),
         (Question::OutsideRead(request), _) => (request.yes_for_project(now, until), false),

@@ -133,6 +133,7 @@ fn started(engine: &Engine, project: &Project) -> AgentTask {
         connection_id: "c".into(),
         model: "m".into(),
         folder: None,
+        repository_id: None,
         text: "Sort the files".into(),
         limits: DEFAULT_LIMITS,
     };

@@ -7,6 +7,7 @@ use crate::conversation::{
     stored_parts,
 };
 use crate::meta::{collect, db};
+use crate::repo_task::choose_repository;
 use crate::workspace::need_open_project;
 use crate::{Part, Store, new_id};
 
@@ -38,6 +39,7 @@ pub struct NewAgentTask {
     pub connection_id: String,
     pub model: String,
     pub folder: Option<String>,
+    pub repository_id: Option<String>,
     pub text: String,
     pub limits: AgentTaskLimits,
 }
@@ -52,6 +54,7 @@ pub struct AgentTask {
     pub connection_id: String,
     pub model: String,
     pub folder: Option<String>,
+    pub repository_id: Option<String>,
     pub state: AgentTaskState,
     pub ending: Option<String>,
     pub note: String,
@@ -81,7 +84,8 @@ pub enum AgentTaskStart {
 
 const TASK_SQL: &str = "SELECT id, project_id, conversation_id, question_id, answer_id, connection_id,
     model, folder, state, ending, note, stop_requested, max_steps, max_seconds, max_tokens,
-    max_micro_dollars, steps, input_tokens, output_tokens, created_by, created_at, updated_at, ended_at
+    max_micro_dollars, steps, input_tokens, output_tokens, created_by, created_at, updated_at, ended_at,
+    (SELECT repository_id FROM repo_tasks WHERE workspace_id = ?1 AND task_id = agent_tasks.id)
     FROM agent_tasks WHERE workspace_id = ?1";
 
 fn count(row: &Row, column: usize) -> rusqlite::Result<u64> {
@@ -124,6 +128,7 @@ fn task_row(row: &Row) -> rusqlite::Result<AgentTask> {
         created_at: row.get(20)?,
         updated_at: row.get(21)?,
         ended_at: row.get(22)?,
+        repository_id: row.get(23)?,
     })
 }
 
@@ -311,6 +316,9 @@ impl Store {
             ],
         )
         .map_err(db)?;
+        if let Some(repository) = &new.repository_id {
+            choose_repository(&tx, workspace, &conversation.project_id, &id, repository)?;
+        }
         let task = need_task(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(AgentTaskStart::Started(Box::new(task)))
@@ -517,6 +525,7 @@ mod tests {
             connection_id: "c".into(),
             model: "m".into(),
             folder: Some("/a".into()),
+            repository_id: None,
             text: "Sort the files".into(),
             limits: AgentTaskLimits {
                 steps: 20,

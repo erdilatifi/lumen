@@ -308,6 +308,10 @@ impl AgentTool for Guarded {
     fn is_described_by_outside_text(&self) -> bool {
         self.tool.is_described_by_outside_text()
     }
+
+    fn repeats(&self, id: &str, action: &Action) -> Option<Action> {
+        self.tool.repeats(id, action)
+    }
 }
 
 pub fn start(

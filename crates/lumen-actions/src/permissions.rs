@@ -1,7 +1,7 @@
-use crate::action::Action;
+use crate::action::{Action, Fingerprint};
 use crate::class::Class;
 use crate::question::{Approval, AskedBecause, Question, Request, Scope, Task};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +9,7 @@ pub enum AllowedBecause {
     ReadsInsideProject,
     ApprovedOnce,
     AllowedForTask,
+    UnchangedSinceYes,
     RememberedForProject,
 }
 
@@ -40,6 +41,7 @@ pub struct Permissions {
     approvals: Vec<Approval>,
     read_outside_text: HashSet<Task>,
     unknown: HashSet<(Task, String, String)>,
+    commands: HashMap<(Task, String, String), Option<Fingerprint>>,
 }
 
 impl Permissions {
@@ -56,16 +58,24 @@ impl Permissions {
             .insert((task.clone(), tool.to_owned(), target.to_owned()));
     }
 
+    pub fn command_may_repeat(&mut self, task: &Task, action: &Action) {
+        if let Some(repeat @ None) = self.commands.get_mut(&named(task, action)) {
+            *repeat = Some(action.fingerprint());
+        }
+    }
+
     pub fn decide(&mut self, task: &Task, action: Action, now: SystemTime) -> Decision {
         let exact = Scope::exact_action(task, &action);
         if self.use_up(&exact, now) {
+            if action.tool().is_command() {
+                self.commands.insert(named(task, &action), None);
+            }
             return allowed(action, AllowedBecause::ApprovedOnce);
         }
-        let unknown = self.unknown.contains(&(
-            task.clone(),
-            action.tool().name().to_owned(),
-            action.target().recorded(),
-        ));
+        let unknown = self.unknown.contains(&named(task, &action));
+        if action.tool().is_command() {
+            return self.decide_command(task, action, &exact, unknown, now);
+        }
         match action.class() {
             Class::ReadInside => allowed(action, AllowedBecause::ReadsInsideProject),
             Class::ReadOutside if unknown => Decision::Ask(Question::OutsideRead(Request::new(
@@ -134,6 +144,30 @@ impl Permissions {
         Decision::Ask(Question::PreviewChange(Request::new(task, action, reason)))
     }
 
+    fn decide_command(
+        &self,
+        task: &Task,
+        action: Action,
+        exact: &Scope,
+        unknown: bool,
+        now: SystemTime,
+    ) -> Decision {
+        let for_task = Scope::task_command(task, &action);
+        let repeat = self.commands.get(&named(task, &action));
+        let reason = if unknown {
+            AskedBecause::OutcomeUnknown
+        } else if self.is_live(&for_task, now) {
+            return allowed(action, AllowedBecause::AllowedForTask);
+        } else if repeat == Some(&Some(action.fingerprint())) {
+            return allowed(action, AllowedBecause::UnchangedSinceYes);
+        } else if repeat.is_some() {
+            AskedBecause::FilesChanged
+        } else {
+            self.expired_or(&[exact, &for_task], AskedBecause::NotAllowedYet)
+        };
+        Decision::Ask(Question::Command(Request::new(task, action, reason)))
+    }
+
     fn use_up(&mut self, scope: &Scope, now: SystemTime) -> bool {
         self.approvals
             .iter()
@@ -156,6 +190,14 @@ impl Permissions {
             otherwise
         }
     }
+}
+
+fn named(task: &Task, action: &Action) -> (Task, String, String) {
+    (
+        task.clone(),
+        action.tool().name().to_owned(),
+        action.target().recorded(),
+    )
 }
 
 fn allowed(action: Action, reason: AllowedBecause) -> Decision {
