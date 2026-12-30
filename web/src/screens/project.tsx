@@ -1,3 +1,4 @@
+import { ProjectAlarm } from "@/components/learning-alarm";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
 import { Archive, ArrowLeft, Files, Plus, Undo2 } from "lucide-react";
@@ -350,6 +351,7 @@ function ProjectPage({ id }: { id: string }) {
             <h1 className="min-w-0 text-2xl font-light tracking-tight wrap-anywhere">{project.name}</h1>
             {project.status === "archived" && <span className="border border-line-strong px-1.5 py-0.5 text-xs text-muted">{PROJECT_TEXT.archived}</span>}
           </header>
+          <ProjectAlarm project={project.id} />
           <HeldImport project={project} />
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Details project={project} />

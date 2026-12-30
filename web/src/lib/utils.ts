@@ -54,3 +54,7 @@ export function roughTime(seconds: number) {
 }
 
 export const filesLabel = (count: number) => `${count.toLocaleString()} ${count === 1 ? "file" : "files"}`;
+
+export function day(ms: number) {
+  return new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" });
+}
