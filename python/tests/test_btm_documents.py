@@ -6,12 +6,15 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"))
 
 import documents
 import generate_documents
 import long_documents
+import prompted_dev
 import push
+import run as aggrefact_run
 
 ROOT = Path(push.__file__).parent
 SENTENCES = [f"The harbour office number {n} opened in the town of Sample{n} for local traders." for n in range(12)]
@@ -147,3 +150,30 @@ def test_the_kernel_file_runs_without_its_neighbours(
     scope = {"__name__": "kernel"}
     exec(compile(source, "kernel.py", "exec"), scope)
     assert scope["SEED"] == 7
+
+
+class Masses:
+    def __init__(self, yes: float, no: float) -> None:
+        self.values, self.prompts = (yes, no), []
+
+    def masses(self, prompt: str) -> tuple[float, float]:
+        self.prompts.append(prompt)
+        return self.values
+
+
+def test_the_prompted_run_draws_the_same_claims_as_the_benchmark_runner() -> None:
+    assert prompted_dev.chosen(1500) == aggrefact_run.sample([{}] * 1500, 1000, 0)
+
+
+def test_a_prompted_record_scores_both_prompts_on_the_cut_document() -> None:
+    server = Masses(0.2, 0.6)
+    row = {"doc": "x" * (prompted_dev.LONGEST + 5), "claim": "Ships sank.", "label": 1}
+    record = prompted_dev.record(server, 7, row)
+    assert record["cut"] and record["i"] == 7
+    assert record["systems"]["parts"]["score"] == pytest.approx(0.25)
+    assert all("x" * (prompted_dev.LONGEST + 1) not in p and "Ships sank." in p for p in server.prompts)
+
+
+def test_a_prompted_claim_without_an_answer_is_marked() -> None:
+    entry = prompted_dev.record(Masses(0.0, 0.0), 0, {"doc": "a", "claim": "b", "label": 0})["systems"]["plain"]
+    assert entry["score"] is None and entry["error"] and entry["pred"] == 0

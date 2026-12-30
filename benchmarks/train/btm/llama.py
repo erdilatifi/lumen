@@ -73,7 +73,7 @@ class Server:
         })
         return str(out["choices"][0]["message"]["content"] or "").strip()
 
-    def yes(self, prompt: str) -> float | None:
+    def masses(self, prompt: str) -> tuple[float, float]:
         out = self.post("/v1/chat/completions", {
             "messages": [{"role": "user", "content": prompt}], "max_tokens": 1, "temperature": 0,
             "logprobs": True, "top_logprobs": 20, "chat_template_kwargs": {"enable_thinking": False},
@@ -83,5 +83,8 @@ class Server:
             word = entry["token"].strip().lower()
             if word in mass:
                 mass[word] += math.exp(entry["logprob"])
-        total = mass["yes"] + mass["no"]
-        return mass["yes"] / total if total > 0.5 else None
+        return mass["yes"], mass["no"]
+
+    def yes(self, prompt: str) -> float | None:
+        yes, no = self.masses(prompt)
+        return yes / (yes + no) if yes + no > 0.5 else None
