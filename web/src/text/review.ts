@@ -1,0 +1,15 @@
+export const REVIEW = {
+  title: "Review",
+  caption: "Check claims against their sources without seeing what the checker said.",
+  today: "Today",
+  reviewed: "claims reviewed",
+  left: "Left",
+  budget: "daily budget",
+  liveOnly: "Review runs on a live server",
+  doneToday: "Done for today",
+  nothing: "Nothing to review",
+  budgetUsed: "Today's review budget is used. More claims are waiting tomorrow.",
+  noClaims: "No claims are waiting for you. Disputes and sampled claims appear here.",
+  reviewedToday: (answered: number, budget: number) => `${answered} of ${budget} reviewed today`,
+  countToday: (answered: number, budget: number) => `${answered} / ${budget} today`,
+};

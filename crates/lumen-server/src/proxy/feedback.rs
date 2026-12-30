@@ -24,7 +24,7 @@ pub async fn claims(
                 body.trace_id
             )));
         }
-        record_claims(&store, &sampling, &body)
+        record_claims(&store, &sampling, &body, false)
     })
     .await
     .map_err(|e| ProxyError::Retrieval(e.to_string()))?

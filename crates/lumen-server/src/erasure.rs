@@ -67,7 +67,7 @@ impl Engine {
         if !finished {
             kept.insert(
                 0,
-                "Not finished yet: a file was in use. Lumen tries again when it next starts."
+                "Not finished yet: a file was in use, or the search index server could not be reached. Lumen tries again when it next starts."
                     .into(),
             );
         }
@@ -86,18 +86,11 @@ impl Engine {
         let mut locks = Vec::new();
         let mut files_gone = true;
         for collection in &erasure.collections {
-            for info in self.store.indexes(collection)? {
+            let indexes = self.store.indexes(collection)?;
+            for info in &indexes {
                 locks.push(self.lock_index(&info.id, &|_, _| {}).await?);
-                let qdrant = self
-                    .config
-                    .qdrant_url
-                    .as_deref()
-                    .filter(|_| info.backend == "qdrant");
-                if let Err(error) = self.drop_index_files(&info, qdrant).await {
-                    tracing::warn!(%error, index = info.id, "an index could not be removed yet");
-                    files_gone = false;
-                }
             }
+            files_gone &= self.drop_indexes(&indexes).await.is_none();
         }
         let repositories = self
             .store

@@ -34,6 +34,7 @@ use keep::{Kept, open_exchange};
 use lumen_store::LOCAL_WORKSPACE;
 use prepare::Setup;
 use sections::Shown;
+pub(crate) use sections::sort_sentences;
 
 pub use crate::verify::REFUSAL;
 pub use scope::AnswerScope;
@@ -187,7 +188,7 @@ impl Engine {
         let mut history = scope
             .project
             .as_ref()
-            .map_or_else(History::default, |p| History::new(&p.instructions, &p.goal));
+            .map_or_else(History::default, History::new);
         let query = req.retrieve.query.trim();
         let size = query.chars().count();
         if size == 0 || size > MAX_QUERY_CHARS {

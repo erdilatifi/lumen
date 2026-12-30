@@ -2,20 +2,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use axum::Router;
-use axum::extract::{RawQuery, State};
-use axum::http::{HeaderName, StatusCode, header};
-use axum::routing::get;
 use lumen_core::injection::strip_invisible;
 use lumen_core::{Error, Result};
 use lumen_mcp_client::{Address, Fault, Grant, Reach, Route, SignIn, SignInServer};
 use lumen_store::{LOCAL_WORKSPACE, SecretRef, ToolRoute, ToolServer};
-use reqwest::Url;
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex as Turn, mpsc, oneshot};
+use tokio::sync::{Mutex as Turn, oneshot};
 use uuid::Uuid;
 
 use crate::access::Caller;
+use crate::callback::answer_to;
 use crate::engine::Engine;
 use crate::secrets::{PART_GONE, Secret};
 use crate::tools::{at_this_computer, listed, server_name};
@@ -24,8 +20,6 @@ const SEARCH: Duration = Duration::from_secs(60);
 const PATIENCE: Duration = Duration::from_secs(600);
 const EARLY: Duration = Duration::from_secs(60);
 const KEY_GONE: &str = "Lumen has no key for this tool server any more. Enter it again.";
-const RECEIVED: &str = "Lumen has the answer. Close this page and go back to Lumen.";
-const NOT_OURS: &str = "Lumen did not ask for this.";
 
 pub(crate) struct Held {
     name: SecretRef,
@@ -140,39 +134,6 @@ fn ends_soon(grant: &Grant) -> bool {
     grant
         .ends()
         .is_some_and(|ends| ends <= SystemTime::now() + EARLY)
-}
-
-type Answers = (Arc<str>, mpsc::Sender<String>);
-type Page = (StatusCode, [(HeaderName, &'static str); 2], &'static str);
-
-async fn answered(State((state, answers)): State<Answers>, RawQuery(query): RawQuery) -> Page {
-    let query = query.unwrap_or_default();
-    let ours = Url::parse(&format!("http://localhost/?{query}"))
-        .is_ok_and(|url| url.query_pairs().any(|(k, v)| k == "state" && v == *state));
-    let (status, said) = match ours && answers.try_send(query).is_ok() {
-        true => (StatusCode::OK, RECEIVED),
-        false => (StatusCode::BAD_REQUEST, NOT_OURS),
-    };
-    let headers = [
-        (header::CACHE_CONTROL, "no-store"),
-        (header::REFERRER_POLICY, "no-referrer"),
-    ];
-    (status, headers, said)
-}
-
-async fn answer_to(listener: TcpListener, state: &str) -> Option<String> {
-    let (answers, mut answer) = mpsc::channel(1);
-    let (stop, stopped) = oneshot::channel::<()>();
-    let app = Router::new()
-        .route("/signed-in", get(answered))
-        .with_state((Arc::from(state), answers));
-    let page = axum::serve(listener, app).with_graceful_shutdown(async {
-        let _ = stopped.await;
-    });
-    tokio::spawn(page.into_future());
-    let query = answer.recv().await;
-    drop(stop);
-    query
 }
 
 impl Engine {
@@ -313,7 +274,7 @@ impl Engine {
         let (engine, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
             let query = tokio::select! {
-                query = answer_to(listener, sign_in.state()) => query,
+                query = answer_to(listener, "/signed-in", sign_in.state()) => query,
                 () = tokio::time::sleep(PATIENCE) => None,
                 _ = replaced => return,
             };

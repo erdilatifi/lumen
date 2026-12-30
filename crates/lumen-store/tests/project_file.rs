@@ -1,4 +1,5 @@
 use lumen_core::Error;
+use lumen_core::events::SectionLabel;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_store::{
     AnswerKind, ConversationChange, ConversationStatus, LEFT_OUT, MAX_PROJECT_ENTRIES,
@@ -9,6 +10,13 @@ use lumen_store::{
 
 fn store(dir: &tempfile::TempDir) -> Store {
     Store::open(&dir.path().join("lumen.db")).unwrap()
+}
+
+fn section(label: SectionLabel) -> Part {
+    Part::Known(PartContent::Section {
+        label,
+        text: "High water is at noon.".into(),
+    })
 }
 
 fn filled(store: &Store) -> String {
@@ -77,6 +85,7 @@ fn filled(store: &Store) -> String {
         parts: vec![
             Part::text("At noon."),
             Part::Known(PartContent::Output { id: output }),
+            section(SectionLabel::Checked),
         ],
         ..Default::default()
     };
@@ -116,7 +125,7 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     moved.conversations[0].messages[1].parts[1] = Part::Known(PartContent::Output { id: old });
     assert_eq!(file.instructions, "Be short");
     let mut expected = file.clone();
-    expected.instructions = String::new();
+    expected.conversations[0].messages[1].parts[2] = section(SectionLabel::Unchecked);
     expected.outputs[0].versions[1].made_by = MadeBy::Model;
     assert_eq!(moved, expected);
     assert_eq!(file.left_out, LEFT_OUT);
@@ -124,6 +133,7 @@ fn a_project_moved_to_another_store_has_the_same_content() {
     assert_eq!(file.outputs[0].versions.len(), 2);
     let made = to.project("local", &imported.project_id).unwrap().unwrap();
     assert_eq!(made.llm_policy, LlmPolicy::LocalOnly);
+    assert!(made.instructions_held && made.goal_held);
 }
 
 #[test]

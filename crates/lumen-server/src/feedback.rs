@@ -49,6 +49,7 @@ pub fn record_claims(
     store: &Store,
     sampling: &Sampling,
     body: &ClaimFeedbackBody,
+    by_viewer: bool,
 ) -> Result<ClaimFeedbackReply> {
     if body.claims.is_empty() || body.claims.len() > MAX_CLAIMS {
         return Err(Error::Invalid(format!(
@@ -58,7 +59,7 @@ pub fn record_claims(
     let parsed: Vec<_> = body.claims.iter().map(parse).collect::<Result<_>>()?;
     let mut recorded = Vec::new();
     for (claim, verdict) in parsed {
-        let signal = store.claim_feedback(&body.trace_id, &claim, verdict, sampling)?;
+        let signal = store.claim_feedback(&body.trace_id, &claim, verdict, sampling, by_viewer)?;
         recorded.push(ClaimReceipt {
             claim_id: signal.claim_id.unwrap_or_default(),
             verdict: match verdict {
@@ -86,8 +87,12 @@ pub struct SourceSignalReply {
     pub explored: bool,
 }
 
-pub fn record_signal(store: &Store, body: &SourceSignalBody) -> Result<SourceSignalReply> {
-    let signal = store.record_source_signal(&body.trace_id, &body.kind, &body.source)?;
+pub fn record_signal(
+    store: &Store,
+    body: &SourceSignalBody,
+    by_viewer: bool,
+) -> Result<SourceSignalReply> {
+    let signal = store.record_source_signal(&body.trace_id, &body.kind, &body.source, by_viewer)?;
     Ok(SourceSignalReply {
         trace_id: signal.trace_id,
         explored: signal.explored,

@@ -15,6 +15,8 @@ const UNFINISHED: &str = "unfinished_project_erasures";
 pub(crate) const ERASED_COLLECTIONS: &str = "erased_collections";
 const LEASE_MS: i64 = 60_000;
 
+const OF_SCHEDULE: &str = "DELETE FROM scheduled_tasks WHERE project_id = ?1 AND workspace_id = ?2";
+
 const OF_PROJECT: [(&str, &str); 4] = [
     (
         "conversations",
@@ -65,6 +67,11 @@ const OF_SCOPES: [&str; 7] = [
     "DELETE FROM holdouts WHERE scope IN (SELECT value FROM json_each(?1))",
     "DELETE FROM regression_cases WHERE scope IN (SELECT value FROM json_each(?1))",
     "DELETE FROM probes WHERE scope IN (SELECT value FROM json_each(?1))",
+];
+
+const OF_AGENT: [&str; 2] = [
+    "DELETE FROM agent_tasks WHERE project_id = ?1 AND workspace_id = ?2",
+    "DELETE FROM project_folders WHERE project_id = ?1 AND workspace_id = ?2",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -159,6 +166,7 @@ impl Store {
             params![workspace, project, now_ms()],
         )
         .map_err(db)?;
+        tx.execute(OF_SCHEDULE, [project, workspace]).map_err(db)?;
         let mut unfinished = unfinished(&tx)?;
         unfinished.insert(
             project.to_owned(),
@@ -169,6 +177,9 @@ impl Store {
         );
         keep(&tx, &unfinished)?;
         add_erased(&tx, collections)?;
+        for statement in OF_AGENT {
+            tx.execute(statement, [project, workspace]).map_err(db)?;
+        }
         tx.commit().map_err(db)
     }
 
@@ -289,7 +300,12 @@ impl Store {
         for statement in OF_COLLECTIONS {
             tx.execute(statement, [&collections]).map_err(db)?;
         }
+        for statement in OF_AGENT {
+            tx.execute(statement, [project, workspace]).map_err(db)?;
+        }
         for statement in [
+            "DELETE FROM learning_promotions WHERE project_id = ?1 AND workspace_id = ?2",
+            OF_SCHEDULE,
             "DELETE FROM actions WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM outputs WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM conversations WHERE project_id = ?1 AND workspace_id = ?2",
@@ -514,17 +530,20 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::agent_task::{AgentTaskLimits, AgentTaskSpent, NewAgentTask};
     use crate::conversation::{MessageRole, MessageStatus, NewMessage, Part};
     use crate::fact::{FactKind, FactOrigin, NewFact};
     use crate::output::{NewOutput, NewVersion, OutputKind};
     use crate::records::TraceRecord;
     use crate::repository::NewRepository;
+    use crate::schedule::{NewSchedule, Repeats};
     use crate::workspace::{LOCAL_WORKSPACE, NewProject, NewProjectCollection, ProjectAccess};
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 44] = [
+    const ERASED: [&str; 48] = [
         "actions",
+        "agent_tasks",
         "artefacts",
         "champions",
         "chunk_revisions",
@@ -547,6 +566,7 @@ mod tests {
         "jobs",
         "judgements",
         "learn_events",
+        "learning_promotions",
         "memory_gates",
         "message_traces",
         "messages",
@@ -556,10 +576,12 @@ mod tests {
         "probe_attempts",
         "probes",
         "project_collections",
+        "project_folders",
         "project_tool_servers",
         "projections",
         "regression_cases",
         "repositories",
+        "scheduled_tasks",
         "retrieval_exposures",
         "review_items",
         "search_entries",
@@ -629,6 +651,21 @@ mod tests {
                 "owner",
             )
             .unwrap();
+        let schedule = NewSchedule {
+            instruction: word.into(),
+            provider: word.into(),
+            repeats: Repeats::Weekly,
+            time_zone: word.into(),
+            starts_at: 1_000,
+            max_minutes: 1,
+            max_steps: 1,
+        };
+        let schedule = store
+            .add_schedule(LOCAL_WORKSPACE, &project.id, &schedule, "owner")
+            .unwrap();
+        store
+            .enable_schedule(LOCAL_WORKSPACE, &schedule.id, 1_000)
+            .unwrap();
         let repository = store
             .add_repository(
                 LOCAL_WORKSPACE,
@@ -690,6 +727,30 @@ mod tests {
         };
         store
             .insert_answer_trace(&answered, &[], &message.id)
+            .unwrap();
+        store
+            .set_project_folder(
+                LOCAL_WORKSPACE,
+                &project.id,
+                &format!("/work/{word}"),
+                "owner",
+            )
+            .unwrap();
+        store
+            .start_agent_task(
+                LOCAL_WORKSPACE,
+                &NewAgentTask {
+                    conversation_id: conversation.id.clone(),
+                    request_id: name.into(),
+                    connection_id: word.into(),
+                    model: word.into(),
+                    folder: Some(format!("/work/{word}")),
+                    text: word.into(),
+                    limits: AgentTaskLimits::default(),
+                },
+                "owner",
+                8,
+            )
             .unwrap();
         store
             .create_output(
@@ -817,7 +878,7 @@ mod tests {
         run(&store, &gone.project);
 
         let shown = store.messages(LOCAL_WORKSPACE, &elsewhere).unwrap();
-        assert_eq!(shown.len(), 2);
+        assert_eq!(shown.len(), 4);
         assert!(store.trace("borrowed").unwrap().is_none());
         assert!(store.trace("trace-stays").unwrap().is_some());
         let left = store
@@ -954,6 +1015,64 @@ mod tests {
         assert!(store.insert_trace(&late).is_err());
         store.close().unwrap();
         assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_scheduled_task_of_an_erased_project_never_runs_or_writes_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let due = store
+            .due_schedules(LOCAL_WORKSPACE, 2_000)
+            .unwrap()
+            .remove(0);
+        assert!(
+            store
+                .claim_schedule(LOCAL_WORKSPACE, &due, None, 2_000)
+                .unwrap()
+        );
+
+        mark(&store, &gone, std::slice::from_ref(&gone.collection));
+
+        assert!(store.schedule(LOCAL_WORKSPACE, &due.id).is_err());
+        store
+            .finish_schedule(LOCAL_WORKSPACE, &due.id, MARKER)
+            .unwrap();
+        run(&store, &gone.project);
+        store.close().unwrap();
+        assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_running_task_of_an_erased_project_is_told_to_stop_and_writes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let task: String = ids(&store.read(), "SELECT id FROM agent_tasks", [])
+            .unwrap()
+            .remove(0);
+        let answer: String = ids(&store.read(), "SELECT answer_id FROM agent_tasks", [])
+            .unwrap()
+            .remove(0);
+        let spent = AgentTaskSpent::default();
+        assert!(
+            !store
+                .note_agent_progress(LOCAL_WORKSPACE, &task, spent)
+                .unwrap()
+        );
+
+        mark(&store, &gone, std::slice::from_ref(&gone.collection));
+
+        assert!(
+            store
+                .note_agent_progress(LOCAL_WORKSPACE, &task, spent)
+                .unwrap()
+        );
+        assert!(
+            store
+                .save_message_parts(LOCAL_WORKSPACE, &answer, &[Part::text(MARKER)])
+                .is_err()
+        );
     }
 
     #[test]

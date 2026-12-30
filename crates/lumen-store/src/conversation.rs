@@ -327,6 +327,41 @@ pub(crate) fn insert_message(
     Ok(id)
 }
 
+pub(crate) fn add_to_conversation(
+    conn: &Connection,
+    owner: &str,
+    workspace: &str,
+    conversation: &str,
+    new: &NewMessage,
+    created_by: &str,
+) -> Result<String> {
+    let parts = stored_parts(&new.parts)?;
+    need_conversation(conn, workspace, conversation)?;
+    if let Some(parent) = &new.parent_id
+        && need_message(conn, workspace, parent)?.conversation_id != conversation
+    {
+        return Err(Error::Invalid(
+            "the parent message belongs to another conversation".into(),
+        ));
+    }
+    let owner = (new.status == MessageStatus::Streaming).then_some(owner);
+    let id = insert_message(
+        conn,
+        workspace,
+        conversation,
+        new,
+        &parts,
+        owner,
+        created_by,
+    )?;
+    conn.execute(
+        "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, conversation, now_ms()],
+    )
+    .map_err(db)?;
+    Ok(id)
+}
+
 fn missing_conversation(id: &str) -> Error {
     Error::NotFound(format!("conversation '{id}'"))
 }
@@ -345,7 +380,11 @@ fn find_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Opt
     .map_err(db)
 }
 
-fn need_conversation(conn: &Connection, workspace: &str, id: &str) -> Result<Conversation> {
+pub(crate) fn need_conversation(
+    conn: &Connection,
+    workspace: &str,
+    id: &str,
+) -> Result<Conversation> {
     find_conversation(conn, workspace, id)?.ok_or_else(|| missing_conversation(id))
 }
 
@@ -448,14 +487,21 @@ impl Store {
     }
 
     pub fn delete_conversation(&self, workspace: &str, id: &str) -> Result<()> {
-        let conn = self.write();
-        need_conversation(&conn, workspace, id)?;
-        conn.execute(
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_conversation(&tx, workspace, id)?;
+        tx.execute(
+            "UPDATE agent_tasks SET stop_requested = 1
+             WHERE workspace_id = ?1 AND conversation_id = ?2 AND state = 'running'",
+            [workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
             "UPDATE conversations SET deleted_at = ?3, updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
             params![workspace, id, now_ms()],
         )
         .map_err(db)?;
-        Ok(())
+        tx.commit().map_err(db)
     }
 
     pub fn add_message(
@@ -465,25 +511,9 @@ impl Store {
         new: &NewMessage,
         created_by: &str,
     ) -> Result<Message> {
-        let parts = stored_parts(&new.parts)?;
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        need_conversation(&tx, workspace, conversation)?;
-        if let Some(parent) = &new.parent_id
-            && need_message(&tx, workspace, parent)?.conversation_id != conversation
-        {
-            return Err(Error::Invalid(
-                "the parent message belongs to another conversation".into(),
-            ));
-        }
-        let now = now_ms();
-        let owner = (new.status == MessageStatus::Streaming).then_some(self.owner.as_str());
-        let id = insert_message(&tx, workspace, conversation, new, &parts, owner, created_by)?;
-        tx.execute(
-            "UPDATE conversations SET updated_at = ?3 WHERE workspace_id = ?1 AND id = ?2",
-            params![workspace, conversation, now],
-        )
-        .map_err(db)?;
+        let id = add_to_conversation(&tx, &self.owner, workspace, conversation, new, created_by)?;
         let added = need_message(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(added)
@@ -1045,6 +1075,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 34);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 38);
     }
 }

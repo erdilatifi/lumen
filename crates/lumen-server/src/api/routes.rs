@@ -117,6 +117,22 @@ pub async fn update_collection(
     Ok(Json(e.collection(&c.id)?))
 }
 
+#[utoipa::path(delete, path = "/v1/collections/{id}", params(("id" = String, Path)),
+    responses((status = 204, description = "the collection is gone with its copies of files and its search indexes; the original files stay where they are"),
+        (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem),
+        (status = 409, description = "its files are being read, or more than one project uses it", body = super::error::Problem)))]
+pub async fn delete_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let c = e.administrable(&caller, &id)?;
+    tokio::spawn(async move { e.delete_collection(&c.id).await })
+        .await
+        .map_err(|_| Error::Storage("the collection could not be removed".into()))??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(get, path = "/v1/collections/{id}/organise", params(("id" = String, Path)),
     responses((status = 200, description = "suggestions only; no file is moved or changed", body = Order),
         (status = 404, description = "no collection this caller may read, or organising is switched off", body = Problem)))]
@@ -703,7 +719,8 @@ pub async fn claim_feedback(
     Json(body): Json<ClaimFeedbackBody>,
 ) -> ApiResult<(StatusCode, Json<ClaimFeedbackReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 
@@ -714,7 +731,8 @@ pub async fn source_signal(
     Json(body): Json<SourceSignalBody>,
 ) -> ApiResult<(StatusCode, Json<SourceSignalReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_signal(&e.store, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_signal(&e.store, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 

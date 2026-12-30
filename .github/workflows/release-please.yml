@@ -57,6 +57,14 @@ jobs:
           git commit -m "chore: update lock files to the release version" -- Cargo.lock sdk/python/uv.lock web/src/api/openapi.json
           git push
 
+  journey:
+    needs: [release, lockfiles]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-journey.yml
+    with:
+      ref: ${{ fromJSON(needs.release.outputs.pr).headBranchName }}
+
   binaries:
     needs: release
     if: needs.release.outputs.created == 'true'
