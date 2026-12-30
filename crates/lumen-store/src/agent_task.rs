@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::conversation::{
-    MessageRole, MessageStatus, NewMessage, insert_message, need_conversation, stored_names,
+    MessageRole, MessageStatus, NewMessage, add_to_conversation, need_conversation, stored_names,
     stored_parts,
 };
 use crate::meta::{collect, db};
@@ -259,7 +259,7 @@ impl Store {
             status: MessageStatus::Done,
             ..Default::default()
         };
-        let question_id = insert_message(
+        let question_id = add_to_conversation(
             &tx,
             &self.owner,
             workspace,
@@ -275,7 +275,7 @@ impl Store {
             status: MessageStatus::Streaming,
             ..Default::default()
         };
-        let answer_id = insert_message(
+        let answer_id = add_to_conversation(
             &tx,
             &self.owner,
             workspace,

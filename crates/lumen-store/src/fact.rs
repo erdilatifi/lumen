@@ -65,6 +65,11 @@ impl FactOrigin {
     }
 }
 
+pub struct CheckedStatement {
+    pub statement: String,
+    pub text_hash: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Fact {
     pub id: String,
@@ -161,6 +166,7 @@ pub struct FactEvent {
 pub struct ForgottenFacts {
     pub ids: Vec<String>,
     pub log_cleaned: bool,
+    pub answers: usize,
 }
 
 struct Draft {
@@ -300,6 +306,16 @@ fn need_active(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
     let fact = need_fact(conn, workspace, id)?;
     if fact.status != FactStatus::Active {
         return Err(not_active(&fact));
+    }
+    Ok(fact)
+}
+
+fn need_verifiable(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
+    let fact = need_active(conn, workspace, id)?;
+    if fact.level < CONFIRMED {
+        return Err(Error::Invalid(format!(
+            "fact '{id}' must be confirmed before a source can support it"
+        )));
     }
     Ok(fact)
 }
@@ -559,10 +575,24 @@ impl Drop for ForeignKeysOff<'_> {
     }
 }
 
+fn answers_using(conn: &Connection, workspace: &str, ids: &[String]) -> Result<usize> {
+    conn.query_row(
+        "SELECT COUNT(DISTINCT m.id) FROM messages m, json_each(m.parts) part,
+            json_each(part.value, '$.facts') used
+         WHERE m.workspace_id = ?1 AND json_extract(part.value, '$.type') = 'memory'
+            AND used.value IN (SELECT value FROM json_each(?2))",
+        params![workspace, to_json(&ids)],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|found| found.unsigned_abs() as usize)
+    .map_err(db)
+}
+
 fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
     let ids = with_all_it_replaced(&tx, workspace, id)?;
+    let wording = Wording::of(&tx, workspace, &ids)?;
     for id in &ids {
         tx.execute("DELETE FROM fact_sources WHERE fact_id = ?1", [id])
             .map_err(db)?;
@@ -579,6 +609,7 @@ fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>
     )
     .map_err(db)?;
     drop_unused_spans(&tx)?;
+    wording.wipe(&tx)?;
     tx.commit().map_err(db)?;
     Ok(ids)
 }
@@ -601,6 +632,10 @@ impl Store {
 
     pub fn fact(&self, workspace: &str, id: &str) -> Result<Option<Fact>> {
         find_fact(&self.read(), workspace, id)
+    }
+
+    pub fn verifiable_fact(&self, workspace: &str, id: &str) -> Result<Fact> {
+        need_verifiable(&self.read(), workspace, id)
     }
 
     pub fn facts(&self, workspace: &str, filter: &FactFilter) -> Result<Vec<Fact>> {
@@ -634,18 +669,24 @@ impl Store {
         workspace: &str,
         id: &str,
         place: &FactPlace,
+        checked: &CheckedStatement,
         readable_collections: &[String],
         by: &str,
     ) -> Result<Fact> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        let old = need_active(&tx, workspace, id)?;
-        if old.level < CONFIRMED {
-            return Err(Error::Invalid(format!(
-                "fact '{id}' must be confirmed before a source can support it"
+        let old = need_verifiable(&tx, workspace, id)?;
+        let span = span_of(&tx, workspace, place, readable_collections)?;
+        let text_hash: String = tx
+            .query_row("SELECT text_hash FROM spans WHERE id = ?1", [&span], |r| {
+                r.get(0)
+            })
+            .map_err(db)?;
+        if old.statement != checked.statement || text_hash != checked.text_hash {
+            return Err(Error::Conflict(format!(
+                "fact '{id}' or its source changed while it was checked"
             )));
         }
-        let span = span_of(&tx, workspace, place, readable_collections)?;
         let now = now_ms();
         stop_support(&tx, id)?;
         tx.execute(
@@ -796,7 +837,12 @@ impl Store {
                 r.get::<_, i64>(0)
             })
             .is_ok_and(|busy| busy == 0);
-        Ok(ForgottenFacts { ids, log_cleaned })
+        let answers = answers_using(&conn, workspace, &ids)?;
+        Ok(ForgottenFacts {
+            ids,
+            log_cleaned,
+            answers,
+        })
     }
 
     pub fn fact_links(&self, workspace: &str, id: &str) -> Result<Vec<FactLink>> {
@@ -841,6 +887,12 @@ impl Store {
         collect(stmt.query_map([id], event_row).map_err(db)?)
     }
 }
+
+mod wipe;
+
+use wipe::Wording;
+
+pub use wipe::SHORTEST_WORDING_WIPED_EVERYWHERE;
 
 #[cfg(test)]
 mod tests;

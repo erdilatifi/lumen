@@ -73,3 +73,8 @@ export function chosenFacts(facts: Fact[], choice: FactChoice) {
 }
 
 export const shortName = (statement: string) => (statement.length > NAME_CHARS ? `${statement.slice(0, NAME_CHARS).trimEnd()}…` : statement);
+
+export const label = "grid min-w-0 gap-1.5 text-xs text-muted";
+
+export type RowAction = "change" | "forget";
+export const buttonId = (action: RowAction, fact: string) => `${action}-${fact}`;

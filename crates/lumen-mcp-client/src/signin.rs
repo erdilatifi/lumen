@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -19,6 +19,7 @@ use crate::web::{self, Address, Reach};
 const LIMIT: Duration = Duration::from_secs(20);
 const MAX_BYTES: usize = 256 * 1024;
 const FORM: &str = "application/x-www-form-urlencoded";
+const KEPT: &str = "lumen-sign-in-1:";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Proof {
@@ -336,6 +337,59 @@ impl Grant {
         self.ends
     }
 
+    pub fn as_kept(&self) -> String {
+        let access = self.refresh.is_none().then_some(&self.access);
+        let ends = access.and(self.ends);
+        let ends = ends.and_then(|ends| ends.duration_since(UNIX_EPOCH).ok());
+        let parts = json!({
+            "url": self.url,
+            "here": self.reach == Reach::ThisComputer,
+            "resource": self.resource,
+            "token_url": self.token_url,
+            "issuer": self.client.issuer,
+            "client": self.client.id,
+            "secret": self.client.secret,
+            "proof": self.client.proof.name(),
+            "scope": self.scope,
+            "access": access,
+            "refresh": self.refresh,
+            "ends": ends.map(|since| since.as_secs()),
+        });
+        format!("{KEPT}{parts}")
+    }
+
+    pub fn from_kept(text: &str) -> Option<Self> {
+        let parts: Value = serde_json::from_str(text.strip_prefix(KEPT)?).ok()?;
+        let part = |name: &str| parts[name].as_str().map(str::to_owned);
+        let access = part("access");
+        let ends = match access {
+            Some(_) => parts["ends"].as_u64().map(Duration::from_secs),
+            None => Some(Duration::ZERO),
+        };
+        Some(Self {
+            url: part("url")?,
+            reach: match parts["here"].as_bool()? {
+                true => Reach::ThisComputer,
+                false => Reach::Public,
+            },
+            resource: part("resource")?,
+            token_url: part("token_url")?,
+            client: Client {
+                issuer: part("issuer")?,
+                id: part("client")?,
+                secret: part("secret"),
+                proof: Proof::of(parts["proof"].as_str()?)?,
+            },
+            scope: words(&parts["scope"]),
+            access: access.unwrap_or_default(),
+            refresh: part("refresh"),
+            ends: match ends {
+                Some(since) => Some(UNIX_EPOCH.checked_add(since)?),
+                None => None,
+            },
+        })
+    }
+
     pub async fn renew(&self) -> Result<Self, Fault> {
         let again = || Fault::SignInNeeded(Challenge::default());
         let refresh = self.refresh.as_deref().ok_or_else(again)?;
@@ -350,6 +404,15 @@ impl Grant {
     async fn ask(&self, fields: &[(&str, &str)]) -> Result<(StatusCode, Value), Fault> {
         let (http, url) = open(&self.token_url, self.reach).await?;
         let mut ask = http.post(url).header(CONTENT_TYPE, FORM);
+        let (authorization, body) = self.form(fields)?;
+        if let Some(value) = authorization {
+            ask = ask.header(AUTHORIZATION, value);
+        }
+        exchange(ask.body(body)).await
+    }
+
+    fn form(&self, fields: &[(&str, &str)]) -> Result<(Option<HeaderValue>, String), Fault> {
+        let mut authorization = None;
         let mut form = Serializer::new(String::new());
         form.extend_pairs(fields)
             .append_pair("resource", &self.resource);
@@ -360,14 +423,14 @@ impl Grant {
             let mut value = HeaderValue::from_str(&format!("Basic {}", STANDARD.encode(pair)))
                 .map_err(|e| Fault::NotSent(e.to_string()))?;
             value.set_sensitive(true);
-            ask = ask.header(AUTHORIZATION, value);
+            authorization = Some(value);
         } else {
             form.append_pair("client_id", &self.client.id);
         }
         if self.client.proof == Proof::Post {
             form.append_pair("client_secret", secret);
         }
-        exchange(ask.body(form.finish())).await
+        Ok((authorization, form.finish()))
     }
 
     fn with(mut self, status: StatusCode, reply: &Value) -> Result<Self, Fault> {

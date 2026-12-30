@@ -4,6 +4,7 @@ use crate::{
     ClaimDraft, ClaimRecord, DEFAULT_PROJECT, LOCAL_WORKSPACE, MessageRole, MessageStatus,
     NewMessage, NewProject, ProjectChange, ProjectStatus, Sampling,
 };
+use lumen_core::content_hash;
 use lumen_core::types::{DocKind, Document, LlmPolicy, SourceDoc};
 use std::collections::HashSet;
 use std::path::Path;
@@ -59,6 +60,13 @@ fn place(document: &Document, text: &str, part: &str) -> FactPlace {
     }
 }
 
+fn checked(statement: &str) -> CheckedStatement {
+    CheckedStatement {
+        statement: statement.into(),
+        text_hash: content_hash(RULE),
+    }
+}
+
 impl Desk {
     fn write(&self, text: &str) -> Document {
         let doc = SourceDoc {
@@ -92,6 +100,7 @@ impl Desk {
                 HERE,
                 &fact.id,
                 &place(&document, TEXT, RULE),
+                &checked(&fact.statement),
                 &self.readable,
                 ME,
             )
@@ -152,9 +161,13 @@ impl Desk {
     }
 
     fn message(&self, text: &str) -> (String, String) {
+        self.message_of(DEFAULT_PROJECT, ME, "talk", text)
+    }
+
+    fn message_of(&self, project: &str, who: &str, title: &str, text: &str) -> (String, String) {
         let conversation = self
             .store
-            .create_conversation(HERE, DEFAULT_PROJECT, "talk", ME)
+            .create_conversation(HERE, project, title, who)
             .unwrap()
             .id;
         let new = NewMessage {
@@ -168,10 +181,84 @@ impl Desk {
         };
         let message = self
             .store
-            .add_message(HERE, &conversation, &new, ME)
+            .add_message(HERE, &conversation, &new, who)
             .unwrap()
             .id;
         (conversation, message)
+    }
+
+    fn stored_answer(&self, id: &str, message: Option<&str>, answer: &str) {
+        let conn = self.store.write();
+        conn.execute(
+            "INSERT INTO traces (id, kind, origin, query, answer, timings, hits, sources, claims, created_at)
+             VALUES (?1, 'chat', 'api', 'when?', ?2, '{}', '[]', '[]', '[]', 0)",
+            [id, answer],
+        )
+        .unwrap();
+        if let Some(message) = message {
+            conn.execute(
+                "INSERT INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
+                [message, id],
+            )
+            .unwrap();
+        }
+    }
+
+    fn stored_claim(&self, trace: &str, text: &str) {
+        let conn = self.store.write();
+        conn.execute(
+            "INSERT INTO claims (id, trace_id, sentence_index, claim_text, claim_hash, evidence, evidence_hash,
+                 verdict, score, scores, model_id, backend, lumen_version, artefacts, created_at)
+             VALUES ('c', ?1, 0, ?2, 'h', '[]', 'h', 'supported', 1.0, '{}', 'm', 'b', 'v', '{}', 0)",
+            [trace, text],
+        )
+        .unwrap();
+        let asked = text.trim_start_matches("It says ").trim_end_matches('.');
+        conn.execute(
+            "INSERT INTO probes (id, scope, claim_id, kind, text, created_at) VALUES ('p', 's', 'c', 'k', ?1, 0)",
+            [format!("{asked}?")],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE traces SET repairs = ?2 WHERE id = ?1",
+            [
+                trace,
+                &serde_json::json!([{ "original": asked }]).to_string(),
+            ],
+        )
+        .unwrap();
+    }
+
+    fn text_of(&self, query: &str) -> String {
+        self.store
+            .read()
+            .query_row(query, [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn answer(&self, id: &str) -> String {
+        self.store
+            .read()
+            .query_row("SELECT answer FROM traces WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    }
+
+    fn parts(&self, conversation: &str) -> String {
+        format!(
+            "{:?}",
+            self.store.messages(HERE, conversation).unwrap()[0].parts
+        )
+    }
+
+    fn forget_words(&self, words: &str, source: Option<&str>) {
+        let new = NewFact {
+            source: source.map(|id| FactSource::Message(id.into())),
+            ..said(words, FactOrigin::User)
+        };
+        let fact = self.store.remember_fact(HERE, &new, ME).unwrap().0;
+        self.store.forget_fact(HERE, &fact.id).unwrap();
     }
 }
 
@@ -251,7 +338,14 @@ fn only_the_user_confirms_and_only_a_confirmed_fact_can_be_supported() {
         let fact = d.remember(origin.as_str(), origin);
         let refused = d
             .store
-            .verify_fact(HERE, &fact.id, &rule, &d.readable, ME)
+            .verify_fact(
+                HERE,
+                &fact.id,
+                &rule,
+                &checked(&fact.statement),
+                &d.readable,
+                ME,
+            )
             .unwrap_err();
         assert!(matches!(refused, Error::Invalid(_)), "{refused}");
         assert_eq!(d.get(&fact.id).level, SUGGESTED);
@@ -298,6 +392,27 @@ fn a_fact_belongs_to_the_one_who_said_it() {
 }
 
 #[test]
+fn support_is_refused_when_the_statement_or_the_text_is_not_what_was_checked() {
+    let d = desk();
+    let document = d.write(TEXT);
+    let rule = place(&document, TEXT, RULE);
+    let fact = d.remember("Refunds need a month", FactOrigin::User);
+    let other_text = CheckedStatement {
+        text_hash: content_hash("Refunds are possible within 60 days."),
+        ..checked(&fact.statement)
+    };
+    for checked in [other_text, checked("Refunds need a week")] {
+        let refused = d
+            .store
+            .verify_fact(HERE, &fact.id, &rule, &checked, &d.readable, ME)
+            .unwrap_err();
+        assert!(matches!(refused, Error::Conflict(_)), "{refused}");
+        assert_eq!(d.get(&fact.id).level, CONFIRMED);
+        assert!(d.store.fact_links(HERE, &fact.id).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let d = desk();
     let old = d.write(TEXT);
@@ -307,7 +422,14 @@ fn support_needs_a_place_in_the_current_text_of_this_workspace() {
     let refused = |place: &FactPlace| {
         assert!(
             d.store
-                .verify_fact(HERE, &fact.id, place, &d.readable, ME)
+                .verify_fact(
+                    HERE,
+                    &fact.id,
+                    place,
+                    &checked(&fact.statement),
+                    &d.readable,
+                    ME
+                )
                 .is_err()
         );
         assert_eq!(d.get(&fact.id).level, CONFIRMED);
@@ -654,7 +776,14 @@ fn a_place_counts_only_in_a_collection_the_person_may_read() {
     for readable in [vec![], vec!["another".to_string()]] {
         let refused = [
             d.store
-                .verify_fact(HERE, &fact.id, &rule, &readable, ME)
+                .verify_fact(
+                    HERE,
+                    &fact.id,
+                    &rule,
+                    &checked(&fact.statement),
+                    &readable,
+                    ME,
+                )
                 .err(),
             d.store.remember_fact(HERE, &source(&readable), ME).err(),
             d.store
@@ -814,7 +943,14 @@ fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
     for refused in [
         d.store.confirm_fact(HERE, &theirs.id, ME).err(),
         d.store
-            .verify_fact(HERE, &theirs.id, &rule, &d.readable, ME)
+            .verify_fact(
+                HERE,
+                &theirs.id,
+                &rule,
+                &checked(&theirs.statement),
+                &d.readable,
+                ME,
+            )
             .err(),
         d.store.correct_fact(HERE, &theirs.id, &change, ME).err(),
         d.store.replace_fact(HERE, &theirs.id, &new, ME).err(),
@@ -823,7 +959,14 @@ fn facts_and_sources_of_another_workspace_are_never_seen_or_changed() {
         d.store.fact_links(HERE, &theirs.id).err(),
         d.store.fact_events(HERE, &theirs.id).err(),
         d.store
-            .verify_fact("other", &theirs.id, &rule, &d.readable, ME)
+            .verify_fact(
+                "other",
+                &theirs.id,
+                &rule,
+                &checked(&theirs.statement),
+                &d.readable,
+                ME,
+            )
             .err(),
         d.store
             .remember_fact(
@@ -1089,4 +1232,155 @@ fn one_place_can_support_a_fact_and_a_sentence() {
     );
     d.store.forget_fact(HERE, &fact.id).unwrap();
     assert_eq!(d.store.claim_places(HERE, &claim.id).unwrap().len(), 1);
+}
+
+#[test]
+fn forgetting_takes_the_words_out_of_the_owners_chats_and_their_stored_answers() {
+    let d = desk();
+    let words = "the \"Blue Heron\" ships on 3 May";
+    let (chat, asked) = d.message(&format!("Remember that {words}."));
+    let (other, later) =
+        d.message("THE \"BLUE HERON\" SHIPS ON 3 MAY, and the Blue Heron is late.");
+    d.stored_answer("t", Some(&later), &format!("Because {words}."));
+    d.stored_claim("t", &format!("It says {words}."));
+    d.store
+        .search_conversations(HERE, None, Some(ME), "heron", 10)
+        .unwrap();
+    d.forget_words(words, Some(&asked));
+    assert_eq!(
+        d.text_of("SELECT claim_text FROM claims"),
+        "It says [forgotten]."
+    );
+    assert_eq!(d.text_of("SELECT text FROM probes"), "[forgotten]?");
+    assert_eq!(
+        d.text_of("SELECT repairs FROM traces"),
+        r#"[{"original":"[forgotten]"}]"#
+    );
+    assert_eq!(files_with(d.dir.path(), "ships"), Vec::<String>::new());
+    assert!(d.parts(&chat).contains("Remember that [forgotten]."));
+    assert!(
+        d.parts(&other)
+            .contains("[forgotten], and the Blue Heron is late.")
+    );
+    assert_eq!(d.answer("t"), "Because [forgotten].");
+    assert_eq!(
+        files_with(d.dir.path(), "ships on 3 May"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        files_with(d.dir.path(), "SHIPS ON 3 MAY"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn forgetting_counts_the_answers_that_used_the_fact_or_what_it_replaced() {
+    let d = desk();
+    let first = d.remember("Monday", FactOrigin::User);
+    let second = d
+        .store
+        .replace_fact(HERE, &first.id, &said("Tuesday", FactOrigin::User), ME)
+        .unwrap();
+    let other = d.remember("Vera feeds the cat", FactOrigin::User);
+    let (chat, _) = d.message("When?");
+    for used in [
+        vec![first.id.clone()],
+        vec![first.id.clone(), second.id.clone()],
+        vec![other.id],
+    ] {
+        let new = NewMessage {
+            parent_id: None,
+            role: MessageRole::Assistant,
+            parts: vec![crate::Part::Known(crate::PartContent::Memory {
+                facts: used,
+            })],
+            answer_kind: None,
+            connection_id: None,
+            model: None,
+            status: MessageStatus::Done,
+        };
+        d.store.add_message(HERE, &chat, &new, ME).unwrap();
+    }
+    assert_eq!(d.store.forget_fact(HERE, &second.id).unwrap().answers, 2);
+}
+
+#[test]
+fn forgetting_leaves_other_people_and_answers_of_no_chat_alone() {
+    let d = desk();
+    let words = "the harbour opens at nine";
+    let (mine, _) = d.message(words);
+    let (theirs, their_message) = d.message_of(DEFAULT_PROJECT, "other", words, words);
+    d.stored_answer("theirs", Some(&their_message), words);
+    d.stored_answer("loose", None, words);
+    d.forget_words(words, None);
+    assert!(d.parts(&mine).contains("[forgotten]"));
+    assert!(d.parts(&theirs).contains(words));
+    assert_eq!(
+        d.store.conversation(HERE, &theirs).unwrap().unwrap().title,
+        words
+    );
+    assert_eq!(d.answer("theirs"), words);
+    assert_eq!(d.answer("loose"), words);
+}
+
+#[test]
+fn a_fact_of_one_project_leaves_the_owners_other_projects_alone() {
+    let d = desk();
+    let project = d
+        .store
+        .create_project(
+            HERE,
+            &NewProject {
+                name: "second".into(),
+                ..NewProject::default()
+            },
+            ME,
+        )
+        .unwrap()
+        .id;
+    let words = "the harbour opens at nine";
+    let (first, _) = d.message(words);
+    let (second, _) = d.message_of(&project, ME, "talk", words);
+    let new = NewFact {
+        project_id: Some(project),
+        ..said(words, FactOrigin::User)
+    };
+    let fact = d.store.remember_fact(HERE, &new, ME).unwrap().0;
+    d.store.forget_fact(HERE, &fact.id).unwrap();
+    assert!(d.parts(&first).contains(words));
+    assert!(d.parts(&second).contains("[forgotten]"));
+}
+
+#[test]
+fn a_statement_that_is_also_a_structure_word_leaves_the_messages_readable() {
+    let d = desk();
+    let (chat, asked) = d.message("Remember that snapshot");
+    d.store
+        .write()
+        .execute(
+            "UPDATE messages SET parts = ?2 WHERE id = ?1",
+            [
+                asked.as_str(),
+                r#"[{"version":1,"type":"tool_call","call_id":"collections","name":"collections","arguments":{"note":"collections kept"}},{"version":1,"type":"unsearched","collections":["collections"]}]"#,
+            ],
+        )
+        .unwrap();
+    d.forget_words("collections", None);
+    let parts = d.store.messages(HERE, &chat).unwrap()[0].parts.clone();
+    let stored = serde_json::to_value(&parts).unwrap();
+    assert_eq!(stored[0]["type"], "tool_call");
+    assert_eq!(stored[0]["name"], "collections");
+    assert_eq!(stored[0]["arguments"]["note"], "[forgotten] kept");
+    assert_eq!(stored[1]["type"], "unsearched");
+    assert_eq!(stored[1]["collections"][0], "collections");
+}
+
+#[test]
+fn a_very_short_fact_is_wiped_only_from_the_message_it_came_from() {
+    let d = desk();
+    let (chat, asked) = d.message("Remember that I use vim.");
+    let (other, _) = d.message("I use vim at work.");
+    d.forget_words("use vim", Some(&asked));
+    assert!(d.parts(&chat).contains("Remember that I [forgotten]."));
+    assert!(d.parts(&other).contains("I use vim at work."));
 }
