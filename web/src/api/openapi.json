@@ -15880,6 +15880,34 @@
           }
         ]
       },
+      "ShownOffer": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "model"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Signals": {
         "type": "object",
         "required": [
@@ -16318,6 +16346,16 @@
           },
           "request_id": {
             "type": "string"
+          },
+          "shown": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShownOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "text": {
             "type": "string"

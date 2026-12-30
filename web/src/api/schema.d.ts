@@ -4047,6 +4047,12 @@ export interface components {
             sha256: string;
             size: number;
         };
+        ShownOffer: {
+            connection_id: string;
+            folder?: string | null;
+            host?: string | null;
+            model: string;
+        };
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -4169,6 +4175,7 @@ export interface components {
             connection_id?: string | null;
             limits?: components["schemas"]["WantedLimits"];
             request_id: string;
+            shown?: components["schemas"]["ShownOffer"] | null;
             text: string;
         };
         Starter: {
