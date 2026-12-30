@@ -1222,6 +1222,7 @@ fn start_agent_task(engine: &Engine) {
                 connection_id: "c".into(),
                 model: "m".into(),
                 folder: None,
+                repository_id: None,
                 text: "Sort the files".into(),
                 limits: lumen_store::AgentTaskLimits::default(),
             },
