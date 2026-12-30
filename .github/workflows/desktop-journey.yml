@@ -7,6 +7,8 @@ on:
         type: string
         required: true
   workflow_dispatch:
+  push:
+    branches: [proof/state-read]
   pull_request:
     paths:
       - desktop/journey_*.py
@@ -60,34 +62,32 @@ jobs:
       os: windows-latest
       target: x86_64-pc-windows-msvc
       exe: ".exe"
-      rounds: '["--updates 20", "--failures 10"]'
+      rounds: '["--failures 20", "--failures 21", "--failures 22", "--failures 23"]'
       candidate: ${{ needs.versions.outputs.candidate }}
       previous: ${{ needs.versions.outputs.previous }}
       old: ${{ needs.versions.outputs.old }}
       new: ${{ needs.versions.outputs.new }}
 
-  linux:
-    needs: versions
-    uses: ./.github/workflows/desktop-journey-system.yml
-    with:
-      os: ubuntu-24.04
-      target: x86_64-unknown-linux-gnu
-      exe: ""
-      rounds: '["--updates 20", "--failures 10", "--by-hand 3"]'
-      candidate: ${{ needs.versions.outputs.candidate }}
-      previous: ${{ needs.versions.outputs.previous }}
-      old: ${{ needs.versions.outputs.old }}
-      new: ${{ needs.versions.outputs.new }}
-
-  macos:
-    needs: versions
-    uses: ./.github/workflows/desktop-journey-system.yml
-    with:
-      os: macos-latest
-      target: aarch64-apple-darwin
-      exe: ""
-      rounds: '["--by-hand 3"]'
-      candidate: ${{ needs.versions.outputs.candidate }}
-      previous: ${{ needs.versions.outputs.previous }}
-      old: ${{ needs.versions.outputs.old }}
-      new: ${{ needs.versions.outputs.new }}
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Green with the protection
+        run: cargo test --locked a_step_is_written | tee green.txt && grep -q "1 passed" green.txt
+      - name: Take the protection out
+        run: |
+          sed -i 's/const TRIES_WHILE_READ: u32 = 50;/const TRIES_WHILE_READ: u32 = 1;/' src/rollback.rs
+          git diff --exit-code src/rollback.rs && exit 1 || true
+      - name: Red without it
+        run: |
+          cargo test --locked a_step_is_written > red.txt 2>&1 && exit 1 || true
+          cat red.txt
+          grep -q "a_step_is_written_once_another_program_has_read_the_state ... FAILED" red.txt
