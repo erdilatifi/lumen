@@ -336,3 +336,15 @@ fn shown_text_is_not_counted_as_unseen() {
     assert_eq!(decoder.line(line).unwrap().unwrap(), "Looking.");
     assert_eq!(decoder.take_unseen(), 0);
 }
+
+#[test]
+fn the_tokens_written_to_a_cache_are_counted() {
+    let mut usage = Usage::default();
+    let started = json!({"type": "message_start", "message": {"usage": {
+        "input_tokens": 20,
+        "cache_read_input_tokens": 11,
+        "cache_creation_input_tokens": 7
+    }}});
+    count(ProviderKind::Anthropic, &started, &mut usage);
+    assert_eq!((usage.input, usage.cache_write), (Some(38), 7));
+}

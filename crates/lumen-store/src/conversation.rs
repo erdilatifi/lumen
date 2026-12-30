@@ -1,4 +1,5 @@
 use lumen_core::events::SectionLabel;
+use lumen_core::provenance::Provenance;
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -96,6 +97,12 @@ pub enum PartContent {
     },
     Unsearched {
         collections: Vec<String>,
+    },
+    Memory {
+        facts: Vec<String>,
+    },
+    Provenance {
+        provenance: Provenance,
     },
 }
 
@@ -553,27 +560,6 @@ impl Store {
         Ok(())
     }
 
-    pub fn link_trace(&self, workspace: &str, message: &str, trace: &str) -> Result<()> {
-        let conn = self.write();
-        need_message(&conn, workspace, message)?;
-        conn.query_row(
-            "SELECT 1 FROM traces WHERE id = ?1
-             AND ((collection_id IS NULL AND ?2 = 'local')
-             OR collection_id IN (SELECT id FROM collections WHERE workspace_id = ?2))",
-            [trace, workspace],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(db)?
-        .ok_or_else(|| Error::NotFound(format!("trace '{trace}'")))?;
-        conn.execute(
-            "INSERT OR IGNORE INTO message_traces (message_id, trace_id) VALUES (?1, ?2)",
-            [message, trace],
-        )
-        .map_err(db)?;
-        Ok(())
-    }
-
     pub fn message_traces(&self, workspace: &str, message: &str) -> Result<Vec<String>> {
         let conn = self.read();
         need_message(&conn, workspace, message)?;
@@ -622,8 +608,7 @@ mod tests {
     use crate::meta::MIGRATIONS;
     use crate::meta::tests::answer_trace;
     use crate::workspace::tests::{assert_rows_kept, dump, older_database};
-    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, TraceRecord};
-    use lumen_core::types::LlmPolicy;
+    use crate::{DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject};
     use serde_json::json;
     use std::path::Path;
 
@@ -781,69 +766,6 @@ mod tests {
     }
 
     #[test]
-    fn a_message_links_only_a_trace_of_its_own_workspace() {
-        let dir = tempfile::tempdir().unwrap();
-        let s = store(dir.path());
-        s.write()
-            .execute_batch(
-                "INSERT INTO workspaces (id, name, created_by, created_at, updated_at)
-                 VALUES ('far', 'Far', 'owner', 1, 1)",
-            )
-            .unwrap();
-        let project = NewProject {
-            name: "p".into(),
-            ..NewProject::default()
-        };
-        let far_project = s.create_project("far", &project, "owner").unwrap();
-        let far_chat = s
-            .create_conversation("far", &far_project.id, "", "owner")
-            .unwrap();
-        let far = s
-            .add_message("far", &far_chat.id, &NewMessage::default(), "owner")
-            .unwrap();
-        let here = say(&s, &chat(&s), "a", None);
-        let own = s.create_collection("own", LlmPolicy::LocalOnly).unwrap();
-        let foreign = s
-            .create_collection("foreign", LlmPolicy::LocalOnly)
-            .unwrap();
-        s.write()
-            .execute(
-                "UPDATE collections SET workspace_id = 'far' WHERE id = ?1",
-                [&foreign.id],
-            )
-            .unwrap();
-        for (trace, collection) in [
-            ("own", Some(own.id)),
-            ("foreign", Some(foreign.id)),
-            ("missing", Some("gone".to_owned())),
-            ("none", None),
-        ] {
-            let record = TraceRecord {
-                collection_id: collection,
-                ..answer_trace(trace, false)
-            };
-            s.insert_trace(&record).unwrap();
-        }
-        for (workspace, message, linked) in [
-            (HERE, &here.id, ["own", "none"].as_slice()),
-            ("far", &far.id, ["foreign"].as_slice()),
-        ] {
-            for trace in ["own", "foreign", "missing", "none", "absent"] {
-                let result = s.link_trace(workspace, message, trace);
-                if linked.contains(&trace) {
-                    result.unwrap();
-                } else {
-                    assert!(
-                        matches!(result, Err(Error::NotFound(_))),
-                        "{workspace} {trace}"
-                    );
-                }
-            }
-            assert_eq!(s.message_traces(workspace, message).unwrap(), linked);
-        }
-    }
-
-    #[test]
     fn a_part_from_a_newer_version_is_kept_as_it_was() {
         let stored = json!([
             {"type": "text", "version": 1, "text": "hi"},
@@ -934,7 +856,6 @@ mod tests {
         assert!(s.message("far", &answer.id).unwrap().is_none());
         assert!(s.messages("far", &c.id).is_err());
         assert!(s.save_message_parts("far", &answer.id, &[]).is_err());
-        assert!(s.link_trace("far", &answer.id, "t").is_err());
         assert!(s.message_traces("far", &answer.id).is_err());
         assert!(s.conversation_traces("far", &c.id).is_err());
         assert!(
@@ -1086,15 +1007,9 @@ mod tests {
         let s = store(dir.path());
         let c = chat(&s);
         let answer = say(&s, &c, "a", None);
-        assert!(matches!(
-            s.link_trace(HERE, &answer.id, "t1"),
-            Err(Error::NotFound(_))
-        ));
-        s.insert_trace(&answer_trace("t1", false)).unwrap();
         assert!(!s.answer_is_in_chat(HERE, "t1").unwrap());
-        for _ in 0..2 {
-            s.link_trace(HERE, &answer.id, "t1").unwrap();
-        }
+        s.insert_answer_trace(&answer_trace("t1", false), &[], &answer.id)
+            .unwrap();
         assert!(s.answer_is_in_chat(HERE, "t1").unwrap());
         assert!(!s.answer_is_in_chat("far", "t1").unwrap());
         assert_eq!(s.message_traces(HERE, &answer.id).unwrap(), ["t1"]);
@@ -1130,6 +1045,6 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(dump(&copies[0]), before);
-        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 30);
+        assert_eq!(MIGRATIONS[MIGRATIONS.len() - 1].0, 36);
     }
 }

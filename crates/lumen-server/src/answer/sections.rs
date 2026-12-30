@@ -23,7 +23,15 @@ static INLINE_LABEL: LazyLock<Regex> = LazyLock::new(|| {
     .expect("inline label regex")
 });
 
-fn without_labels(text: &str) -> String {
+pub(super) fn without_marks(text: &str) -> String {
+    let mut kept = text.to_string();
+    while TAG.is_match(&kept) {
+        kept = TAG.replace_all(&kept, "").into_owned();
+    }
+    kept
+}
+
+pub(super) fn without_labels(text: &str) -> String {
     let mut fenced = false;
     let lines: Vec<String> = text
         .split('\n')
@@ -35,7 +43,7 @@ fn without_labels(text: &str) -> String {
             }
             let line = LEADING_LABEL.replace(line, "$1");
             let line = INLINE_LABEL.replace_all(&line, "");
-            TAG.replace_all(&line, "").into_owned()
+            without_marks(&line)
         })
         .collect();
     lines.join("\n").trim().to_string()
@@ -45,7 +53,7 @@ pub(super) fn unchecked(text: &str) -> AnswerSection {
     AnswerSection::new(SectionLabel::Unchecked, without_labels(text))
 }
 
-fn linked(claim: &ClaimCheck) -> bool {
+pub(super) fn linked(claim: &ClaimCheck) -> bool {
     claim.verdict == Verdict::Supported && !claim.evidence.is_empty()
 }
 

@@ -5,7 +5,10 @@ mod decide;
 mod find;
 mod history;
 mod keep;
+mod memory_words;
+mod origin;
 mod prepare;
+mod recall;
 mod record;
 mod relate;
 mod scope;
@@ -17,6 +20,7 @@ use std::time::Instant;
 use lumen_core::Error;
 use lumen_core::abstain::AbstainReason;
 use lumen_core::events::{AnswerMode, AnswerStatus, QueryEvent, StageTimings};
+use lumen_core::provenance::{FileOrigin, Provenance};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
@@ -25,7 +29,7 @@ use crate::engine::Engine;
 use crate::intervene::EvidenceEdits;
 use crate::retrieve::{MAX_QUERY_CHARS, RetrieveRequest};
 use compose::refuses;
-use history::{History, up_to};
+use history::{History, place};
 use keep::{Kept, open_exchange};
 use lumen_store::LOCAL_WORKSPACE;
 use prepare::Setup;
@@ -68,6 +72,8 @@ pub struct AnswerRequest {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub mode: Option<AnswerMode>,
+    #[serde(default)]
+    pub memory: Option<bool>,
 }
 
 pub(crate) struct Conversing {
@@ -75,6 +81,7 @@ pub(crate) struct Conversing {
     history: History,
     message: Option<String>,
     unsearched: Vec<String>,
+    origins: Vec<FileOrigin>,
 }
 
 fn ms(since: Instant) -> f64 {
@@ -107,6 +114,7 @@ async fn no_sources(setup: Setup, tx: &mpsc::Sender<QueryEvent>) {
             basis,
             sections,
             unsearched: Vec::new(),
+            provenance: Provenance::default(),
         },
         QueryEvent::Done {
             trace_id: setup.trace_id,
@@ -187,16 +195,21 @@ impl Engine {
                 "query must be 1 to {MAX_QUERY_CHARS} characters"
             )));
         }
+        if let Some(events) = self.memory_command(&scope, req.parent_id.as_deref(), query)? {
+            return Ok(events);
+        }
+        if req.memory == Some(true) {
+            history.recall(self.recall(&scope, query)?);
+        }
         let exchange = match &scope.conversation {
             Some(c) => {
                 let messages = self.store.messages(LOCAL_WORKSPACE, &c.id)?;
-                let messages = up_to(&messages, req.parent_id.as_deref())?;
-                history.read(&self.store, messages, scope.text_policy)?;
-                let parent = messages.last();
+                let place = place(&messages, req.parent_id.as_deref(), query)?;
+                history.read(&self.store, place.earlier, scope.text_policy)?;
                 Some(open_exchange(
                     &self.store,
                     &c.id,
-                    parent,
+                    &place,
                     query,
                     &scope.asker,
                 )?)
@@ -217,6 +230,7 @@ impl Engine {
             history,
             message,
             unsearched: Vec::new(),
+            origins: Vec::new(),
         };
         let (tx, rx) = mpsc::channel(256);
         let (inner, events) = mpsc::channel(256);
@@ -321,12 +335,8 @@ impl Engine {
         timings.reader_ms = checked.reader_ms;
         draft.failed = draft.failed.or_else(|| checked.failed.take());
         if let (Some(served), None) = (&generation.served, &draft.failed) {
-            self.llm.remember(
-                served,
-                generation.policy,
-                &generation.request,
-                &draft.answer,
-            );
+            self.llm
+                .remember(served, &generation.request, &draft.answer);
         }
         let verdicts = self
             .decide_answer(
@@ -342,4 +352,12 @@ impl Engine {
             .await;
         Ok(())
     }
+}
+
+pub(crate) fn taken_from(
+    store: &lumen_store::Store,
+    message: &lumen_store::Message,
+    project: lumen_core::types::LlmPolicy,
+) -> lumen_core::Result<Option<(String, lumen_core::types::LlmPolicy)>> {
+    history::taken_from(store, message, project)
 }

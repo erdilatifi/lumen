@@ -3,12 +3,14 @@ use std::time::Instant;
 use futures::StreamExt;
 use lumen_core::Error;
 use lumen_core::events::QueryEvent;
-use lumen_core::types::LlmPolicy;
-use lumen_llm::{ChatRequest, Message, TokenStream};
+use lumen_core::provenance::FileOrigin;
+use lumen_core::types::{LlmPolicy, ModelOffer};
+use lumen_llm::{ChatRequest, Message, Served, TokenStream};
 use tokio::sync::mpsc;
 
 use super::check::{Checking, Sentence};
 use super::find::Run;
+use super::history::as_data;
 use super::{REFUSAL, ms};
 use crate::engine::Engine;
 use crate::intervene::source_label;
@@ -19,7 +21,7 @@ pub(super) struct Generation {
     pub(super) policy: LlmPolicy,
     pub(super) request: ChatRequest,
     pub(super) label: String,
-    pub(super) served: Option<String>,
+    pub(super) served: Option<Served>,
     started: Instant,
 }
 
@@ -43,6 +45,7 @@ fn build_prompt(
     system: &str,
     before: &str,
     retrieval: &Retrieval,
+    origins: &[FileOrigin],
     scrubbing: bool,
 ) -> Vec<Message> {
     let mut context = format!("{before}<sources>\n");
@@ -54,7 +57,16 @@ fn build_prompt(
         let label = hit
             .map(|h| source_label(&h.document_uri, &h.chunk.heading_path, scrubbing))
             .unwrap_or_default();
-        context.push_str(&format!("[{}] ({})\n{}\n\n", s.tag, label, s.text));
+        let label = match origins.iter().find(|o| o.document_id == s.document_id) {
+            Some(origin) => format!("{label}; {}", origin.details()),
+            None => label,
+        };
+        context.push_str(&format!(
+            "[{}] ({})\n{}\n\n",
+            s.tag,
+            as_data(&label),
+            as_data(&s.text)
+        ));
     }
     context.push_str("</sources>\n\n");
     context.push_str(&format!("Question: {}", retrieval.query));
@@ -64,6 +76,25 @@ fn build_prompt(
 fn word_stream(text: String) -> TokenStream {
     let words: Vec<String> = text.split_inclusive(' ').map(String::from).collect();
     futures::stream::iter(words.into_iter().map(Ok)).boxed()
+}
+
+async fn report_failed_model(
+    error: &Error,
+    next: impl Future<Output = Option<ModelOffer>>,
+    tx: &mpsc::Sender<QueryEvent>,
+) {
+    let (Error::Upstream(message) | Error::SpendingLimit(message)) = error else {
+        return;
+    };
+    let message = message.clone();
+    let next = next.await;
+    let _ = tx.send(QueryEvent::ModelFailed { message, next }).await;
+}
+
+pub(super) async fn report_memory(facts: Vec<String>, tx: &mpsc::Sender<QueryEvent>) {
+    if !facts.is_empty() {
+        let _ = tx.send(QueryEvent::Memory { facts }).await;
+    }
 }
 
 impl Engine {
@@ -86,14 +117,18 @@ impl Engine {
             false => self.config.prompt(&pipeline.generation.prompt),
         };
         let mut before = String::new();
+        let mut used = Vec::new();
+        let mut origins = &[][..];
         if let Some(conversing) = &run.setup.conversing {
             let context = conversing.history.context(policy);
             let _ = tx.send(context.event()).await;
             system = self.with_context(system, &context);
-            before = context.blocks;
+            before = context.memory + &context.blocks;
+            used = context.used;
+            origins = &conversing.origins;
         }
         let request = ChatRequest {
-            messages: build_prompt(&system, &before, retrieval, run.setup.scrubbing),
+            messages: build_prompt(&system, &before, retrieval, origins, run.setup.scrubbing),
             model: pipeline.generation.model.clone(),
             max_tokens: pipeline.generation.max_tokens,
             temperature: pipeline.generation.temperature,
@@ -102,14 +137,17 @@ impl Engine {
         let (tokens, label, served) =
             match self.llm.stream(&provider, policy, request.clone()).await {
                 Ok(g) => {
-                    let label = g.label();
-                    (g.tokens, label, Some(g.provider))
+                    report_memory(used, tx).await;
+                    (g.tokens, g.served.label(), Some(g.served))
                 }
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
+                    let next = self.llm.next_after(&provider, policy);
+                    report_failed_model(&e, next, tx).await;
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
+                        Error::SpendingLimit(_) => "spending_limit",
                         _ => "provider unavailable",
                     };
                     self.metrics
@@ -176,6 +214,10 @@ impl Engine {
                         .await;
                 }
                 Err(e) => {
+                    if let Some(served) = &generation.served {
+                        let next = self.llm.next_after_served(served, generation.policy);
+                        report_failed_model(&e, next, tx).await;
+                    }
                     failed = Some(e.to_string());
                     break;
                 }

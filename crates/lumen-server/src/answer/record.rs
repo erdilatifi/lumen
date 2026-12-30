@@ -7,13 +7,15 @@ use lumen_core::events::{
     SupportStatus, settle,
 };
 use lumen_core::now_ms;
-use lumen_store::{ClaimRecord, LOCAL_WORKSPACE, TraceRecord, new_id};
+use lumen_core::provenance::Provenance;
+use lumen_store::{ClaimRecord, TraceRecord, new_id};
 use tokio::sync::mpsc;
 
 use super::check::Checked;
 use super::compose::{Draft, Generation};
 use super::decide::Verdicts;
 use super::find::Run;
+use super::origin::answer_provenance;
 use super::sections::{Shown, sort_sentences, strict_answer};
 use super::{Conversing, ms};
 use crate::capture::{Lineage, answer_claims};
@@ -218,6 +220,12 @@ impl Engine {
                 strict_answer(status, &answer, verified_answer.as_deref())
             };
             let unsearched = conversing.unsearched.clone();
+            let provenance = match shown.basis {
+                AnswerBasis::Checked | AnswerBasis::Mixed => {
+                    answer_provenance(&conversing.origins, &trace.claims, &trace.sources)
+                }
+                _ => Provenance::default(),
+            };
             trace.shown_answer = shown.display_with(&unsearched).or(trace.shown_answer);
             let Shown { basis, sections } = shown;
             let basis = match basis {
@@ -229,6 +237,7 @@ impl Engine {
                     basis,
                     sections,
                     unsearched,
+                    provenance,
                 })
                 .await;
         }
@@ -289,17 +298,16 @@ impl Engine {
         exposures: Vec<lumen_store::Exposure>,
         message: Option<String>,
     ) {
-        let id = trace.id.clone();
-        let written = self.write_trace(trace, claims, exposures);
-        let Some(message) = message else { return };
         let store = self.store.clone();
-        tokio::spawn(async move {
-            let linked = written
-                .await
-                .is_ok()
-                .then(|| store.link_trace(LOCAL_WORKSPACE, &message, &id));
-            if let Some(Err(e)) = linked {
-                tracing::warn!(error = %e, "failed to link a trace to its message");
+        tokio::task::spawn_blocking(move || {
+            let written = match &message {
+                Some(message) => store.insert_answer_trace(&trace, &claims, message),
+                None => store.insert_trace_with_claims(&trace, &claims),
+            };
+            if let Err(e) = written {
+                tracing::warn!(error = %e, "failed to write trace");
+            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
+                tracing::warn!(error = %e, "failed to write retrieval features");
             }
         });
     }

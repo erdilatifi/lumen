@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
 import type { Collection, Project } from "@/api/types";
@@ -30,6 +30,22 @@ let sent: { method: string; path: string; body: unknown }[] = [];
 let talks: { id: string; title: string; updated_at: number }[] = [];
 let refuse: string | null = null;
 let hidden = 0;
+let deleted: { id: string; name: string; deleted_at: number }[] = [];
+const preview = {
+  name: "Garden",
+  conversations: 1,
+  outputs: 2,
+  facts: 0,
+  actions: 0,
+  folders: ["/home/me/plants"],
+  collections: [
+    { id: "notes", name: "Notes", documents: 2, only_by_deleted_projects: false },
+    { id: "papers", name: "Papers", documents: 1, only_by_deleted_projects: false },
+  ],
+  used_elsewhere: [{ id: "news", name: "News", documents: 1, only_by_deleted_projects: true }],
+  kept: ["Backups you exported yourself stay where you put them."],
+  seen: "as-shown",
+};
 const collections = [collection("notes"), collection("papers"), { ...collection("news"), llm_policy: "remote_allowed" as const }];
 
 const json = (body: unknown, status = 200) => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -48,6 +64,12 @@ async function answer(url: string, init?: RequestInit) {
     return json(stored.at(-1), 201);
   }
   if (path === "/v1/projects") return json(stored);
+  if (path === "/v1/deleted-projects") return json(deleted);
+  if (path === "/v1/projects/Garden/erase-preview") return json(preview);
+  if (path === "/v1/projects/Garden/erase") {
+    stored = [];
+    return json({ finished: true, kept: preview.kept, shared_records: [] });
+  }
   if (path === "/v1/projects/Garden/hidden-collections") {
     hidden = 0;
     return json(undefined, 204);
@@ -100,6 +122,7 @@ describe("Projects", { timeout: 20_000 }, () => {
     talks = [];
     refuse = null;
     hidden = 0;
+    deleted = [];
     vi.stubGlobal("fetch", vi.fn(answer));
   });
   afterEach(cleanup);
@@ -256,6 +279,18 @@ describe("Projects", { timeout: 20_000 }, () => {
     expect(sent).toEqual([{ method: "DELETE", path: "/v1/projects/Garden/hidden-collections", body: undefined }]);
   });
 
+  it("opens and starts chats from the project only while developer tools are on", async () => {
+    stored = [project("Garden")];
+    talks = [{ id: "t1", title: "Which seeds first?", updated_at: Date.now() }];
+    open("/projects/Garden");
+    await screen.findByText("Which seeds first?", {}, { timeout: 8000 });
+    expect(screen.queryByRole("link", { name: "Which seeds first?" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New chat" })).toBeNull();
+    act(() => useApp.getState().setDeveloperTools(true));
+    expect(screen.getByRole("link", { name: "Which seeds first?" })).toHaveAttribute("href", "/chat?c=t1&project=Garden");
+    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute("href", "/chat?project=Garden");
+  });
+
   it("still lists the conversations of an archived project", async () => {
     stored = [project("Garden", { status: "archived" })];
     talks = [{ id: "t1", title: "Which seeds first?", updated_at: Date.now() }];
@@ -294,6 +329,29 @@ describe("Projects", { timeout: 20_000 }, () => {
     open("/projects/default");
     await field("Goal");
     expect(screen.queryByRole("button", { name: "Archive project" })).toBeNull();
+  });
+
+  it("erases a project only once its name is typed, keeping what was unticked", async () => {
+    stored = [project("Garden")];
+    const app = open("/projects/Garden");
+    fireEvent.click(await button("Erase Garden"));
+    const erase = await button("Erase for good");
+    expect(erase).toBeDisabled();
+    expect(screen.getByText("News stays: a deleted project that is not erased still uses it.")).toBeInTheDocument();
+    expect(screen.getByText("Your files in /home/me/plants are not touched.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Papers/ }));
+    fireEvent.change(await field("Type the project name to erase it"), { target: { value: "Garden" } });
+    fireEvent.click(erase);
+    expect(await screen.findByText("The project is erased.", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "POST", path: "/v1/projects/Garden/erase", body: { name: "Garden", seen: "as-shown", collections: ["notes"] } }]);
+    fireEvent.click(await button("Done"));
+    await waitFor(() => expect(app.state.location.pathname).toBe("/projects"), { timeout: 8000 });
+  });
+
+  it("lists deleted projects whose text is still stored", async () => {
+    deleted = [{ id: "old", name: "Old shed", deleted_at: 1 }];
+    open("/projects");
+    expect(await button("Erase Old shed")).toBeInTheDocument();
   });
 
   it("says when a project does not exist", async () => {

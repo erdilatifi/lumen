@@ -6,7 +6,7 @@ use lumen_core::config::PipelineConfig;
 use lumen_core::types::{DocKind, SourceDoc};
 use lumen_ingest::net::Fetched;
 use lumen_store::{
-    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, NewSource, Part,
+    AnswerKind, DEFAULT_PROJECT, MessageRole, NewMessage, NewProject, NewSource, Part, PartContent,
     ProjectAccess, ProjectChange, Role, SeenFile, SourceListing, TraceRecord,
 };
 
@@ -35,7 +35,7 @@ fn folder() -> Folder {
     ] {
         std::fs::write(dir.path().join(name), text).unwrap();
     }
-    let folder = ProjectFolder::open(&project).unwrap();
+    let folder = ProjectFolder::open(&project, &[]).unwrap();
     Folder { dir, folder }
 }
 
@@ -376,7 +376,7 @@ async fn all(library: &Library, scope: &Scope) -> Vec<std::result::Result<String
         json!({"conversation": library.conversation}),
     ];
     let mut read_texts = Vec::new();
-    for (tool, input) in scope.tools().iter().zip(inputs) {
+    for (tool, input) in scope.tools().await.iter().zip(inputs) {
         read_texts.push(read(tool, input).await);
     }
     read_texts
@@ -536,8 +536,7 @@ async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() 
         collection_id: Some(collection.clone()),
         ..trace("t1")
     };
-    store.insert_trace(&trace).unwrap();
-    store.link_trace(LOCAL_WORKSPACE, &quoted, "t1").unwrap();
+    store.insert_answer_trace(&trace, &[], &quoted).unwrap();
     let refused = reads(remote.clone()).await.unwrap_err();
     assert!(!refused.contains("Each value"), "{refused}");
     assert!(reads(library.scope.clone()).await.is_ok());
@@ -553,6 +552,34 @@ async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() 
     answer("Its trace is gone.", AnswerKind::Checked);
     assert!(reads(remote).await.is_err());
     assert!(reads(library.scope.clone()).await.is_ok());
+}
+
+#[tokio::test]
+async fn an_answer_that_names_unsearched_collections_is_not_read_back() {
+    let library = library().await;
+    let message = NewMessage {
+        role: MessageRole::Assistant,
+        parts: vec![
+            Part::text("Not found. salaries-of-directors could not be searched."),
+            Part::Known(PartContent::Unsearched {
+                collections: vec!["salaries-of-directors".into()],
+            }),
+        ],
+        ..NewMessage::default()
+    };
+    library
+        .scope
+        .engine
+        .store
+        .add_message(LOCAL_WORKSPACE, &library.conversation, &message, "owner")
+        .unwrap();
+
+    let tool: Arc<dyn AgentTool> = Arc::new(ReadConversation(library.scope.clone()));
+    let text = read(&tool, json!({"conversation": library.conversation}))
+        .await
+        .unwrap();
+    assert!(!text.contains("salaries-of-directors"), "{text}");
+    assert!(text.contains("Who owns"), "{text}");
 }
 
 fn trace(id: &str) -> TraceRecord {
@@ -625,7 +652,7 @@ async fn another_project_and_another_person_see_nothing() {
         project: own.id,
         ..library.scope.clone()
     };
-    let tools = in_own.tools();
+    let tools = in_own.tools().await;
     let listed = read(&tools[2], json!({})).await.unwrap();
     assert!(!listed.contains("private"), "{listed}");
     let input = json!({"conversation": foreign.id});
@@ -697,7 +724,7 @@ fn a_page_is_shown_as_text_and_a_move_to_another_site_is_not_followed() {
 #[tokio::test]
 async fn every_reading_tool_brings_outside_text_and_refuses_unknown_input() {
     let folder = folder();
-    let mut tools = library().await.scope.tools();
+    let mut tools = library().await.scope.tools().await;
     tools.extend([folder.reader(), folder.lister(), Arc::new(OpenWebPage)]);
     let inputs = [
         json!({"query": "q"}),

@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackupCard } from "./backup-card";
 
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, hash, children }: { to: string; hash?: string; children: string }) => <a href={hash ? `${to}#${hash}` : to}>{children}</a> }));
+
 const daily = "/saved/lumen-2026-12-23";
 
 function server(failed: string | null = null) {

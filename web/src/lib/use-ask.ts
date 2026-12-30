@@ -13,6 +13,7 @@ export interface AskState {
   claims: Record<number, CheckedClaim>;
   citations: Record<number, string[]>;
   abstain: EventOf<"abstain"> | null;
+  failedModel?: EventOf<"model_failed">;
   done: EventOf<"done"> | null;
   final: FinalAnswer | null;
   error: string | null;
@@ -40,6 +41,7 @@ export function reduce(state: AskState, event: QueryEvent): AskState {
   switch (event.type) {
     case "started":
     case "context":
+    case "memory":
     case "sections":
       return { ...state, events };
     case "retrieval":
@@ -52,6 +54,8 @@ export function reduce(state: AskState, event: QueryEvent): AskState {
       const { type, ...claim } = event;
       return { ...state, events, claims: { ...state.claims, [claim.sentence_index]: claim } };
     }
+    case "model_failed":
+      return { ...state, events, failedModel: event };
     case "abstain":
       return { ...state, events, abstain: event };
     case "done": {

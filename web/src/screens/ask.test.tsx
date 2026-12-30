@@ -5,7 +5,10 @@ import { PROVISIONAL_PREFIX } from "@/lib/final-answer";
 import { finish, reduce, type AskState } from "@/lib/use-ask";
 import { AnswerPanel } from "./ask";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ to, hash, children }: { to: string; hash?: string; children: string }) => <a href={hash ? `${to}#${hash}` : to}>{children}</a>,
+}));
 vi.mock("@/api/backend-context", () => ({ backend: () => ({ mode: "replay" }) }));
 
 const start: AskState = { status: "retrieving", query: "q", retrieval: null, answer: "", claims: {}, citations: {}, abstain: null, done: null, final: null, error: null, events: [] };
@@ -42,6 +45,7 @@ describe("AnswerPanel", () => {
     expect(screen.queryByText(/Dropped sentence/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 1 withheld sentence (unverified)" }));
     expect(screen.getByText(/Dropped sentence/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "What the marks mean" }).getAttribute("href")).toBe("/help#marks");
   });
 
   const checked = run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "supported"), done({ status: "verified", verified_answer: draft })]);
@@ -97,6 +101,24 @@ describe("AnswerPanel", () => {
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
   });
 
+  it("says what happened to a failed model and asks the next one only when told to", () => {
+    const next = { provider: "c2", name: "mine", model: "m", local: true };
+    const failed: QueryEvent = { type: "model_failed", message: "first: The provider did not accept this key.", next };
+    const onRetry = vi.fn();
+    show(run([retrieval, failed, { type: "error", message: "upstream: first" }]), onRetry);
+    expect(screen.getByTestId("failed-model")).toHaveTextContent("first: The provider did not accept this key.");
+    expect(screen.queryByText(/upstream/)).not.toBeInTheDocument();
+    expect(onRetry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask mine (m, on this computer)" }));
+    expect(onRetry).toHaveBeenCalledWith("c2");
+  });
+
+  it("offers no model when there is no other one", () => {
+    show(run([retrieval, { type: "model_failed", message: "first: gone" }, done({ status: "verified", verified_answer: draft })]));
+    expect(screen.getByText("first: gone")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ask / })).not.toBeInTheDocument();
+  });
+
   it("shows the refusal and hides the draft of an abstained answer", () => {
     const abstain: QueryEvent = { type: "abstain", reason: "unsupported_answer", confidence: 0.1, message: "Too weak." };
     show(run([retrieval, tokens, abstain, done({ status: "abstained", abstained: true })]));
@@ -104,6 +126,7 @@ describe("AnswerPanel", () => {
     expect(screen.queryByText(/Kept sentence/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show unverified draft" }));
     expect(screen.getByText(/Kept sentence/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Why does this happen?" }).getAttribute("href")).toBe("/help#not-found");
   });
 
   it("offers a retry when the stream is cut and hides the draft", () => {

@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use lumen_core::events::{AnswerStatus, QueryEvent, StageTimings};
+use lumen_core::provenance::Provenance;
 use lumen_core::{Error, now_ms};
 use lumen_llm::{ChatRequest, Message};
 use lumen_store::TraceRecord;
 use tokio::sync::mpsc;
 
+use super::compose::report_memory;
 use super::history::Context;
 use super::prepare::Setup;
 use super::sections::Shown;
@@ -16,6 +18,7 @@ use crate::engine::Engine;
 const CHAT_PROMPT: &str = include_str!("../../../../configs/prompts/chat.md");
 const MIXED_PROMPT: &str = include_str!("../../../../configs/prompts/conversation.md");
 const HISTORY_PROMPT: &str = include_str!("../../../../configs/prompts/history.md");
+const MEMORY_PROMPT: &str = include_str!("../../../../configs/prompts/memory.md");
 
 impl Engine {
     fn shipped_prompt(&self, name: &str, shipped: &str) -> String {
@@ -39,6 +42,13 @@ impl Engine {
                 self.shipped_prompt("history", HISTORY_PROMPT).trim_end()
             );
         }
+        if !context.memory.is_empty() {
+            prompt = format!(
+                "{}\n\n{}",
+                prompt.trim_end(),
+                self.shipped_prompt("memory", MEMORY_PROMPT).trim_end()
+            );
+        }
         if let Some(instructions) = &context.instructions {
             prompt = format!(
                 "{}\n\nThe user set these instructions for the project. Follow them where they do not conflict with the rules above.\n<project_instructions>\n{}\n</project_instructions>",
@@ -59,6 +69,7 @@ impl Engine {
             history,
             message,
             unsearched,
+            ..
         }) = setup.conversing.take()
         else {
             return Ok(());
@@ -77,13 +88,17 @@ impl Engine {
         let request = ChatRequest {
             messages: vec![
                 Message::system(system),
-                Message::user(format!("{}Question: {query}", context.blocks)),
+                Message::user(format!(
+                    "{}{}Question: {query}",
+                    context.memory, context.blocks
+                )),
             ],
             model: generation.model.clone(),
             max_tokens: generation.max_tokens,
             temperature: generation.temperature,
         };
         let mut stream = self.llm.stream(&provider, policy, request).await?;
+        report_memory(context.used, tx).await;
         let mut answer = String::new();
         let mut failed = None;
         let mut first_token = None;
@@ -138,6 +153,7 @@ impl Engine {
                         basis,
                         sections,
                         unsearched,
+                        provenance: Provenance::default(),
                     })
                     .await;
                 AnswerStatus::Provisional
@@ -155,7 +171,7 @@ impl Engine {
             confidence: None,
             coverage: None,
             top_score: None,
-            generator: Some(stream.label()),
+            generator: Some(stream.served.label()),
             timings: timings.clone(),
             hits: vec![],
             sources: vec![],
@@ -176,7 +192,7 @@ impl Engine {
                 confidence: 0.0,
                 coverage: None,
                 relevance: None,
-                generator: stream.label(),
+                generator: stream.served.label(),
                 timings,
                 support: None,
                 completeness: None,

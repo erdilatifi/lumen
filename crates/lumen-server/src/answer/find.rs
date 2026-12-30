@@ -30,7 +30,11 @@ pub(super) struct Run {
 fn ends_the_question(error: &Error) -> bool {
     matches!(
         error,
-        Error::Invalid(_) | Error::Conflict(_) | Error::Policy(_) | Error::Forbidden(_)
+        Error::Invalid(_)
+            | Error::Conflict(_)
+            | Error::Policy(_)
+            | Error::SpendingLimit(_)
+            | Error::Forbidden(_)
     )
 }
 
@@ -187,6 +191,9 @@ impl Engine {
             completeness_note: None,
             created_at: now_ms(),
         };
+        if let Some(conversing) = &mut setup.conversing {
+            conversing.origins = self.origins(&retrieval.sources)?;
+        }
         Ok(Run {
             setup,
             retrieval,

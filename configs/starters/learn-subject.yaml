@@ -1,0 +1,22 @@
+id: learn-subject
+order: 5
+title: Learn a subject
+summary: Get lessons in small steps, with a question after each one.
+way: write
+kind: document
+files: optional
+max_tokens: 2500
+fields:
+  - name: subject
+    label: What do you want to learn?
+    example: How interest on a loan works
+    required: true
+  - name: known
+    label: What do you know already?
+    example: I can work with percentages
+result: "Learn: {subject}"
+instructions: |
+  Write a short course on the subject, from easy to hard.
+  - Write three to five lessons. Each one has a heading, an explanation in plain words, one example, and one question to check yourself.
+  - Start at what the user knows already.
+  - End with a section named "Answers" that answers every question.

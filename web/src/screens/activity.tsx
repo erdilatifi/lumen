@@ -1,6 +1,7 @@
 import { History } from "lucide-react";
 import { useAnswerChanges } from "@/api/queries";
 import type { AnswerChanges, SentenceState } from "@/api/types";
+import { ActionsList } from "@/components/actions-list";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Empty, ErrorNote, ScreenHeader, Skeleton } from "@/components/ui/misc";
 import { day, STATE_LABEL } from "@/lib/standing";
@@ -33,7 +34,7 @@ function Change({ change }: { change: AnswerChanges }) {
             return count > 0 && <Badge key={state} tone={tone}>{`${count} ${STATE_LABEL[state].toLowerCase()}`}</Badge>;
           })}
         </span>
-        <span className="font-mono text-[11px] text-faint">{timeAgo(change.changed_at)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{timeAgo(change.changed_at)}</span>
       </button>
     </li>
   );
@@ -43,7 +44,8 @@ export default function Activity() {
   const changes = useAnswerChanges();
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-6">
-      <ScreenHeader index="A" title="Activity" caption="Answers whose sources changed after they were written, the newest change first." />
+      <ScreenHeader index="A" title="Activity" caption="What Lumen asks to do and has done, and answers whose sources changed after they were written." />
+      <ActionsList />
       <ErrorNote error={changes.error} />
       {changes.isLoading && <Skeleton className="h-40" />}
       {changes.data?.length === 0 && (

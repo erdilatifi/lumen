@@ -266,9 +266,8 @@ async fn messages_come_back_in_order_with_their_answers_and_traces() {
     };
     let first = add(answer(MessageStatus::Stopped));
     let second = add(answer(MessageStatus::Done));
-    e.store.insert_trace(&trace("t1", None)).unwrap();
     e.store
-        .link_trace(LOCAL_WORKSPACE, &second.id, "t1")
+        .insert_answer_trace(&trace("t1", None), &[], &second.id)
         .unwrap();
 
     let uri = format!("/v1/conversations/{id}/messages");
@@ -684,8 +683,9 @@ async fn a_key_that_lost_its_rights_sees_neither_the_conversation_nor_the_answer
         .add_message(LOCAL_WORKSPACE, &chat, &NewMessage::default(), "owner")
         .unwrap();
     for (id, collection) in [("t-hr", &hr.id), ("t-open", &open.id)] {
-        e.store.insert_trace(&trace(id, Some(collection))).unwrap();
-        e.store.link_trace(LOCAL_WORKSPACE, &answer.id, id).unwrap();
+        e.store
+            .insert_answer_trace(&trace(id, Some(collection)), &[], &answer.id)
+            .unwrap();
     }
     let messages = format!("/v1/conversations/{chat}/messages");
     let (_, before) = call(&e, root, "GET", &messages, None).await;
@@ -801,6 +801,7 @@ async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
             method: ConnectionMethod::Local,
             label: label.into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         e.store

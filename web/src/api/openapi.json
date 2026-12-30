@@ -10,6 +10,203 @@
     "version": "0.1.2"
   },
   "paths": {
+    "/v1/actions": {
+      "get": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "list_actions",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "every project this caller may use when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "every open question this caller may see, then the newest other actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActionView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/answer": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "answer_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "the answer was taken"
+          },
+          "400": {
+            "description": "the question expired or does not offer this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no open question this caller may answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/actions/{id}/undo": {
+      "post": {
+        "tags": [
+          "actions"
+        ],
+        "operationId": "undo_action",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the undo ran, or the file changed since and was left alone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "there is nothing to undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or a yes or an undo came without a key or the start secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no change this caller may undo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/answers/changed": {
       "get": {
         "tags": [
@@ -172,6 +369,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Exported"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/backup/old-copies": {
+      "delete": {
+        "tags": [
+          "backup"
+        ],
+        "operationId": "delete_old_copies",
+        "responses": {
+          "200": {
+            "description": "the copies of all data made before an upgrade or a restore are deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldCopies"
                 }
               }
             }
@@ -616,6 +833,56 @@
         }
       }
     },
+    "/v1/collections/{id}/erase-removed": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "operationId": "erase_removed_text",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasedText"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections/{id}/gaps": {
       "get": {
         "tags": [],
@@ -710,6 +977,44 @@
         }
       }
     },
+    "/v1/collections/{id}/organise": {
+      "get": {
+        "tags": [],
+        "operationId": "organise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "suggestions only; no file is moved or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no collection this caller may read, or organising is switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/collections/{id}/upload": {
       "post": {
         "tags": [],
@@ -740,6 +1045,306 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "list_connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "add_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnectionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}": {
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "remove_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRemoved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "change_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}/limits/{period}": {
+      "put": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "set_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "remove_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Period"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{id}/test": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "test_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1096,6 +1701,39 @@
           },
           "404": {
             "description": "no conversation this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deleted-projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "list_deleted_projects",
+        "responses": {
+          "200": {
+            "description": "deleted projects whose text is still stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedProject"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -1714,6 +2352,49 @@
         }
       }
     },
+    "/v1/facts/{id}/history": {
+      "get": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "fact_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what happened to the fact, oldest first: each change of level with its reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FactEvent"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/facts/{id}/replace": {
       "post": {
         "tags": [
@@ -1783,6 +2464,96 @@
           },
           "409": {
             "description": "the fact was replaced or revoked before, one already says this, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, a missing one, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}/verify": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "verify_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact or no document this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check",
             "content": {
               "application/json": {
                 "schema": {
@@ -2140,6 +2911,64 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "create_output",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "a new result, from a finished answer or from the text given; saving the same answer twice gives the same result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request names both `message_id` and `content`, another project than the answer's, or an unfinished answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project, conversation or answer this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/outputs/{id}": {
@@ -2317,7 +3146,7 @@
         ],
         "responses": {
           "200": {
-            "description": "the text as a file",
+            "description": "the text as a file, with its sources and a line saying when it is not checked",
             "content": {
               "text/markdown": {
                 "schema": {
@@ -2325,6 +3154,11 @@
                 }
               },
               "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
                 "schema": {
                   "type": "string"
                 }
@@ -2343,6 +3177,215 @@
           },
           "404": {
             "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/lineage": {
+      "get": {
+        "tags": [
+          "output_lineage"
+        ],
+        "operationId": "output_lineage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "the newest version when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "for each sentence of the text whether the evidence of the answer it was taken from still holds; a sentence a person wrote or changed is edited, and only live means supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultLineage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/preview": {
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "preview_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "how the newest text would change if this answer became the next version; nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the answer is unfinished or has no text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or answer this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/revise": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "revise_output",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the AI model wrote the newest version from version `after`, and every earlier version is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request is empty, or the text is too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`after` is not the newest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent text of another form; nothing was changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
             "content": {
               "application/json": {
                 "schema": {
@@ -2433,7 +3476,7 @@
             }
           },
           "400": {
-            "description": "the text is longer than 1 MB",
+            "description": "the text is longer than 1 MB, or both or neither of `content` and `message_id` are given",
             "content": {
               "application/json": {
                 "schema": {
@@ -2804,7 +3847,7 @@
         ],
         "responses": {
           "204": {
-            "description": "the project and its conversations are gone; its collections stay"
+            "description": "the project is no longer listed; its text stays stored until the project is erased; its collections stay"
           },
           "400": {
             "description": "the default project cannot be deleted",
@@ -3186,6 +4229,179 @@
         }
       }
     },
+    "/v1/projects/{id}/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_connections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectConnection"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/erase": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "erase_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the project and its text are erased, or finished is false and the next start goes on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectErased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the name does not match, or the default project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project changed since the preview; nothing is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/erase-preview": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "preview_erase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what erasing the project removes and what keeps the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasePreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/export": {
       "get": {
         "tags": [
@@ -3289,6 +4505,320 @@
         }
       }
     },
+    "/v1/projects/{id}/models": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "project_models",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/repositories": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "list_repositories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Repository"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "add_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRepository"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repository"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the path is not a git checkout, or the branch does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin or the caller did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project has this repository, or is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/tool-servers": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "project_tool_servers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "allowed is false when the project does not send text to servers on the internet, or uses no model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectToolServer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/tool-servers/{server}": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "add_project_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "remove_project_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/query": {
       "post": {
         "tags": [],
@@ -3360,6 +4890,237 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RemapResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "get_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the repository, the commands a person confirmed, and the commands found in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "remove_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Lumen forgets the repository and its confirmations; the folder is not touched"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}/commands": {
+      "post": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "confirm_command",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedCommand"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no program, too long, or a character that is not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin or the caller did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}/commands/{command}": {
+      "delete": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "withdraw_command",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "command",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the command asks again"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository or command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3660,6 +5421,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShareList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/skills": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "list_skills",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/skills/{name}/approval": {
+      "put": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "approve_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSkill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "forget_skill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/v1/skills/{name}/file": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "operationId": "skill_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillFile"
                 }
               }
             }
@@ -4034,6 +5901,119 @@
         }
       }
     },
+    "/v1/starters": {
+      "get": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "list_starters",
+        "responses": {
+          "200": {
+            "description": "the tasks of the start screen, in their order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Starter"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/starters/{id}/run": {
+      "post": {
+        "tags": [
+          "starters"
+        ],
+        "operationId": "run_starter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the result is saved in the project; `notes` say how it was made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a field or a file is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or no AI model may read the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such starter, no project or file this caller may use, or no answer in the files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the AI model failed or sent no text; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no AI model is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/system": {
       "get": {
         "tags": [],
@@ -4044,6 +6024,544 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "list_tool_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToolServerView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "add_tool_server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewToolServerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the server is saved, turned off and in no project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}": {
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "remove_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "change_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolServerChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/key": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "replace_tool_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the new key replaces the old one; an empty body removes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/look": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "look_at_tools",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the server was started or asked once, and these are its tools",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolsSeen"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/sign-in": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "tool_sign_in",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSignIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "begin_tool_sign_in",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSignInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "where the sign-in happens and what it allows; page is missing when the sign-in server wants a client that you registered there yourself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSignInPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/tools/{tool}": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "approve_tool",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolApprovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "this exact definition may be used; any change asks again"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "withdraw_tool",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4169,6 +6687,62 @@
         }
       }
     },
+    "/v1/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage/summary": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "operationId": "usage_summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/verify": {
       "post": {
         "tags": [
@@ -4283,10 +6857,98 @@
           "missing_slot"
         ]
       },
+      "ActionView": {
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "tool",
+          "target",
+          "class",
+          "state",
+          "note",
+          "asked_by",
+          "created_at",
+          "can_undo"
+        ],
+        "properties": {
+          "asked_by": {
+            "type": "string"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "class": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "question": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        }
+      },
+      "AddRepository": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "main_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddVersion": {
         "type": "object",
         "required": [
-          "content",
           "after"
         ],
         "properties": {
@@ -4294,7 +6956,16 @@
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -4339,6 +7010,17 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "AnswerAction": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/AnswerChoice"
           }
         }
       },
@@ -4389,6 +7071,15 @@
             }
           }
         }
+      },
+      "AnswerChoice": {
+        "type": "string",
+        "enum": [
+          "no",
+          "once",
+          "for_task",
+          "for_project"
+        ]
       },
       "AnswerKind": {
         "type": "string",
@@ -4456,6 +7147,12 @@
                   {
                     "type": "null"
                   }
+                ]
+              },
+              "memory": {
+                "type": [
+                  "boolean",
+                  "null"
                 ]
               },
               "mode": {
@@ -4697,6 +7394,18 @@
             }
           }
         ]
+      },
+      "ApproveSkill": {
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Assignment": {
         "type": "object",
@@ -5640,6 +8349,48 @@
           "missing"
         ]
       },
+      "ConfirmCommand": {
+        "type": "object",
+        "required": [
+          "argv"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmedCommand": {
+        "type": "object",
+        "required": [
+          "id",
+          "argv",
+          "confirmed_by",
+          "confirmed_at"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmed_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "confirmed_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectedFolder": {
         "type": "object",
         "required": [
@@ -5695,6 +8446,151 @@
             "$ref": "#/components/schemas/FolderState"
           }
         }
+      },
+      "Connection": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "provider",
+          "method",
+          "label",
+          "status",
+          "capabilities",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "last_checked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/ConnectionMethod"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectionChangeBody": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectionMethod": {
+        "type": "string",
+        "enum": [
+          "sign_in",
+          "api_key",
+          "local",
+          "external_program"
+        ]
+      },
+      "ConnectionRemoved": {
+        "type": "object",
+        "properties": {
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectionStatus": {
+        "type": "string",
+        "enum": [
+          "unchecked",
+          "working",
+          "failed"
+        ]
+      },
+      "ConnectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Connection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
       },
       "Conversation": {
         "type": "object",
@@ -5895,6 +8791,45 @@
         },
         "additionalProperties": false
       },
+      "CreateOutput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CreateProject": {
         "type": "object",
         "required": [
@@ -5997,6 +8932,49 @@
           "threshold": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "DateKind": {
+        "type": "string",
+        "enum": [
+          "dated",
+          "changed",
+          "added"
+        ]
+      },
+      "DeletedProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deleted_at"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Disagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/Statement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/Statement"
           }
         }
       },
@@ -6176,6 +9154,97 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "DroppedTool": {
+        "type": "object",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ErasePreview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectHoldings"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kept"
+            ],
+            "properties": {
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "EraseProject": {
+        "type": "object",
+        "required": [
+          "name",
+          "seen"
+        ],
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "string"
+          }
+        }
+      },
+      "ErasedText": {
+        "type": "object",
+        "required": [
+          "documents",
+          "log_cleaned",
+          "copies",
+          "finished",
+          "kept"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "log_cleaned": {
+            "type": "boolean"
           }
         }
       },
@@ -6494,7 +9563,8 @@
         "type": "string",
         "enum": [
           "markdown",
-          "csv"
+          "csv",
+          "word"
         ]
       },
       "Exported": {
@@ -6603,6 +9673,49 @@
           }
         }
       },
+      "FactEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "fact_id",
+          "new_level",
+          "reason",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FactReason"
+          }
+        }
+      },
       "FactExport": {
         "type": "object",
         "required": [
@@ -6674,6 +9787,48 @@
           "import"
         ]
       },
+      "FactPlace": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "revision",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "FactReason": {
+        "type": "string",
+        "enum": [
+          "created",
+          "confirmed",
+          "verified",
+          "corrected",
+          "replaced",
+          "revoked",
+          "place_changed",
+          "place_vanished",
+          "document_removed"
+        ]
+      },
       "FactStatus": {
         "type": "string",
         "enum": [
@@ -6734,12 +9889,111 @@
           }
         }
       },
+      "FileDate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DateKind"
+          }
+        }
+      },
+      "FileDisagreement": {
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/FileStatement"
+          },
+          "second": {
+            "$ref": "#/components/schemas/FileStatement"
+          }
+        }
+      },
+      "FileOrigin": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FileOwner": {
+        "type": "string",
+        "enum": [
+          "mine",
+          "others"
+        ]
+      },
       "FileState": {
         "type": "string",
         "enum": [
           "partial",
           "skipped",
           "failed"
+        ]
+      },
+      "FileStatement": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "name",
+          "date",
+          "text"
+        ],
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/FileDate"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "FileUse": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional",
+          "several",
+          "links"
         ]
       },
       "FolderBody": {
@@ -6823,9 +10077,14 @@
         "type": "object",
         "required": [
           "ids",
-          "log_cleaned"
+          "log_cleaned",
+          "answers"
         ],
         "properties": {
+          "answers": {
+            "type": "integer",
+            "minimum": 0
+          },
           "ids": {
             "type": "array",
             "items": {
@@ -7112,6 +10371,30 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "HeldCollection": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "documents",
+          "only_by_deleted_projects"
+        ],
+        "properties": {
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "only_by_deleted_projects": {
+            "type": "boolean"
           }
         }
       },
@@ -7742,6 +11025,59 @@
           "too_long"
         ]
       },
+      "LimitAction": {
+        "type": "string",
+        "enum": [
+          "stop",
+          "warn"
+        ]
+      },
+      "LimitBody": {
+        "type": "object",
+        "required": [
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpendingLimit"
+          },
+          {
+            "type": "object",
+            "required": [
+              "spent_usd",
+              "calls_without_cost",
+              "reached"
+            ],
+            "properties": {
+              "calls_without_cost": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "reached": {
+                "type": "boolean"
+              },
+              "spent_usd": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        ]
+      },
       "LineChange": {
         "type": "string",
         "enum": [
@@ -8007,6 +11343,29 @@
           "failed"
         ]
       },
+      "ModelOffer": {
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "model",
+          "local"
+        ],
+        "properties": {
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
       "MonitorInfo": {
         "type": "object",
         "required": [
@@ -8042,6 +11401,109 @@
         },
         "additionalProperties": false
       },
+      "NewConnectionBody": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewToolServerBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "route"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string",
+              "writeOnly": true
+            },
+            "propertyNames": {
+              "type": "string",
+              "writeOnly": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OldCopies": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Options": {
         "type": "object",
         "properties": {
@@ -8071,6 +11533,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "Order": {
+        "type": "object",
+        "required": [
+          "near_copies",
+          "topics",
+          "disagreements",
+          "partial"
+        ],
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Disagreement"
+            }
+          },
+          "near_copies": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            }
+          }
+        }
       },
       "Output": {
         "type": "object",
@@ -8140,19 +11637,49 @@
           "code"
         ]
       },
+      "OutputSource": {
+        "type": "object",
+        "required": [
+          "tag"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          }
+        }
+      },
       "OutputText": {
         "type": "object",
         "required": [
           "output",
           "version",
-          "content"
+          "content",
+          "sources"
         ],
         "properties": {
           "content": {
             "type": "string"
           },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "output": {
             "$ref": "#/components/schemas/Output"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutputSource"
+            }
           },
           "version": {
             "$ref": "#/components/schemas/OutputVersion"
@@ -8424,6 +11951,45 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "provenance",
+              "type"
+            ],
+            "properties": {
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "provenance"
+                ]
+              }
+            }
           }
         ]
       },
@@ -8484,6 +12050,13 @@
           {
             "$ref": "#/components/schemas/VerifyPassage"
           }
+        ]
+      },
+      "Period": {
+        "type": "string",
+        "enum": [
+          "day",
+          "month"
         ]
       },
       "PipelineConfig": {
@@ -8562,6 +12135,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "Preview": {
+        "type": "object",
+        "required": [
+          "after",
+          "lines"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparedLine"
+            }
+          }
+        }
+      },
+      "PreviewAnswer": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
       },
       "Problem": {
         "type": "object",
@@ -8645,17 +12247,11 @@
           "goal": {
             "type": "string"
           },
-          "goal_held": {
-            "type": "boolean"
-          },
           "id": {
             "type": "string"
           },
           "instructions": {
             "type": "string"
-          },
-          "instructions_held": {
-            "type": "boolean"
           },
           "llm_policy": {
             "$ref": "#/components/schemas/LlmPolicy"
@@ -8724,12 +12320,151 @@
           }
         }
       },
+      "ProjectConnection": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "provider",
+          "model",
+          "local",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          }
+        }
+      },
+      "ProjectErased": {
+        "type": "object",
+        "required": [
+          "finished",
+          "kept",
+          "shared_records"
+        ],
+        "properties": {
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shared_records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProjectHoldings": {
+        "type": "object",
+        "required": [
+          "name",
+          "conversations",
+          "outputs",
+          "facts",
+          "actions",
+          "folders",
+          "collections",
+          "used_elsewhere",
+          "seen"
+        ],
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
+          },
+          "conversations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "facts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seen": {
+            "type": "string"
+          },
+          "used_elsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
+          }
+        }
+      },
       "ProjectStatus": {
         "type": "string",
         "enum": [
           "active",
           "archived"
         ]
+      },
+      "ProjectToolServer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "route",
+          "enabled",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          }
+        }
       },
       "ProjectionDocument": {
         "type": "object",
@@ -8799,6 +12534,29 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "Provenance": {
+        "type": "object",
+        "properties": {
+          "disagreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileDisagreement"
+            }
+          },
+          "only_from_others": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileOrigin"
             }
           }
         }
@@ -8912,6 +12670,27 @@
           {
             "type": "object",
             "required": [
+              "facts",
+              "type"
+            ],
+            "properties": {
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "memory"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "basis",
               "sections",
               "type"
@@ -8919,6 +12698,9 @@
             "properties": {
               "basis": {
                 "$ref": "#/components/schemas/AnswerBasis"
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
               },
               "sections": {
                 "type": "array",
@@ -9000,6 +12782,34 @@
                 "type": "string",
                 "enum": [
                   "retrieval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "next": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ModelOffer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "model_failed"
                 ]
               }
             }
@@ -9256,6 +13066,44 @@
           "other"
         ]
       },
+      "QuestionView": {
+        "type": "object",
+        "required": [
+          "content",
+          "reason",
+          "answers",
+          "expired"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerChoice"
+            }
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/Shown"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WhyAsked"
+          }
+        }
+      },
       "ReaderOutcome": {
         "type": "object",
         "required": [
@@ -9360,6 +13208,21 @@
           "context_scope",
           "context_repeated"
         ]
+      },
+      "RefusedSkill": {
+        "type": "object",
+        "required": [
+          "folder",
+          "reason"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "ReliabilityBin": {
         "type": "object",
@@ -9855,6 +13718,63 @@
           }
         }
       },
+      "Repository": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "path",
+          "main_branch",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "main_branch": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoryDetail": {
+        "type": "object",
+        "required": [
+          "repository",
+          "confirmed",
+          "suggested"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedCommand"
+            }
+          },
+          "repository": {
+            "$ref": "#/components/schemas/Repository"
+          },
+          "suggested": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedCommand"
+            }
+          }
+        }
+      },
       "Request": {
         "type": "object",
         "required": [
@@ -9932,6 +13852,73 @@
           }
         },
         "additionalProperties": false
+      },
+      "ResultLineage": {
+        "type": "object",
+        "required": [
+          "version_id",
+          "sentences"
+        ],
+        "properties": {
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            }
+          },
+          "version_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentence": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text",
+          "state",
+          "places"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPlace"
+            }
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ResultSentenceState"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentenceState": {
+        "type": "string",
+        "enum": [
+          "live",
+          "dirty",
+          "withdrawn",
+          "unknown",
+          "not_checked",
+          "edited"
+        ]
       },
       "Retrieval": {
         "type": "object",
@@ -10323,6 +14310,21 @@
           "start": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ReviseOutput": {
+        "type": "object",
+        "required": [
+          "after",
+          "request"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
           }
         }
       },
@@ -11013,6 +15015,51 @@
           "stale"
         ]
       },
+      "Shown": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "sha256",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bytes"
+                ]
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
       "Signals": {
         "type": "object",
         "required": [
@@ -11041,6 +15088,106 @@
           "top_score": {
             "type": "number",
             "format": "float"
+          }
+        }
+      },
+      "SkillFile": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillStanding": {
+        "type": "string",
+        "enum": [
+          "new",
+          "changed",
+          "approved"
+        ]
+      },
+      "SkillView": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "instructions",
+          "files",
+          "leaves_out_git",
+          "digest",
+          "standing"
+        ],
+        "properties": {
+          "asks_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compatibility": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "leaves_out_git": {
+            "type": "boolean"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SkillStanding"
+          }
+        }
+      },
+      "SkillsView": {
+        "type": "object",
+        "required": [
+          "folder",
+          "skills",
+          "refused"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefusedSkill"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            }
           }
         }
       },
@@ -11221,6 +15368,30 @@
           }
         }
       },
+      "SpendingLimit": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "period",
+          "amount_usd",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/LimitAction"
+          },
+          "amount_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          }
+        }
+      },
       "StageTimings": {
         "type": "object",
         "required": [
@@ -11309,6 +15480,113 @@
           "dispute"
         ]
       },
+      "Starter": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "kind",
+          "files",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterField"
+            }
+          },
+          "files": {
+            "$ref": "#/components/schemas/FileUse"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterField": {
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "example": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "long": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StarterResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OutputText"
+          },
+          {
+            "type": "object",
+            "required": [
+              "notes"
+            ],
+            "properties": {
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "StarterRun": {
+        "type": "object",
+        "properties": {
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "StateReason": {
         "type": "string",
         "enum": [
@@ -11319,6 +15597,21 @@
           "document_removed",
           "document_not_valid"
         ]
+      },
+      "Statement": {
+        "type": "object",
+        "required": [
+          "document",
+          "text"
+        ],
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "StoredArtefact": {
         "type": "object",
@@ -11373,6 +15666,24 @@
             "format": "int64"
           },
           "train_labels_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestedCommand": {
+        "type": "object",
+        "required": [
+          "argv",
+          "found_in"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found_in": {
             "type": "string"
           }
         }
@@ -11452,6 +15763,299 @@
             "type": "string"
           },
           "replace": {
+            "type": "string"
+          }
+        }
+      },
+      "ToolApprovalBody": {
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolClass": {
+        "type": "string",
+        "enum": [
+          "read_outside",
+          "undoable",
+          "irreversible"
+        ]
+      },
+      "ToolRouteKind": {
+        "type": "string",
+        "enum": [
+          "program",
+          "public_web",
+          "local_web"
+        ]
+      },
+      "ToolSecretBody": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string",
+              "writeOnly": true
+            },
+            "propertyNames": {
+              "type": "string",
+              "writeOnly": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolServerChangeBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolServerView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "route",
+          "enabled",
+          "has_key",
+          "created_at"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ToolSignIn": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ToolSignInState"
+          }
+        }
+      },
+      "ToolSignInBody": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolSignInPage": {
+        "type": "object",
+        "required": [
+          "host",
+          "rights"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ToolSignInState": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "waiting",
+          "done",
+          "failed"
+        ]
+      },
+      "ToolStanding": {
+        "type": "string",
+        "enum": [
+          "new",
+          "changed",
+          "approved"
+        ]
+      },
+      "ToolView": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "parameters",
+          "digest",
+          "standing"
+        ],
+        "properties": {
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ToolStanding"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ToolsSeen": {
+        "type": "object",
+        "required": [
+          "sign_in_needed",
+          "tools",
+          "dropped"
+        ],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedTool"
+            }
+          },
+          "sign_in_needed": {
+            "type": "boolean"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolView"
+            }
+          }
+        }
+      },
+      "Topic": {
+        "type": "object",
+        "required": [
+          "label",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "label": {
             "type": "string"
           }
         }
@@ -11695,6 +16299,77 @@
           }
         }
       },
+      "UndoAction": {
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UndoOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action",
+              "outcome"
+            ],
+            "properties": {
+              "action": {
+                "$ref": "#/components/schemas/ActionView"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "ended"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state",
+              "outcome"
+            ],
+            "properties": {
+              "now": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "changed_since"
+                ]
+              },
+              "saved": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Shown"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "UpdateConversation": {
         "type": "object",
         "properties": {
@@ -11720,9 +16395,6 @@
       "UpdateProject": {
         "type": "object",
         "properties": {
-          "accept_imported": {
-            "type": "boolean"
-          },
           "default_connection_id": {
             "type": [
               "string",
@@ -11810,6 +16482,112 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UsageSummary": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageTotal": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "calls",
+          "calls_without_tokens",
+          "calls_without_cost",
+          "estimated_usd"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_cost": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "calls_without_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "estimated_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
+          }
+        }
+      },
+      "UsageView": {
+        "type": "object",
+        "required": [
+          "today",
+          "month",
+          "limits"
+        ],
+        "properties": {
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitView"
+            }
+          },
+          "month": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
+          },
+          "today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTotal"
+            }
           }
         }
       },
@@ -12024,6 +16802,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "WhyAsked": {
+        "type": "string",
+        "enum": [
+          "not_allowed_yet",
+          "allowance_expired",
+          "outside_text_was_read",
+          "outcome_unknown",
+          "always_asked",
+          "tool_has_no_class"
+        ]
       }
     }
   }

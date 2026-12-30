@@ -3,8 +3,9 @@ use utoipa::ToSchema;
 
 use crate::abstain::{AbstainReason, Signals};
 use crate::pack::Source;
+use crate::provenance::Provenance;
 use crate::question::{Question, Slot};
-use crate::types::{Hit, Verdict};
+use crate::types::{Hit, ModelOffer, Verdict};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct StageTimings {
@@ -333,11 +334,16 @@ pub enum QueryEvent {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         shortened: Vec<String>,
     },
+    Memory {
+        facts: Vec<String>,
+    },
     Sections {
         basis: AnswerBasis,
         sections: Vec<AnswerSection>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unsearched: Vec<String>,
+        #[serde(default, skip_serializing_if = "Provenance::is_empty")]
+        provenance: Provenance,
     },
     Retrieval {
         trace_id: String,
@@ -351,6 +357,11 @@ pub enum QueryEvent {
         question: Option<Question>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         suspect: Vec<String>,
+    },
+    ModelFailed {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<ModelOffer>,
     },
     Token {
         text: String,
@@ -401,8 +412,10 @@ impl QueryEvent {
         match self {
             Self::Started { .. } => "started",
             Self::Context { .. } => "context",
+            Self::Memory { .. } => "memory",
             Self::Sections { .. } => "sections",
             Self::Retrieval { .. } => "retrieval",
+            Self::ModelFailed { .. } => "model_failed",
             Self::Token { .. } => "token",
             Self::Citation { .. } => "citation",
             Self::ClaimCheck(_) => "claim_check",

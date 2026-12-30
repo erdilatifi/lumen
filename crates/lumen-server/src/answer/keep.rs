@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use lumen_core::Result;
 use lumen_core::events::{AnswerBasis, AnswerSection, AnswerStatus, QueryEvent};
+use lumen_core::provenance::Provenance;
 use lumen_store::{
     AnswerKind, LOCAL_WORKSPACE, Message, MessageRole, MessageStatus, NewMessage, Part,
     PartContent, Store,
@@ -10,6 +11,7 @@ use lumen_store::{
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use super::history::Place;
 use super::sections::unchecked;
 
 const SAVE_EVERY: Duration = Duration::from_millis(250);
@@ -21,6 +23,8 @@ pub(super) struct Kept {
     searched: bool,
     summary: Option<String>,
     unsearched: Vec<String>,
+    memory: Vec<String>,
+    provenance: Provenance,
     abstained: Option<String>,
     shown: Option<(AnswerBasis, Vec<AnswerSection>)>,
     failed: bool,
@@ -36,21 +40,24 @@ pub(super) struct Exchange {
 pub(super) fn open_exchange(
     store: &Store,
     conversation: &str,
-    parent: Option<&Message>,
+    place: &Place,
     question: &str,
     asker: &str,
 ) -> Result<Exchange> {
-    let question = store.add_message(
-        LOCAL_WORKSPACE,
-        conversation,
-        &NewMessage {
-            parent_id: parent.map(|m| m.id.clone()),
-            role: MessageRole::User,
-            parts: vec![Part::text(question)],
-            ..NewMessage::default()
-        },
-        asker,
-    )?;
+    let question = match place.asked_before {
+        Some(asked) => asked.clone(),
+        None => store.add_message(
+            LOCAL_WORKSPACE,
+            conversation,
+            &NewMessage {
+                parent_id: place.earlier.last().map(|m| m.id.clone()),
+                role: MessageRole::User,
+                parts: vec![Part::text(question)],
+                ..NewMessage::default()
+            },
+            asker,
+        )?,
+    };
     let answer = store.add_message(
         LOCAL_WORKSPACE,
         conversation,
@@ -81,6 +88,8 @@ impl Kept {
             searched: false,
             summary: None,
             unsearched: Vec::new(),
+            memory: Vec::new(),
+            provenance: Provenance::default(),
             abstained: None,
             shown: None,
             failed: false,
@@ -136,6 +145,16 @@ impl Kept {
                 .take()
                 .map(|text| Part::Known(PartContent::Summary { text })),
         );
+        if !self.memory.is_empty() {
+            parts.push(Part::Known(PartContent::Memory {
+                facts: std::mem::take(&mut self.memory),
+            }));
+        }
+        if !self.provenance.is_empty() {
+            parts.push(Part::Known(PartContent::Provenance {
+                provenance: std::mem::take(&mut self.provenance),
+            }));
+        }
         if !self.unsearched.is_empty() {
             parts.push(Part::Known(PartContent::Unsearched {
                 collections: std::mem::take(&mut self.unsearched),
@@ -167,6 +186,7 @@ impl Kept {
         match event {
             QueryEvent::Retrieval { .. } => self.searched = true,
             QueryEvent::Context { summary, .. } => self.summary.clone_from(summary),
+            QueryEvent::Memory { facts } => self.memory.clone_from(facts),
             QueryEvent::Token { text } => {
                 self.text.push_str(text);
                 self.dirty = true;
@@ -176,7 +196,9 @@ impl Kept {
                 basis,
                 sections,
                 unsearched,
+                provenance,
             } => {
+                self.provenance.clone_from(provenance);
                 self.unsearched.clone_from(unsearched);
                 self.shown = Some((*basis, sections.clone()));
             }

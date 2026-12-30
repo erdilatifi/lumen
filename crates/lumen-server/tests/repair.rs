@@ -148,6 +148,8 @@ async fn rig(
         kind: ProviderKind::Openai,
         api_version: None,
         named_only: false,
+        openai_effort: Default::default(),
+        openai_address: None,
     };
     let engine = Engine::new(ServerConfig {
         data_dir: dir.path().to_path_buf(),
