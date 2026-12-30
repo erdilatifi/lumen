@@ -1,3 +1,4 @@
+use std::path::Path as FilePath;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -6,15 +7,16 @@ use axum::{Extension, Json};
 use lumen_core::Error;
 use lumen_core::types::LlmPolicy;
 use lumen_store::{
-    LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
-    ProjectCollection, ProjectStatus, Role,
+    DeletedProject, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,
+    ProjectChange, ProjectCollection, ProjectHoldings, ProjectStatus, Role,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use super::error::{ApiError, ApiResult, Problem};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
+use crate::erasure::ProjectErased;
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
@@ -49,6 +51,8 @@ pub struct UpdateProject {
     #[schema(value_type = Option<String>)]
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    #[serde(default)]
+    pub accept_imported: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -114,19 +118,111 @@ pub async fn get_project(
     Ok(Json(e.readable_project(&caller, &id)?))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetProjectFolder {
+    pub path: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProjectFolderView {
+    pub path: Option<String>,
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    responses((status = 200, description = "the folder a task may work in, or null", body = ProjectFolderView),
+        (status = 403, description = "the key is not the owner or an admin in group '*'", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn get_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ProjectFolderView>> {
+    caller.require_everything()?;
+    let project = e.readable_project(&caller, &id)?;
+    let folder = e.store.project_folder(LOCAL_WORKSPACE, &project.id)?;
+    Ok(Json(ProjectFolderView {
+        path: folder.map(|folder| folder.path),
+    }))
+}
+
+#[utoipa::path(put, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    request_body = SetProjectFolder,
+    responses((status = 200, body = ProjectFolderView),
+        (status = 400, description = "the path is not the full path of a folder", body = Problem),
+        (status = 403, description = "not an admin in group '*', no key or start secret, or a folder of Lumen itself", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem),
+        (status = 409, description = "the project is archived", body = Problem)))]
+pub async fn set_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(body): Json<SetProjectFolder>,
+) -> ApiResult<Json<ProjectFolderView>> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    let project = e.writable_project(&caller, &id)?;
+    let path = folder_path(&e, &body.path)?;
+    let folder =
+        e.store
+            .set_project_folder(LOCAL_WORKSPACE, &project.id, &path, &caller.principal())?;
+    Ok(Json(ProjectFolderView {
+        path: Some(folder.path),
+    }))
+}
+
+#[utoipa::path(delete, path = "/v1/projects/{id}/folder", params(("id" = String, Path)),
+    responses((status = 204, description = "tasks of this project no longer get file tools"),
+        (status = 403, description = "not an admin in group '*', or no key or start secret", body = Problem),
+        (status = 404, description = "no project this caller may use", body = Problem)))]
+pub async fn clear_project_folder(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    let project = e.writable_project(&caller, &id)?;
+    e.store.clear_project_folder(LOCAL_WORKSPACE, &project.id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn folder_path(engine: &Engine, asked: &str) -> Result<String, Error> {
+    let refused = || Error::Invalid("give the full path of a folder on this computer".into());
+    let asked = FilePath::new(asked);
+    if !asked.is_absolute() {
+        return Err(refused());
+    }
+    let folder = engine.project_folder(asked).map_err(|error| match error {
+        Error::Io(_) => refused(),
+        other => other,
+    })?;
+    folder
+        .root()
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(refused)
+}
+
 #[utoipa::path(patch, path = "/v1/projects/{id}", params(("id" = String, Path)), request_body = UpdateProject,
     responses((status = 200, body = Project),
         (status = 400, description = "the body is not JSON, a field is empty or too long, or the default project would be archived", body = Problem),
-        (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy", body = Problem),
+        (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy, or the caller accepts imported text without showing who it is", body = Problem),
         (status = 404, description = "no project or connection this caller may use", body = Problem),
         (status = 422, description = "an unknown field, or a value a field cannot have", body = Problem)))]
 pub async fn update_project(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<UpdateProject>,
 ) -> ApiResult<Json<Project>> {
     let project = e.writable_project(&caller, &id)?;
+    if body.accept_imported {
+        proof.proven_caller()?;
+    }
     if body.llm_policy.is_some() {
         caller.require(Role::Admin)?;
     }
@@ -140,6 +236,7 @@ pub async fn update_project(
         llm_policy: body.llm_policy,
         default_connection_id: body.default_connection_id,
         status: body.status,
+        accept_imported: body.accept_imported,
     };
     Ok(Json(e.store.update_project(
         LOCAL_WORKSPACE,
@@ -149,7 +246,7 @@ pub async fn update_project(
 }
 
 #[utoipa::path(delete, path = "/v1/projects/{id}", params(("id" = String, Path)),
-    responses((status = 204, description = "the project and its conversations are gone; its collections stay"),
+    responses((status = 204, description = "the project is no longer listed; its text stays stored until the project is erased; its collections stay"),
         (status = 400, description = "the default project cannot be deleted", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem)))]
@@ -164,6 +261,73 @@ pub async fn delete_project(
         .await
         .map_err(|error| Error::Storage(error.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErasePreview {
+    #[serde(flatten)]
+    pub holdings: ProjectHoldings,
+    pub kept: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EraseProject {
+    pub name: String,
+    pub seen: String,
+    #[serde(default)]
+    pub collections: Vec<String>,
+}
+
+#[utoipa::path(get, path = "/v1/deleted-projects",
+    responses((status = 200, description = "deleted projects whose text is still stored", body = Vec<DeletedProject>),
+        (status = 403, description = "the caller is not an admin", body = Problem)))]
+pub async fn list_deleted_projects(
+    State(e): S,
+    Extension(caller): C,
+) -> ApiResult<Json<Vec<DeletedProject>>> {
+    caller.require_everything()?;
+    Ok(Json(e.store.deleted_projects(LOCAL_WORKSPACE)?))
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/erase-preview", params(("id" = String, Path)),
+    responses((status = 200, description = "what erasing the project removes and what keeps the text", body = ErasePreview),
+        (status = 403, description = "the caller is not an admin", body = Problem),
+        (status = 404, description = "no such project", body = Problem)))]
+pub async fn preview_erase(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ErasePreview>> {
+    caller.require_everything()?;
+    Ok(Json(ErasePreview {
+        holdings: e.store.project_holdings(LOCAL_WORKSPACE, &id)?,
+        kept: e.kept_after_erasing()?,
+    }))
+}
+
+#[utoipa::path(post, path = "/v1/projects/{id}/erase", params(("id" = String, Path)), request_body = EraseProject,
+    responses((status = 200, description = "the project and its text are erased, or finished is false and the next start goes on", body = ProjectErased),
+        (status = 400, description = "the name does not match, or the default project", body = Problem),
+        (status = 403, description = "the caller is not an admin or did not show who it is", body = Problem),
+        (status = 404, description = "no such project", body = Problem),
+        (status = 409, description = "the project changed since the preview; nothing is erased", body = Problem)))]
+pub async fn erase_project(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(wanted): Json<EraseProject>,
+) -> ApiResult<Json<ProjectErased>> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    e.store.begin_project_erasure(
+        LOCAL_WORKSPACE,
+        &id,
+        &wanted.name,
+        &wanted.collections,
+        &wanted.seen,
+    )?;
+    Ok(Json(e.finish_erasing(&id).await?))
 }
 
 #[utoipa::path(get, path = "/v1/projects/{id}/collections", params(("id" = String, Path)),

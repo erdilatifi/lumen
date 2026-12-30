@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       commit:
@@ -22,6 +23,7 @@ permissions:
 
 jobs:
   ht0:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -58,7 +60,7 @@ jobs:
         run: benchmarks/capeval/capped.sh --tier lite uv run --directory python --no-sync pytest -q tests/test_ht0.py
 
   smoke:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -102,7 +104,7 @@ jobs:
           python3 -c 'import json, sys; sys.exit("does_not_fit" not in json.load(open(sys.argv[1])))' "$RUNNER_TEMP/over.json"
 
   rehearsal:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:

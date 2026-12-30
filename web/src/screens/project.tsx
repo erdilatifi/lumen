@@ -1,12 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArrowLeft, Files, Undo2 } from "lucide-react";
+import { Archive, ArrowLeft, Files, Plus, Undo2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
+import { AgentFolder } from "@/components/agent-folder";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
+import { EraseProject } from "@/components/erase-project";
+import { ResultsList } from "@/components/output/list";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -70,23 +73,27 @@ function Details({ project }: { project: Project }) {
           Name
           <Input value={shown.name} onChange={(e) => edit({ name: e.target.value })} maxLength={NAME_LIMIT} required autoComplete="off" />
         </label>
-        <label className="grid gap-1.5 text-xs text-muted">
-          Goal
-          <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder="What should come out of this project?" />
-        </label>
-        <div className="grid gap-1.5">
-          <label htmlFor="instructions" className="text-xs text-muted">Instructions</label>
-          <Textarea
-            id="instructions"
-            aria-describedby="instructions-help"
-            value={shown.instructions}
-            onChange={(e) => edit({ instructions: e.target.value })}
-            maxLength={INSTRUCTIONS_LIMIT}
-            rows={6}
-            placeholder="How should Lumen work here?"
-          />
-          <p id="instructions-help" className="text-xs text-muted">Kept with the project. Answers do not use them yet.</p>
-        </div>
+        {project.goal_held ? <Waiting field="Goal" /> : (
+          <label className="grid gap-1.5 text-xs text-muted">
+            Goal
+            <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder="What should come out of this project?" />
+          </label>
+        )}
+        {project.instructions_held ? <Waiting field="Instructions" /> : (
+          <div className="grid gap-1.5">
+            <label htmlFor="instructions" className="text-xs text-muted">Instructions</label>
+            <Textarea
+              id="instructions"
+              aria-describedby="instructions-help"
+              value={shown.instructions}
+              onChange={(e) => edit({ instructions: e.target.value })}
+              maxLength={INSTRUCTIONS_LIMIT}
+              rows={6}
+              placeholder="How should Lumen work here?"
+            />
+            <p id="instructions-help" className="text-xs text-muted">Chat and agent tasks in this project follow them. The Ask screen does not.</p>
+          </div>
+        )}
         <fieldset aria-describedby="privacy-help" className="min-w-0">
           <legend className="mb-1.5 text-xs text-muted">Privacy</legend>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -104,7 +111,7 @@ function Details({ project }: { project: Project }) {
                   value={choice.value}
                   checked={shown.llm_policy === choice.value}
                   onChange={() => edit({ llm_policy: choice.value })}
-                  className="mt-0.5 accent-fg focus-visible:outline-none"
+                  className="mt-0.5 accent-fg"
                 />
                 <span>
                   <span className="block text-sm">{choice.label}</span>
@@ -114,7 +121,7 @@ function Details({ project }: { project: Project }) {
             ))}
           </div>
           <p id="privacy-help" className="mt-2 text-xs text-muted">
-            Kept with the project. Questions on the Ask screen do not use it yet. They follow the setting of the collection you ask.
+            Chat, agent tasks and results in this project keep to it. Questions on the Ask screen follow the setting of the collection you ask.
           </p>
         </fieldset>
         <ErrorNote error={save.error} />
@@ -127,6 +134,57 @@ function Details({ project }: { project: Project }) {
         )}
       </fieldset>
     </form>
+  );
+}
+
+function Waiting({ field }: { field: "Goal" | "Instructions" }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs text-muted">{field}</span>
+      <p className="text-sm text-muted">Imported text for this field waits above. Accept or delete it to write here.</p>
+    </div>
+  );
+}
+
+function HeldImport({ project }: { project: Project }) {
+  const keep = useKeepProject();
+  const [read, setRead] = useState(false);
+  const held = [
+    { field: "goal" as const, label: "Imported goal", text: project.goal, held: project.goal_held },
+    { field: "instructions" as const, label: "Imported instructions", text: project.instructions, held: project.instructions_held },
+  ].filter((part) => part.held);
+  const decide = useMutation({
+    mutationFn: (accepted: boolean) =>
+      backend().updateProject(project.id, accepted ? { accept_imported: true } : Object.fromEntries(held.map((part) => [part.field, ""]))),
+    onSuccess: keep,
+  });
+  if (held.length === 0) return null;
+  return (
+    <section aria-labelledby="held-import" className="space-y-3 border border-line-strong p-4">
+      <SectionTitle><span id="held-import">Imported text, not in use</span></SectionTitle>
+      <p className="text-sm text-muted">
+        This text came in an imported project file, {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
+      </p>
+      {held.map(({ label, text }) => (
+        <div key={label}>
+          <h3 className="text-xs text-muted">{label}</h3>
+          <p className="mt-1 whitespace-pre-wrap border-l border-line-strong pl-3 text-sm wrap-anywhere">{text}</p>
+        </div>
+      ))}
+      {project.status !== "archived" && (
+        <>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} className="accent-fg" />
+            I have read all of this text
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={!read || decide.isPending} onClick={() => decide.mutate(true)}>Accept</Button>
+            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>Delete this text</Button>
+          </div>
+        </>
+      )}
+      <ErrorNote error={decide.error} />
+    </section>
   );
 }
 
@@ -219,27 +277,44 @@ function ProjectFiles({ project }: { project: Project }) {
 }
 
 function ProjectConversations({ project }: { project: Project }) {
+  const chat = useApp((s) => s.developerTools);
   const conversations = useProjectConversations(project.id, project.status);
-  if (!conversations.error && !conversations.data?.length) return null;
+  const startable = chat && project.status === "active";
+  if (!conversations.error && !conversations.data?.length && !startable) return null;
   return (
     <section aria-labelledby="project-conversations" className="space-y-3">
       <SectionTitle><span id="project-conversations">Conversations</span></SectionTitle>
       <ErrorNote error={conversations.error} />
-      <ul aria-label="Conversations in this project" className="border-t border-line">
+      <ul aria-label="Conversations in this project" className="border-t border-line empty:hidden">
         {(conversations.data ?? []).map((c) => (
           <li key={c.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
-            <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            {chat ? (
+              <Link to="/chat" search={{ c: c.id, project: project.id }} className="min-w-0 flex-1 truncate text-sm hover:underline hover:underline-offset-4">{c.title || "Untitled"}</Link>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            )}
             <span className="text-xs text-muted">{timeAgo(c.updated_at)}</span>
           </li>
         ))}
       </ul>
+      {startable && (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/chat" search={{ project: project.id }}><Plus /> New chat</Link>
+        </Button>
+      )}
     </section>
   );
 }
 
 function ArchiveProject({ project }: { project: Project }) {
   const keep = useKeepProject();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const archived = project.status === "archived";
+  const onErased = () => {
+    void client.invalidateQueries({ queryKey: keys.projects, exact: true });
+    return navigate({ to: "/projects" });
+  };
   const move = useMutation({
     mutationFn: () => backend().updateProject(project.id, { status: archived ? "active" : "archived" }),
     onSuccess: keep,
@@ -253,6 +328,8 @@ function ArchiveProject({ project }: { project: Project }) {
         {archived ? <Undo2 /> : <Archive />} {archived ? "Bring back" : "Archive project"}
       </Button>
       <ErrorNote error={move.error} />
+      <p className="text-xs text-muted">Erasing removes the project and its text for good.</p>
+      <EraseProject id={project.id} name={project.name} onGone={onErased} />
     </section>
   );
 }
@@ -271,11 +348,14 @@ function ProjectPage({ id }: { id: string }) {
             <h1 className="min-w-0 text-2xl font-light tracking-tight wrap-anywhere">{project.name}</h1>
             {project.status === "archived" && <span className="border border-line-strong px-1.5 py-0.5 text-xs text-muted">Archived</span>}
           </header>
+          <HeldImport project={project} />
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Details project={project} />
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
+              <AgentFolder project={project.id} />
               <ProjectConversations project={project} />
+              <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>

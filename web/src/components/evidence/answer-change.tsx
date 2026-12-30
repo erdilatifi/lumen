@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/state/app";
 import { Compare } from "./compare";
 import { SentenceBadge } from "./state";
+import { ANSWER_CHANGE } from "@/text/evidence";
 
 type Answer = Pick<TraceSummary, "id" | "query" | "collection_id" | "created_at">;
 
@@ -26,22 +27,22 @@ function Actions({ answer, inChat }: { answer: Answer; inChat: boolean }) {
   const collection = answer.collection_id;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {inChat && <p className="text-xs text-muted">This answer is part of a chat. Ask again there to update it.</p>}
+      {inChat && <p className="text-xs text-muted">{ANSWER_CHANGE.inChat}</p>}
       {collection && !inChat && (
         <Button
           size="sm"
           onClick={() => {
             openTrace(null);
             askAgain({ collection, query: answer.query });
-            void navigate({ to: "/" });
+            void navigate({ to: "/ask" });
           }}
         >
-          <RefreshCw /> Update this answer
+          <RefreshCw /> {ANSWER_CHANGE.update}
         </Button>
       )}
       {newer && (
         <Button size="sm" variant="outline" onClick={() => openTrace(newer.id)}>
-          Newer answer from {day(newer.created_at)} <ArrowRight />
+          {ANSWER_CHANGE.newer(day(newer.created_at))} <ArrowRight />
         </Button>
       )}
     </div>
@@ -51,7 +52,7 @@ function Actions({ answer, inChat }: { answer: Answer; inChat: boolean }) {
 export function SourcesUnknown({ className }: { className?: string }) {
   return (
     <p role="note" className={cn("border border-line-strong p-3 text-sm text-muted", className)}>
-      Lumen could not find out whether the sources changed. The checks shown are from the time the answer was written.
+      {ANSWER_CHANGE.unknown}
     </p>
   );
 }
@@ -59,14 +60,13 @@ export function SourcesUnknown({ className }: { className?: string }) {
 export function AnswerChange({ answer, lineage }: { answer: Answer; lineage: AnswerLineage | undefined }) {
   const sentences = shaken(lineage);
   if (!lineage || !sentences.length) return null;
-  const count = sentences.length === 1 ? "1 sentence" : `${sentences.length} sentences`;
   return (
-    <section aria-label="Changed sources" className="brackets space-y-4 border border-line-strong p-4">
+    <section aria-label={ANSWER_CHANGE.section} className="brackets space-y-4 border border-line-strong p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 text-sm font-medium">
-          The sources of {count} changed since {day(answer.created_at)}
+          {ANSWER_CHANGE.changed(sentences.length, day(answer.created_at))}
         </p>
-        <Badge>Answer from {day(answer.created_at)}</Badge>
+        <Badge>{ANSWER_CHANGE.from(day(answer.created_at))}</Badge>
       </div>
       <ol className="space-y-4">
         {sentences.map((s) => (

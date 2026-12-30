@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
@@ -9,16 +10,16 @@ use lumen_core::traits::{Embedder, Reader, Reranker, Verifier};
 use lumen_core::types::{Collection, IndexInfo, IndexStatus, LlmPolicy};
 use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
-use lumen_models::{EmbedBatcher, ModelsError};
+use lumen_models::{EmbedBatcher, Hardware, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
-    TraceRecord, VectorIndex,
+    FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
 use crate::access::Caller;
 use crate::admission::Admission;
-use crate::agent::Changes;
+use crate::agent::tools::ProjectFolder;
+use crate::agent::{Agent, Changes, Stop};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -26,7 +27,10 @@ use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
+use crate::secrets::Secrets;
+use crate::sign_in::SignIns;
 use crate::sources::SyncState;
+use crate::usage::Ledger;
 
 pub struct IndexHandle {
     pub info: IndexInfo,
@@ -45,16 +49,18 @@ pub struct Engine {
     pub config: ServerConfig,
     pub store: Arc<Store>,
     pub changes: Arc<Changes>,
+    pub agent: Arc<Agent>,
+    agent_stops: Mutex<HashMap<String, Stop>>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
     pub events: EventHub,
+    pub(crate) erasing: tokio::sync::Mutex<()>,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
     verifier_hashes: tokio::sync::Mutex<HashMap<String, Option<String>>>,
     pub verify_permits: Arc<tokio::sync::Semaphore>,
-    pub text_search: Arc<tokio::sync::Semaphore>,
     readers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reader>>>,
     indexes: tokio::sync::Mutex<HashMap<String, Arc<IndexHandle>>>,
     query_vectors: Mutex<QueryCache>,
@@ -63,6 +69,9 @@ pub struct Engine {
     pub started_at: std::time::Instant,
     pub certification: std::sync::OnceLock<Certification>,
     pub start_secret: std::sync::OnceLock<StartSecret>,
+    pub secrets: std::sync::OnceLock<Secrets>,
+    pub(crate) connecting: Mutex<()>,
+    pub(crate) sign_ins: SignIns,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
     pub background: crate::background::Signals,
@@ -76,22 +85,44 @@ type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
+    pub(crate) fn agent_stops(&self) -> MutexGuard<'_, HashMap<String, Stop>> {
+        self.agent_stops
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
+        let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
+        ProjectFolder::open(root, &private)
+    }
+
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&config.data_dir)?;
         let store = Arc::new(Store::open(&config.db_path())?);
         store.set_retention_days(config.retention_days);
         store.apply_retention(lumen_core::now_ms())?;
         Store::keep_leases(&store, HEARTBEAT);
+        Store::fill_search_index(&store);
         store.save_prompt("answer", &config.prompt("answer"))?;
-        let changes = Changes::open(&config.data_dir, Arc::clone(&store), LOCAL_WORKSPACE);
+        let changes = Arc::new(Changes::open(
+            &config.data_dir,
+            Arc::clone(&store),
+            LOCAL_WORKSPACE,
+        ));
+        let agent = Arc::new(Agent::new(Arc::new(Secrets::open()), Arc::clone(&changes)));
         let budget = config.latency_budget_ms;
         Ok(Arc::new(Self {
-            llm: match LlmClient::new(config.providers.clone())? {
+            llm: match LlmClient::new(config.providers.clone())?.with_meter(Arc::new(Ledger::new(
+                store.clone(),
+                config.configs_dir.join("model-catalogue.yaml"),
+            ))) {
                 llm if config.no_llm => llm.without_generation(),
                 llm => llm,
             },
             store,
-            changes: Arc::new(changes),
+            changes,
+            agent,
+            agent_stops: Mutex::default(),
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),
@@ -101,15 +132,18 @@ impl Engine {
             verifiers: Default::default(),
             verifier_hashes: Default::default(),
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
-            text_search: Arc::new(tokio::sync::Semaphore::new(1)),
             readers: Default::default(),
             indexes: Default::default(),
+            erasing: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             clusters: Mutex::new(HashMap::new()),
             syncs: Default::default(),
             started_at: std::time::Instant::now(),
             certification: std::sync::OnceLock::new(),
             start_secret: std::sync::OnceLock::new(),
+            secrets: std::sync::OnceLock::new(),
+            connecting: Default::default(),
+            sign_ins: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
             background: Default::default(),
@@ -315,22 +349,6 @@ impl Engine {
         entries.join(";")
     }
 
-    pub fn write_trace(
-        self: &Arc<Self>,
-        trace: TraceRecord,
-        claims: Vec<ClaimRecord>,
-        exposures: Vec<lumen_store::Exposure>,
-    ) {
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
-                tracing::warn!(error = %e, "failed to write trace");
-            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
-                tracing::warn!(error = %e, "failed to write retrieval features");
-            }
-        });
-    }
-
     pub async fn strict_verifier(
         &self,
         id: &str,
@@ -446,12 +464,11 @@ impl Engine {
             }
             _ => Arc::new(FlatIndex::open(&dir.join("vectors"), info.dim)?),
         };
-        let keyword = Arc::new(
-            KeywordIndex::open(&dir.join("keyword")).map_err(|e| match e {
-                Error::Storage(cause) => self.damaged(&info, &format!("is damaged: {cause}"), ""),
-                other => other,
-            })?,
-        );
+        let keyword = Arc::new(KeywordIndex::open(&dir.join("keyword")).map_err(|e| {
+            unless_full(e, |cause| {
+                self.damaged(&info, &format!("is damaged: {cause}"), "")
+            })
+        })?);
         let handle = Arc::new(IndexHandle {
             info,
             vector,
@@ -522,25 +539,57 @@ impl Engine {
             .store
             .index(id)?
             .ok_or_else(|| Error::NotFound(format!("index '{id}'")))?;
-        let qdrant = match (info.backend.as_str(), &self.config.qdrant_url) {
-            ("qdrant", None) => {
-                return Err(Error::Config(
-                    "QDRANT_URL is not set; the index lives in Qdrant".into(),
-                ));
-            }
-            ("qdrant", Some(url)) => Some(url.clone()),
-            _ => None,
-        };
+        self.qdrant_of(&info)?;
         let info = self.store.remove_index(id)?;
-        self.indexes.lock().await.remove(id);
-        let dir = self.config.index_dir(id);
+        self.drop_index_files(&info).await?;
+        Ok(info)
+    }
+
+    pub async fn delete_collection(&self, id: &str) -> Result<()> {
+        for index in self.store.indexes(id)? {
+            self.qdrant_of(&index)?;
+        }
+        let indexes = self.store.delete_collection(LOCAL_WORKSPACE, id)?;
+        self.drop_indexes(&indexes).await.map_or(Ok(()), |index| {
+            Err(Error::Storage(format!(
+                "the collection is removed, but its search index is still in use; stop Lumen and delete the folder {}",
+                self.config.index_dir(&index.id).display()
+            )))
+        })
+    }
+
+    pub(crate) async fn drop_indexes<'a>(&self, indexes: &'a [IndexInfo]) -> Option<&'a IndexInfo> {
+        let mut left = None;
+        for index in indexes {
+            if let Err(error) = self.drop_index_files(index).await {
+                tracing::warn!(index = %index.id, %error, "a search index is left behind");
+                left = Some(index);
+            }
+        }
+        left
+    }
+
+    fn qdrant_of(&self, info: &IndexInfo) -> Result<Option<&str>> {
+        match (info.backend.as_str(), &self.config.qdrant_url) {
+            ("qdrant", None) => Err(Error::Config(
+                "QDRANT_URL is not set; the index lives in Qdrant".into(),
+            )),
+            ("qdrant", Some(url)) => Ok(Some(url.as_str())),
+            _ => Ok(None),
+        }
+    }
+
+    async fn drop_index_files(&self, info: &IndexInfo) -> Result<()> {
+        let qdrant = self.qdrant_of(info)?;
+        self.indexes.lock().await.remove(&info.id);
+        let dir = self.config.index_dir(&info.id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
         }
         if let Some(url) = qdrant {
             QdrantIndex::create(
-                &url,
-                &format!("lumen_{id}"),
+                url,
+                &format!("lumen_{}", info.id),
                 info.dim,
                 QdrantParams::default(),
             )
@@ -548,7 +597,16 @@ impl Engine {
             .drop_collection()
             .await?;
         }
-        Ok(info)
+        Ok(())
+    }
+
+    pub async fn warm_checker(&self) -> Result<()> {
+        let id = self
+            .served_verifier(&self.config.pipeline.verify.model)
+            .await;
+        lumen_models::admit_verifier(&id, &self.config.models_dir, &Hardware::detect())
+            .map_err(|e| Error::Model(e.to_string()))?;
+        self.unbound_verifier(&id).await.map(drop)
     }
 
     pub async fn refresh_index(&self, id: &str) -> Result<()> {
@@ -652,6 +710,13 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
         .and_then(|s| serde_json::from_str(&s).ok())
 }
 
+fn unless_full(error: Error, damaged: impl FnOnce(String) -> Error) -> Error {
+    match error {
+        Error::Storage(cause) if !Error::Storage(cause.clone()).is_full_disk() => damaged(cause),
+        other => other,
+    }
+}
+
 pub fn way_out(id: &str) -> String {
     match lumen_models::spec(id) {
         Some(_) => {
@@ -676,4 +741,25 @@ pub fn valid_collection_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_not_called_a_damaged_index() {
+        let damaged = |_| Error::Storage("damaged".into());
+        let full = Error::Storage("database or disk is full".into());
+
+        assert!(
+            unless_full(full, damaged)
+                .to_string()
+                .contains("free some space")
+        );
+        assert_eq!(
+            unless_full(Error::Storage("bad meta".into()), damaged).to_string(),
+            "storage: damaged"
+        );
+    }
 }

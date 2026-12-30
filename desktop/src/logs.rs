@@ -33,7 +33,7 @@ impl Logs {
 
     pub fn note(&self, line: &str) {
         if let Ok(mut file) = Self::append(&self.desktop()) {
-            let _ = writeln!(file, "{line}");
+            let _ = file.write_all(format!("{line}\n").as_bytes());
         }
     }
 }
@@ -50,5 +50,20 @@ mod tests {
         let started = Logs::start(&dir).map(|logs| logs.server());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(started.unwrap(), dir.join("server.log"));
+    }
+
+    #[test]
+    fn lines_noted_at_the_same_time_stay_whole() {
+        let dir = std::env::temp_dir().join(format!("lumen-lines-{}", std::process::id()));
+        let logs = Logs::start(&dir).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| (0..200).for_each(|_| logs.note("one whole line")));
+            }
+        });
+        let written = std::fs::read_to_string(logs.desktop()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(written.lines().count(), 1600);
+        assert!(written.lines().all(|line| line == "one whole line"));
     }
 }

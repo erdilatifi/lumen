@@ -12,6 +12,7 @@ import { usePointPicking } from "./picking";
 import { Rings, Settled, TagLayer, TagProjector, type Tag } from "./labels";
 import type { Ring } from "./layouts";
 import { FatLines, LinkPulses, Threads, type Flow } from "./threads";
+import { SCENE_LABEL } from "@/text/observatory";
 
 const HOME: Vec3 = [0, 0.35, 2.7];
 const EDGE = 1.2;
@@ -796,7 +797,7 @@ export function Scene(props: SceneProps) {
         camera={{ position: start, fov: 50, near: 0.01, far: 50 }}
         dpr={DPR_RANGE[quality]}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-        aria-label="Three-dimensional map of every chunk in the index. Drag or use the arrow keys to orbit, plus and minus to zoom."
+        aria-label={SCENE_LABEL}
       >
         {(props.awake ?? true) && <KeepDrawing />}
         {!props.dark && <Paper color="#ffffff" />}

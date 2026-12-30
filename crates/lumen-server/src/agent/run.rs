@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use futures::StreamExt;
-use lumen_actions::{Action, AllowedBecause, Decision, Fingerprint, Question, RecordKey, Task};
+use lumen_actions::{
+    Action, AllowedBecause, Class, Decision, Fingerprint, Question, RecordKey, Target, Task,
+};
 use lumen_core::{Error, Result, now_ms};
 use lumen_llm::{
     CUT_AT_LIMIT, ChatRequest, Content, Message, Part, ToolCall, ToolChoice, ToolResult, Tools,
@@ -18,8 +20,8 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use super::limits::estimated_tokens;
 use super::{
-    Agent, AgentTool, Kit, Limits, Model, Outcome, Pending, Preview, Reply, Spent, Stop, Waiting,
-    answers, locked, reason,
+    Agent, AgentTool, Backs, Kit, Limits, Model, Outcome, Pending, Preview, Reply, Spent, Stop,
+    Waiting, answers, locked, reason,
 };
 
 const LONGEST_RUN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -55,6 +57,7 @@ pub enum Event {
     Rejected { tool: String, reason: String },
     Action(Box<ActionRecord>),
     Asked(Box<Pending>),
+    Spent(Spent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +76,7 @@ pub struct Report {
     pub model_text: String,
     pub actions: Vec<ActionRecord>,
     pub spent: Spent,
+    pub read: Vec<String>,
 }
 
 impl Report {
@@ -100,7 +104,7 @@ impl Agent {
     pub async fn run(&self, model: &dyn Model, job: Job) -> Result<Report> {
         let _only_run = OnlyRun::of(self, &job.task)?;
         self.recall(&job.task)?;
-        if job.messages_hold_outside_text {
+        if job.messages_hold_outside_text || job.kit.holds_outside_text() {
             locked(&self.permissions).outside_text_was_read(&job.task);
         }
         let mut run = Run {
@@ -117,6 +121,7 @@ impl Agent {
             spent: Spent::default(),
             refused: HashSet::new(),
             actions: Vec::new(),
+            evidence: Evidence::default(),
             model_text: String::new(),
             job,
         };
@@ -132,6 +137,7 @@ impl Agent {
             model_text: run.model_text,
             actions,
             spent: run.spent,
+            read: run.evidence.still_backs(),
         })
     }
 }
@@ -147,6 +153,40 @@ struct Run<'a> {
     refused: HashSet<Fingerprint>,
     actions: Vec<String>,
     model_text: String,
+    evidence: Evidence,
+}
+
+#[derive(Default)]
+struct Evidence {
+    changed: Vec<Target>,
+    read: Vec<(Option<Target>, String)>,
+}
+
+impl Evidence {
+    fn read(&mut self, backs: Backs, target: Target, text: &str) {
+        let item = match backs {
+            Backs::Nothing => return,
+            Backs::OneItem => Some(target),
+            Backs::Several if self.changed.is_empty() => None,
+            Backs::Several => return,
+        };
+        self.read.push((item, kept(text).to_owned()));
+    }
+
+    fn still_backs(self) -> Vec<String> {
+        let changed = self.changed;
+        if !changed
+            .iter()
+            .all(|change| matches!(change, Target::Project(_)))
+        {
+            return Vec::new();
+        }
+        self.read
+            .into_iter()
+            .filter(|(item, _)| !item.as_ref().is_some_and(|item| changed.contains(item)))
+            .map(|(_, text)| text)
+            .collect()
+    }
 }
 
 impl<'a> Run<'a> {
@@ -208,6 +248,7 @@ impl<'a> Run<'a> {
             .map_or(heard, |turn| json_len(&turn.message.content).max(heard));
         let usage = turn.as_ref().map(|turn| turn.usage).unwrap_or_default();
         self.spent.add(usage, input, estimated_tokens(written));
+        self.tell(Event::Spent(self.spent));
         turn.map_err(Halt::End)
     }
 
@@ -243,6 +284,7 @@ impl<'a> Run<'a> {
             return Err(Halt::End(Ending::StepLimit));
         }
         self.spent.steps += 1;
+        self.tell(Event::Spent(self.spent));
         let (state, text) = match self.proposed(&call).await? {
             Ok((tool, action, preview)) => {
                 let (state, text) = self.carry_out(tool, action, preview).await?;
@@ -344,6 +386,9 @@ impl<'a> Run<'a> {
         };
         self.may_go_on()?;
         tracked.advance(ActionState::Running, None, "")?;
+        let backs = tool.backs();
+        let target = action.target().clone();
+        let changes = !matches!(action.class(), Class::ReadInside | Class::ReadOutside);
         let mut work = AbortOnDrop(tokio::spawn(started(
             tool,
             tracked.record.id.clone(),
@@ -371,6 +416,11 @@ impl<'a> Run<'a> {
             None => (ActionState::Unknown, BROKE_OFF, BROKE_OFF.into()),
         };
         tracked.advance(state, None, note)?;
+        if changes && matches!(state, ActionState::Done | ActionState::Unknown) {
+            self.evidence.changed.push(target);
+        } else if state == ActionState::Done {
+            self.evidence.read(backs, target, &text);
+        }
         Ok((state, text))
     }
 
@@ -480,8 +530,12 @@ fn words(because: AllowedBecause) -> &'static str {
     }
 }
 
+fn kept(text: &str) -> &str {
+    &text[..text.floor_char_boundary(MAX_RESULT_BYTES)]
+}
+
 pub(super) fn framed(state: &str, text: &str) -> String {
-    let kept = &text[..text.floor_char_boundary(MAX_RESULT_BYTES)];
+    let kept = kept(text);
     let mut frame = json!({"state": state, "text": kept});
     if kept.len() < text.len() {
         frame["cut_off"] = json!("the text is longer; only its start is here");
@@ -611,5 +665,30 @@ struct AbortOnDrop(JoinHandle<Option<Outcome>>);
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str) -> Target {
+        Target::ProjectItem {
+            kind: "source".into(),
+            id: id.into(),
+        }
+    }
+
+    #[test]
+    fn a_change_to_anything_but_a_project_file_leaves_nothing_that_backs() {
+        let mut evidence = Evidence::default();
+        evidence.read(Backs::OneItem, item("a"), "before");
+        assert_eq!(evidence.still_backs(), ["before"]);
+
+        let mut evidence = Evidence::default();
+        evidence.read(Backs::OneItem, item("a"), "before");
+        evidence.changed.push(item("b"));
+        evidence.read(Backs::OneItem, item("c"), "after");
+        assert!(evidence.still_backs().is_empty());
     }
 }

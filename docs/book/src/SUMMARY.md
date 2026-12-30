@@ -3,6 +3,8 @@
 [Introduction](introduction.md)
 
 - [Installing and releases](install.md)
+- [Upgrading](upgrading.md)
+- [Privacy](privacy.md)
 - [Quickstart](quickstart.md)
   - [Command line](quickstart/cli.md)
   - [OpenAI proxy](quickstart/proxy.md)

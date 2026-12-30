@@ -3,10 +3,12 @@ use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+const TRIES_WHILE_READ: u32 = 50;
+const BETWEEN_TRIES: Duration = Duration::from_millis(100);
 const FOLDER: &str = "-before-update";
 const STATE: &str = "state.json";
 const UNDECIDED: &str = "undecided";
@@ -451,8 +453,11 @@ impl Rollback {
 
     fn write_state(&self, folder: &Path, state: &State) -> io::Result<()> {
         let (file, new) = (folder.join(STATE), folder.join("state.json.new"));
-        self.disk.write(&new, &serde_json::to_vec_pretty(state)?)?;
-        self.disk.rename(&new, &file)
+        let text = serde_json::to_vec_pretty(state)?;
+        while_read_by_others(|| {
+            self.disk.write(&new, &text)?;
+            self.disk.rename(&new, &file)
+        })
     }
 
     fn beside(&self, ending: &str) -> PathBuf {
@@ -486,6 +491,34 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_secs())
+}
+
+fn while_read_by_others(act: impl Fn() -> io::Result<()>) -> io::Result<()> {
+    let mut done = act();
+    for _ in 1..TRIES_WHILE_READ {
+        if !done.as_ref().is_err_and(is_read_by_others) {
+            break;
+        }
+        std::thread::sleep(BETWEEN_TRIES);
+        done = act();
+    }
+    done
+}
+
+#[cfg(windows)]
+fn is_read_by_others(error: &io::Error) -> bool {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+
+    matches!(
+        error.raw_os_error(),
+        Some(ACCESS_DENIED | SHARING_VIOLATION)
+    )
+}
+
+#[cfg(not(windows))]
+fn is_read_by_others(_: &io::Error) -> bool {
+    false
 }
 
 pub fn is_locked(path: &Path) -> bool {

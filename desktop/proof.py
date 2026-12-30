@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import os
 import shutil
 import signal
@@ -29,6 +30,18 @@ def servers() -> int:
         command = ["tasklist", "/FI", "IMAGENAME eq lumen.exe", "/NH"]
         return subprocess.run(command, capture_output=True, text=True).stdout.lower().count("lumen.exe")
     return len(subprocess.run(["pgrep", "-x", "lumen"], capture_output=True).stdout.split())
+
+
+def reap_ended() -> None:
+    with contextlib.suppress(ChildProcessError):
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+
+
+def windows_of_lumen() -> list[int]:
+    reap_ended()
+    found = subprocess.run(["pgrep", "-x", "lumen-desktop"], capture_output=True).stdout.split()
+    return [int(process) for process in found]
 
 
 def healthy(address: str) -> bool:

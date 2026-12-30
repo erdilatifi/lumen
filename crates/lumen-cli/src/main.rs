@@ -132,7 +132,7 @@ enum Command {
         collection: String,
         #[arg(
             long,
-            help = "LLM provider from configs/providers.yaml, such as groq or mock [default: the first that answers]"
+            help = "LLM provider from configs/providers.yaml, such as groq or mock [default: the first connected one]"
         )]
         provider: Option<String>,
         #[arg(long, help = "Rerank with the cross-encoder")]
@@ -1913,6 +1913,15 @@ fn render(events: &[QueryEvent]) -> Rendered {
                     c.sentence_index + 1,
                     c.score
                 ));
+            }
+            QueryEvent::ModelFailed { message, next } => {
+                stderr.push_str(&format!("{message}\n"));
+                if let Some(next) = next {
+                    stderr.push_str(&format!(
+                        "to ask the next model, {}/{}, add --provider {}\n",
+                        next.name, next.model, next.provider
+                    ));
+                }
             }
             QueryEvent::Abstain {
                 reason, message, ..

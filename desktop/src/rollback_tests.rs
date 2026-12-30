@@ -299,3 +299,26 @@ fn data_open_in_a_running_lumen_is_seen() {
     owner.try_lock().unwrap();
     assert!(computer.back.data_in_use());
 }
+
+#[cfg(windows)]
+#[test]
+fn a_step_is_written_once_another_program_has_read_the_state() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const READ_AND_WRITE_ONLY: u32 = 3;
+
+    let computer = Computer::new("read", Kind::Nsis);
+    computer.back.save(computer.state()).unwrap();
+    let reader = File::options()
+        .read(true)
+        .share_mode(READ_AND_WRITE_ONLY)
+        .open(computer.back.folder().join(STATE))
+        .unwrap();
+    let reading = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        drop(reader);
+    });
+    computer.back.step(Step::Returning).unwrap();
+    reading.join().unwrap();
+    assert!(computer.back.state().unwrap().step == Step::Returning);
+}

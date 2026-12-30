@@ -10,8 +10,7 @@ use tokio::time::timeout;
 
 use crate::catalogue::CatalogueEntry;
 use crate::client::{
-    ChatRequest, Message, ProviderConfig, REPLY_TOO_LARGE, client_error, http_builder,
-    is_local_url, lines,
+    ChatRequest, Message, ProviderConfig, REPLY_TOO_LARGE, client_error, http_builder, lines,
 };
 use crate::content::{Content, Part, ToolChoice, ToolDef, Tools, Turn};
 use crate::decode::Decoder;
@@ -47,6 +46,15 @@ pub enum Problem {
     Refused,
     BrokenStream,
     NoAnswer,
+}
+
+impl Problem {
+    pub fn may_pass(self) -> bool {
+        matches!(
+            self,
+            Self::RateLimited | Self::NotReachable | Self::TooSlow | Self::ServerTrouble
+        )
+    }
 }
 
 impl fmt::Display for Problem {
@@ -112,18 +120,31 @@ pub struct ModelAbilities {
     pub problem: Option<Problem>,
 }
 
+impl ModelAbilities {
+    pub fn can_answer(&self) -> bool {
+        self.text == Ability::Works && self.streaming == Ability::Works
+    }
+}
+
 pub async fn test_abilities(
     config: &ProviderConfig,
     key: Option<&str>,
     listed: Option<&CatalogueEntry>,
 ) -> lumen_core::Result<ModelAbilities> {
-    let local = config
-        .local
-        .unwrap_or_else(|| is_local_url(&config.base_url));
+    let local = config.is_local();
     let builder = http_builder(local);
     let http = if local { builder.no_proxy() } else { builder }
         .build()
         .map_err(client_error)?;
+    Ok(probe_abilities(&http, config, key, listed).await)
+}
+
+pub(crate) async fn probe_abilities(
+    http: &reqwest::Client,
+    config: &ProviderConfig,
+    key: Option<&str>,
+    listed: Option<&CatalogueEntry>,
+) -> ModelAbilities {
     let probe = Probe { http, config, key };
     let mut found = ModelAbilities {
         provider: config.name.clone(),
@@ -142,11 +163,11 @@ pub async fn test_abilities(
             source: LimitSource::Catalogue,
         });
     }
-    Ok(found)
+    found
 }
 
 struct Probe<'a> {
-    http: reqwest::Client,
+    http: &'a reqwest::Client,
     config: &'a ProviderConfig,
     key: Option<&'a str>,
 }
@@ -240,6 +261,7 @@ impl Probe<'_> {
         };
         let body = kind
             .turn_body(model, &request, tools)
+            .map(|body| self.config.fitted(body))
             .map_err(|_| Problem::Refused)?;
         let url = kind.url(self.config, model);
         let response = kind
@@ -376,7 +398,7 @@ fn is_web_page(response: &Response) -> bool {
         .is_some_and(|kind| kind.starts_with("text/html"))
 }
 
-async fn read_body(mut response: Response) -> Option<Vec<u8>> {
+pub(crate) async fn read_body(mut response: Response) -> Option<Vec<u8>> {
     let mut body = Vec::new();
     while let Some(part) = response.chunk().await.ok()? {
         body.extend_from_slice(&part);
@@ -387,7 +409,7 @@ async fn read_body(mut response: Response) -> Option<Vec<u8>> {
     Some(body)
 }
 
-fn unsent(error: &reqwest::Error, url: &str) -> Problem {
+pub(crate) fn unsent(error: &reqwest::Error, url: &str) -> Problem {
     if error.is_builder() && url::Url::parse(url).is_ok() {
         Problem::WrongKey
     } else {
@@ -395,7 +417,7 @@ fn unsent(error: &reqwest::Error, url: &str) -> Problem {
     }
 }
 
-fn refusal(status: StatusCode, body: &str) -> Problem {
+pub(crate) fn refusal(status: StatusCode, body: &str) -> Problem {
     if status.is_redirection() || status == StatusCode::PROXY_AUTHENTICATION_REQUIRED {
         return Problem::NotReachable;
     }
@@ -497,7 +519,7 @@ mod tests {
             }))
             .unwrap();
             let probe = Probe {
-                http: reqwest::Client::new(),
+                http: &reqwest::Client::new(),
                 config: &config,
                 key: None,
             };

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use crate::api::error::Problem;
 use crate::feedback::{ClaimFeedbackBody, ClaimFeedbackReply, SourceSignalBody, SourceSignalReply};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -33,11 +34,12 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult};
 use super::evidence::{SentenceState, sentence_state};
 use super::guard::{admit, generate_key, hash_key};
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::answer::AnswerRequest;
 use crate::discover::{KNOWN, LocalServer, discover};
 use crate::engine::{Engine, valid_collection_name};
 use crate::gaps::GapReport;
+use crate::organise::Order;
 use crate::retrieve::{Retrieval, RetrieveRequest};
 use lumen_verify::claims::verified_text;
 
@@ -113,6 +115,34 @@ pub async fn update_collection(
         e.store.set_default_index(&c.id, &index)?;
     }
     Ok(Json(e.collection(&c.id)?))
+}
+
+#[utoipa::path(delete, path = "/v1/collections/{id}", params(("id" = String, Path)),
+    responses((status = 204, description = "the collection is gone with its copies of files and its search indexes; the original files stay where they are"),
+        (status = 403, body = super::error::Problem), (status = 404, body = super::error::Problem),
+        (status = 409, description = "its files are being read, or more than one project uses it", body = super::error::Problem)))]
+pub async fn delete_collection(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let c = e.administrable(&caller, &id)?;
+    tokio::spawn(async move { e.delete_collection(&c.id).await })
+        .await
+        .map_err(|_| Error::Storage("the collection could not be removed".into()))??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/v1/collections/{id}/organise", params(("id" = String, Path)),
+    responses((status = 200, description = "suggestions only; no file is moved or changed", body = Order),
+        (status = 404, description = "no collection this caller may read, or organising is switched off", body = Problem)))]
+pub async fn organise(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Order>> {
+    let collection = e.readable(&caller, &id)?;
+    Ok(Json(e.organise(&collection).await?))
 }
 
 #[utoipa::path(get, path = "/v1/collections/{id}/indexes", params(("id" = String, Path)), responses((status = 200, body = Vec<IndexInfo>)))]
@@ -478,12 +508,18 @@ pub async fn query(
     if req.retrieve.query.trim().is_empty() {
         return Err(ApiError::bad_request("query is empty"));
     }
-    let collection = e.readable(&caller, &req.retrieve.collection)?;
-    e.admit_provider(&collection, req.provider.as_deref())?;
-    e.require_model(&collection, &req).await?;
-    admit(&e)?;
     let stream = req.stream.unwrap_or(true);
-    let mut rx = e.answer_as(req, "api", Some(caller.principal()));
+    let mut rx = if req.is_scoped() {
+        let scope = e.answer_scope(&caller, &req).await?;
+        admit(&e)?;
+        e.answer_in(scope, req, "api")?
+    } else {
+        let collection = e.readable(&caller, &req.retrieve.collection)?;
+        e.admit_provider(&collection, req.provider.as_deref())?;
+        e.require_model(&collection, &req).await?;
+        admit(&e)?;
+        e.answer_as(req, "api", Some(caller.principal()))
+    };
     if stream {
         return Ok(sse(rx).into_response());
     }
@@ -683,7 +719,8 @@ pub async fn claim_feedback(
     Json(body): Json<ClaimFeedbackBody>,
 ) -> ApiResult<(StatusCode, Json<ClaimFeedbackReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_claims(&e.store, &e.config.sampling, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 
@@ -694,7 +731,8 @@ pub async fn source_signal(
     Json(body): Json<SourceSignalBody>,
 ) -> ApiResult<(StatusCode, Json<SourceSignalReply>)> {
     e.readable_trace(&caller, &body.trace_id)?;
-    let reply = crate::feedback::record_signal(&e.store, &body)?;
+    let by_viewer = caller.require(Role::Editor).is_err();
+    let reply = crate::feedback::record_signal(&e.store, &body, by_viewer)?;
     Ok((StatusCode::CREATED, Json(reply)))
 }
 
@@ -1420,7 +1458,7 @@ fn readable_experiment(e: &Engine, caller: &Caller, id: &str) -> ApiResult<Exper
         .ok_or_else(|| ApiError::not_found("experiment"))
 }
 
-fn owner_only(caller: &Caller) -> ApiResult<()> {
+pub(super) fn owner_only(caller: &Caller) -> ApiResult<()> {
     Ok(caller.require_everything()?)
 }
 
@@ -1602,6 +1640,8 @@ pub struct Settings {
 
 #[utoipa::path(get, path = "/v1/settings", responses((status = 200, body = Settings)))]
 pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
+    let mut providers = e.llm.statuses();
+    providers.retain(|p| !p.connection);
     Ok(Json(Settings {
         version: env!("CARGO_PKG_VERSION").into(),
         auth_required: e.config.require_auth
@@ -1609,7 +1649,7 @@ pub async fn settings(State(e): S) -> ApiResult<Json<Settings>> {
             || e.store.active_key_count()? > 0,
         vector_backend: e.config.vector_backend.clone(),
         pipeline: e.config.pipeline.clone(),
-        providers: e.llm.statuses(),
+        providers,
         calibration: e.calibration(),
         uptime_s: e.started_at.elapsed().as_secs(),
     }))
@@ -1758,9 +1798,11 @@ pub async fn list_keys(State(e): S, Extension(caller): C) -> ApiResult<Json<Vec<
 pub async fn create_key(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Json(body): Json<CreateKey>,
 ) -> ApiResult<(StatusCode, Json<CreatedKey>)> {
     owner_only(&caller)?;
+    proof.proven_caller()?;
     let key = generate_key();
     let record = e.store.insert_api_key(
         &body.name,
@@ -1828,7 +1870,7 @@ pub async fn metrics(State(e): S) -> Response {
     ];
     for p in e.llm.statuses() {
         extra.push((
-            format!("llm_breaker_open{{provider=\"{}\"}}", p.name),
+            format!("llm_breaker_open{{provider=\"{}\"}}", p.id),
             f64::from(u8::from(p.breaker == lumen_llm::BreakerState::Open)),
         ));
     }

@@ -6,7 +6,7 @@ import { STATE_LABEL } from "@/lib/standing";
 
 export function StateIcon({ state, className }: { state: Exclude<SentenceState, "live">; className?: string }) {
   const Icon = { dirty: RefreshCw, withdrawn: CircleSlash, unknown: History }[state];
-  return <Icon aria-label={STATE_LABEL[state].toLowerCase()} className={className} />;
+  return <Icon role="img" aria-label={STATE_LABEL[state].toLowerCase()} className={className} />;
 }
 
 export function SentenceBadge({ verdict, score, state }: { verdict: Verdict; score?: number; state?: SentenceState }) {

@@ -1,6 +1,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::slice;
 use std::sync::OnceLock;
 
 use lumen_store::NewProject;
@@ -106,7 +107,7 @@ impl OpenAgent {
     }
 
     fn writer(&self) -> Kit {
-        let folder = ProjectFolder::open(&self.at("")).unwrap();
+        let folder = ProjectFolder::open(&self.at(""), &[]).unwrap();
         let changes = Arc::clone(&self.changes);
         Kit::new(Writer { folder, changes }.tools()).unwrap()
     }
@@ -152,6 +153,16 @@ impl OpenAgent {
         }
     }
 
+    fn shown_undone(&self, of: &ActionRecord) -> Vec<String> {
+        let records = self
+            .store
+            .actions_of_task(LOCAL_WORKSPACE, &of.task)
+            .unwrap();
+        let mut undone: Vec<_> = self.changes.undone(&records).into_iter().collect();
+        undone.sort();
+        undone
+    }
+
     fn nothing_is_left_over(&self) {
         let names = std::fs::read_dir(self.at("notes")).unwrap();
         let hidden: Vec<_> = names
@@ -191,6 +202,7 @@ async fn every_change_is_shown_and_asked_and_written_as_shown() {
         })
         .await;
     assert_eq!(states(&report), [ActionState::Done; 2]);
+    assert_eq!(report.read, Vec::<String>::new());
     let shown = |before: Option<&str>, after: Option<&str>| Preview {
         before: before.map(str::to_owned),
         after: after.map(str::to_owned),
@@ -379,6 +391,30 @@ async fn a_change_is_undone_after_a_restart_and_the_undo_can_be_undone() {
 }
 
 #[tokio::test]
+async fn what_shows_as_undone_follows_every_undo_of_an_undo() {
+    let desk = desk();
+    let made = desk.change(&CHANGES[0]).await;
+    assert!(desk.shown_undone(&made).is_empty());
+    let first = desk.undone(&made.id, None);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&made.id));
+    let second = desk.undone(&first.id, None);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&first.id));
+    desk.undone(&second.id, None);
+    let mut both = [made.id.clone(), second.id];
+    both.sort();
+    assert_eq!(desk.shown_undone(&made), both);
+}
+
+#[tokio::test]
+async fn an_undo_is_settled_when_nothing_more_can_be_noted_beside_the_change() {
+    let desk = desk();
+    let made = desk.change(&CHANGES[0]).await;
+    std::fs::create_dir(desk.copy(&made.id).join("undone")).unwrap();
+    assert_eq!(desk.undone(&made.id, None).state, ActionState::Done);
+    assert_eq!(desk.shown_undone(&made), slice::from_ref(&made.id));
+}
+
+#[tokio::test]
 async fn an_undo_shows_what_the_person_changed_since_and_asks() {
     for change in &CHANGES {
         let desk = desk();
@@ -391,8 +427,8 @@ async fn an_undo_shows_what_the_person_changed_since_and_asks() {
             else {
                 panic!("the change of the person was not shown");
             };
-            assert_eq!(now.as_deref(), Some(theirs));
-            assert_eq!(saved.as_deref(), change.before);
+            assert_eq!(now.as_deref(), Some(theirs.as_bytes()));
+            assert_eq!(saved.as_deref(), change.before.map(str::as_bytes));
             assert_eq!(desk.text(change.path).as_deref(), Some(theirs));
             seen = Some(state);
         }
@@ -689,7 +725,7 @@ async fn child_that_is_stopped_while_writing() {
         Ok(())
     });
     let agent = Agent::new(Arc::new(Secrets::in_memory()), Arc::new(changes));
-    let folder = ProjectFolder::open(&root.join("project")).unwrap();
+    let folder = ProjectFolder::open(&root.join("project"), &[]).unwrap();
     let changes = Arc::clone(&agent.changes);
     let (tool, input) = CHANGES[change.parse::<usize>().unwrap()].call();
     let script = Script::new(vec![calls("", &[(tool, &input)])]);

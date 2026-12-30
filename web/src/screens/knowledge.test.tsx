@@ -5,6 +5,8 @@ import type { ConnectedFolder, FolderFile } from "@/api/types";
 import { useApp } from "@/state/app";
 import KnowledgeScreen from "./knowledge";
 
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, hash, children }: { to: string; hash?: string; children: string }) => <a href={hash ? `${to}#${hash}` : to}>{children}</a> }));
+
 const slow = { timeout: 8000 };
 const collection = { id: "c", name: "notes", llm_policy: "local_only", document_count: 3, default_index_id: null };
 const estimate = {
@@ -100,6 +102,25 @@ describe("KnowledgeScreen", { timeout: 20_000 }, () => {
     await screen.findByText("reading", {}, slow);
     expect(called("POST", "/v1/sources")[0]!.body).toEqual({ collection: "c", location: "/home/me/papers" });
     expect(screen.queryByText("about 10 minutes")).toBeNull();
+  });
+
+  it("fills in the folder chosen in the desktop app and looks at it", async () => {
+    vi.stubGlobal("lumenChooseFolder", vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("/home/me/papers"));
+    show();
+    const choose = await screen.findByRole("button", { name: "Choose folder" }, slow);
+    fireEvent.click(choose);
+    await waitFor(() => expect(window.lumenChooseFolder).toHaveBeenCalledTimes(1));
+    expect(called("POST", "/v1/sources/estimate")).toEqual([]);
+    fireEvent.click(choose);
+    await screen.findByText("5,000", {}, slow);
+    expect(screen.getByRole("textbox", { name: "Folder to add" })).toHaveValue("/home/me/papers");
+    expect(called("POST", "/v1/sources/estimate")[0]!.body).toEqual({ collection: "c", location: "/home/me/papers" });
+  });
+
+  it("offers no folder dialog in a browser", async () => {
+    show();
+    await screen.findByRole("textbox", { name: "Folder to add" }, slow);
+    expect(screen.queryByRole("button", { name: "Choose folder" })).toBeNull();
   });
 
   it("forgets the estimate when another path is typed", async () => {

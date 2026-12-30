@@ -86,14 +86,14 @@ GPU-bound work reads the effective class: the larger of the profile and the clas
 | `LUMEN_TAGGER` | unset | A token tagger that adds name and address redactions before claims are shared: `onnx:<folder>`, or a folder name under `taggers/` in the models directory. If it is set and cannot load or run, nothing is shared. See [learned redaction](cli.md#learned-redaction). |
 | `LUMEN_WEB_DIR` | `web/dist` next to `configs/` | The built web app. Without it the server answers the API only. |
 | `LUMEN_PIPELINE` | `default` | Pipeline for new collections. |
-| `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the fallback order. A `named_only` provider joins the order when it is named here. |
+| `LUMEN_LLM_PROVIDER` | unset | Moves the named provider to the front of the order. A `named_only` provider joins the order when it is named here. |
 | `LUMEN_NO_LLM` | off | `1` or `true` lets no LLM, local or hosted, read any collection; answers are extractive. Same as `--no-llm`. See [no-LLM mode](security.md#no-llm-mode). |
 | `LUMEN_REQUIRE_AUTH` | off | `1` or `true` requires a bearer key even before one exists. |
 | `LUMEN_RATE_PER_MINUTE` | `600` | Token-bucket rate limit per key, or per client address without keys. A burst of a quarter of the rate (at least 10) passes at once; over it the answer is `429` with `Retry-After`. |
 | `LUMEN_ONNX_THREADS` | the profile's CPU budget less the async and parallel worker threads | Threads per ONNX session. The budget is half the logical cores on `lite`; async workers take a quarter of it (1 to 2, up to 4 on `workstation` and `server`) and parallel workers an eighth (at least 1). |
 | `LUMEN_VERIFY_REPLICAS` | 1 | Verifier ONNX sessions, 1 to 4. A request takes the first free one, so verification runs in parallel at the cost of one more copy of the model in memory per session. |
 | `LUMEN_VECTOR_BACKEND` | `flat` | `flat` keeps vectors in SQLite; `qdrant` uses Qdrant at `QDRANT_URL`. |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | unset | Keys for the hosted providers in `providers.yaml`. |
 
 ## Claim capture
 
@@ -150,6 +150,7 @@ No labeller carries more than 25% of the label weight of a set that a learner fi
 | --- | --- | --- |
 | `LUMEN_LEARNING_EXPLORE` | off | `1` or `true` swaps neighbouring sources in answers with probability 0.05, so that opening or copying a source can train the retrieval re-ranker. |
 | `LUMEN_LEARNING_DISPLAY` | off | `1` or `true` adds the chance that a claim is supported to traces, as a whole percentage from 1 to 99, for collections with enough audit labels. It changes no verdict. |
+| `LUMEN_ORGANISE` | off | `1` or `true` turns on `GET /v1/collections/{id}/organise`: suggested topics, groups of near-copies, and sentences in related files that state different numbers or deny each other. It only suggests; no file is moved. The answer has `partial: true` when a limit was hit (20,000 chunks, 200 pairs of files, 40 chunks of a file, 20 disagreements), so an empty list then does not mean that everything was compared. Off until it beats folder names on the test folders. |
 | `LUMEN_LEARNING_CHECK_AGAIN` | off | `1` or `true` checks the sentences of old answers again in the background after a document they rest on has changed. At most 200 sentences are checked for each change, the newest answers first. |
 | `LUMEN_LEARNING_ADAPTER` | off | `1` or `true` opts this deployment into local adapter training; without it `lumen learn export` refuses. |
 | `LUMEN_LEARNING_MEMORY` | on | `0` or `false` never serves a remembered verdict; hits are still recorded. |
@@ -177,11 +178,13 @@ Retrieval can learn a re-ranker per collection from review labels: a small weigh
 
 Each answer stores the features of the chunks it retrieved, in the local database. Opening or copying a source in the web app is stored too. Without `LUMEN_LEARNING_EXPLORE` those two signals are never used, because clicks on an unshuffled list cannot tell position from relevance. With it, a swap changes which source is listed first, so the text an answer is written from can differ.
 
+What a person did is also readable per project: a fact confirmed, verified, corrected, replaced or revoked, a sentence confirmed or disputed, a source opened or copied, and an earlier version of a result restored. Only answers of a project's conversations count, and feedback given with a viewer key does not; anything else, and any signal stored before an upgrade without such a link, belongs to no project. Deleting a conversation, a result, a document or a project, or forgetting a fact, removes its signals. Recording them changes no answer.
+
 Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.
 
 ## Providers
 
-`configs/providers.yaml` lists LLM endpoints in fallback order. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. A provider with `named_only: true`, such as the `mock` stand-in, is left out of the order and used only when a request, a pipeline, `--provider` or `LUMEN_LLM_PROVIDER` names it. A model is connected when a provider has its key or a local server answers at its `base_url`; with none connected, asking fails with [`no model connected`](api.md#no-model-connected). With the provider `default`, a provider that refuses the connection, times out or returns an error is skipped for the next one; hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
+`configs/providers.yaml` lists LLM endpoints in the order they are tried. Each has a `name`, `base_url`, `model` and optional `kind` (below), and either `local: true` or an `api_key_env` naming the variable that holds its key. A provider whose key is missing, or that the collection policy forbids, is skipped. A provider with `named_only: true`, such as the `mock` stand-in, is left out of the order and used only when a request, a pipeline, `--provider` or `LUMEN_LLM_PROVIDER` names it. A model is connected when a provider has its key or a local server answers at its `base_url`; with none connected, asking fails with [`no model connected`](api.md#no-model-connected). The provider `default` is the first one that can be used: a local server from this file that is not running, and has not answered since Lumen started, counts as not connected and is passed over. A provider that is connected and then fails is never replaced by another one without asking. The answer says what happened and names the next model that the policy allows, and the user decides. Hosted providers get a few retries first, local ones none. A redirect from a provider is an error and is never followed, and local providers are called directly, not through `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`. Each answer names the provider and model that wrote it.
 
 ```yaml
 providers:
@@ -195,9 +198,15 @@ providers:
     api_key_env: GROQ_API_KEY
 ```
 
+### Connections added while Lumen runs
+
+The owner, or an admin key in group `*`, can add, change and remove connections through [`/v1/connections`](api.md#connections) without a restart. They come before the providers of this file, in the order they were added, and one that failed its test is used only when it is named by its id. The key is kept in the keychain of the computer ([ADR 0030](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0030-connection-keys-in-the-keychain.md)). `lumen serve` loads the saved connections in the background right after it starts. Until a connection is loaded, and when its key cannot be read from the keychain, the default is the next provider that the policy allows, and `GET /v1/connections` shows the reason in `problem`. The other commands, such as `lumen ask`, use only this file and the environment.
+
+An address given for a connection must be a public `https` address, or a server on this computer, which only the owner may connect. A model server elsewhere in your own network has to be listed in this file.
+
 ### Provider kinds
 
-`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file.
+`kind` picks the wire format. It defaults to `openai`, which covers any OpenAI-compatible server (Groq, OpenRouter, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Gemini's OpenAI endpoint). Keys are read only from the variable named in `api_key_env`; they never go in the file. At OpenAI's own address every model gets the token limit as `max_completion_tokens` and is sent `store: false`, which asks OpenAI not to keep the completion. `openai_effort` names a `reasoning_effort` for each model, for example `openai_effort: {gpt-6-luna: none}`. A model listed there gets that effort; a model not listed gets no `reasoning_effort`. The temperature is sent only to a model whose effort is `none`. All of this is sent only when `base_url` is `https://api.openai.com/v1`: your own server or proxy gets the plain form. For another address of OpenAI itself, such as a regional one, put the same address in `openai_address`. This route has not yet been tried with the real service, so the shipped `openai` entry is `named_only`: a key in `OPENAI_API_KEY` alone does not send anything there. A tested connection, or `LUMEN_LLM_PROVIDER=openai`, turns it on.
 
 | `kind` | Request | Key header | Notes |
 | --- | --- | --- | --- |
@@ -232,9 +241,9 @@ providers:
     api_key_env: AZURE_OPENAI_API_KEY
 ```
 
-An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so the answer falls back like any other provider failure.
+An error event inside a stream (Anthropic `error`, an `error` object from Gemini, Ollama or an OpenAI-compatible server) ends that generation with an upstream error, so it is reported like any other provider failure.
 
-A collection with the `local_only` policy only uses providers marked `local: true`. When a connected model fails to answer, or the policy keeps every connected model away, Lumen falls back to an extractive answer: up to three quotes from the retrieved passages that best match the question, each a whole prose sentence and at most one of them a complete code line ([exact evidence](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0015-exact-evidence-for-quotes-and-code-lines.md)), or an abstention when nothing matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
+A collection with the `local_only` policy only uses providers marked `local: true`. When a connected model fails to answer, Lumen says so in a `model_failed` event. Then, and when the policy keeps every connected model away, it gives an extractive answer: up to three quotes from the retrieved passages that best match the question, each a whole prose sentence and at most one of them a complete code line ([exact evidence](https://github.com/erdilatifi/lumen/blob/main/docs/adr/0015-exact-evidence-for-quotes-and-code-lines.md)), or an abstention when nothing matches. Hosted providers are used only for `remote_allowed` collections. A `no_llm` collection uses no provider at all ([no-LLM mode](security.md#no-llm-mode)).
 
 ## Pipelines
 

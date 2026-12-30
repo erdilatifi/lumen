@@ -1,22 +1,23 @@
-use lumen_core::types::{Collection, LlmPolicy};
+use lumen_core::types::{Collection, IndexInfo, LlmPolicy};
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::connection;
+use crate::erase_project::is_erased;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
 
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
 const MAX_NAME_CHARS: usize = 200;
-const MAX_GOAL_CHARS: usize = 2_000;
-const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
+pub(crate) const MAX_GOAL_CHARS: usize = 2_000;
+pub(crate) const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
-    created_by, created_at, updated_at FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
+    created_by, created_at, updated_at, instructions_held, goal_held FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Workspace {
@@ -86,6 +87,24 @@ pub struct Project {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default)]
+    pub instructions_held: bool,
+    #[serde(default)]
+    pub goal_held: bool,
+}
+
+impl Project {
+    pub fn accepted_goal(&self) -> &str {
+        if self.goal_held { "" } else { self.goal.trim() }
+    }
+
+    pub fn accepted_instructions(&self) -> &str {
+        if self.instructions_held {
+            ""
+        } else {
+            self.instructions.trim()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -105,6 +124,7 @@ pub struct ProjectChange {
     pub llm_policy: Option<LlmPolicy>,
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    pub accept_imported: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -145,6 +165,8 @@ fn project_row(r: &Row) -> rusqlite::Result<Project> {
         created_by: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
+        instructions_held: r.get(11)?,
+        goal_held: r.get(12)?,
     })
 }
 
@@ -158,7 +180,7 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
-fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
+pub(crate) fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
     if text.chars().count() > max {
         return Err(Error::Invalid(format!(
             "{field} can have at most {max} characters"
@@ -167,7 +189,7 @@ fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
     Ok(())
 }
 
-fn missing_workspace(id: &str) -> Error {
+pub(crate) fn missing_workspace(id: &str) -> Error {
     Error::NotFound(format!("workspace '{id}'"))
 }
 
@@ -175,7 +197,7 @@ fn missing_project(id: &str) -> Error {
     Error::NotFound(format!("project '{id}'"))
 }
 
-fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
+pub(crate) fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
     conn.query_row(
         &format!("{WORKSPACE_SQL} WHERE id = ?1"),
         [id],
@@ -201,6 +223,74 @@ fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<P
 
 pub(crate) fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
+}
+
+pub(crate) fn insert_project(
+    conn: &Connection,
+    workspace: &str,
+    name: &str,
+    new: &NewProject,
+    created_by: &str,
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
+         created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        params![
+            id,
+            workspace,
+            name,
+            new.goal,
+            new.instructions,
+            new.llm_policy.as_str(),
+            new.default_connection_id,
+            created_by,
+            now_ms()
+        ],
+    )
+    .map_err(db)?;
+    Ok(id)
+}
+
+pub(crate) fn insert_project_collection(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    display_name: &str,
+    llm_policy: LlmPolicy,
+    groups: &[String],
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            id,
+            format!("project-{id}"),
+            llm_policy.as_str(),
+            now_ms(),
+            to_json(&groups),
+            workspace,
+            display_name
+        ],
+    )
+    .map_err(db)?;
+    link(conn, project, &id, ProjectAccess::Write)?;
+    Ok(id)
+}
+
+pub(crate) fn set_project_status(
+    conn: &Connection,
+    workspace: &str,
+    id: &str,
+    status: ProjectStatus,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE projects SET status = ?3 WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, id, status.as_str()],
+    )
+    .map_err(db)?;
+    Ok(())
 }
 
 pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
@@ -270,6 +360,9 @@ pub(crate) fn link(
     collection: &str,
     access: ProjectAccess,
 ) -> Result<()> {
+    if is_erased(conn, collection)? {
+        return Err(Error::Conflict("the collection is being erased".into()));
+    }
     conn.execute(
         "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)
          ON CONFLICT(project_id, collection_id) DO UPDATE SET access = excluded.access",
@@ -316,23 +409,7 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
         check_connection(&tx, workspace, new.default_connection_id.as_deref())?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
-             created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-            params![
-                id,
-                workspace,
-                name,
-                new.goal,
-                new.instructions,
-                new.llm_policy.as_str(),
-                new.default_connection_id,
-                created_by,
-                now_ms()
-            ],
-        )
-        .map_err(db)?;
+        let id = insert_project(&tx, workspace, name, new, created_by)?;
         let created = need_project(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(created)
@@ -340,6 +417,10 @@ impl Store {
 
     pub fn project(&self, workspace: &str, id: &str) -> Result<Option<Project>> {
         find_project(&self.read(), workspace, id)
+    }
+
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
     }
 
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {
@@ -388,7 +469,9 @@ impl Store {
         tx.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
-             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9
+             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9,
+             instructions_held = instructions_held AND NOT ?10 AND (?5 IS NULL OR ?5 = instructions),
+             goal_held = goal_held AND NOT ?10 AND (?4 IS NULL OR ?4 = goal)
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![
                 workspace,
@@ -399,7 +482,8 @@ impl Store {
                 change.llm_policy.map(LlmPolicy::as_str),
                 change.status.map(ProjectStatus::as_str),
                 connection,
-                now_ms()
+                now_ms(),
+                change.accept_imported
             ],
         )
         .map_err(db)?;
@@ -414,8 +498,9 @@ impl Store {
                 "the default project cannot be deleted".into(),
             ));
         }
-        let changed = self
-            .write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let changed = tx
             .execute(
                 "UPDATE projects SET deleted_at = ?3, updated_at = ?3
                  WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
@@ -425,7 +510,30 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
-        Ok(())
+        for table in ["actions", "agent_tasks", "project_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
+                [workspace, id],
+            )
+            .map_err(db)?;
+        }
+        tx.execute(
+            "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
+            [workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repository_commands WHERE repository_id IN
+             (SELECT id FROM repositories WHERE workspace_id = ?1 AND project_id = ?2)",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repositories WHERE workspace_id = ?1 AND project_id = ?2",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     pub fn project_collections(
@@ -450,27 +558,56 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let target = need_open_project(&tx, workspace, project)?;
         check_not_looser(&target, new.llm_policy)?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                id,
-                format!("project-{id}"),
-                new.llm_policy.as_str(),
-                now_ms(),
-                to_json(&groups),
-                workspace,
-                display_name
-            ],
-        )
-        .map_err(db)?;
-        link(&tx, project, &id, ProjectAccess::Write)?;
+        let id = insert_project_collection(
+            &tx,
+            workspace,
+            project,
+            display_name,
+            new.llm_policy,
+            &groups,
+        )?;
         let created = linked(&tx, workspace, project, Some(&id))?
             .pop()
             .ok_or_else(|| Error::Storage("collection vanished".into()))?;
         tx.commit().map_err(db)?;
         Ok(created)
+    }
+
+    pub fn delete_collection(&self, workspace: &str, id: &str) -> Result<Vec<IndexInfo>> {
+        let indexes = self.indexes(id)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let (busy, projects): (bool, i64) = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM jobs WHERE collection_id = k.id AND status IN ('queued', 'running')),
+                 (SELECT count(*) FROM project_collections l JOIN projects p ON p.id = l.project_id
+                  WHERE l.collection_id = k.id AND p.deleted_at IS NULL)
+                 FROM collections k WHERE k.workspace_id = ?1 AND k.id = ?2",
+                [workspace, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| Error::NotFound(format!("collection '{id}'")))?;
+        if busy {
+            return Err(Error::Conflict(
+                "files of this collection are being read; try again when that is done".into(),
+            ));
+        }
+        if projects > 1 {
+            return Err(Error::Conflict(format!(
+                "{projects} projects use this collection; remove it from the others first"
+            )));
+        }
+        tx.execute(
+            "UPDATE documents SET removed_at = ?2 WHERE collection_id = ?1 AND removed_at IS NULL",
+            params![id, now_ms()],
+        )
+        .map_err(db)?;
+        tx.execute("DELETE FROM collections WHERE id = ?1", [id])
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(indexes)
     }
 
     pub fn link_collection(
@@ -597,7 +734,8 @@ pub(crate) mod tests {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
         .into_iter()
         .map(|table| {
@@ -861,6 +999,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

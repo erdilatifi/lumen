@@ -12,11 +12,13 @@ publish = false
 
 [workspace.dependencies]
 lumen-actions = { path = "crates/lumen-actions" }
+lumen-skills = { path = "crates/lumen-skills" }
 lumen-core = { path = "crates/lumen-core" }
 lumen-store = { path = "crates/lumen-store" }
 lumen-ingest = { path = "crates/lumen-ingest" }
 lumen-models = { path = "crates/lumen-models", default-features = false }
 lumen-llm = { path = "crates/lumen-llm" }
+lumen-mcp-client = { path = "crates/lumen-mcp-client" }
 lumen-server = { path = "crates/lumen-server", default-features = false }
 lumen-verify = { path = "crates/lumen-verify" }
 lumen-stats = { path = "crates/lumen-stats" }
@@ -35,8 +37,10 @@ fancy-regex = "0.14"
 fastrand = "2"
 flate2 = "1"
 fs4 = { version = "0.13", default-features = false, features = ["sync"] }
+getrandom = "0.4"
 futures = "0.3"
 hex = "0.4"
+jiff = "1"
 keyring-core = "1.1"
 ort = { version = "=2.0.0-rc.15" }
 pdf-extract = "0.12"
@@ -44,7 +48,7 @@ proptest = "1"
 regex = "1"
 ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
-rusqlite = { version = "0.42", features = ["bundled"] }
+rusqlite = { version = "0.42", features = ["bundled", "fallible_uint"] }
 scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 semver = { version = "1", features = ["serde"] }

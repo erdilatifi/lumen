@@ -11,6 +11,7 @@ mod instance;
 mod logs;
 mod notices;
 mod pages;
+mod picker;
 mod preferences;
 mod presence;
 mod restarts;
@@ -96,6 +97,7 @@ fn main() {
             let session = Session::default();
             let shown = session.clone();
             let handed = session.clone();
+            let dialogs = app.handle().clone();
             let (desk, woken) = Desk::new(app.handle().clone(), &data_dir, logs.clone());
             app.manage(desk.clone());
             let arguments: Vec<String> = std::env::args_os()
@@ -115,6 +117,7 @@ fn main() {
             let (asking, asked_for) = (app.handle().clone(), folders.clone());
             let known = [
                 Some(session::WAIT_FOR_SECRET.to_string()),
+                Some(picker::OFFER.to_string()),
                 earlier::script(&data_dir),
             ];
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
@@ -124,15 +127,18 @@ fn main() {
                 .disable_drag_drop_handler()
                 .initialization_script(known.into_iter().flatten().collect::<Vec<_>>().join("\n"))
                 .on_navigation(move |url| {
+                    if picker::asks(url) {
+                        picker::choose(&dialogs, WINDOW, shown.clone());
+                        return false;
+                    }
                     if url.as_str() == earlier::GO_BACK {
                         earlier::ask(&asking, &asked_for);
                         return false;
                     }
-                    let own = shown.holds(url.as_str());
-                    if !own {
+                    if shown.leads_outside(url.as_str()) {
                         pages::open_in_browser(url.as_str());
                     }
-                    own
+                    shown.holds(url.as_str())
                 })
                 .on_new_window(|url, _| {
                     pages::open_in_browser(url.as_str());

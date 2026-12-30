@@ -3,18 +3,21 @@ use std::sync::Arc;
 
 use lumen_core::abstain::AbstainReason;
 use lumen_core::events::{
-    AnswerStatus, Completeness, Outcome, QueryEvent, ReaderOutcome, Remembered, SupportStatus,
-    settle,
+    AnswerBasis, AnswerStatus, Completeness, Outcome, QueryEvent, ReaderOutcome, Remembered,
+    SupportStatus, settle,
 };
 use lumen_core::now_ms;
-use lumen_store::{TraceRecord, new_id};
+use lumen_core::provenance::Provenance;
+use lumen_store::{ClaimRecord, TraceRecord, new_id};
 use tokio::sync::mpsc;
 
 use super::check::Checked;
 use super::compose::{Draft, Generation};
 use super::decide::Verdicts;
 use super::find::Run;
-use super::ms;
+use super::origin::answer_provenance;
+use super::sections::{Shown, sort_sentences, strict_answer};
+use super::{Conversing, ms};
 use crate::capture::{Lineage, answer_claims};
 use crate::engine::Engine;
 use crate::retrieve::Retrieval;
@@ -37,6 +40,7 @@ struct Finished {
     lineage: Option<Lineage>,
     asker: Option<String>,
     remembered: BTreeMap<usize, Remembered>,
+    conversing: Option<Conversing>,
 }
 
 impl Engine {
@@ -87,6 +91,7 @@ impl Engine {
                 lineage: None,
                 asker: setup.asker,
                 remembered: BTreeMap::new(),
+                conversing: setup.conversing,
             },
         )
         .await;
@@ -157,6 +162,7 @@ impl Engine {
                 lineage,
                 asker: setup.asker,
                 remembered: checked.remembered,
+                conversing: setup.conversing,
             },
         )
         .await;
@@ -186,6 +192,7 @@ impl Engine {
             lineage,
             asker,
             remembered,
+            conversing,
         } = done;
         let abstained = status == AnswerStatus::Abstained;
         trace.shown_answer = settle(Outcome {
@@ -204,6 +211,37 @@ impl Engine {
         trace.generator = Some(generator.clone());
         self.metrics
             .inc("answers_total", &format!("abstained=\"{abstained}\""));
+        if let Some(conversing) = &conversing
+            && status != AnswerStatus::Failed
+        {
+            let shown = if conversing.scope.automatic() && status != AnswerStatus::Abstained {
+                sort_sentences(&answer, &trace.claims)
+            } else {
+                strict_answer(status, &answer, verified_answer.as_deref())
+            };
+            let unsearched = conversing.unsearched.clone();
+            let provenance = match shown.basis {
+                AnswerBasis::Checked | AnswerBasis::Mixed => {
+                    answer_provenance(&conversing.origins, &trace.claims, &trace.sources)
+                }
+                _ => Provenance::default(),
+            };
+            trace.shown_answer = shown.display_with(&unsearched).or(trace.shown_answer);
+            let Shown { basis, sections } = shown;
+            let basis = match basis {
+                AnswerBasis::NotFound if !unsearched.is_empty() => AnswerBasis::Incomplete,
+                basis => basis,
+            };
+            let _ = tx
+                .send(QueryEvent::Sections {
+                    basis,
+                    sections,
+                    unsearched,
+                    provenance,
+                })
+                .await;
+        }
+        let message = conversing.and_then(|c| c.message);
         let _ = tx
             .send(QueryEvent::Done {
                 trace_id: trace.id.clone(),
@@ -249,7 +287,28 @@ impl Engine {
                 }
                 _ => Vec::new(),
             };
-            engine.write_trace(trace, claims, exposures);
+            engine.keep_trace(trace, claims, exposures, message);
+        });
+    }
+
+    pub(super) fn keep_trace(
+        self: &Arc<Self>,
+        trace: TraceRecord,
+        claims: Vec<ClaimRecord>,
+        exposures: Vec<lumen_store::Exposure>,
+        message: Option<String>,
+    ) {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let written = match &message {
+                Some(message) => store.insert_answer_trace(&trace, &claims, message),
+                None => store.insert_trace_with_claims(&trace, &claims),
+            };
+            if let Err(e) = written {
+                tracing::warn!(error = %e, "failed to write trace");
+            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
+                tracing::warn!(error = %e, "failed to write retrieval features");
+            }
         });
     }
 

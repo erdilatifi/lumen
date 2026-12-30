@@ -20,7 +20,7 @@ use lumen_actions::{
     Action, Approval, AskedBecause, Class, Permissions, Question, RecordKey, Target, Task, Tool,
 };
 use lumen_core::{Error, Result, now_ms};
-use lumen_store::{ActionRecord, ActionState, Store};
+use lumen_store::{ActionRecord, ActionState, ProjectStatus, Store};
 use serde_json::json;
 use tokio::sync::oneshot;
 use tokio::task::spawn_blocking;
@@ -32,7 +32,7 @@ pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
-pub use tool::{AgentTool, Kit, Outcome, Preview, Proposal};
+pub use tool::{AgentTool, Backs, Kit, Outcome, Preview, Proposal};
 use tools::ProjectFolder;
 
 const NO_FILE: &str = "no file";
@@ -59,8 +59,8 @@ pub enum Undo {
     Ended(Box<ActionRecord>),
     ChangedSince {
         state: String,
-        now: Option<String>,
-        saved: Option<String>,
+        now: Option<Vec<u8>>,
+        saved: Option<Vec<u8>>,
     },
 }
 
@@ -114,6 +114,12 @@ impl Agent {
         pending
     }
 
+    pub fn question(&self, id: &str) -> Option<Pending> {
+        locked(&self.waiting)
+            .get(id)
+            .map(|waiting| waiting.pending.clone())
+    }
+
     pub fn answer(&self, id: &str, answer: Answer, by: &str) -> Result<()> {
         self.answer_at(id, answer, by, now_ms())
     }
@@ -132,10 +138,13 @@ impl Agent {
             question,
             reply,
         } = waiting.remove(id).ok_or_else(gone)?;
-        if answer != Answer::No && pending.record.is_expired(now) {
-            return Err(Error::Invalid(format!(
-                "the question about action '{id}' has expired"
-            )));
+        if answer != Answer::No {
+            if pending.record.is_expired(now) {
+                return Err(Error::Invalid(format!(
+                    "the question about action '{id}' has expired"
+                )));
+            }
+            self.check_project(&pending.record.task)?;
         }
         reply
             .send(Reply {
@@ -163,7 +172,7 @@ impl Agent {
             )));
         }
         let change = self.changes.find(id)?.ok_or_else(missing)?;
-        let folder = ProjectFolder::open(&change.root)?;
+        let folder = ProjectFolder::open(&change.root, &[])?;
         if folder.root() != change.root {
             return Err(Error::Forbidden(
                 "the project folder now leads to another place".into(),
@@ -182,8 +191,8 @@ impl Agent {
         if now_hash != change.after && seen != Some(state) {
             return Ok(Undo::ChangedSince {
                 state: state.to_owned(),
-                now: now.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-                saved: saved.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                now,
+                saved,
             });
         }
         let action = Action::new(
@@ -210,6 +219,7 @@ impl Agent {
             before: now_hash.as_deref(),
             after: saved.as_deref(),
             access: change.access.as_ref(),
+            undoes: Some(id),
         };
         let done = self.changes.apply(&folder, edit, || true);
         let ended = match done {
@@ -218,6 +228,15 @@ impl Agent {
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
         };
         ended.map(|record| Undo::Ended(Box::new(record)))
+    }
+
+    fn check_project(&self, task: &Task) -> Result<()> {
+        let id = task.project().as_str();
+        match self.store.project(&self.workspace, id)? {
+            Some(project) if project.status == ProjectStatus::Active => Ok(()),
+            Some(_) => Err(Error::Conflict(format!("project '{id}' is archived"))),
+            None => Err(Error::NotFound(format!("project '{id}'"))),
+        }
     }
 
     async fn record_key(&self) -> Option<&RecordKey> {
