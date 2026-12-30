@@ -69,6 +69,11 @@ const OF_SCOPES: [&str; 7] = [
     "DELETE FROM probes WHERE scope IN (SELECT value FROM json_each(?1))",
 ];
 
+const OF_AGENT: [&str; 2] = [
+    "DELETE FROM agent_tasks WHERE project_id = ?1 AND workspace_id = ?2",
+    "DELETE FROM project_folders WHERE project_id = ?1 AND workspace_id = ?2",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HeldCollection {
     pub id: String,
@@ -172,6 +177,9 @@ impl Store {
         );
         keep(&tx, &unfinished)?;
         add_erased(&tx, collections)?;
+        for statement in OF_AGENT {
+            tx.execute(statement, [project, workspace]).map_err(db)?;
+        }
         tx.commit().map_err(db)
     }
 
@@ -291,6 +299,9 @@ impl Store {
         }
         for statement in OF_COLLECTIONS {
             tx.execute(statement, [&collections]).map_err(db)?;
+        }
+        for statement in OF_AGENT {
+            tx.execute(statement, [project, workspace]).map_err(db)?;
         }
         for statement in [
             "DELETE FROM learning_promotions WHERE project_id = ?1 AND workspace_id = ?2",
@@ -519,6 +530,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::agent_task::{AgentTaskLimits, AgentTaskSpent, NewAgentTask};
     use crate::conversation::{MessageRole, MessageStatus, NewMessage, Part};
     use crate::fact::{FactKind, FactOrigin, NewFact};
     use crate::output::{NewOutput, NewVersion, OutputKind};
@@ -529,8 +541,9 @@ mod tests {
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 46] = [
+    const ERASED: [&str; 48] = [
         "actions",
+        "agent_tasks",
         "artefacts",
         "champions",
         "chunk_revisions",
@@ -563,6 +576,7 @@ mod tests {
         "probe_attempts",
         "probes",
         "project_collections",
+        "project_folders",
         "project_tool_servers",
         "projections",
         "regression_cases",
@@ -715,6 +729,30 @@ mod tests {
             .insert_answer_trace(&answered, &[], &message.id)
             .unwrap();
         store
+            .set_project_folder(
+                LOCAL_WORKSPACE,
+                &project.id,
+                &format!("/work/{word}"),
+                "owner",
+            )
+            .unwrap();
+        store
+            .start_agent_task(
+                LOCAL_WORKSPACE,
+                &NewAgentTask {
+                    conversation_id: conversation.id.clone(),
+                    request_id: name.into(),
+                    connection_id: word.into(),
+                    model: word.into(),
+                    folder: Some(format!("/work/{word}")),
+                    text: word.into(),
+                    limits: AgentTaskLimits::default(),
+                },
+                "owner",
+                8,
+            )
+            .unwrap();
+        store
             .create_output(
                 LOCAL_WORKSPACE,
                 &NewOutput {
@@ -840,7 +878,7 @@ mod tests {
         run(&store, &gone.project);
 
         let shown = store.messages(LOCAL_WORKSPACE, &elsewhere).unwrap();
-        assert_eq!(shown.len(), 2);
+        assert_eq!(shown.len(), 4);
         assert!(store.trace("borrowed").unwrap().is_none());
         assert!(store.trace("trace-stays").unwrap().is_some());
         let left = store
@@ -1003,6 +1041,38 @@ mod tests {
         run(&store, &gone.project);
         store.close().unwrap();
         assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_running_task_of_an_erased_project_is_told_to_stop_and_writes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let task: String = ids(&store.read(), "SELECT id FROM agent_tasks", [])
+            .unwrap()
+            .remove(0);
+        let answer: String = ids(&store.read(), "SELECT answer_id FROM agent_tasks", [])
+            .unwrap()
+            .remove(0);
+        let spent = AgentTaskSpent::default();
+        assert!(
+            !store
+                .note_agent_progress(LOCAL_WORKSPACE, &task, spent)
+                .unwrap()
+        );
+
+        mark(&store, &gone, std::slice::from_ref(&gone.collection));
+
+        assert!(
+            store
+                .note_agent_progress(LOCAL_WORKSPACE, &task, spent)
+                .unwrap()
+        );
+        assert!(
+            store
+                .save_message_parts(LOCAL_WORKSPACE, &answer, &[Part::text(MARKER)])
+                .is_err()
+        );
     }
 
     #[test]

@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod agent_tasks;
 pub mod background;
 pub mod backup;
 pub mod certify;
@@ -153,6 +154,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::get_project,
         projects::update_project,
         projects::delete_project,
+        projects::get_project_folder,
+        projects::set_project_folder,
+        projects::clear_project_folder,
         projects::list_deleted_projects,
         projects::preview_erase,
         projects::erase_project,
@@ -176,6 +180,13 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         conversations::delete_conversation,
         conversations::list_messages,
         actions::list_actions,
+        agent_tasks::get_agent_settings,
+        agent_tasks::put_agent_settings,
+        agent_tasks::agent_offer,
+        agent_tasks::start_agent_task,
+        agent_tasks::list_agent_tasks,
+        agent_tasks::get_agent_task,
+        agent_tasks::stop_agent_task,
         actions::answer_action,
         actions::undo_action,
         schedules::list_schedules,
@@ -312,6 +323,14 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         SystemInfo,
         crate::discover::LocalServer,
         actions::ActionView,
+        agent_tasks::AgentSettings,
+        agent_tasks::AgentLimits,
+        agent_tasks::WantedLimits,
+        agent_tasks::AgentAction,
+        agent_tasks::AgentOffer,
+        agent_tasks::StartAgentTask,
+        agent_tasks::AgentTaskView,
+        agent_tasks::AgentWaiting,
         actions::QuestionView,
         actions::AnswerChoice,
         actions::WhyAsked,
@@ -462,6 +481,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/projects/{id}/erase", post(projects::erase_project))
         .route(
+            "/v1/projects/{id}/folder",
+            get(projects::get_project_folder)
+                .put(projects::set_project_folder)
+                .delete(projects::clear_project_folder),
+        )
+        .route(
             "/v1/projects/{id}/collections",
             get(projects::list_project_collections).post(projects::create_project_collection),
         )
@@ -502,6 +527,23 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/conversations/{id}/messages",
             get(conversations::list_messages),
+        )
+        .route(
+            "/v1/agent/settings",
+            get(agent_tasks::get_agent_settings).put(agent_tasks::put_agent_settings),
+        )
+        .route(
+            "/v1/conversations/{id}/agent-offer",
+            get(agent_tasks::agent_offer),
+        )
+        .route(
+            "/v1/conversations/{id}/agent-tasks",
+            get(agent_tasks::list_agent_tasks).post(agent_tasks::start_agent_task),
+        )
+        .route("/v1/agent-tasks/{id}", get(agent_tasks::get_agent_task))
+        .route(
+            "/v1/agent-tasks/{id}/stop",
+            post(agent_tasks::stop_agent_task),
         )
         .route("/v1/skills", get(skills::list_skills))
         .route("/v1/skills/{name}/file", get(skills::skill_file))

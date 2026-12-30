@@ -496,11 +496,13 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
-        tx.execute(
-            "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
-            [workspace, id],
-        )
-        .map_err(db)?;
+        for table in ["actions", "agent_tasks", "project_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
+                [workspace, id],
+            )
+            .map_err(db)?;
+        }
         tx.execute(
             "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],

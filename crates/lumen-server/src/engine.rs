@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use lumen_core::abstain::Calibration;
@@ -19,7 +19,7 @@ use lumen_verify::{Loaded, VerifyError};
 use crate::access::Caller;
 use crate::admission::Admission;
 use crate::agent::tools::ProjectFolder;
-use crate::agent::{Agent, Changes};
+use crate::agent::{Agent, Changes, Stop};
 use crate::answer::AnswerRequest;
 use crate::api::events::EventHub;
 use crate::api::guard::StartSecret;
@@ -50,6 +50,7 @@ pub struct Engine {
     pub store: Arc<Store>,
     pub changes: Arc<Changes>,
     pub agent: Arc<Agent>,
+    agent_stops: Mutex<HashMap<String, Stop>>,
     pub llm: LlmClient,
     pub metrics: Metrics,
     pub admission: Admission,
@@ -84,6 +85,12 @@ type QueryCache = (HashMap<String, Vec<f32>>, VecDeque<String>);
 pub(crate) type Clusters = ((String, i64), Arc<HashMap<u64, u16>>);
 
 impl Engine {
+    pub(crate) fn agent_stops(&self) -> MutexGuard<'_, HashMap<String, Stop>> {
+        self.agent_stops
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
         let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
         ProjectFolder::open(root, &private)
@@ -115,6 +122,7 @@ impl Engine {
             store,
             changes,
             agent,
+            agent_stops: Mutex::default(),
             config,
             metrics: Metrics::default(),
             admission: Admission::new(budget),

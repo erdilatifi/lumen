@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { AgentSwitch } from "@/components/agent-switch";
 import { HelpTopicLink } from "@/components/help-topic-link";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
@@ -416,6 +417,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
+            {backend().mode === "live" && <AgentSwitch />}
             {backend().mode === "live" && <BackupCard />}
             {backend().mode === "live" && <SkillsLink />}
             {backend().mode === "live" && <HelpLink />}

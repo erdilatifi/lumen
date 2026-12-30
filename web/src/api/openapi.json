@@ -207,6 +207,154 @@
         }
       }
     },
+    "/v1/agent-tasks/{id}": {
+      "get": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "get_agent_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the task and the questions it waits on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no task this caller may see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agent-tasks/{id}/stop": {
+      "post": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "stop_agent_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the task was asked to stop, or had already ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no task this caller may stop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agent/settings": {
+      "get": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "get_agent_settings",
+        "responses": {
+          "200": {
+            "description": "whether agent tasks can be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "put_agent_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the setting that now holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not an administrator of everything, or no key or start secret came with the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/answers/changed": {
       "get": {
         "tags": [
@@ -1658,6 +1806,215 @@
           },
           "422": {
             "description": "an unknown field, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations/{id}/agent-offer": {
+      "get": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "agent_offer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what a task started now would use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOffer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no usable model is chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent tasks are switched off, the key is not an editor, or the policy refuses the model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no conversation or connection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations/{id}/agent-tasks": {
+      "get": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "list_agent_tasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the tasks of this conversation this caller may see, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentTaskView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no conversation this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agent_tasks"
+        ],
+        "operationId": "start_agent_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAgentTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "this request id had already started this task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "the task started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no text, a limit out of range or no usable model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "agent tasks are switched off, the key is not an editor, no key or start secret came, or the policy refuses the model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no conversation or connection this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a task is already running here, too many are running, or the project is archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -4441,6 +4798,174 @@
           },
           "403": {
             "description": "not the owner or an admin key in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/folder": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "get_project_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the folder a task may work in, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectFolderView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not the owner or an admin in group '*'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "set_project_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProjectFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectFolderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the path is not the full path of a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not an admin in group '*', no key or start secret, or a folder of Lumen itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "clear_project_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "tasks of this project no longer get file tools"
+          },
+          "403": {
+            "description": "not an admin in group '*', or no key or start secret",
             "content": {
               "application/json": {
                 "schema": {
@@ -7304,6 +7829,260 @@
           }
         }
       },
+      "AgentAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "tool",
+          "target",
+          "state",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentLimits": {
+        "type": "object",
+        "required": [
+          "steps",
+          "seconds",
+          "tokens"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AgentOffer": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "model",
+          "local",
+          "provider",
+          "sends",
+          "price_known",
+          "tools",
+          "limits",
+          "most_limits"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AgentLimits"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "most_limits": {
+            "$ref": "#/components/schemas/AgentLimits"
+          },
+          "price_known": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "sends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentSettings": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentTaskView": {
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "question_id",
+          "answer_id",
+          "connection_id",
+          "model",
+          "state",
+          "note",
+          "stop_requested",
+          "limits",
+          "steps",
+          "input_tokens",
+          "output_tokens",
+          "created_at",
+          "checked",
+          "actions",
+          "waiting"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentAction"
+            }
+          },
+          "answer_id": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ended_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ending": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AgentLimits"
+          },
+          "model": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "question_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "stop_requested": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentWaiting"
+            }
+          }
+        }
+      },
+      "AgentWaiting": {
+        "type": "object",
+        "required": [
+          "action_id",
+          "tool",
+          "target",
+          "question"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/QuestionView"
+          },
+          "target": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        }
+      },
       "Anchor": {
         "type": "object",
         "required": [
@@ -7672,6 +8451,24 @@
                 "type": "string",
                 "enum": [
                   "job"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "task_id",
+              "type"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "agent_task"
                 ]
               }
             }
@@ -12690,6 +13487,17 @@
           }
         }
       },
+      "ProjectFolderView": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ProjectHoldings": {
         "type": "object",
         "required": [
@@ -15202,6 +16010,18 @@
           "unknown"
         ]
       },
+      "SetProjectFolder": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Settings": {
         "type": "object",
         "required": [
@@ -15451,6 +16271,34 @@
             }
           }
         ]
+      },
+      "ShownOffer": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "model"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Signals": {
         "type": "object",
@@ -15871,6 +16719,41 @@
           "confirm",
           "dispute"
         ]
+      },
+      "StartAgentTask": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "text"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/WantedLimits"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "shown": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShownOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Starter": {
         "type": "object",
@@ -17191,6 +18074,36 @@
           },
           "text": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WantedLimits": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "steps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
           }
         },
         "additionalProperties": false
