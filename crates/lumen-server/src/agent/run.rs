@@ -101,7 +101,7 @@ impl Agent {
     pub async fn run(&self, model: &dyn Model, job: Job) -> Result<Report> {
         let _only_run = OnlyRun::of(self, &job.task)?;
         self.recall(&job.task)?;
-        if job.messages_hold_outside_text {
+        if job.messages_hold_outside_text || job.kit.holds_outside_text() {
             locked(&self.permissions).outside_text_was_read(&job.task);
         }
         let mut run = Run {

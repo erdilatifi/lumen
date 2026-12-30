@@ -34,7 +34,7 @@ function Change({ change }: { change: AnswerChanges }) {
             return count > 0 && <Badge key={state} tone={tone}>{`${count} ${STATE_LABEL[state].toLowerCase()}`}</Badge>;
           })}
         </span>
-        <span className="font-mono text-[11px] text-faint">{timeAgo(change.changed_at)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{timeAgo(change.changed_at)}</span>
       </button>
     </li>
   );

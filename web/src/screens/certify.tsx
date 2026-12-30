@@ -119,13 +119,13 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
           ))}
         </dl>
       ) : (
-        <p className="font-mono text-[11px] text-faint">Press <Kbd>?</Kbd> for the keys.</p>
+        <p className="font-mono text-[0.6875rem] text-faint">Press <Kbd>?</Kbd> for the keys.</p>
       )}
       {item ? (
         <article className="grid gap-6 lg:grid-cols-[1fr_1fr]" aria-label={`Item ${index + 1}`}>
           <section>
             <SectionTitle>Question</SectionTitle>
-            <p className="mb-6 text-[15px]">{item.question || "–"}</p>
+            <p className="mb-6 text-[0.9375rem]">{item.question || "–"}</p>
             <SectionTitle>Answer sentences</SectionTitle>
             <ol className="space-y-1">
               {item.sentences.map((sentence, i) => {
@@ -142,7 +142,7 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
                       on && "bg-fg text-bg",
                     )}
                   >
-                    <span className="readout w-6 shrink-0 text-right text-[12px] opacity-60">{i + 1}</span>
+                    <span className="readout w-6 shrink-0 text-right text-[0.75rem] opacity-60">{i + 1}</span>
                     <span>{sentence}</span>
                     {on ? <span className="label-mono ml-auto shrink-0">flagged</span> : null}
                   </li>
@@ -158,8 +158,8 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
             <SectionTitle>Passages</SectionTitle>
             <div className="max-h-[60vh] space-y-3 overflow-auto pr-2">
               {item.passages.map((passage, i) => (
-                <p key={i} className="border-l border-line-strong pl-3 text-[13px] leading-6 text-muted">
-                  <span className="readout mr-2 text-[11px] text-faint">[{i + 1}]</span>
+                <p key={i} className="border-l border-line-strong pl-3 text-[0.8125rem] leading-6 text-muted">
+                  <span className="readout mr-2 text-[0.6875rem] text-faint">[{i + 1}]</span>
                   {passage}
                 </p>
               ))}

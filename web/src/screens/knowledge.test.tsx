@@ -5,6 +5,8 @@ import type { ConnectedFolder, FolderFile } from "@/api/types";
 import { useApp } from "@/state/app";
 import KnowledgeScreen from "./knowledge";
 
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, hash, children }: { to: string; hash?: string; children: string }) => <a href={hash ? `${to}#${hash}` : to}>{children}</a> }));
+
 const slow = { timeout: 8000 };
 const collection = { id: "c", name: "notes", llm_policy: "local_only", document_count: 3, default_index_id: null };
 const estimate = {

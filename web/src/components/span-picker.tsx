@@ -61,7 +61,7 @@ export function SpanPicker({
         ref={ref}
         onMouseUp={onMouseUp}
         className={cn(
-          "max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6",
+          "max-h-[45vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[0.75rem] leading-6",
           onPick && "cursor-text selection:bg-dense/30",
         )}
       >
@@ -73,7 +73,7 @@ export function SpanPicker({
           ),
         )}
       </pre>
-      <p className="mt-1.5 text-[11px] text-faint">
+      <p className="mt-1.5 text-[0.6875rem] text-faint">
         Characters {from.toLocaleString()}–{to.toLocaleString()} of {chars.length.toLocaleString()}.
         {onPick && " Select text in the passage to set it as the gold span."}
       </p>

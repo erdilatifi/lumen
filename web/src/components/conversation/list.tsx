@@ -112,8 +112,8 @@ export function ConversationList({
             {changing?.id === c.id && changing.how === "delete" && <Remove conversation={c} onClose={close} onDeleted={() => deleted(c.id)} />}
             <div hidden={changing?.id === c.id} className="flex items-center">
               <button type="button" aria-current={c.id === active ? "true" : undefined} onClick={() => onOpen(c.id)} className="min-w-0 flex-1 px-2.5 py-2 text-left">
-                <span className="block truncate text-[13px]">{nameOf(c)}</span>
-                <span className="block font-mono text-[10px] text-faint">{timeAgo(c.updated_at)}</span>
+                <span className="block truncate text-[0.8125rem]">{nameOf(c)}</span>
+                <span className="block font-mono text-[0.625rem] text-faint">{timeAgo(c.updated_at)}</span>
               </button>
               <span className={cn("flex pr-1 focus-within:opacity-100 group-hover:opacity-100", c.id !== active && "opacity-0 pointer-coarse:opacity-100")}>
                 <Button size="icon" variant="ghost" className="size-7" aria-label={`Rename ${nameOf(c)}`} onClick={change(c.id, "rename")}><Pencil className="!size-3.5" /></Button>

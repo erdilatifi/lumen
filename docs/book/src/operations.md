@@ -9,6 +9,7 @@
 | `lumen.db` | SQLite in WAL mode: conversations, connections to model providers (never their keys), collections, documents and their revisions, chunks, the embedding cache, traces, test sets, experiments, keys |
 | `indexes/<id>/vectors/vectors.f32` | the vectors of one index, read into memory as int8 codes at start-up |
 | `indexes/<id>/keyword/` | the tantivy keyword index of one index |
+| `tools/` | one working folder for each program that was added as a tool server. What the program writes there is its own, and it is removed with the server. `lumen backup` copies it, the daily backup does not |
 | `backups/` | copies of `lumen.db` made before an upgrade, see below |
 | `owners/` | one empty locked file for each running Lumen process, so that no other process takes over its work while it runs. Keep the data directory on a local disk: the database and these locks are not reliable on a network share |
 

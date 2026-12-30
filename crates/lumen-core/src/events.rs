@@ -334,6 +334,9 @@ pub enum QueryEvent {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         shortened: Vec<String>,
     },
+    Memory {
+        facts: Vec<String>,
+    },
     Sections {
         basis: AnswerBasis,
         sections: Vec<AnswerSection>,
@@ -409,6 +412,7 @@ impl QueryEvent {
         match self {
             Self::Started { .. } => "started",
             Self::Context { .. } => "context",
+            Self::Memory { .. } => "memory",
             Self::Sections { .. } => "sections",
             Self::Retrieval { .. } => "retrieval",
             Self::ModelFailed { .. } => "model_failed",
