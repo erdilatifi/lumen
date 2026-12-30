@@ -7,6 +7,7 @@ mod claim_feedback;
 mod connection;
 mod conversation;
 mod erase;
+mod erase_project;
 mod evidence;
 mod fact;
 mod forget;
@@ -54,6 +55,7 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use erase::ErasedText;
+pub use erase_project::{DeletedProject, Erasure, HeldCollection, ProjectHoldings};
 pub use evidence::{
     AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
