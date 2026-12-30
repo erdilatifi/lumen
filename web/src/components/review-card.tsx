@@ -63,7 +63,7 @@ export function ReviewCard({
     <article className="space-y-6" aria-label="Claim to review">
       <div className="border-l border-fg pl-4">
         <p className="label-mono mb-1.5">claim</p>
-        <p className="text-[20px] font-normal leading-7 tracking-tight">{item.claim}</p>
+        <p className="text-[1.25rem] font-normal leading-7 tracking-tight">{item.claim}</p>
       </div>
 
       <section className="space-y-3" aria-label="Sources">
@@ -94,7 +94,7 @@ export function ReviewCard({
             <Crosshair /> Show me where
           </Button>
           {span && (
-            <span className="font-mono text-[11px] text-muted">
+            <span className="font-mono text-[0.6875rem] text-muted">
               Marked {span.source} · characters {span.start}–{span.end}{" "}
               <button type="button" className="underline" onClick={() => setSpan(null)}>
                 clear

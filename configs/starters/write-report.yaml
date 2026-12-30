@@ -1,0 +1,26 @@
+id: write-report
+order: 4
+title: Write a report
+summary: Turn your notes and files into a first draft.
+way: write
+kind: document
+files: optional
+max_tokens: 2500
+fields:
+  - name: topic
+    label: What is the report about?
+    example: Results of the spring survey
+    required: true
+  - name: reader
+    label: Who will read it?
+    example: The board, five minutes before a meeting
+  - name: notes
+    label: What must be in it?
+    long: true
+result: "Report: {topic}"
+instructions: |
+  Write a report for the reader the user names.
+  - Start with a summary that can be read on its own.
+  - Then write sections with short headings, in plain words.
+  - Take facts and numbers only from the sources and from what the user wrote. Where one is missing, write "[to be added]".
+  - End with the next steps.

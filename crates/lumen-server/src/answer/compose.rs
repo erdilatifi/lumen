@@ -83,12 +83,18 @@ async fn report_failed_model(
     next: impl Future<Output = Option<ModelOffer>>,
     tx: &mpsc::Sender<QueryEvent>,
 ) {
-    let Error::Upstream(message) = error else {
+    let (Error::Upstream(message) | Error::SpendingLimit(message)) = error else {
         return;
     };
     let message = message.clone();
     let next = next.await;
     let _ = tx.send(QueryEvent::ModelFailed { message, next }).await;
+}
+
+pub(super) async fn report_memory(facts: Vec<String>, tx: &mpsc::Sender<QueryEvent>) {
+    if !facts.is_empty() {
+        let _ = tx.send(QueryEvent::Memory { facts }).await;
+    }
 }
 
 impl Engine {
@@ -111,12 +117,14 @@ impl Engine {
             false => self.config.prompt(&pipeline.generation.prompt),
         };
         let mut before = String::new();
+        let mut used = Vec::new();
         let mut origins = &[][..];
         if let Some(conversing) = &run.setup.conversing {
             let context = conversing.history.context(policy);
             let _ = tx.send(context.event()).await;
             system = self.with_context(system, &context);
-            before = context.blocks;
+            before = context.memory + &context.blocks;
+            used = context.used;
             origins = &conversing.origins;
         }
         let request = ChatRequest {
@@ -128,7 +136,10 @@ impl Engine {
         let generation_started = Instant::now();
         let (tokens, label, served) =
             match self.llm.stream(&provider, policy, request.clone()).await {
-                Ok(g) => (g.tokens, g.served.label(), Some(g.served)),
+                Ok(g) => {
+                    report_memory(used, tx).await;
+                    (g.tokens, g.served.label(), Some(g.served))
+                }
                 Err(e) => {
                     tracing::warn!(%provider, error = %e, "generation fell back to extractive");
                     let next = self.llm.next_after(&provider, policy);
@@ -136,6 +147,7 @@ impl Engine {
                     let reason = match e {
                         Error::Policy(_) if !self.llm.generation_allowed(policy) => "no_llm",
                         Error::Policy(_) => "llm_policy",
+                        Error::SpendingLimit(_) => "spending_limit",
                         _ => "provider unavailable",
                     };
                     self.metrics

@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 use super::{ChatRequest, LineStream, LlmClient, hide_key};
 use crate::content::{Tools, TurnEvent};
 use crate::decode::Decoder;
+use crate::meter::Tally;
 use crate::wire::ProviderKind;
 
 pub type TurnStream = BoxStream<'static, Result<TurnEvent>>;
@@ -39,10 +40,10 @@ impl LlmClient {
             .await?;
         let model = request.model.as_ref().unwrap_or(&p.config.model);
         let kind = p.config.kind;
-        let body = kind.turn_body(model, &request, tools)?;
-        let lines = self.open(&p, &p.http, model, &body).await?;
+        let body = p.config.fitted(kind.turn_body(model, &request, tools)?);
+        let (lines, tally) = self.open(&p, &p.http, model, &request, body).await?;
         Ok(TurnGeneration {
-            events: events(kind, p.config.name.clone(), p.api_key.clone(), lines),
+            events: events(kind, p.config.name.clone(), p.api_key.clone(), lines, tally),
             provider: p.id.clone(),
             name: p.config.name.clone(),
             model: model.clone(),
@@ -55,6 +56,7 @@ fn events(
     name: String,
     key: Option<Zeroizing<String>>,
     mut lines: LineStream,
+    mut tally: Option<Tally>,
 ) -> TurnStream {
     async_stream::try_stream! {
         let mut decoder = Decoder::new(kind);
@@ -62,10 +64,16 @@ fn events(
             let text = decoder
                 .line(&line?)
                 .map_err(|message| Error::Upstream(format!("{name}: {}", hide_key(&message, key.as_ref().map(|k| k.as_str())))))?;
+            if let Some(tally) = tally.as_mut() {
+                tally.usage = decoder.usage();
+            }
+            let unseen = decoder.take_unseen();
+            if let Some(tally) = tally.as_mut() {
+                tally.received += text.as_ref().map_or(0, String::len) + unseen;
+            }
             if let Some(text) = text {
                 yield TurnEvent::Text(text);
             }
-            let unseen = decoder.take_unseen();
             if unseen > 0 {
                 yield TurnEvent::Unseen(unseen);
             }
@@ -76,6 +84,9 @@ fn events(
         let turn = decoder
             .finish()
             .ok_or_else(|| Error::Upstream(format!("{name}: stream ended before completion")))?;
+        if let Some(tally) = tally.as_mut() {
+            tally.ended = true;
+        }
         yield TurnEvent::Done(turn);
     }
     .boxed()

@@ -52,6 +52,10 @@ A model id in the pipeline's `verify.model`, the proxy's `--backend` or `lumen p
 
 A streamed answer ended early: the upstream closed the stream before `[DONE]` without a finish reason (`x-lumen-reason` and the final `lumen` chunk say `upstream_cut`), or it sent an error or unreadable event (`upstream_error`). The proxy never judges a partial answer: it is marked `unverified` with a warning naming the cause. Check the upstream logs, then retry the request.
 
+## Full disk
+
+`the disk is full: free some space on it and try again` means a disk Lumen writes to has no room left: the data folder, the models folder or the folder of a backup. The end of the message names the file or the cause. What was stored before is kept. Free some space, then index, ask, back up or download again.
+
 ## Memory pressure
 
 The proxy bounds memory with limits rather than failing under load.

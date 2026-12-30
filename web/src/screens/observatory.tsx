@@ -94,14 +94,14 @@ function HitRow({ hit, palette, onPick }: { hit: Hit; palette: Palette; onPick: 
   return (
     <li>
       <button type="button" onClick={onPick} className="flex w-full items-start gap-2 px-4 py-2 text-left transition-colors hover:bg-raised/60">
-        <span className="tabular w-5 shrink-0 pt-0.5 text-right font-mono text-[11px] text-faint">{hit.rank + 1}</span>
+        <span className="tabular w-5 shrink-0 pt-0.5 text-right font-mono text-[0.6875rem] text-faint">{hit.rank + 1}</span>
         <span className={cn("mt-1.5 size-2 shrink-0", SWATCH_SHAPE[({ both: "diamond", dense: "disc", keyword: "square" } as const)[p]])} style={{ background: rgbCss(color) }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs">{hit.document_title || hit.document_uri}</span>
-          <span className="block truncate text-[11px] text-faint">{hit.chunk.heading_path.join(" › ") || hit.chunk.text.slice(0, 80)}</span>
+          <span className="block truncate text-[0.6875rem] text-faint">{hit.chunk.heading_path.join(" › ") || hit.chunk.text.slice(0, 80)}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <span className="font-mono text-[10px] text-faint">{p === "both" ? "dense+kw" : p}</span>
+          <span className="font-mono text-[0.625rem] text-faint">{p === "both" ? "dense+kw" : p}</span>
           {hit.in_context && <Badge tone="dense">packed</Badge>}
         </span>
       </button>
@@ -143,7 +143,7 @@ function Inspector({ buffer, meta, index }: { buffer: ProjectionBuffer; meta: Pr
       <div>
         <p className="label-mono mb-2">selected chunk · #{index}</p>
         <div className="text-sm font-medium">{doc?.title || doc?.uri || "Unknown document"}</div>
-        <div className="truncate font-mono text-[11px] text-faint">{doc?.uri} · chars {start.toLocaleString()}–{end.toLocaleString()}</div>
+        <div className="truncate font-mono text-[0.6875rem] text-faint">{doc?.uri} · chars {start.toLocaleString()}–{end.toLocaleString()}</div>
       </div>
       {cluster && (
         <div className="text-xs text-muted">
@@ -153,7 +153,7 @@ function Inspector({ buffer, meta, index }: { buffer: ProjectionBuffer; meta: Pr
       {passage.isLoading ? (
         <Skeleton className="h-32" />
       ) : passage.data ? (
-        <pre className="brackets max-h-[40vh] overflow-auto whitespace-pre-wrap border border-line bg-bg/70 p-3 font-mono text-[11px] leading-5 text-muted">{passage.data.text}</pre>
+        <pre className="brackets max-h-[40vh] overflow-auto whitespace-pre-wrap border border-line bg-bg/70 p-3 font-mono text-[0.6875rem] leading-5 text-muted">{passage.data.text}</pre>
       ) : (
         <ErrorNote error={passage.error} />
       )}
@@ -499,7 +499,7 @@ export default function ObservatoryScreen() {
       <aside className="flex shrink-0 flex-col gap-5 overflow-y-auto border-b border-line md:w-72 md:border-r md:border-b-0 bg-bg/60 p-5 backdrop-blur-sm">
         <div>
           <div className="flex items-start gap-3">
-            <span aria-hidden className="readout text-[40px] text-faint">05</span>
+            <span aria-hidden className="readout text-[2.5rem] text-faint">05</span>
             <div className="pt-1">
               <h1 className="hud-title">Observatory</h1>
               <p className="mt-2 text-xs leading-5 text-muted">The embedding space of an index, drawn from real vectors.</p>
@@ -521,11 +521,11 @@ export default function ObservatoryScreen() {
             >
               {m.icon}
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between font-mono text-[11px] uppercase tracking-[0.14em]">
+                <span className="flex items-baseline justify-between font-mono text-[0.6875rem] uppercase tracking-[0.14em]">
                   {m.label}
-                  <span className="text-[9px] text-faint">0{i + 1}</span>
+                  <span className="text-[0.5625rem] text-faint">0{i + 1}</span>
                 </span>
-                {mode === m.key && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{m.hint}</span>}
+                {mode === m.key && <span className="mt-1.5 block text-[0.6875rem] leading-4 text-muted">{m.hint}</span>}
               </span>
             </button>
           ))}
@@ -607,7 +607,7 @@ export default function ObservatoryScreen() {
           </div>
         )}
 
-        <div className="mt-auto grid gap-2 text-[11px] text-muted">
+        <div className="mt-auto grid gap-2 text-[0.6875rem] text-muted">
           {palette && mode === "replay" && (
             <>
               <Swatch color={rgbCss(palette.dense)} label="dense only" />
@@ -649,7 +649,7 @@ export default function ObservatoryScreen() {
               onClick={() => setSearch({ view: v })}
               disabled={v === "3d" && !gl}
               aria-pressed={view === v}
-              className={cn("flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] [&_svg]:size-3.5", view === v ? "bg-fg text-bg" : "text-muted hover:text-fg", "disabled:opacity-40")}
+              className={cn("flex items-center gap-1.5 px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.14em] [&_svg]:size-3.5", view === v ? "bg-fg text-bg" : "text-muted hover:text-fg", "disabled:opacity-40")}
             >
               {icon}
               <span className="max-sm:sr-only">{label}</span>
@@ -755,7 +755,7 @@ export default function ObservatoryScreen() {
                 <p className="label-mono">recorded question</p>
                 <p className="truncate text-sm">{trace.data.query}</p>
               </div>
-              <span className="hidden max-w-xs text-right font-mono text-[11px] leading-4 text-muted lg:block">{STAGES[stage]?.hint}</span>
+              <span className="hidden max-w-xs text-right font-mono text-[0.6875rem] leading-4 text-muted lg:block">{STAGES[stage]?.hint}</span>
             </div>
             <ol className="grid grid-cols-5 gap-px">
               {STAGES.map((s, i) => (
@@ -765,14 +765,14 @@ export default function ObservatoryScreen() {
                     onClick={() => setStage(i)}
                     aria-label={s.label}
                     aria-current={i === stage ? "step" : undefined}
-                    className={cn("group w-full pt-2 text-left font-mono text-[10px] uppercase tracking-[0.14em] transition-colors", i <= stage ? "text-fg" : "text-faint hover:text-muted")}
+                    className={cn("group w-full pt-2 text-left font-mono text-[0.625rem] uppercase tracking-[0.14em] transition-colors", i <= stage ? "text-fg" : "text-faint hover:text-muted")}
                   >
                     <span className="relative mb-2 block h-px bg-line-strong">
                       <span className={cn("absolute inset-0 origin-left bg-fg transition-transform duration-500", i <= stage ? "scale-x-100 shadow-[0_0_8px_var(--fg)]" : "scale-x-0")} />
                       <span className={cn("absolute -top-[3px] left-0 size-[7px] border border-fg bg-bg", i <= stage && "bg-fg", i === stage && "shadow-[0_0_10px_var(--fg)]")} />
                     </span>
                     <span className="flex items-baseline gap-2 pr-2">
-                      <span className="text-[9px] text-faint">0{i + 1}</span>
+                      <span className="text-[0.5625rem] text-faint">0{i + 1}</span>
                       <span className="hidden sm:inline">{s.label}</span>
                       {s.key === "dense" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.dense_rank != null).length}</span>}
                       {s.key === "keyword" && <span className="tabular ml-auto text-faint">{trace.data.hits.filter((h) => h.keyword_rank != null).length}</span>}
@@ -783,11 +783,11 @@ export default function ObservatoryScreen() {
                 </li>
               ))}
             </ol>
-            <p className="mt-2 font-mono text-[11px] leading-4 text-muted lg:hidden">
+            <p className="mt-2 font-mono text-[0.6875rem] leading-4 text-muted lg:hidden">
               <span className="uppercase tracking-[0.14em] text-fg">{STAGES[stage]?.label}</span> · {STAGES[stage]?.hint}
             </p>
             {trace.data.index_id === indexId && !located.length && trace.data.hits.length > 0 && (
-              <p className="mt-2 text-[11px] text-partial">This trace was recorded before hits carried chunk ids, so its points cannot be placed. Ask the question again to replay it.</p>
+              <p className="mt-2 text-[0.6875rem] text-partial">This trace was recorded before hits carried chunk ids, so its points cannot be placed. Ask the question again to replay it.</p>
             )}
           </div>
         )}

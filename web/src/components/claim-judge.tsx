@@ -45,7 +45,7 @@ function WherePicker({
         onPick={(p) => onChange({ source: source.tag, start: p.start, end: p.end })}
       />
       {span && (
-        <p className="font-mono text-[11px] text-muted">
+        <p className="font-mono text-[0.6875rem] text-muted">
           Marked {span.source} · characters {span.start}–{span.end}{" "}
           <button type="button" className="underline" onClick={() => onChange(null)}>
             clear
@@ -132,7 +132,7 @@ export function ClaimJudge({ traceId, sentenceIndex, sources = [] }: { traceId: 
             >
               Send dispute
             </Button>
-            <span className="inline-flex items-center gap-1 text-[11px] text-faint">
+            <span className="inline-flex items-center gap-1 text-[0.6875rem] text-faint">
               <CircleHelp className="size-3" /> A reviewer re-checks it without seeing your call.
             </span>
           </div>

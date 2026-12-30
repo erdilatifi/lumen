@@ -21,8 +21,14 @@ import { Waterfall } from "./waterfall";
 function Chance({ calibrated }: { calibrated: Calibrated }) {
   if (calibrated.state === "shown" && calibrated.percent != null)
     return <span className="tabular font-mono text-xs">{calibrated.percent}% chance supported</span>;
-  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough labels yet</span>;
+  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough checked examples yet</span>;
   return null;
+}
+
+function backed(trace: TraceRecord, standing: Standing | undefined) {
+  if (!trace.claims.length) return "–";
+  const holding = trace.claims.filter((c) => c.verdict === "supported" && !isShaken(stateIn(standing, c.sentence_index)));
+  return `${holding.length} of ${trace.claims.length} sentences`;
 }
 
 export function TraceBody({
@@ -41,10 +47,11 @@ export function TraceBody({
   return (
     <div className="space-y-8 p-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />
-        <Stat label="Evidence coverage" value={percent(trace.coverage)} />
+        {developerTools && <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />}
+        <Stat label="Backed by sources" value={backed(trace, standing)} />
+        {developerTools && <Stat label="Evidence coverage" value={percent(trace.coverage)} />}
         {developerTools && <Stat label="Top score" value={formatScore(trace.top_score)} />}
-        <Stat label="Total" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
+        <Stat label="Time taken" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
       </div>
 
       {developerTools && (
@@ -66,7 +73,7 @@ export function TraceBody({
 
       {trace.claims.length > 0 && (
         <section>
-          <SectionTitle>Claim checks</SectionTitle>
+          <SectionTitle>Sentences checked</SectionTitle>
           <ol className="space-y-3">
             {trace.claims.map((c) => {
               const state = stateIn(standing, c.sentence_index);
@@ -74,7 +81,7 @@ export function TraceBody({
               return (
                 <li key={c.sentence_index} className="rounded-md border border-line p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
+                    <span className="font-mono text-[0.6875rem] text-faint">#{c.sentence_index + 1}</span>
                     <SentenceBadge verdict={c.verdict} state={state} score={chance || !developerTools ? undefined : c.score} />
                     {chance && <Chance calibrated={chance} />}
                     {c.cited.map((t) => (
@@ -144,7 +151,7 @@ export function TraceBody({
             Raw trace
           </SectionTitle>
           {raw && (
-            <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
+            <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[0.6875rem] text-muted">
               {JSON.stringify(trace, null, 2)}
             </pre>
           )}
@@ -175,7 +182,7 @@ function ProvenanceButton({ id }: { id: string }) {
         disabled={save.isPending}
         onClick={() => save.mutate()}
       >
-        <FileDown /> Provenance
+        <FileDown /> Save source record
       </Button>
       <ErrorNote error={save.error} />
     </>

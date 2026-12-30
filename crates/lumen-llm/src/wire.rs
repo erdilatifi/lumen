@@ -81,6 +81,7 @@ impl ProviderKind {
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "stream": true,
+                "stream_options": {"include_usage": true},
             }),
             Self::Anthropic => {
                 let (system, turns) = split_system(&request.messages);
@@ -124,9 +125,6 @@ impl ProviderKind {
     pub fn turn_body(self, model: &str, request: &ChatRequest, tools: &Tools) -> Result<Value> {
         write::images_come_from_users(request)?;
         let mut body = self.body(model, request);
-        if matches!(self, Self::Openai | Self::Azure) {
-            body["stream_options"] = json!({"include_usage": true});
-        }
         write::add_tools(self, &mut body, tools)?;
         Ok(body)
     }
@@ -240,6 +238,36 @@ fn error_message(error: &Value) -> String {
         .unwrap_or_else(|| error.to_string())
 }
 
+const OPENAI_ADDRESS: &str = "https://api.openai.com/v1";
+
+impl ProviderConfig {
+    fn is_at_openai(&self) -> bool {
+        let openai = self.openai_address.as_deref().unwrap_or(OPENAI_ADDRESS);
+        self.base_url.trim_end_matches('/') == openai.trim_end_matches('/')
+    }
+
+    pub(crate) fn fitted(&self, mut body: Value) -> Value {
+        let Some(fields) = body.as_object_mut().filter(|_| self.is_at_openai()) else {
+            return body;
+        };
+        let effort = fields
+            .get("model")
+            .and_then(Value::as_str)
+            .and_then(|model| self.openai_effort.get(model));
+        if effort.is_none_or(|effort| effort != "none") {
+            fields.remove("temperature");
+        }
+        if let Some(effort) = effort {
+            fields.insert("reasoning_effort".into(), json!(effort));
+        }
+        if let Some(limit) = fields.remove("max_tokens") {
+            fields.insert("max_completion_tokens".into(), limit);
+        }
+        fields.insert("store".into(), json!(false));
+        body
+    }
+}
+
 pub fn parse_sse_line(line: &str) -> StreamLine {
     ProviderKind::Openai.parse(line)
 }
@@ -247,6 +275,27 @@ pub fn parse_sse_line(line: &str) -> StreamLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openai_fields_go_only_to_openai_at_its_own_address() {
+        let at = |url: &str| {
+            let config = ProviderConfig {
+                openai_effort: [("m".into(), "none".into())].into(),
+                ..ProviderConfig::openai("openai".into(), url.into(), "m".into())
+            };
+            config.fitted(json!({"max_tokens": 1}))
+        };
+        for hosted in ["https://api.openai.com/v1", "https://api.openai.com/v1/"] {
+            assert_eq!(at(hosted)["max_completion_tokens"], 1, "{hosted}");
+            assert_eq!(at(hosted)["store"], false, "{hosted}");
+        }
+        for own in [
+            "http://127.0.0.1:8000/v1",
+            "https://api.openai.com.example/v1",
+        ] {
+            assert_eq!(at(own), json!({"max_tokens": 1}), "{own}");
+        }
+    }
 
     fn request() -> ChatRequest {
         ChatRequest {
@@ -270,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_plain_text_body_keeps_its_exact_bytes() {
-        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"temperature":0.20000000298023224}"#;
+        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"stream_options":{"include_usage":true},"temperature":0.20000000298023224}"#;
         for (kind, expected) in [
             (ProviderKind::Openai, openai),
             (ProviderKind::Azure, openai),
