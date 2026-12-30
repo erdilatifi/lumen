@@ -62,7 +62,7 @@ impl Writer {
                 before: before.as_deref().map(|text| hash_of(text.as_bytes())),
                 after: after.clone(),
             }),
-            preview: Some(Preview { before, after }),
+            preview: Some(Preview::Change { before, after }),
         }
     }
 

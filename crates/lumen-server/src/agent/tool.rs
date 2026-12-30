@@ -15,9 +15,12 @@ pub struct Proposal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Preview {
-    pub before: Option<String>,
-    pub after: Option<String>,
+pub enum Preview {
+    Change {
+        before: Option<String>,
+        after: Option<String>,
+    },
+    Text(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

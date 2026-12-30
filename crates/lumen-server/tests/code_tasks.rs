@@ -160,7 +160,7 @@ async fn a_task_changes_and_tests_code_in_a_copy_of_its_own() {
     let task = code.start().await;
     code.yes(&task, "change_code").await;
     let asked = code.yes(&task, "run_command").await;
-    let shown = asked["question"]["after"].as_str().unwrap();
+    let shown = asked["question"]["content"]["text"].as_str().unwrap();
     assert!(shown.starts_with("git --version\n"), "{shown}");
     assert!(shown.ends_with("one.txt"), "{shown}");
 
@@ -200,7 +200,7 @@ async fn a_failed_command_is_never_a_pass() {
     assert!(!runs[0].passed_for(&runs[0].content_before));
 }
 
-async fn run_twice_change_and_run(code: &Code) -> String {
+async fn run_twice_change_and_run(code: &Code) -> Value {
     let passes = code.confirm(PASSES).await;
     code.says(&[
         run(&passes),

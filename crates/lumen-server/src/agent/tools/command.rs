@@ -62,10 +62,7 @@ impl RunCommand {
         if changed.len() > MOST_NAMES {
             text.push_str(&format!("\n[and {} more]", changed.len() - MOST_NAMES));
         }
-        Ok(Preview {
-            before: None,
-            after: Some(text),
-        })
+        Ok(Preview::Text(text))
     }
 
     fn proposal(&self, id: &str) -> Result<Proposal> {
