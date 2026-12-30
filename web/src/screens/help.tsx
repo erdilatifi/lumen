@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, ErrorNote, ScreenHeader, Skeleton } from "@/components/ui/misc";
 import { fileSize } from "@/lib/utils";
+import { HELP_TEXT } from "@/text/help";
 
 const STATUS = {
   ok: { tone: "supported", word: "fine" },
@@ -36,16 +37,16 @@ function Crashes({ crashes }: { crashes: HelpInfo["crashes"] }) {
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Bug className="size-4" /> Crash files</CardTitle>
-        <span className="text-xs text-faint">Nothing is sent by itself.</span>
+        <CardTitle className="flex items-center gap-2"><Bug className="size-4" />{" "}{HELP_TEXT.crashFiles}</CardTitle>
+        <span className="text-xs text-faint">{HELP_TEXT.nothingIsSentBy}</span>
       </CardHeader>
       <CardBody className="space-y-3 text-sm">
         {crashes.length === 0 ? (
-          <Empty icon={<Bug />} title="No crash files" />
+          <Empty icon={<Bug />} title={HELP_TEXT.noCrashFiles} />
         ) : (
           <>
             <p className="text-muted">
-              A crash file says where Lumen stopped. It holds no document text, question or key. To report a problem, save a copy and attach it to your message.
+              {HELP_TEXT.aCrashFileSays}
             </p>
             <ul className="divide-y divide-line border border-line">
               {crashes.map((crash) => (
@@ -54,7 +55,7 @@ function Crashes({ crashes }: { crashes: HelpInfo["crashes"] }) {
                     <summary className="cursor-pointer font-mono text-xs">{new Date(crash.at_ms).toLocaleString()}</summary>
                     <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[0.6875rem] text-muted">{crash.text}</pre>
                     <Button size="sm" variant="ghost" onClick={() => save(crash.file, crash.text)}>
-                      <Download /> Save a copy
+                      <Download />{" "}{HELP_TEXT.saveACopy}
                     </Button>
                   </details>
                 </li>
@@ -71,22 +72,22 @@ function Status({ help }: { help: HelpInfo }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Info className="size-4" /> This Lumen</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Info className="size-4" />{" "}{HELP_TEXT.thisLumen}</CardTitle></CardHeader>
         <CardBody>
-          <Row label="Version" value={help.version} />
-          <Row label="Channel" value={help.channel} />
-          <Row label="Data folder" value={help.data_folder} />
-          <Row label="Logs" value={help.has_log_files ? "in the data folder" : "in the window that started Lumen"} />
+          <Row label={HELP_TEXT.version} value={help.version} />
+          <Row label={HELP_TEXT.channel} value={help.channel} />
+          <Row label={HELP_TEXT.dataFolder} value={help.data_folder} />
+          <Row label={HELP_TEXT.logs} value={help.has_log_files ? "in the data folder" : "in the window that started Lumen"} />
         </CardBody>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-4" /> Space used</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-4" />{" "}{HELP_TEXT.spaceUsed}</CardTitle></CardHeader>
         <CardBody>
           {help.parts.map((part) => <Row key={part.name} label={part.name} value={fileSize(part.bytes)} />)}
         </CardBody>
       </Card>
       <Card className="lg:col-span-2">
-        <CardHeader><CardTitle className="flex items-center gap-2"><Stethoscope className="size-4" /> Checks</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Stethoscope className="size-4" />{" "}{HELP_TEXT.checks}</CardTitle></CardHeader>
         <ul className="divide-y divide-line">
           {help.checks.map((check) => {
             const { tone, word } = STATUS[check.status as keyof typeof STATUS];
@@ -94,7 +95,7 @@ function Status({ help }: { help: HelpInfo }) {
               <li key={check.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
                 <span>{check.summary}</span>
                 <Badge tone={tone}>{word}</Badge>
-                {check.fix ? <p className="w-full text-xs text-muted">What to do: <code className="font-mono">{check.fix}</code></p> : null}
+                {check.fix ? <p className="w-full text-xs text-muted">{HELP_TEXT.whatToDo}{" "}<code className="font-mono">{check.fix}</code></p> : null}
               </li>
             );
           })}
@@ -109,7 +110,7 @@ export default function HelpScreen() {
   const help = useHelp();
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Help and status" caption="Common questions, version, space used, checks and crash files." />
+      <ScreenHeader index="03" title={HELP_TEXT.helpAndStatus} caption={HELP_TEXT.commonQuestionsVersionSpace} />
       <HelpAnswers />
       {help.isLoading ? (
         <Skeleton className="h-40" />
@@ -118,7 +119,7 @@ export default function HelpScreen() {
       ) : help.error ? (
         <ErrorNote error={help.error} />
       ) : (
-        <Empty icon={<Info />} title="Status is shown on a running server" />
+        <Empty icon={<Info />} title={HELP_TEXT.statusIsShownOn} />
       )}
     </div>
   );

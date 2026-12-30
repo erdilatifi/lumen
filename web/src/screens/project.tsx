@@ -16,6 +16,7 @@ import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { allowsMore, changedFields, DEFAULT_PROJECT, GOAL_LIMIT, INSTRUCTIONS_LIMIT, NAME_LIMIT, privacyChoices, unsentFields, type ProjectDraft } from "@/lib/project";
 import { cn, docsLabel, timeAgo } from "@/lib/utils";
 import { useApp } from "@/state/app";
+import { PROJECT_TEXT } from "@/text/project";
 
 function useKeepProject() {
   const client = useQueryClient();
@@ -32,13 +33,13 @@ function UnsavedGuard({ unsaved }: { unsaved: boolean }) {
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
         <AlertDialog.Content className="fixed left-1/2 top-[20vh] z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 border border-line-strong bg-bg p-5">
-          <AlertDialog.Title className="text-base">Leave without saving?</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm text-muted">Your changes to this project are not saved. They are lost if you leave.</AlertDialog.Description>
+          <AlertDialog.Title className="text-base">{PROJECT_TEXT.leaveWithoutSaving}</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-sm text-muted">{PROJECT_TEXT.yourChangesToThis}</AlertDialog.Description>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
-              <Button variant="outline">Stay</Button>
+              <Button variant="outline">{PROJECT_TEXT.stay}</Button>
             </AlertDialog.Cancel>
-            <Button onClick={() => leaving.proceed?.()}>Leave without saving</Button>
+            <Button onClick={() => leaving.proceed?.()}>{PROJECT_TEXT.leaveWithoutSaving2}</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>
@@ -70,18 +71,18 @@ function Details({ project }: { project: Project }) {
       <UnsavedGuard unsaved={changed} />
       <fieldset disabled={archived} className="min-w-0 space-y-6">
         <label className="grid gap-1.5 text-xs text-muted">
-          Name
+          {PROJECT_TEXT.name}
           <Input value={shown.name} onChange={(e) => edit({ name: e.target.value })} maxLength={NAME_LIMIT} required autoComplete="off" />
         </label>
         {project.goal_held ? <Waiting field="Goal" /> : (
           <label className="grid gap-1.5 text-xs text-muted">
-            Goal
-            <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder="What should come out of this project?" />
+            {PROJECT_TEXT.goal}
+            <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder={PROJECT_TEXT.whatShouldComeOut} />
           </label>
         )}
         {project.instructions_held ? <Waiting field="Instructions" /> : (
           <div className="grid gap-1.5">
-            <label htmlFor="instructions" className="text-xs text-muted">Instructions</label>
+            <label htmlFor="instructions" className="text-xs text-muted">{PROJECT_TEXT.instructions}</label>
             <Textarea
               id="instructions"
               aria-describedby="instructions-help"
@@ -89,13 +90,13 @@ function Details({ project }: { project: Project }) {
               onChange={(e) => edit({ instructions: e.target.value })}
               maxLength={INSTRUCTIONS_LIMIT}
               rows={6}
-              placeholder="How should Lumen work here?"
+              placeholder={PROJECT_TEXT.howShouldLumenWork}
             />
-            <p id="instructions-help" className="text-xs text-muted">Chat and agent tasks in this project follow them. The Ask screen does not.</p>
+            <p id="instructions-help" className="text-xs text-muted">{PROJECT_TEXT.chatAndAgentTasks}</p>
           </div>
         )}
         <fieldset aria-describedby="privacy-help" className="min-w-0">
-          <legend className="mb-1.5 text-xs text-muted">Privacy</legend>
+          <legend className="mb-1.5 text-xs text-muted">{PROJECT_TEXT.privacy}</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {privacyChoices(project.llm_policy).map((choice) => (
               <label
@@ -121,15 +122,15 @@ function Details({ project }: { project: Project }) {
             ))}
           </div>
           <p id="privacy-help" className="mt-2 text-xs text-muted">
-            Chat, agent tasks and results in this project keep to it. Questions on the Ask screen follow the setting of the collection you ask.
+            {PROJECT_TEXT.chatAgentTasksAnd}
           </p>
         </fieldset>
         <ErrorNote error={save.error} />
         {!archived && (
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={!changed || !shown.name.trim() || save.isPending}>Save</Button>
-            {changed && <Button type="button" variant="ghost" onClick={() => setDraft({})}>Undo changes</Button>}
-            <span role="status" className="text-xs text-muted">{changed ? "Not saved yet" : save.isSuccess ? "Saved" : ""}</span>
+            <Button type="submit" disabled={!changed || !shown.name.trim() || save.isPending}>{PROJECT_TEXT.save}</Button>
+            {changed && <Button type="button" variant="ghost" onClick={() => setDraft({})}>{PROJECT_TEXT.undoChanges}</Button>}
+            <span role="status" className="text-xs text-muted">{changed ? PROJECT_TEXT.notSavedYet : save.isSuccess ? PROJECT_TEXT.saved : ""}</span>
           </div>
         )}
       </fieldset>
@@ -141,7 +142,7 @@ function Waiting({ field }: { field: "Goal" | "Instructions" }) {
   return (
     <div className="grid gap-1.5">
       <span className="text-xs text-muted">{field}</span>
-      <p className="text-sm text-muted">Imported text for this field waits above. Accept or delete it to write here.</p>
+      <p className="text-sm text-muted">{PROJECT_TEXT.importedTextForThis}</p>
     </div>
   );
 }
@@ -161,9 +162,9 @@ function HeldImport({ project }: { project: Project }) {
   if (held.length === 0) return null;
   return (
     <section aria-labelledby="held-import" className="space-y-3 border border-line-strong p-4">
-      <SectionTitle><span id="held-import">Imported text, not in use</span></SectionTitle>
+      <SectionTitle><span id="held-import">{PROJECT_TEXT.importedTextNotIn}</span></SectionTitle>
       <p className="text-sm text-muted">
-        This text came in an imported project file, {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
+        {PROJECT_TEXT.cameInImport(timeAgo(project.created_at))}
       </p>
       {held.map(({ label, text }) => (
         <div key={label}>
@@ -175,11 +176,11 @@ function HeldImport({ project }: { project: Project }) {
         <>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} className="accent-fg" />
-            I have read all of this text
+            {PROJECT_TEXT.iHaveReadAll}
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!read || decide.isPending} onClick={() => decide.mutate(true)}>Accept</Button>
-            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>Delete this text</Button>
+            <Button size="sm" disabled={!read || decide.isPending} onClick={() => decide.mutate(true)}>{PROJECT_TEXT.accept}</Button>
+            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>{PROJECT_TEXT.deleteThisText}</Button>
           </div>
         </>
       )}
@@ -216,21 +217,21 @@ function ProjectFiles({ project }: { project: Project }) {
   };
   return (
     <section aria-labelledby="project-files" className="space-y-3">
-      <SectionTitle><span id="project-files">Files</span></SectionTitle>
+      <SectionTitle><span id="project-files">{PROJECT_TEXT.files}</span></SectionTitle>
       <ErrorNote error={linked.error ?? collections.error} />
       {linked.isPending ? (
         <Skeleton className="h-20" />
       ) : files.length > 0 ? (
-        <ul aria-label="Collections in this project" className="border-t border-line">
+        <ul aria-label={PROJECT_TEXT.collectionsInThisProject} className="border-t border-line">
           {files.map(({ collection, display_name }) => (
             <li key={collection.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
               <span className="min-w-0 flex-1 truncate text-sm">{display_name}</span>
               <span className="tabular text-xs text-muted">{collection.document_count.toLocaleString()} {docsLabel(collection.document_count)}</span>
               <span className="flex">
-                <Button size="sm" variant="ghost" aria-label={`Open ${display_name}`} onClick={() => open(collection)}>Open</Button>
+                <Button size="sm" variant="ghost" aria-label={PROJECT_TEXT.openNamed(display_name)} onClick={() => open(collection)}>{PROJECT_TEXT.open}</Button>
                 {!archived && (
-                  <Button size="sm" variant="ghost" aria-label={`Remove ${display_name} from this project`} disabled={remove.isPending} onClick={() => remove.mutate(collection.id)}>
-                    Remove
+                  <Button size="sm" variant="ghost" aria-label={PROJECT_TEXT.removeFromProject(display_name)} disabled={remove.isPending} onClick={() => remove.mutate(collection.id)}>
+                    {PROJECT_TEXT.remove}
                   </Button>
                 )}
               </span>
@@ -238,12 +239,12 @@ function ProjectFiles({ project }: { project: Project }) {
           ))}
         </ul>
       ) : (
-        !linked.error && hidden === 0 && <p className="text-sm text-muted">No files in this project yet.</p>
+        !linked.error && hidden === 0 && <p className="text-sm text-muted">{PROJECT_TEXT.noFilesInThis}</p>
       )}
       {hidden > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted">{hidden === 1 ? "1 more collection is here that you may not read." : `${hidden} more collections are here that you may not read.`}</p>
-          <Button size="sm" variant="ghost" aria-label="Remove what I may not read from this project" disabled={removeHidden.isPending} onClick={() => removeHidden.mutate()}>Remove</Button>
+          <p className="text-sm text-muted">{hidden === 1 ? PROJECT_TEXT.n1MoreCollectionIs : `${hidden} more collections are here that you may not read.`}</p>
+          <Button size="sm" variant="ghost" aria-label={PROJECT_TEXT.removeWhatIMay} disabled={removeHidden.isPending} onClick={() => removeHidden.mutate()}>{PROJECT_TEXT.remove}</Button>
         </div>
       )}
       {!archived && others.length > 0 && (
@@ -255,21 +256,21 @@ function ProjectFiles({ project }: { project: Project }) {
           }}
         >
           <label className="grid min-w-0 flex-1 gap-1.5 text-xs text-muted">
-            Add a collection
+            {PROJECT_TEXT.addACollection}
             <Select value={picked} onChange={(e) => setPicked(e.target.value)}>
-              <option value="">Choose one</option>
+              <option value="">{PROJECT_TEXT.chooseOne}</option>
               {others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </label>
-          <Button type="submit" variant="outline" disabled={!picked || add.isPending}>Add</Button>
+          <Button type="submit" variant="outline" disabled={!picked || add.isPending}>{PROJECT_TEXT.add}</Button>
         </form>
       )}
       {!archived && others.length < outside.length && (
-        <p className="text-xs text-muted">Collections that allow more online use than this project cannot be added.</p>
+        <p className="text-xs text-muted">{PROJECT_TEXT.collectionsThatAllowMore}</p>
       )}
       <p className="text-xs text-muted">
-        {inside.size > 0 && "Removing a collection from the project keeps its files. "}
-        Add new files on the <Link to="/corpus" className="underline underline-offset-4 hover:text-fg">Documents</Link> screen.
+        {inside.size > 0 && PROJECT_TEXT.removingKeepsFiles}
+        {PROJECT_TEXT.addNewFilesOn} <Link to="/corpus" className="underline underline-offset-4 hover:text-fg">{PROJECT_TEXT.documents}</Link> {PROJECT_TEXT.screenEnd}
       </p>
       <ErrorNote error={add.error ?? remove.error ?? removeHidden.error} />
     </section>
@@ -283,9 +284,9 @@ function ProjectConversations({ project }: { project: Project }) {
   if (!conversations.error && !conversations.data?.length && !startable) return null;
   return (
     <section aria-labelledby="project-conversations" className="space-y-3">
-      <SectionTitle><span id="project-conversations">Conversations</span></SectionTitle>
+      <SectionTitle><span id="project-conversations">{PROJECT_TEXT.conversations}</span></SectionTitle>
       <ErrorNote error={conversations.error} />
-      <ul aria-label="Conversations in this project" className="border-t border-line empty:hidden">
+      <ul aria-label={PROJECT_TEXT.conversationsInThisProject} className="border-t border-line empty:hidden">
         {(conversations.data ?? []).map((c) => (
           <li key={c.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
             {chat ? (
@@ -299,7 +300,7 @@ function ProjectConversations({ project }: { project: Project }) {
       </ul>
       {startable && (
         <Button asChild variant="outline" size="sm">
-          <Link to="/chat" search={{ project: project.id }}><Plus /> New chat</Link>
+          <Link to="/chat" search={{ project: project.id }}><Plus />{" "}{PROJECT_TEXT.newChat}</Link>
         </Button>
       )}
     </section>
@@ -322,13 +323,13 @@ function ArchiveProject({ project }: { project: Project }) {
   if (project.id === DEFAULT_PROJECT) return null;
   return (
     <section aria-labelledby="project-archive" className="space-y-3">
-      <SectionTitle><span id="project-archive">Archive</span></SectionTitle>
-      <p className="text-xs text-muted">{archived ? "This project is archived. Bring it back to change it." : "Archiving takes the project off the list. Nothing is deleted."}</p>
+      <SectionTitle><span id="project-archive">{PROJECT_TEXT.archive}</span></SectionTitle>
+      <p className="text-xs text-muted">{archived ? PROJECT_TEXT.thisProjectIsArchived : PROJECT_TEXT.archivingTakesTheProject}</p>
       <Button variant="outline" size="sm" disabled={move.isPending} onClick={() => move.mutate()}>
-        {archived ? <Undo2 /> : <Archive />} {archived ? "Bring back" : "Archive project"}
+        {archived ? <Undo2 /> : <Archive />} {archived ? PROJECT_TEXT.bringBack : PROJECT_TEXT.archiveProject}
       </Button>
       <ErrorNote error={move.error} />
-      <p className="text-xs text-muted">Erasing removes the project and its text for good.</p>
+      <p className="text-xs text-muted">{PROJECT_TEXT.erasingRemovesTheProject}</p>
       <EraseProject id={project.id} name={project.name} onGone={onErased} />
     </section>
   );
@@ -340,13 +341,13 @@ function ProjectPage({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-[1120px] space-y-8 px-4 py-6 sm:px-6">
       <Link to="/projects" className="inline-flex items-center gap-2 text-xs text-muted hover:text-fg">
-        <ArrowLeft className="size-3.5" /> All projects
+        <ArrowLeft className="size-3.5" />{" "}{PROJECT_TEXT.allProjects}
       </Link>
       {project ? (
         <>
           <header className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-b border-line-strong pb-4">
             <h1 className="min-w-0 text-2xl font-light tracking-tight wrap-anywhere">{project.name}</h1>
-            {project.status === "archived" && <span className="border border-line-strong px-1.5 py-0.5 text-xs text-muted">Archived</span>}
+            {project.status === "archived" && <span className="border border-line-strong px-1.5 py-0.5 text-xs text-muted">{PROJECT_TEXT.archived}</span>}
           </header>
           <HeldImport project={project} />
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -363,7 +364,7 @@ function ProjectPage({ id }: { id: string }) {
       ) : isPending ? (
         <Skeleton className="h-72" />
       ) : missing ? (
-        <Empty icon={<Files />} title="Project not found">It may have been deleted, or it belongs to someone else.</Empty>
+        <Empty icon={<Files />} title={PROJECT_TEXT.projectNotFound}>{PROJECT_TEXT.itMayHaveBeen}</Empty>
       ) : (
         <ErrorNote error={error} />
       )}

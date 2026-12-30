@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/misc";
+import { SKILLS_TEXT } from "@/text/skills";
 
 const STANDING = {
   new: { tone: "neutral", word: "not approved" },
@@ -28,7 +29,7 @@ function FileText({ name, path, digest }: { name: string; path: string; digest: 
   const file = useSkillFile(name, path, digest);
   if (file.isLoading) return <Skeleton className="h-20" />;
   if (!file.data) return <ErrorNote error={file.error} />;
-  return <Text label={`${path} of ${name}`} text={file.data.text} />;
+  return <Text label={SKILLS_TEXT.pathOf(path, name)} text={file.data.text} />;
 }
 
 function Facts({ skill }: { skill: SkillView }) {
@@ -45,7 +46,7 @@ function Facts({ skill }: { skill: SkillView }) {
           {label}: <Exact text={value} />
         </li>
       ))}
-      {skill.leaves_out_git && <li>Its .git folder is left out.</li>}
+      {skill.leaves_out_git && <li>{SKILLS_TEXT.itsGitFolderIs}</li>}
     </ul>
   );
 }
@@ -55,9 +56,9 @@ function Contents({ skill }: { skill: SkillView }) {
   return (
     <div className="space-y-3">
       <Facts skill={skill} />
-      <Text label={`Instructions of ${skill.name}`} text={skill.instructions} />
+      <Text label={SKILLS_TEXT.instructionsOf(skill.name)} text={skill.instructions} />
       {skill.files.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label={`Files of ${skill.name}`}>
+        <ul className="flex flex-wrap gap-2" aria-label={SKILLS_TEXT.filesOf(skill.name)}>
           {skill.files.map((file) => (
             <li key={file} className="max-w-full">
               <Button className="h-auto min-h-7 max-w-full whitespace-normal break-all py-1 text-left" size="sm" variant={file === path ? "subtle" : "outline"} aria-pressed={file === path} onClick={() => setPath(file === path ? null : file)}>
@@ -89,17 +90,17 @@ function Skill({ skill, unproven }: { skill: SkillView; unproven: boolean }) {
           </span>
         </span>
         <Badge tone={tone}>{word}</Badge>
-        <Button size="sm" variant="outline" aria-expanded={open} aria-label={`Read ${skill.name}`} onClick={() => setOpen(!open)}>
-          {open ? "Close" : "Read"}
+        <Button size="sm" variant="outline" aria-expanded={open} aria-label={SKILLS_TEXT.readNamed(skill.name)} onClick={() => setOpen(!open)}>
+          {open ? SKILLS_TEXT.close : SKILLS_TEXT.read}
         </Button>
         {open && skill.standing !== "approved" && (
-          <Button size="sm" aria-label={`Approve ${skill.name}`} disabled={readOnly || unproven || busy} onClick={() => approve.mutate({ name: skill.name, digest: skill.digest })}>
-            Approve
+          <Button size="sm" aria-label={SKILLS_TEXT.approveNamed(skill.name)} disabled={readOnly || unproven || busy} onClick={() => approve.mutate({ name: skill.name, digest: skill.digest })}>
+            {SKILLS_TEXT.approve}
           </Button>
         )}
         {skill.standing !== "new" && (
-          <Button size="sm" variant="ghost" aria-label={`Take back ${skill.name}`} disabled={readOnly || busy} onClick={() => forget.mutate(skill.name)}>
-            Take back
+          <Button size="sm" variant="ghost" aria-label={SKILLS_TEXT.takeBackNamed(skill.name)} disabled={readOnly || busy} onClick={() => forget.mutate(skill.name)}>
+            {SKILLS_TEXT.takeBack}
           </Button>
         )}
       </div>
@@ -114,12 +115,12 @@ function Lists({ view }: { view: SkillsView }) {
   return (
     <>
       <p className="text-sm text-muted">
-        A skill is a folder with instructions in <code className="break-all font-mono text-xs">{view.folder}</code>. Lumen uses one only after you approve it, and asks again when anything in it changes.
+        {SKILLS_TEXT.aSkillIsA}{" "}<code className="break-all font-mono text-xs">{view.folder}</code>{SKILLS_TEXT.lumenUsesOneOnly}
       </p>
       {unproven && view.skills.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs text-muted">
-            To approve a skill, this browser needs a key. Run <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on and enter the key here.
+            {SKILLS_TEXT.toApproveASkill}{" "}<code className="font-mono">lumen key create &lt;name&gt;</code>{" "}{SKILLS_TEXT.onTheComputerThe}
           </p>
           <KeyForm />
         </div>
@@ -131,12 +132,12 @@ function Lists({ view }: { view: SkillsView }) {
           ))}
         </ul>
       ) : (
-        <Empty icon={<BookOpen />} title="No skills in that folder" />
+        <Empty icon={<BookOpen />} title={SKILLS_TEXT.noSkillsInThat} />
       )}
       {view.refused.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Refused</CardTitle>
+            <CardTitle>{SKILLS_TEXT.refused}</CardTitle>
           </CardHeader>
           <ul className="divide-y divide-line">
             {view.refused.map((skill) => (
@@ -161,13 +162,13 @@ export default function SkillsScreen() {
   const view = skills.data;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Skills" caption="Instructions Lumen may follow once you approve them.">
-        {view && <Stat label="Approved" value={view.skills.filter((skill) => skill.standing === "approved").length} />}
+      <ScreenHeader index="03" title={SKILLS_TEXT.skills} caption={SKILLS_TEXT.instructionsLumenMayFollow}>
+        {view && <Stat label={SKILLS_TEXT.approved} value={view.skills.filter((skill) => skill.standing === "approved").length} />}
       </ScreenHeader>
       {backend().mode !== "live" ? (
         <Card>
           <CardBody>
-            <Empty icon={<BookOpen />} title="Skills are managed on a running server" />
+            <Empty icon={<BookOpen />} title={SKILLS_TEXT.skillsAreManagedOn} />
           </CardBody>
         </Card>
       ) : view ? (

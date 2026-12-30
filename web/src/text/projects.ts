@@ -1,0 +1,16 @@
+export const PROJECTS_TEXT = {
+  newProject: "New project",
+  name: "Name",
+  create: "Create",
+  aNameIsEnough: "A name is enough. You can add the rest later.",
+  projects: "Projects",
+  keepTheGoalInstructions: "Keep the goal, instructions and files of one piece of work together.",
+  projectsAreKeptBy: "Projects are kept by the running app. Recorded examples have none.",
+  noProjectsInThe: "No projects in the recording",
+  yourProjects: "Your projects",
+  noProjectsYetGive: "No projects yet. Give one a name above.",
+  hide: "Hide",
+  show: "Show",
+  archivedProjects: "Archived projects",
+  archivedToggle: (action: string, n: number) => `${action} archived (${n})`,
+};
