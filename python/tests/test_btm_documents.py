@@ -9,12 +9,15 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"))
 
+import clean_documents
 import documents
 import generate_documents
 import long_documents
+import overlap
 import prompted_dev
 import push
 import run as aggrefact_run
+import train_documents
 
 ROOT = Path(push.__file__).parent
 SENTENCES = [f"The harbour office number {n} opened in the town of Sample{n} for local traders." for n in range(12)]
@@ -177,3 +180,60 @@ def test_a_prompted_record_scores_both_prompts_on_the_cut_document() -> None:
 def test_a_prompted_claim_without_an_answer_is_marked() -> None:
     entry = prompted_dev.record(Masses(0.0, 0.0), 0, {"doc": "a", "claim": "b", "label": 0})["systems"]["plain"]
     assert entry["score"] is None and entry["error"] and entry["pred"] == 0
+
+
+def test_a_training_chunk_holds_the_evidence_and_respects_the_limit() -> None:
+    rng = random.Random(0)
+    for _ in range(50):
+        chosen = train_documents.around([4, 6], [10] * 12, 60, rng)
+        assert chosen is not None and {4, 5, 6} <= set(chosen) and len(chosen) == 6
+    assert train_documents.around([0, 9], [10] * 12, 60, rng) is None
+
+
+def test_the_teacher_mix_keeps_its_shares() -> None:
+    mixed = train_documents.mix(["new"] * 600, ["old"] * 5000, ["own"] * 5000)
+    assert [mixed.count(k) for k in ("new", "old", "own")] == [600, 250, 150]
+
+
+def item(**extra: object) -> dict[str, object]:
+    return {
+        "group": "0-0",
+        "chain": None,
+        "source": "wikipedia",
+        "kind": "chain",
+        "claim": CLAIM,
+        "label": 1,
+        "judges": [0.9, 0.9],
+        "evidence": [2, 3],
+        "removed": [],
+        **extra,
+    }
+
+
+def test_a_deletion_row_loses_its_sentence_and_points_beside_the_gap() -> None:
+    made = clean_documents.row(item(kind="deletion", label=0, removed=[3]), SENTENCES)
+    assert SENTENCES[3] not in made["sentences"] and len(made["sentences"]) == 11
+    assert made["focus"] == [2]
+
+
+def test_evidence_follows_the_sentences_and_unplaced_support_has_no_focus() -> None:
+    assert clean_documents.row(item(), SENTENCES)["focus"] == [2, 3]
+    assert clean_documents.row(item(kind="natural", evidence=None), SENTENCES)["focus"] is None
+    near = clean_documents.row(item(kind="natural", evidence=None, label=0), SENTENCES)["focus"]
+    assert 3 in near
+
+
+def test_items_that_repeat_the_benchmark_are_dropped() -> None:
+    long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
+    rows = [{"claim": c} for c in ("Known claim!", long, "A new claim.")]
+    banned = set(clean_documents.runs("zero " + long))
+    assert clean_documents.unseen(rows, {("known", "claim")}, banned) == [{"claim": "A new claim."}]
+
+
+def test_an_item_near_a_floor_claim_takes_its_group_with_it() -> None:
+    floor = [{"claim": "The bridge opened in May.", "premise": {"text": "Short."}}]
+    rows = [
+        {"group": g, "claim": c, "premise": "Text."}
+        for g, c in (("a", "The bridge opened in May"), ("a", "Other words entirely."), ("b", "Boats left at noon."))
+    ]
+    assert [r["group"] for r in overlap.apart(rows, floor)] == ["b"]

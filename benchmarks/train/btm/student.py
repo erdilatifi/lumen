@@ -213,7 +213,7 @@ def train(
     if job["size"] == "large":
         worst = max(range(len(batches)), key=lambda k: len(batches[k]) * max(len(encoded[i]) for i in batches[k]) ** 2)
         batches.insert(1, batches.pop(worst))
-    model = model_of(repo, revision).to(device)
+    model = model_of(*((job["init"], "main") if job.get("init") else (repo, revision))).to(device)
     model.train()
     if job["size"] == "large":
         model.gradient_checkpointing_enable()
@@ -222,7 +222,8 @@ def train(
     scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
     pad_id = tokenizer.pad_token_id
     targets = [y for _, _, y in pairs]
-    plan = hashlib.sha256(json.dumps([repo, revision, rate, batches, targets]).encode()).hexdigest()
+    recipe = [repo, revision, rate, batches, targets] + ([job["init_sha256"]] if job.get("init") else [])
+    plan = hashlib.sha256(json.dumps(recipe).encode()).hexdigest()
     print(name, "plan", plan, "steps", len(batches), flush=True)
     holders = {"model": model, "optimiser": optimiser, "schedule": schedule, "scaler": scaler}
     meta = {"research_only": bool(job.get("research_only"))}
