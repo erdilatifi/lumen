@@ -4,6 +4,7 @@ import type { Fact } from "@/api/types";
 import { FactRow, ForgetDialog } from "@/components/fact-row";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
+import { USED_MEMORIES } from "@/text/chat-extras";
 
 function Used({ ids }: { ids: string[] }) {
   const facts = useFacts();
@@ -15,12 +16,12 @@ function Used({ ids }: { ids: string[] }) {
   const gone = ids.length - kept.length;
   return (
     <>
-      <ul aria-label="Memories used" className="border-t border-line">
+      <ul aria-label={USED_MEMORIES.list} className="border-t border-line">
         {kept.map((fact) => (
           <FactRow key={fact.id} fact={fact} projects={projects.data ?? []} onForget={() => setForgetting(fact)} onDone={() => {}} />
         ))}
       </ul>
-      {gone > 0 && <p className="text-xs text-muted">{gone === 1 ? "1 of them is no longer kept." : `${gone} of them are no longer kept.`}</p>}
+      {gone > 0 && <p className="text-xs text-muted">{USED_MEMORIES.gone(gone)}</p>}
       {forgetting && <ForgetDialog fact={forgetting} onClose={() => setForgetting(null)} onForgotten={() => setForgetting(null)} onClosed={() => {}} />}
     </>
   );
@@ -32,7 +33,7 @@ export function UsedMemories({ ids }: { ids: string[] }) {
   return (
     <div className="space-y-2">
       <Button size="sm" variant="ghost" className="-ml-2.5" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Used {ids.length === 1 ? "1 memory" : `${ids.length} memories`}
+        {USED_MEMORIES.used(ids.length)}
       </Button>
       {open && <Used ids={ids} />}
     </div>

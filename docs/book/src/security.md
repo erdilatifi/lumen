@@ -54,6 +54,8 @@ What it does not cover:
 
 Saying yes to an action, undoing one, approving a skill and creating a key need a caller that has shown who it is: an API key or the secret of this start. A request without either gets `403`, also on a server that has no keys; saying no needs neither. Make the first key with `lumen key create <name>` on the computer the server runs on. The file tools of the agent refuse the data folder and the configuration folder, also when a project folder contains them. Commands and tool servers that Lumen starts get an environment with only the system variables they need and the secrets set for them.
 
+A task can run later, every day or every week. It is saved switched off; saving it, switching it on or off and removing it need a caller that has shown who it is. It needs a limit in minutes and in steps. It runs only on a model on this computer: a hosted model is refused when the task is saved, when it is switched on and again when it runs. It can read only what the key that made it may read in its project, and leaves its result as a draft. It has no tool that changes anything. A run that was missed while the computer was off happens once, not once for each missed time.
+
 This does not hold against a program that runs as the same user as Lumen. It can run `lumen key create` itself, change `lumen.db` or read the user's files. That includes a command or a tool server that was allowed to run. Isolating programs is not part of this release. What protects you is that Lumen asks before it acts, that keys have limited rights and that a change Lumen made to a file can be undone. None of these stops a program that is already running as you.
 
 ## Out of scope

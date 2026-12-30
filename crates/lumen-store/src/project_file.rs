@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::io;
 
+use lumen_core::events::SectionLabel;
 use lumen_core::temporal::Validity;
 use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_core::{Error, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::conversation::{
@@ -41,7 +42,7 @@ pub const LEFT_OUT: [&str; 8] = [
     "Watched folders and other sources, and traces of answers.",
     "Who wrote what and when, and which message made a result version.",
     "Connections and the permission to use remote models.",
-    "Instructions are written to the file and not applied on import.",
+    "Instructions and the goal wait to be accepted after an import.",
     "Everything that belongs to the whole server rather than to this project.",
 ];
 
@@ -334,14 +335,15 @@ impl Store {
         let new = NewProject {
             name: file.name.clone(),
             goal: file.goal.clone(),
-            instructions: String::new(),
+            instructions: file.instructions.clone(),
             llm_policy: LlmPolicy::LocalOnly,
             default_connection_id: None,
         };
         let name = checked_name(&new.name)?;
         check_length("goal", &new.goal, MAX_GOAL_CHARS)?;
-        check_length("instructions", &file.instructions, MAX_INSTRUCTIONS_CHARS)?;
+        check_length("instructions", &new.instructions, MAX_INSTRUCTIONS_CHARS)?;
         let project = insert_project(&tx, workspace, name, &new, by)?;
+        hold_imported_text(&tx, workspace, &project)?;
         let collections = fill_project(&tx, workspace, &project, file, by)?;
         tx.commit().map_err(db)?;
         Ok(ImportedProject {
@@ -369,6 +371,16 @@ impl Store {
             .map_err(db)?;
         Ok(())
     }
+}
+
+fn hold_imported_text(conn: &Connection, workspace: &str, project: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE projects SET instructions_held = instructions <> '', goal_held = goal <> ''
+         WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, project],
+    )
+    .map_err(db)?;
+    Ok(())
 }
 
 fn fill_project(
@@ -477,6 +489,13 @@ fn local(part: &Part, outputs: &HashMap<&str, String>) -> Part {
         Part::Known(PartContent::Image { .. } | PartContent::File { .. }) | Part::Newer(_) => {
             missing()
         }
+        Part::Known(PartContent::Section {
+            label: SectionLabel::Checked,
+            text,
+        }) => Part::Known(PartContent::Section {
+            label: SectionLabel::Unchecked,
+            text: text.clone(),
+        }),
         other => other.clone(),
     }
 }

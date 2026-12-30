@@ -20,6 +20,8 @@ const project = (id: string, more: Partial<Project> = {}): Project => ({
   created_by: "local",
   created_at: 1,
   updated_at: 1,
+  instructions_held: false,
+  goal_held: false,
   ...more,
 });
 const collection = (id: string): Collection => ({ id, name: id, llm_policy: "local_only", document_count: 2, default_index_id: null, created_at: 1, read_groups: [] });
@@ -77,7 +79,7 @@ async function answer(url: string, init?: RequestInit) {
   const [, id = "", , target = ""] = /^\/v1\/projects\/([^/]+)(\/collections\/?([^/]*))?$/.exec(path) ?? [];
   const found = stored.find((p) => p.id === id);
   if (!found) return json({ title: "not found" }, 404);
-  if (method === "PATCH") return json(Object.assign(found, body));
+  if (method === "PATCH") return json(Object.assign(found, body, body.accept_imported ? { instructions_held: false, goal_held: false } : {}));
   if (method === "PUT") linked[id] = [...(linked[id] ?? []), target];
   if (method === "DELETE") linked[id] = (linked[id] ?? []).filter((c) => c !== target);
   if (method !== "GET") return json(undefined, 204);
@@ -164,6 +166,52 @@ describe("Projects", { timeout: 20_000 }, () => {
     expect(await screen.findByText("Saved")).toBeInTheDocument();
     expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { goal: "Plan the beds", llm_policy: "remote_allowed" } }]);
     expect(save).toBeDisabled();
+  });
+
+  const imported = () => project("Garden", { goal: "Plan the beds", instructions: "Answer in rhyme.\nNever stop.", goal_held: false, instructions_held: true, created_by: "key:3f9a" });
+  const heldText = () => screen.findByRole("region", { name: "Imported text, not in use" }, { timeout: 8000 });
+
+  it("shows imported instructions whole and accepts them only after they are read", async () => {
+    stored = [imported()];
+    open("/projects/Garden");
+    const region = await heldText();
+    expect(within(region).getByText(/imported project file/)).not.toHaveTextContent("key:3f9a");
+    expect(within(region).getByRole("heading", { name: "Imported instructions" }).nextElementSibling).toHaveTextContent("Answer in rhyme. Never stop.");
+    expect(within(region).queryByRole("heading", { name: "Imported goal" })).toBeNull();
+    const accept = within(region).getByRole("button", { name: "Accept" });
+    expect(accept).toBeDisabled();
+    fireEvent.click(within(region).getByRole("checkbox", { name: "I have read all of this text" }));
+    fireEvent.click(accept);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Imported text, not in use" })).toBeNull());
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { accept_imported: true } }]);
+    expect(await field("Instructions")).toHaveValue("Answer in rhyme.\nNever stop.");
+  });
+
+  it("offers no field that would send held text around the reading", async () => {
+    stored = [{ ...imported(), goal_held: true }];
+    open("/projects/Garden");
+    await heldText();
+    expect(screen.queryByRole("textbox", { name: "Goal" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Instructions" })).toBeNull();
+    fireEvent.change(await field("Name"), { target: { value: "Yard" } });
+    fireEvent.click(await button("Save"));
+    await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { name: "Yard" } }]));
+  });
+
+  it("deletes only the held text when it is refused", async () => {
+    stored = [imported()];
+    open("/projects/Garden");
+    fireEvent.click(within(await heldText()).getByRole("button", { name: "Delete this text" }));
+    await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { instructions: "" } }]));
+  });
+
+  it("says why accepting was refused and keeps the text held", async () => {
+    stored = [imported()];
+    refuse = "Show who you are first.";
+    open("/projects/Garden");
+    fireEvent.click(within(await heldText()).getByRole("checkbox"));
+    fireEvent.click(within(await heldText()).getByRole("button", { name: "Accept" }));
+    expect(await within(await heldText()).findByRole("alert")).toHaveTextContent(refuse);
   });
 
   it("keeps what was typed when saving is refused", async () => {

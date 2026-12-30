@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use lumen_core::{Error, Result};
 use lumen_process::environment;
@@ -19,6 +20,10 @@ const SETTINGS: &[&str] = &[
 ];
 
 const FILE_SETTINGS: &[&str] = &["core.autocrlf", "core.eol", "core.symlinks"];
+
+const MAKING: &str = "making";
+const REMOVING: &str = "removing";
+const LEFT_OVER_AFTER: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -43,11 +48,12 @@ pub enum Cleanup {
 
 pub struct Worktrees {
     root: PathBuf,
-    turn: Mutex<()>,
 }
 
 struct Place {
+    task: String,
     user: PathBuf,
+    home: PathBuf,
     store: PathBuf,
     path: PathBuf,
     branch: String,
@@ -58,17 +64,17 @@ impl Worktrees {
     pub fn new(root: &Path) -> Result<Self> {
         let root = std::path::absolute(root)?;
         std::fs::create_dir_all(&root)?;
-        Ok(Self {
-            root,
-            turn: Mutex::new(()),
-        })
+        Ok(Self { root })
     }
 
     pub fn create(&self, repo: &Path, task: &str) -> Result<Worktree> {
-        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let place = self.place(repo, task)?;
+        let _turn = place.turn()?;
         self.prepare_store(&place)?;
-        if place.path.exists() || place.tip()?.is_some() {
+        if place.marked(MAKING) {
+            place.discard()?;
+        }
+        if place.occupied() || place.tip()?.is_some() {
             return Err(Error::Invalid(format!("task '{task}' has a worktree")));
         }
         let user = place.user.to_string_lossy();
@@ -85,6 +91,7 @@ impl Worktrees {
             &head,
         ])?;
         let base = place.in_store(&["rev-parse", "--verify", &place.base])?;
+        place.mark(MAKING)?;
         let path = place.path.to_string_lossy();
         let added = place.in_store(&[
             "worktree",
@@ -97,9 +104,10 @@ impl Worktrees {
             &base,
         ]);
         if let Err(e) = added {
-            let _ = place.in_store(&["update-ref", "-d", &place.branch_ref(), &base]);
+            place.discard()?;
             return Err(e);
         }
+        place.unmark(MAKING)?;
         Ok(Worktree {
             path: place.path,
             branch: place.branch,
@@ -108,32 +116,29 @@ impl Worktrees {
     }
 
     pub fn remove(&self, repo: &Path, task: &str) -> Result<Cleanup> {
-        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let place = self.place(repo, task)?;
-        if !place.path.is_dir() {
+        let _turn = place.turn()?;
+        if place.marked(MAKING) {
+            place.discard()?;
+            return Ok(Cleanup::Removed);
+        }
+        let there = place.occupied();
+        let known = place.store.is_dir();
+        let tip = if known { place.tip()? } else { None };
+        if !known || (!there && tip.is_none() && !place.marked(REMOVING)) {
             return Err(Error::NotFound(format!("worktree of task '{task}'")));
         }
-        let common = git(
-            &place.path,
-            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            "",
-        )?;
-        if std::fs::canonicalize(common)? != std::fs::canonicalize(&place.store)? {
-            return Err(Error::Invalid(format!(
-                "{} no longer belongs to its repository",
-                place.path.display()
-            )));
+        if there {
+            place.check_own()?;
         }
-        let tip = place.tip()?;
-        let unsaved = place.unsaved(tip.as_deref())?;
+        let unsaved = place.unsaved(there, tip.as_deref())?;
         if !unsaved.is_empty() {
             return Ok(Cleanup::Kept(unsaved));
         }
-        place.in_store(&["worktree", "remove", &place.path.to_string_lossy()])?;
-        if let Some(tip) = tip {
-            place.in_store(&["update-ref", "-d", &place.branch_ref(), &tip])?;
+        if there {
+            place.set_aside()?;
         }
-        place.in_store(&["update-ref", "-d", &place.base])?;
+        place.clear(tip.as_deref())?;
         Ok(Cleanup::Removed)
     }
 
@@ -160,9 +165,11 @@ impl Worktrees {
         let key = hex::encode(Sha256::digest(common.as_os_str().as_encoded_bytes()));
         let home = self.root.join(&key[..16]);
         Ok(Place {
+            task: task.to_string(),
             user,
             store: home.join("repo.git"),
             path: home.join(task),
+            home,
             branch: format!("lumen/{task}"),
             base: format!("refs/lumen/base/{task}"),
         })
@@ -180,6 +187,7 @@ impl Worktrees {
         ])?;
         place.in_store(&["config", "core.logAllRefUpdates", "true"])?;
         place.in_store(&["config", "core.longpaths", "true"])?;
+        place.in_store(&["config", "gc.worktreePruneExpire", "never"])?;
         for name in FILE_SETTINGS {
             let value = git(&place.user, &["config", "--default", "", "--get", name], "")?;
             if value.is_empty() {
@@ -215,7 +223,117 @@ impl Place {
         Ok(Some(tip).filter(|tip| !tip.is_empty()))
     }
 
-    fn unsaved(&self, tip: Option<&str>) -> Result<Vec<Unsaved>> {
+    fn turn(&self) -> Result<File> {
+        std::fs::create_dir_all(&self.home)?;
+        let file = File::create(self.home.join("lock"))?;
+        file.lock()?;
+        self.drop_stale_locks()?;
+        Ok(file)
+    }
+
+    fn drop_stale_locks(&self) -> Result<()> {
+        for name in [
+            "config.lock".to_string(),
+            "packed-refs.lock".to_string(),
+            format!("{}.lock", self.branch_ref()),
+            format!("{}.lock", self.base),
+        ] {
+            drop_left_over(&self.store.join(name))?;
+        }
+        Ok(())
+    }
+
+    fn marker(&self, name: &str) -> PathBuf {
+        self.home.join(format!("{}.{name}", self.task))
+    }
+
+    fn marked(&self, name: &str) -> bool {
+        self.marker(name).is_file()
+    }
+
+    fn mark(&self, name: &str) -> Result<()> {
+        Ok(std::fs::write(self.marker(name), "")?)
+    }
+
+    fn unmark(&self, name: &str) -> Result<()> {
+        remove_if_there(std::fs::remove_file(self.marker(name)))
+    }
+
+    fn occupied(&self) -> bool {
+        self.path.symlink_metadata().is_ok()
+    }
+
+    fn check_own(&self) -> Result<()> {
+        let elsewhere = || {
+            Error::Invalid(format!(
+                "{} no longer belongs to its repository",
+                self.path.display()
+            ))
+        };
+        if self.path.symlink_metadata()?.file_type().is_symlink() {
+            return Err(elsewhere());
+        }
+        let common = git(
+            &self.path,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            "",
+        )?;
+        if std::fs::canonicalize(common)? != std::fs::canonicalize(&self.store)? {
+            return Err(elsewhere());
+        }
+        Ok(())
+    }
+
+    fn set_aside(&self) -> Result<()> {
+        self.mark(REMOVING)?;
+        std::fs::rename(&self.path, self.marker("aside")).map_err(|e| {
+            Error::Conflict(format!(
+                "{} is in use, close what has it open and try again: {e}",
+                self.path.display()
+            ))
+        })
+    }
+
+    fn discard(&self) -> Result<()> {
+        if self.occupied() {
+            self.set_aside()?;
+        }
+        let tip = self.tip()?;
+        self.clear(tip.as_deref())
+    }
+
+    fn clear(&self, tip: Option<&str>) -> Result<()> {
+        if self.marked(REMOVING) {
+            remove_if_there(std::fs::remove_dir_all(self.marker("aside")))?;
+        }
+        remove_if_there(std::fs::remove_dir_all(
+            self.store.join("worktrees").join(&self.task),
+        ))?;
+        if let Some(tip) = tip {
+            self.in_store(&["update-ref", "-d", &self.branch_ref(), tip])?;
+        }
+        self.in_store(&["update-ref", "-d", &self.base])?;
+        self.unmark(MAKING)?;
+        self.unmark(REMOVING)
+    }
+
+    fn unsaved(&self, there: bool, tip: Option<&str>) -> Result<Vec<Unsaved>> {
+        let mut unsaved = if there {
+            self.unsaved_files()?
+        } else {
+            Vec::new()
+        };
+        unsaved.push(Unsaved::Commits(self.unpushed(tip)?));
+        unsaved.retain(|kind| match kind {
+            Unsaved::Changed(names)
+            | Unsaved::Ignored(names)
+            | Unsaved::Hidden(names)
+            | Unsaved::Commits(names) => !names.is_empty(),
+        });
+        Ok(unsaved)
+    }
+
+    fn unsaved_files(&self) -> Result<Vec<Unsaved>> {
         let status = git(
             &self.path,
             &[
@@ -238,31 +356,36 @@ impl Place {
             .filter(|entry| entry.starts_with(|flag: char| flag == 'S' || flag.is_lowercase()))
             .map(|entry| entry[2..].to_string())
             .collect();
-        let mut unsaved = vec![
+        Ok(vec![
             Unsaved::Changed(named(changed)),
             Unsaved::Ignored(named(ignored)),
             Unsaved::Hidden(hidden),
-            Unsaved::Commits(self.unpushed(tip)?),
-        ];
-        unsaved.retain(|kind| match kind {
-            Unsaved::Changed(names)
-            | Unsaved::Ignored(names)
-            | Unsaved::Hidden(names)
-            | Unsaved::Commits(names) => !names.is_empty(),
-        });
-        Ok(unsaved)
+        ])
     }
 
     fn unpushed(&self, tip: Option<&str>) -> Result<Vec<String>> {
-        let mut seen = git(&self.path, &["rev-parse", "HEAD"], "")?;
-        seen.push('\n');
-        seen += &git(&self.path, &["log", "-g", "--format=%H", "HEAD"], "")?;
+        let mut seen = String::new();
+        if self
+            .store
+            .join("worktrees")
+            .join(&self.task)
+            .join("HEAD")
+            .is_file()
+        {
+            let head = format!("worktrees/{}/HEAD", self.task);
+            seen += &self.in_store(&["rev-parse", "--verify", &head])?;
+            seen.push('\n');
+            seen += &self.in_store(&["log", "-g", "--format=%H", &head])?;
+        }
         if let Some(tip) = tip {
             let branch = self.branch_ref();
             let log = self.in_store(&["log", "-g", "--format=%H", &branch])?;
             seen += &format!("\n{tip}\n{log}");
         }
         let seen: BTreeSet<&str> = seen.split_whitespace().collect();
+        if seen.is_empty() {
+            return Ok(Vec::new());
+        }
         let mut wanted: Vec<&str> = seen.iter().copied().collect();
         let base = format!("^{}", self.base);
         wanted.push(&base);
@@ -281,6 +404,28 @@ impl Place {
             "",
         )
         .is_ok_and(|found| !found.is_empty())
+    }
+}
+
+fn drop_left_over(lock: &Path) -> Result<()> {
+    let changed = match lock.metadata() {
+        Ok(found) => found.modified()?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if changed.elapsed().is_ok_and(|age| age >= LEFT_OVER_AFTER) {
+        return remove_if_there(std::fs::remove_file(lock));
+    }
+    Err(Error::Conflict(format!(
+        "{} is in use, try again",
+        lock.display()
+    )))
+}
+
+fn remove_if_there(removed: std::io::Result<()>) -> Result<()> {
+    match removed {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
     }
 }
 

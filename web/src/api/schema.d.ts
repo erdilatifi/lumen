@@ -52,6 +52,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_agent_task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-tasks/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stop_agent_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_agent_settings"];
+        put: operations["put_agent_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/answers/changed": {
         parameters: {
             query?: never;
@@ -270,7 +318,7 @@ export interface paths {
         get: operations["get_collection"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["delete_collection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -482,6 +530,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_conversation"];
+        trace?: never;
+    };
+    "/v1/conversations/{id}/agent-offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["agent_offer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{id}/agent-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_agent_tasks"];
+        put?: never;
+        post: operations["start_agent_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/conversations/{id}/messages": {
@@ -1188,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_project_folder"];
+        put: operations["set_project_folder"];
+        post?: never;
+        delete: operations["clear_project_folder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/hidden-collections": {
         parameters: {
             query?: never;
@@ -1246,6 +1342,22 @@ export interface paths {
         get: operations["list_repositories"];
         put?: never;
         post: operations["add_repository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_schedules"];
+        put?: never;
+        post: operations["add_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1422,6 +1534,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["review_label"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_schedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disable_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enable_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1887,6 +2047,18 @@ export interface components {
             main_branch?: string | null;
             path: string;
         };
+        AddSchedule: {
+            instruction: string;
+            /** Format: int32 */
+            max_minutes: number;
+            /** Format: int32 */
+            max_steps: number;
+            provider: string;
+            repeats: components["schemas"]["RepeatChoice"];
+            /** Format: int64 */
+            starts_at: number;
+            time_zone: string;
+        };
         AddVersion: {
             after: string;
             content?: string | null;
@@ -1896,6 +2068,70 @@ export interface components {
             document_id: string;
             end: number;
             start: number;
+        };
+        AgentAction: {
+            id: string;
+            note: string;
+            state: string;
+            target: string;
+            tool: string;
+        };
+        AgentLimits: {
+            /** Format: int64 */
+            seconds: number;
+            /** Format: int32 */
+            steps: number;
+            /** Format: int64 */
+            tokens: number;
+        };
+        AgentOffer: {
+            connection_id: string;
+            folder?: string | null;
+            host?: string | null;
+            limits: components["schemas"]["AgentLimits"];
+            local: boolean;
+            model: string;
+            most_limits: components["schemas"]["AgentLimits"];
+            price_known: boolean;
+            provider: string;
+            sends: string[];
+            tools: string[];
+        };
+        AgentSettings: {
+            enabled: boolean;
+        };
+        AgentTaskView: {
+            actions: components["schemas"]["AgentAction"][];
+            answer_id: string;
+            checked: boolean;
+            connection_id: string;
+            conversation_id: string;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            ended_at?: number | null;
+            ending?: string | null;
+            folder?: string | null;
+            id: string;
+            /** Format: int64 */
+            input_tokens: number;
+            limits: components["schemas"]["AgentLimits"];
+            model: string;
+            note: string;
+            /** Format: int64 */
+            output_tokens: number;
+            question_id: string;
+            state: string;
+            /** Format: int32 */
+            steps: number;
+            stop_requested: boolean;
+            waiting: components["schemas"]["AgentWaiting"][];
+        };
+        AgentWaiting: {
+            action_id: string;
+            question: components["schemas"]["QuestionView"];
+            target: string;
+            tool: string;
         };
         Anchor: {
             content_hash: string;
@@ -1978,6 +2214,10 @@ export interface components {
             status: string;
             /** @enum {string} */
             type: "job";
+        } | {
+            task_id: string;
+            /** @enum {string} */
+            type: "agent_task";
         } | {
             answer_id: string;
             collection_id?: string | null;
@@ -3237,8 +3477,10 @@ export interface components {
             created_by: string;
             default_connection_id?: string | null;
             goal: string;
+            goal_held?: boolean;
             id: string;
             instructions: string;
+            instructions_held?: boolean;
             llm_policy: components["schemas"]["LlmPolicy"];
             name: string;
             status: components["schemas"]["ProjectStatus"];
@@ -3270,6 +3512,9 @@ export interface components {
             finished: boolean;
             kept: string[];
             shared_records: string[];
+        };
+        ProjectFolderView: {
+            path?: string | null;
         };
         ProjectHoldings: {
             actions: number;
@@ -3552,6 +3797,8 @@ export interface components {
         RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout" | "checker_failed";
         /** @enum {string} */
         RepairStrategy: "quote" | "rewrite";
+        /** @enum {string} */
+        RepeatChoice: "once" | "daily" | "weekly";
         ReplaceFact: {
             /** Format: int64 */
             expires_at?: number | null;
@@ -3778,6 +4025,26 @@ export interface components {
             /** Format: int32 */
             vector_bits: number;
         };
+        ScheduleView: {
+            enabled: boolean;
+            id: string;
+            instruction: string;
+            last_note: string;
+            /** Format: int64 */
+            last_run_at?: number | null;
+            /** Format: int32 */
+            max_minutes: number;
+            /** Format: int32 */
+            max_steps: number;
+            /** Format: int64 */
+            next_run_at?: number | null;
+            project_id: string;
+            provider: string;
+            repeats: components["schemas"]["RepeatChoice"];
+            /** Format: int64 */
+            starts_at: number;
+            time_zone: string;
+        };
         ScopeStatus: {
             alarms: components["schemas"]["LearnEvent"][];
             audit_labels: number;
@@ -3838,6 +4105,9 @@ export interface components {
         };
         /** @enum {string} */
         SentenceState: "live" | "dirty" | "withdrawn" | "unknown";
+        SetProjectFolder: {
+            path: string;
+        };
         Settings: {
             auth_required: boolean;
             calibration: components["schemas"]["Calibration"];
@@ -3895,6 +4165,12 @@ export interface components {
             kind: "bytes";
             sha256: string;
             size: number;
+        };
+        ShownOffer: {
+            connection_id: string;
+            folder?: string | null;
+            host?: string | null;
+            model: string;
         };
         Signals: {
             /** Format: float */
@@ -4014,6 +4290,13 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        StartAgentTask: {
+            connection_id?: string | null;
+            limits?: components["schemas"]["WantedLimits"];
+            request_id: string;
+            shown?: components["schemas"]["ShownOffer"] | null;
+            text: string;
+        };
         Starter: {
             fields: components["schemas"]["StarterField"][];
             files: components["schemas"]["FileUse"];
@@ -4221,6 +4504,7 @@ export interface components {
             title?: string | null;
         };
         UpdateProject: {
+            accept_imported?: boolean;
             default_connection_id?: string | null;
             goal?: string | null;
             instructions?: string | null;
@@ -4322,6 +4606,14 @@ export interface components {
             revision?: string | null;
             source?: string | null;
             text: string;
+        };
+        WantedLimits: {
+            /** Format: int64 */
+            seconds?: number | null;
+            /** Format: int32 */
+            steps?: number | null;
+            /** Format: int64 */
+            tokens?: number | null;
         };
         /** @enum {string} */
         WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class";
@@ -4479,6 +4771,130 @@ export interface operations {
             };
             /** @description the project is archived */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_agent_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task and the questions it waits on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskView"];
+                };
+            };
+            /** @description no task this caller may see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_agent_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task was asked to stop, or had already ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskView"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no task this caller may stop */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_agent_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description whether agent tasks can be started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSettings"];
+                };
+            };
+        };
+    };
+    put_agent_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSettings"];
+            };
+        };
+        responses: {
+            /** @description the setting that now holds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSettings"];
+                };
+            };
+            /** @description not an administrator of everything, or no key or start secret came with the request */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4978,6 +5394,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Collection"];
+                };
+            };
+        };
+    };
+    delete_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the collection is gone with its copies of files and its search indexes; the original files stay where they are */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description its files are being read, or more than one project uses it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -5635,6 +6096,168 @@ export interface operations {
             };
             /** @description an unknown field, or a value a field cannot have */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    agent_offer: {
+        parameters: {
+            query?: {
+                connection_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what a task started now would use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOffer"];
+                };
+            };
+            /** @description no usable model is chosen */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description agent tasks are switched off, the key is not an editor, or the policy refuses the model */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no conversation or connection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_agent_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the tasks of this conversation this caller may see, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskView"][];
+                };
+            };
+            /** @description no conversation this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_agent_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartAgentTask"];
+            };
+        };
+        responses: {
+            /** @description this request id had already started this task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskView"];
+                };
+            };
+            /** @description the task started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskView"];
+                };
+            };
+            /** @description no text, a limit out of range or no usable model */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description agent tasks are switched off, the key is not an editor, no key or start secret came, or the policy refuses the model */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no conversation or connection this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description a task is already running here, too many are running, or the project is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7418,7 +8041,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the key is not an editor, or not an admin when it changes the LLM policy */
+            /** @description the key is not an editor, or not an admin when it changes the LLM policy, or the caller accepts imported text without showing who it is */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7842,6 +8465,145 @@ export interface operations {
             };
         };
     };
+    get_project_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the folder a task may work in, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectFolderView"];
+                };
+            };
+            /** @description the key is not the owner or an admin in group '*' */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_project_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProjectFolder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectFolderView"];
+                };
+            };
+            /** @description the path is not the full path of a folder */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not an admin in group '*', no key or start secret, or a folder of Lumen itself */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    clear_project_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description tasks of this project no longer get file tools */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not an admin in group '*', or no key or start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     unlink_hidden_collections: {
         parameters: {
             query?: never;
@@ -8071,6 +8833,99 @@ export interface operations {
             };
             /** @description an unknown or missing field */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_schedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the scheduled tasks of this project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"][];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSchedule"];
+            };
+        };
+        responses: {
+            /** @description the task is saved and switched off */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description no limit, an unknown time zone or a model that is not on this computer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8580,6 +9435,133 @@ export interface operations {
                 };
             };
             /** @description the item was already labelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task is removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disable_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task no longer runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enable_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task runs at its next time */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
             409: {
                 headers: {
                     [name: string]: unknown;

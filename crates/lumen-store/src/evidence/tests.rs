@@ -925,6 +925,58 @@ fn marking_a_document_with_a_thousand_linked_sentences_takes_under_a_second() {
     }
 }
 
+#[test]
+fn deleting_a_collection_takes_its_files_and_the_answers_that_used_them_need_a_new_check() {
+    let d = desk();
+    let s = &d.store;
+    let new = crate::NewProjectCollection {
+        display_name: "Example files".into(),
+        llm_policy: LlmPolicy::LocalOnly,
+        read_groups: vec![],
+    };
+    let gone = s
+        .create_project_collection(HERE, DEFAULT_PROJECT, &new)
+        .unwrap()
+        .collection
+        .id;
+    let source = SourceDoc {
+        uri: "example.md".into(),
+        title: "example".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: TEXT.into(),
+    };
+    let document = s.upsert_document(&gone, &source).unwrap().0;
+    let kept = d.write("kept.md", TEXT);
+    let claim = d.live("t1", &[place(&document, TEXT, RULE)]);
+    let other = d.live("t2", &[place(&kept, TEXT, RULE)]);
+
+    let (job, _) = s.create_job("ingest", Some(&gone), None).unwrap();
+    assert!(matches!(
+        s.delete_collection(HERE, &gone),
+        Err(Error::Conflict(m)) if m.contains("being read")
+    ));
+    assert_eq!(d.support(&claim), Support::Supported);
+    s.write()
+        .execute(
+            "UPDATE jobs SET status = 'succeeded' WHERE id = ?1",
+            [&job.id],
+        )
+        .unwrap();
+
+    s.delete_collection(HERE, &gone).unwrap();
+    assert!(s.collection(&gone).unwrap().is_none());
+    assert!(s.document(&document.id).unwrap().is_none());
+    assert_eq!(d.support(&claim), Support::NeedsCheck);
+    assert_eq!(d.last_event(&claim).reason, VerdictReason::DocumentRemoved);
+    assert_eq!(d.support(&other), Support::Supported);
+    assert!(s.document(&kept.id).unwrap().is_some());
+    assert!(matches!(
+        s.delete_collection(HERE, &gone),
+        Err(Error::NotFound(_))
+    ));
+}
+
 fn waiting(desk: &Desk, after: i64) -> Vec<(String, i64)> {
     let last = desk.store.last_verdict_event().unwrap();
     let found = desk.store.waiting_documents(HERE, after, last).unwrap();

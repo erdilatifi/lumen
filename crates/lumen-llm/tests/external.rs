@@ -13,7 +13,7 @@ fn a_program_is_on_only_with_a_saved_confirmation() {
 
 #[test]
 fn the_settings_card_names_exactly_the_programs_that_are_off() {
-    let card = include_str!("../../../web/src/components/other-programs.tsx");
+    let card = include_str!("../../../web/src/text/programs.ts");
     for program in &EXTERNAL_PROGRAMS {
         let named = card.contains(&format!("\"{}\"", program.name));
         assert_eq!(named, !program.enabled, "{}", program.name);

@@ -9,6 +9,7 @@ import { ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { kindName } from "@/lib/markdown";
 import { timeAgo } from "@/lib/utils";
 import { AskScreen } from "./ask";
+import { Welcome } from "./welcome";
 
 const DEFAULT_PROJECT = "default";
 const RECENT = 8;
@@ -81,6 +82,7 @@ function LiveHome() {
             <h1 className="text-2xl font-semibold tracking-tight">What do you want to do?</h1>
             <p className="mt-1 text-sm text-muted">Each of these ends in a result that is saved here and that you can change.</p>
           </header>
+          <Welcome project={projects.data?.find((p) => p.id === project)} projects={projects.data ?? []} onProject={(id) => open({ project: id })} />
           <ErrorNote error={starters.error} />
           {starters.isPending ? (
             <Skeleton className="h-64" />
