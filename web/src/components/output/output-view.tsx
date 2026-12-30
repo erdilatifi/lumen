@@ -77,7 +77,7 @@ function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
         saving.mutate(text);
       }}
     >
-      <Textarea autoFocus aria-label="Text of the result" value={text} onChange={(e) => change(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[13px] leading-6" />
+      <Textarea autoFocus aria-label="Text of the result" value={text} onChange={(e) => change(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[0.8125rem] leading-6" />
       <ErrorNote error={said(saving.error)} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={saving.isPending || text === shown.content || !text.trim()}>Save as a new version</Button>

@@ -162,7 +162,7 @@ function Documents({ collectionId, defaultIndex, open }: { collectionId: string;
               >
                 <FileText className="size-3.5 shrink-0 text-faint" />
                 <span className="truncate font-mono">{d.uri}</span>
-                <span className="ml-auto text-[10px] text-faint">{(d.char_len / 1000).toFixed(1)}k</span>
+                <span className="ml-auto text-[0.625rem] text-faint">{(d.char_len / 1000).toFixed(1)}k</span>
               </button>
             </li>
           ))}
@@ -182,7 +182,7 @@ function Documents({ collectionId, defaultIndex, open }: { collectionId: string;
           developerTools ? (
             <ChunkViewer text={detail.data.text} chunks={detail.data.chunks} />
           ) : (
-            <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap border border-line bg-bg p-4 font-mono text-[12px] leading-6">{detail.data.text}</pre>
+            <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap border border-line bg-bg p-4 font-mono text-[0.75rem] leading-6">{detail.data.text}</pre>
           )
         ) : (
           <ErrorNote error={detail.error} />
@@ -222,7 +222,7 @@ function Gaps({ collectionId }: { collectionId: string }) {
                   “{x.query}”
                 </button>
               ))}
-              <p className="pt-1 font-mono text-[11px] text-faint">{c.terms.join(" · ")}</p>
+              <p className="pt-1 font-mono text-[0.6875rem] text-faint">{c.terms.join(" · ")}</p>
             </CardBody>
           </Card>
         ))}

@@ -15,7 +15,7 @@ function Row({ label, value, children }: { label: string; value?: ReactNode; chi
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="label-mono">{label}</span>
-        {value !== undefined && <span className="tabular font-mono text-[10px] text-muted">{value}</span>}
+        {value !== undefined && <span className="tabular font-mono text-[0.625rem] text-muted">{value}</span>}
       </div>
       {children}
     </div>
@@ -34,7 +34,7 @@ function Segments<T extends string>({ label, options, value, names, disabled, on
           disabled={disabled?.(o)}
           onClick={() => onChange(o)}
           className={cn(
-            "truncate px-1.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-35",
+            "truncate px-1.5 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-35",
             value === o ? "bg-fg text-bg" : "bg-bg text-muted hover:text-fg",
           )}
         >
@@ -61,7 +61,7 @@ export function TuneToggle({ open, onToggle }: { open: boolean; onToggle: () => 
       onClick={onToggle}
       aria-expanded={open}
       aria-controls="observatory-tune"
-      className={cn("flex items-center gap-1.5 border border-line px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] backdrop-blur [&_svg]:size-3.5", open ? "bg-fg text-bg" : "bg-bg/70 text-muted hover:text-fg")}
+      className={cn("flex items-center gap-1.5 border border-line px-2 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.14em] backdrop-blur [&_svg]:size-3.5", open ? "bg-fg text-bg" : "bg-bg/70 text-muted hover:text-fg")}
     >
       <SlidersHorizontal />
       <span className="max-sm:sr-only">tune</span>
@@ -82,15 +82,15 @@ export function TunePanel({ prefs, profile, count, question, onChange, onReset }
     <div id="observatory-tune" className="brackets absolute right-4 top-14 z-20 grid max-h-[calc(100%-5rem)] w-60 gap-4 overflow-y-auto border border-line-strong bg-bg/90 p-3 backdrop-blur" role="region" aria-label="Layout controls">
       <div className="grid gap-0.5">
         <span className="label-mono text-fg">shape · {profile.shape}</span>
-        <span className="tabular font-mono text-[10px] text-faint">
+        <span className="tabular font-mono text-[0.625rem] text-faint">
           {profile.documents.toLocaleString()} {profile.documents === 1 ? "doc" : "docs"} · {count.toLocaleString()} chunks · {profile.sources} {profile.sources === 1 ? "source" : "sources"}
         </span>
       </div>
 
       <Row label="layout">
         <Segments label="Layout" options={LAYOUTS} value={prefs.layout} names={LAYOUT_LABEL} columns={2} disabled={(o) => o === "relevance" && !question} onChange={(layout) => onChange({ layout })} />
-        {prefs.layout === "relevance" && question && <p className="line-clamp-2 text-[11px] leading-4 text-muted">answer path of “{question}”</p>}
-        {!question && <p className="text-[10px] leading-4 text-faint">Ask a question to unlock the relevance layout.</p>}
+        {prefs.layout === "relevance" && question && <p className="line-clamp-2 text-[0.6875rem] leading-4 text-muted">answer path of “{question}”</p>}
+        {!question && <p className="text-[0.625rem] leading-4 text-faint">Ask a question to unlock the relevance layout.</p>}
       </Row>
 
       <Row label="colour">
@@ -112,7 +112,7 @@ export function TunePanel({ prefs, profile, count, question, onChange, onReset }
             type="button"
             aria-pressed={prefs.detail === null}
             onClick={() => commit({ detail: null })}
-            className={cn("shrink-0 border border-line px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em]", prefs.detail === null ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+            className={cn("shrink-0 border border-line px-1.5 py-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.12em]", prefs.detail === null ? "bg-fg text-bg" : "text-muted hover:text-fg")}
           >
             auto
           </button>

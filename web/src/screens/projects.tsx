@@ -55,8 +55,8 @@ function ProjectList({ projects, label }: { projects: Project[]; label: string }
             className="grid gap-x-6 gap-y-1 px-3 py-3.5 transition-colors hover:bg-raised focus-visible:-outline-offset-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
           >
             <span className="min-w-0">
-              <span className="block truncate text-[15px]">{p.name}</span>
-              {p.goal && <span className="mt-0.5 block truncate text-[13px] text-muted">{p.goal}</span>}
+              <span className="block truncate text-[0.9375rem]">{p.name}</span>
+              {p.goal && <span className="mt-0.5 block truncate text-[0.8125rem] text-muted">{p.goal}</span>}
             </span>
             <span className="text-xs text-muted">{privacyLabel(p.llm_policy)}</span>
           </Link>

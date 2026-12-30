@@ -31,7 +31,7 @@ export function ChunkViewer({ text, chunks, highlight }: { text: string; chunks:
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
-      <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[12px] leading-6">
+      <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-bg p-4 font-mono text-[0.75rem] leading-6">
         {parts.map((s) => {
           const ordinal = s.chunks[0];
           const overlap = s.chunks.length > 1;

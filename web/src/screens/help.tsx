@@ -52,7 +52,7 @@ function Crashes({ crashes }: { crashes: HelpInfo["crashes"] }) {
                 <li key={crash.file} className="px-3 py-2">
                   <details>
                     <summary className="cursor-pointer font-mono text-xs">{new Date(crash.at_ms).toLocaleString()}</summary>
-                    <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[11px] text-muted">{crash.text}</pre>
+                    <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[0.6875rem] text-muted">{crash.text}</pre>
                     <Button size="sm" variant="ghost" onClick={() => save(crash.file, crash.text)}>
                       <Download /> Save a copy
                     </Button>

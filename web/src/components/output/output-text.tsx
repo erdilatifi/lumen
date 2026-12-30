@@ -89,12 +89,12 @@ export function OutputBody({ kind, text, onTick }: { kind: OutputKind; text: str
   const all = parts.flatMap((part) => ("blocks" in part ? part.blocks : []));
   const first = new Map(all.map((block, i) => [block, all.slice(0, i).reduce((sum, earlier) => sum + ticks(earlier), 0)]));
   return (
-    <div className="space-y-3 break-words text-[15px] leading-7">
+    <div className="space-y-3 break-words text-[0.9375rem] leading-7">
       {parts.map((part, i) =>
         "code" in part ? (
           <figure key={i} className="border border-line bg-surface">
             <figcaption className="flex items-center justify-between border-b border-line pl-3">
-              <span className="font-mono text-[11px] text-faint">{part.language || "code"}</span>
+              <span className="font-mono text-[0.6875rem] text-faint">{part.language || "code"}</span>
               <CopyButton text={part.code} />
             </figcaption>
             <pre tabIndex={0} className="overflow-x-auto p-3 font-mono text-xs leading-5">{part.code}</pre>
