@@ -192,7 +192,7 @@ export function CorpusField({
   };
 
   return (
-    <section aria-label={CORPUS_FIELD_TEXT.documentMap} className="brackets relative h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
+    <section aria-label={CORPUS_FIELD_TEXT.documentMap} className="brackets relative h-64 sm:h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
       <div aria-hidden className="vignette pointer-events-none absolute inset-0 z-[1]" />
       {busy && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px overflow-hidden">

@@ -32,7 +32,7 @@ import { ASK_WORDS } from "@/text/ask";
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
 const fieldFallback = (
-  <div className="brackets grid h-[clamp(360px,52vh,580px)] place-items-center border border-line">
+  <div className="brackets grid h-64 sm:h-[clamp(360px,52vh,580px)] place-items-center border border-line">
     <span className="label-mono animate-pulse-soft">{ASK_TEXT.loadingField}</span>
   </div>
 );
