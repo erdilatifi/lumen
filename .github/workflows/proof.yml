@@ -22,7 +22,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
-      - run: cargo test -p lumen-stats --test drift_alarm --test horizon_off
+      - run: python3 proof/drift.py
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 40
