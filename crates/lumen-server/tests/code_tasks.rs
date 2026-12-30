@@ -135,8 +135,23 @@ impl Code {
             .unwrap()
     }
 
+    async fn copies(&self) -> Value {
+        let route = format!("/v1/projects/{}/task-copies", self.server.project);
+        let (status, copies) = self.server.call("GET", &route, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{copies}");
+        copies
+    }
+
+    async fn remove_copy(&self, task: &Value, query: &str) -> (StatusCode, Value) {
+        let project = &self.server.project;
+        let task = task["id"].as_str().unwrap();
+        let route = format!("/v1/projects/{project}/task-copies/{task}{query}");
+        self.server.call("DELETE", &route, Value::Null).await
+    }
+
     fn worktree(&self, task: &Value) -> PathBuf {
-        let homes = std::fs::read_dir(self.server.data.path().join("worktrees")).unwrap();
+        let copies = self.server.data.path().join("worktrees");
+        let homes = std::fs::read_dir(copies.join(&self.server.project)).unwrap();
         let name = task["id"].as_str().unwrap();
         homes
             .map(|home| home.unwrap().path().join(name))
@@ -317,6 +332,53 @@ async fn removing_the_repository_ends_its_task() {
     code.server.ended_as_changed(&task, "repository").await;
     let copy = std::fs::read_to_string(code.worktree(&task).join("one.txt")).unwrap();
     assert_eq!(copy, "first\n");
+    let left = code.copies().await;
+    assert_eq!(left["copies"][0]["task_id"], task["id"], "{left}");
+    let removed = code.remove_copy(&task, "").await;
+    assert_eq!(removed, (StatusCode::OK, no_work(true)));
+}
+
+fn no_work(removed: bool) -> Value {
+    json!({"removed": removed, "changed": [], "ignored": [], "hidden": [], "commits": []})
+}
+
+#[tokio::test]
+async fn a_copy_is_removed_only_when_nothing_runs_and_no_work_is_lost_unasked() {
+    let code = code().await;
+    code.says(&[("change_code", NEW_TEXT.into())]);
+    let task = code.start().await;
+    let waiting = code.waits_for(&task, "change_code").await;
+    let listed = code.copies().await;
+    let copy = &listed["copies"][0];
+    assert_eq!(copy["task_id"], task["id"], "{listed}");
+    assert_eq!(copy["running"], true);
+    assert_eq!(copy["conversation_id"], code.server.conversation.as_str());
+    assert!(copy["bytes"].as_u64().unwrap() > 0);
+    assert!(listed["bytes"].as_u64() > copy["bytes"].as_u64());
+    for query in ["", "?with_work=true"] {
+        let (status, said) = code.remove_copy(&task, query).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    }
+    code.answer(&waiting, "once").await;
+    code.server.ended(&task).await;
+
+    let (status, kept) = code.remove_copy(&task, "").await;
+    assert_eq!(status, StatusCode::OK, "{kept}");
+    let mut expected = no_work(false);
+    expected["changed"] = json!(["one.txt"]);
+    assert_eq!(kept, expected);
+    let place = code.worktree(&task);
+    let (project, id) = (&code.server.project, task["id"].as_str().unwrap());
+    let route = format!("/v1/projects/{project}/task-copies/{id}?with_work=true");
+    let (status, said) = server::call(&code.server.engine, "", "DELETE", &route, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert!(place.exists());
+    let removed = code.remove_copy(&task, "?with_work=true").await;
+    assert_eq!(removed, (StatusCode::OK, no_work(true)));
+    assert!(!place.exists());
+    assert_eq!(code.copies().await, json!({"copies": [], "bytes": 0}));
+    let (status, _) = code.remove_copy(&task, "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

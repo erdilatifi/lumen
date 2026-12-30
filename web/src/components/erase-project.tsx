@@ -50,6 +50,7 @@ function Confirm({ id, preview, onErased }: { id: string; preview: ErasePreview;
           counted(preview.outputs, "result"),
           counted(preview.facts, "fact"),
           counted(preview.actions, "action"),
+          ...(preview.task_copies > 0 ? [preview.task_copies === 1 ? "1 working copy" : `${preview.task_copies} working copies`] : []),
         ].join(", ")}
       </p>
       {preview.collections.length > 0 && (

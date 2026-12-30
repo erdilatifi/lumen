@@ -1,7 +1,7 @@
 import { Bot, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useAgentOffer, useRepositories, useStartAgentTask, useStopAgentTask } from "@/api/agent";
-import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { lacksProof } from "@/api/backend-context";
 import type { AgentLimits, AgentOffer, AgentTaskView } from "@/api/types";
 import { Question } from "@/components/actions-list";
 import { KeyForm } from "@/components/key-prompt";
@@ -29,8 +29,6 @@ const ENDINGS: Record<string, string> = {
 };
 
 const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-const lacksProof = () => backend().mode === "live" && !signedInByApp() && !storedApiKey();
 
 function Offered({ offer }: { offer: AgentOffer }) {
   return (

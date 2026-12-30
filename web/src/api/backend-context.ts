@@ -36,6 +36,8 @@ export const signedInByApp = () => window.lumenStartSecret !== undefined;
 
 export const storedApiKey = (): string | null => localStorage.getItem(API_KEY);
 
+export const lacksProof = () => current.mode === "live" && !signedInByApp() && !storedApiKey();
+
 export function setApiKey(key: string) {
   const trimmed = key.trim();
   if (trimmed) localStorage.setItem(API_KEY, trimmed);

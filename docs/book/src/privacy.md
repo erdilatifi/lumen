@@ -4,7 +4,7 @@ Lumen runs on your computer. It needs no account, and it has no usage statistics
 
 ## What it keeps
 
-Everything is in the data directory: your documents' text, the search indexes, your conversations and the records of answers. [Running and scaling](operations.md#one-process) lists the files. Models are in the models folder.
+Everything is in the data directory: your documents' text, the search indexes, your conversations, the records of answers and the working copies of tasks in a repository. [Running and scaling](operations.md#one-process) lists the files. Models are in the models folder.
 
 Rows about single answers, your feedback on them and the stored checks of the `/verify` endpoint and the proxy are deleted after 90 days (`learning.retention_days`; `0` keeps them).
 
@@ -34,4 +34,4 @@ Two things are outside what Lumen controls. A tool server that Lumen starts as a
 
 Removing a folder takes its documents out of search, but their text stays in the database until you erase it with `POST /v1/collections/{id}/erase-removed` ([HTTP API](api.md)). Messages, tool results, outputs and answer records keep the passages they quoted. To delete everything, stop Lumen and delete the data directory and the models folder. Copies made before upgrades are in `backups/` inside the data directory. `DELETE /v1/backup/old-copies` deletes them, and the copies made before a restore; it needs an admin key of every group. Backups you made elsewhere stay where you put them.
 
-To remove one project and its text, open the project on the Projects screen and choose Erase. This removes its conversations, results, facts, actions with their saved copies, answer records and the collections you choose with it, never your own folders. Backups and some log files may still hold the text, and Lumen lists what may.
+To remove one project and its text, open the project on the Projects screen and choose Erase. This removes its conversations, results, facts, actions with their saved copies, answer records and the collections you choose with it, never your own folders. Backups and some log files may still hold the text, and Lumen lists what may. The working copies agent tasks made of its repositories are removed too, also when they hold work that is nowhere else.

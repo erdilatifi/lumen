@@ -23,6 +23,9 @@ const FILE_SETTINGS: &[&str] = &["core.autocrlf", "core.eol", "core.symlinks"];
 
 const MAKING: &str = "making";
 const REMOVING: &str = "removing";
+const STORE: &str = "repo.git";
+const EMPTIED: &str = "repo.gone";
+const BASES: &str = "refs/lumen/base/";
 const LEFT_OVER_AFTER: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,13 +49,19 @@ pub enum Cleanup {
     Kept(Vec<Unsaved>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub task: String,
+    pub branch: String,
+    pub bytes: u64,
+}
+
 pub struct Worktrees {
     root: PathBuf,
 }
 
 struct Place {
     task: String,
-    user: PathBuf,
     home: PathBuf,
     store: PathBuf,
     path: PathBuf,
@@ -62,22 +71,24 @@ struct Place {
 
 impl Worktrees {
     pub fn new(root: &Path) -> Result<Self> {
-        let root = std::path::absolute(root)?;
-        std::fs::create_dir_all(&root)?;
-        Ok(Self { root })
+        Ok(Self {
+            root: std::path::absolute(root)?,
+        })
     }
 
     pub fn create(&self, repo: &Path, task: &str) -> Result<Worktree> {
-        let place = self.place(repo, task)?;
+        named(task)?;
+        let user = PathBuf::from(git(repo, &["rev-parse", "--show-toplevel"], "")?);
+        let place = Place::new(self.home_of(&user)?, task);
         let _turn = place.turn()?;
-        self.prepare_store(&place)?;
+        place.prepare_store(&user)?;
         if place.marked(MAKING) {
             place.discard()?;
         }
         if place.occupied() || place.tip()?.is_some() {
             return Err(Error::Invalid(format!("task '{task}' has a worktree")));
         }
-        let user = place.user.to_string_lossy();
+        let user = user.to_string_lossy();
         let head = format!("+HEAD:{}", place.base);
         place.in_store(&[
             "fetch",
@@ -115,23 +126,23 @@ impl Worktrees {
         })
     }
 
-    pub fn remove(&self, repo: &Path, task: &str) -> Result<Cleanup> {
-        let place = self.place(repo, task)?;
+    pub fn remove(&self, repo: Option<&Path>, task: &str) -> Result<Cleanup> {
+        let place = self.find(task)?;
         let _turn = place.turn()?;
         if place.marked(MAKING) {
             place.discard()?;
+            place.drop_empty_store()?;
             return Ok(Cleanup::Removed);
         }
         let there = place.occupied();
-        let known = place.store.is_dir();
-        let tip = if known { place.tip()? } else { None };
-        if !known || (!there && tip.is_none() && !place.marked(REMOVING)) {
+        if !place.store.is_dir() {
             return Err(Error::NotFound(format!("worktree of task '{task}'")));
         }
+        let tip = place.tip()?;
         if there {
             place.check_own()?;
         }
-        let unsaved = place.unsaved(there, tip.as_deref())?;
+        let unsaved = place.unsaved(repo, there, tip.as_deref())?;
         if !unsaved.is_empty() {
             return Ok(Cleanup::Kept(unsaved));
         }
@@ -139,79 +150,133 @@ impl Worktrees {
             place.set_aside()?;
         }
         place.clear(tip.as_deref())?;
+        place.drop_empty_store()?;
         Ok(Cleanup::Removed)
     }
 
-    fn place(&self, repo: &Path, task: &str) -> Result<Place> {
-        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-        if task.is_empty() || task.len() > 64 || task.starts_with('-') || !task.chars().all(plain) {
-            return Err(Error::Invalid(format!(
-                "task name '{task}' must be 1 to 64 of a-z, 0-9 and '-', and not start with '-'"
-            )));
+    pub fn discard(&self, task: &str) -> Result<()> {
+        let place = self.find(task)?;
+        let _turn = place.turn()?;
+        place.discard()?;
+        place.drop_empty_store()
+    }
+
+    pub fn held(&self) -> Result<Vec<Held>> {
+        let mut held = Vec::new();
+        for home in self.homes()? {
+            let store = home.join(STORE);
+            if !store.is_dir() {
+                continue;
+            }
+            let bases = in_store(&store, &["for-each-ref", "--format=%(refname)", BASES], "")?;
+            for task in bases.lines().filter_map(|name| name.strip_prefix(BASES)) {
+                let place = Place::new(home.clone(), task);
+                held.push(Held {
+                    bytes: size(&place.path) + size(&place.marker("aside")),
+                    branch: place.branch,
+                    task: place.task,
+                });
+            }
         }
-        let user = PathBuf::from(git(repo, &["rev-parse", "--show-toplevel"], "")?);
+        Ok(held)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        size(&self.root)
+    }
+
+    fn homes(&self) -> Result<Vec<PathBuf>> {
+        let mut homes = Vec::new();
+        if !self.root.is_dir() {
+            return Ok(homes);
+        }
+        for entry in std::fs::read_dir(&self.root)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                homes.push(entry.path());
+            }
+        }
+        Ok(homes)
+    }
+
+    fn find(&self, task: &str) -> Result<Place> {
+        named(task)?;
+        for home in self.homes()? {
+            let place = Place::new(home, task);
+            if place.occupied()
+                || place.marked(MAKING)
+                || place.marked(REMOVING)
+                || (place.store.is_dir() && place.has_base()?)
+            {
+                return Ok(place);
+            }
+        }
+        Err(Error::NotFound(format!("worktree of task '{task}'")))
+    }
+
+    fn home_of(&self, user: &Path) -> Result<PathBuf> {
         let common = std::fs::canonicalize(git(
-            &user,
+            user,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
             "",
         )?)?;
+        std::fs::create_dir_all(&self.root)?;
         let root = std::fs::canonicalize(&self.root)?;
-        if root.starts_with(std::fs::canonicalize(&user)?) || root.starts_with(&common) {
+        if root.starts_with(std::fs::canonicalize(user)?) || root.starts_with(&common) {
             return Err(Error::Invalid(format!(
                 "{} is inside the repository",
                 self.root.display()
             )));
         }
         let key = hex::encode(Sha256::digest(common.as_os_str().as_encoded_bytes()));
-        let home = self.root.join(&key[..16]);
-        Ok(Place {
+        Ok(self.root.join(&key[..16]))
+    }
+}
+
+impl Place {
+    fn new(home: PathBuf, task: &str) -> Self {
+        Self {
             task: task.to_string(),
-            user,
-            store: home.join("repo.git"),
+            store: home.join(STORE),
             path: home.join(task),
             home,
             branch: format!("lumen/{task}"),
-            base: format!("refs/lumen/base/{task}"),
-        })
+            base: format!("{BASES}{task}"),
+        }
     }
 
-    fn prepare_store(&self, place: &Place) -> Result<()> {
-        std::fs::create_dir_all(&place.store)?;
-        let format = git(&place.user, &["rev-parse", "--show-object-format"], "")?;
-        place.in_store(&[
+    fn prepare_store(&self, user: &Path) -> Result<()> {
+        std::fs::create_dir_all(&self.store)?;
+        let format = git(user, &["rev-parse", "--show-object-format"], "")?;
+        self.in_store(&[
             "init",
             "--quiet",
             "--bare",
             "--template=",
             &format!("--object-format={format}"),
         ])?;
-        place.in_store(&["config", "core.logAllRefUpdates", "true"])?;
-        place.in_store(&["config", "core.longpaths", "true"])?;
-        place.in_store(&["config", "gc.worktreePruneExpire", "never"])?;
+        self.in_store(&["config", "core.logAllRefUpdates", "true"])?;
+        self.in_store(&["config", "core.longpaths", "true"])?;
+        self.in_store(&["config", "gc.worktreePruneExpire", "never"])?;
         for name in FILE_SETTINGS {
-            let value = git(&place.user, &["config", "--default", "", "--get", name], "")?;
+            let value = git(user, &["config", "--default", "", "--get", name], "")?;
             if value.is_empty() {
-                place.in_store(&["config", "--local", name, ""])?;
-                place.in_store(&["config", "--local", "--unset-all", name])?;
+                self.in_store(&["config", "--local", name, ""])?;
+                self.in_store(&["config", "--local", "--unset-all", name])?;
             } else {
-                place.in_store(&["config", "--local", name, &value])?;
+                self.in_store(&["config", "--local", name, &value])?;
             }
         }
         Ok(())
     }
-}
 
-impl Place {
     fn in_store(&self, args: &[&str]) -> Result<String> {
-        self.in_store_with(args, "")
+        in_store(&self.store, args, "")
     }
 
-    fn in_store_with(&self, args: &[&str], input: &str) -> Result<String> {
-        let store = format!("--git-dir={}", self.store.display());
-        let args: Vec<&str> = std::iter::once(store.as_str())
-            .chain(args.iter().copied())
-            .collect();
-        git(&self.store, &args, input)
+    fn has_base(&self) -> Result<bool> {
+        let found = self.in_store(&["for-each-ref", "--count=1", &self.base])?;
+        Ok(!found.is_empty())
     }
 
     fn branch_ref(&self) -> String {
@@ -228,6 +293,7 @@ impl Place {
         let file = File::create(self.home.join("lock"))?;
         file.lock()?;
         self.drop_stale_locks()?;
+        remove_if_there(std::fs::remove_dir_all(self.home.join(EMPTIED)))?;
         Ok(file)
     }
 
@@ -298,7 +364,11 @@ impl Place {
         if self.occupied() {
             self.set_aside()?;
         }
-        let tip = self.tip()?;
+        let tip = if self.store.is_dir() {
+            self.tip()?
+        } else {
+            None
+        };
         self.clear(tip.as_deref())
     }
 
@@ -306,24 +376,35 @@ impl Place {
         if self.marked(REMOVING) {
             remove_if_there(std::fs::remove_dir_all(self.marker("aside")))?;
         }
-        remove_if_there(std::fs::remove_dir_all(
-            self.store.join("worktrees").join(&self.task),
-        ))?;
-        if let Some(tip) = tip {
-            self.in_store(&["update-ref", "-d", &self.branch_ref(), tip])?;
+        if self.store.is_dir() {
+            remove_if_there(std::fs::remove_dir_all(
+                self.store.join("worktrees").join(&self.task),
+            ))?;
+            if let Some(tip) = tip {
+                self.in_store(&["update-ref", "-d", &self.branch_ref(), tip])?;
+            }
+            self.in_store(&["update-ref", "-d", &self.base])?;
         }
-        self.in_store(&["update-ref", "-d", &self.base])?;
         self.unmark(MAKING)?;
         self.unmark(REMOVING)
     }
 
-    fn unsaved(&self, there: bool, tip: Option<&str>) -> Result<Vec<Unsaved>> {
+    fn drop_empty_store(&self) -> Result<()> {
+        if !self.store.is_dir() || !self.in_store(&["for-each-ref", "--count=1"])?.is_empty() {
+            return Ok(());
+        }
+        let emptied = self.home.join(EMPTIED);
+        std::fs::rename(&self.store, &emptied)?;
+        remove_if_there(std::fs::remove_dir_all(emptied))
+    }
+
+    fn unsaved(&self, user: Option<&Path>, there: bool, tip: Option<&str>) -> Result<Vec<Unsaved>> {
         let mut unsaved = if there {
             self.unsaved_files()?
         } else {
             Vec::new()
         };
-        unsaved.push(Unsaved::Commits(self.unpushed(tip)?));
+        unsaved.push(Unsaved::Commits(self.unpushed(user, tip)?));
         unsaved.retain(|kind| match kind {
             Unsaved::Changed(names)
             | Unsaved::Ignored(names)
@@ -363,7 +444,7 @@ impl Place {
         ])
     }
 
-    fn unpushed(&self, tip: Option<&str>) -> Result<Vec<String>> {
+    fn unpushed(&self, user: Option<&Path>, tip: Option<&str>) -> Result<Vec<String>> {
         let mut seen = String::new();
         if self
             .store
@@ -389,22 +470,60 @@ impl Place {
         let mut wanted: Vec<&str> = seen.iter().copied().collect();
         let base = format!("^{}", self.base);
         wanted.push(&base);
-        let new = self.in_store_with(&["rev-list", "--stdin"], &(wanted.join("\n") + "\n"))?;
+        let new = in_store(
+            &self.store,
+            &["rev-list", "--stdin"],
+            &(wanted.join("\n") + "\n"),
+        )?;
         Ok(new
             .lines()
-            .filter(|commit| seen.contains(commit) && !self.user_has(commit))
+            .filter(|commit| seen.contains(commit) && !user.is_some_and(|user| has(user, commit)))
             .map(str::to_string)
             .collect())
     }
+}
 
-    fn user_has(&self, commit: &str) -> bool {
-        git(
-            &self.user,
-            &["for-each-ref", "--count=1", "--contains", commit],
-            "",
-        )
-        .is_ok_and(|found| !found.is_empty())
+fn named(task: &str) -> Result<()> {
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    if task.is_empty() || task.len() > 64 || task.starts_with('-') || !task.chars().all(plain) {
+        return Err(Error::Invalid(format!(
+            "task name '{task}' must be 1 to 64 of a-z, 0-9 and '-', and not start with '-'"
+        )));
     }
+    Ok(())
+}
+
+fn has(user: &Path, commit: &str) -> bool {
+    git(
+        user,
+        &["for-each-ref", "--count=1", "--contains", commit],
+        "",
+    )
+    .is_ok_and(|found| !found.is_empty())
+}
+
+fn size(path: &Path) -> u64 {
+    let mut bytes = 0;
+    let mut open = vec![path.to_path_buf()];
+    while let Some(path) = open.pop() {
+        let Ok(found) = path.symlink_metadata() else {
+            continue;
+        };
+        if !found.is_dir() {
+            bytes += found.len();
+        } else if let Ok(entries) = std::fs::read_dir(&path) {
+            open.extend(entries.flatten().map(|entry| entry.path()));
+        }
+    }
+    bytes
+}
+
+fn in_store(store: &Path, args: &[&str], input: &str) -> Result<String> {
+    let folder = format!("--git-dir={}", store.display());
+    let args: Vec<&str> = std::iter::once(folder.as_str())
+        .chain(args.iter().copied())
+        .collect();
+    git(store, &args, input)
 }
 
 fn drop_left_over(lock: &Path) -> Result<()> {
