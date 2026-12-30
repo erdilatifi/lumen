@@ -8,7 +8,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -59,6 +59,9 @@ def windows(blocks: Iterable[str], rng: random.Random, limit: int) -> list[list[
     return [out[i] for i in sorted(rng.sample(range(len(out)), limit))]
 
 
+Cut = Callable[[Iterable[str], random.Random, int], list[list[str]]]
+
+
 class Filter:
     def __init__(self) -> None:
         import pandas
@@ -85,7 +88,7 @@ class Filter:
         return True
 
 
-def wikipedia(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
+def wikipedia(check: Filter, rng: random.Random, cut: Cut) -> Iterator[dict[str, Any]]:
     import pandas
     from huggingface_hub import hf_hub_download
 
@@ -102,12 +105,12 @@ def wikipedia(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
                 continue
             if not check.clean(row.title + " " + row.text):
                 continue
-            found = windows([b for b in row.text.split("\n\n") if len(b) > 200], rng, WINDOWS_PER_DOCUMENT)
+            found = cut([b for b in row.text.split("\n\n") if len(b) > 200], rng, WINDOWS_PER_DOCUMENT)
             if found:
                 yield {"source": "wikipedia", "document": row.title, "windows": found}
 
 
-def wikinews(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
+def wikinews(check: Filter, rng: random.Random, cut: Cut) -> Iterator[dict[str, Any]]:
     import mwparserfromhell
 
     Path("/tmp/wikinews.xml.bz2").write_bytes(fetch(WIKINEWS))
@@ -128,12 +131,12 @@ def wikinews(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
         plain = mwparserfromhell.parse(body).strip_code()
         if not check.clean(title + " " + plain):
             continue
-        found = windows([plain], rng, WINDOWS_PER_DOCUMENT)
+        found = cut([plain], rng, WINDOWS_PER_DOCUMENT)
         if found:
             yield {"source": "wikinews", "document": title, "windows": found}
 
 
-def gutenberg(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
+def gutenberg(check: Filter, rng: random.Random, cut: Cut) -> Iterator[dict[str, Any]]:
     import pandas
     from huggingface_hub import hf_hub_download, list_repo_files
 
@@ -153,12 +156,12 @@ def gutenberg(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
                       if len(b) > 300 and "gutenberg" not in b.lower() and "[Illustration" not in b]
             if not blocks or not check.clean(body):
                 continue
-            found = windows(blocks, rng, BOOK_WINDOWS)
+            found = cut(blocks, rng, BOOK_WINDOWS)
             if found:
                 yield {"source": "gutenberg", "document": str(row.id), "windows": found}
 
 
-def federal(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
+def federal(check: Filter, rng: random.Random, cut: Cut) -> Iterator[dict[str, Any]]:
     entries: list[tuple[str, str]] = []
     for month in rng.sample(range(1, 13), 4):
         archive = zipfile.ZipFile(io.BytesIO(fetch(FEDERAL.format(month=month))))
@@ -176,12 +179,12 @@ def federal(check: Filter, rng: random.Random) -> Iterator[dict[str, Any]]:
     for number, body in entries:
         if not check.clean(body):
             continue
-        found = windows(body.split("\n\n"), rng, WINDOWS_PER_DOCUMENT)
+        found = cut(body.split("\n\n"), rng, WINDOWS_PER_DOCUMENT)
         if found:
             yield {"source": "federal", "document": number, "windows": found}
 
 
-def main() -> None:
+def collect(cut: Cut) -> None:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mwparserfromhell"], check=True)
     check = Filter()
     makers = {"wikipedia": wikipedia, "wikinews": wikinews, "gutenberg": gutenberg, "federal": federal}
@@ -189,7 +192,7 @@ def main() -> None:
     with (OUT / "documents.jsonl").open("w", encoding="utf-8") as handle:
         for name, make in makers.items():
             used = 0
-            for record in make(check, random.Random(f"{SEED}-{name}")):
+            for record in make(check, random.Random(f"{SEED}-{name}"), cut):
                 record["windows"] = record["windows"][: QUOTA[name] - used]
                 handle.write(json.dumps(record) + "\n")
                 used += len(record["windows"])
@@ -198,6 +201,10 @@ def main() -> None:
             counts[name] = used
             print(name, used, check.seen, flush=True)
     (OUT / "documents-meta.json").write_text(json.dumps({"windows": counts, "filter": check.seen}))
+
+
+def main() -> None:
+    collect(windows)
 
 
 if __name__ == "__main__":

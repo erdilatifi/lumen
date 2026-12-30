@@ -1,0 +1,149 @@
+import io
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"
+sys.path.insert(0, str(ROOT))
+
+import documents
+import generate_documents
+import long_documents
+import push
+
+SENTENCES = [f"The harbour office number {n} opened in the town of Sample{n} for local traders." for n in range(12)]
+CLAIM = "Traders in Sample3 gained a harbour office."
+
+
+class Judge:
+    def __init__(self, supported: float, replies: list[str] | None = None) -> None:
+        self.supported, self.replies, self.asked = supported, replies or [], 0
+
+    def yes(self, prompt: str) -> float:
+        self.asked += 1
+        passage, claim = prompt.split("Claim: ")
+        claim = claim.split("\n")[0]
+        return self.supported if claim == CLAIM and "Sample3 " in passage else 0.01
+
+    def chat(self, prompt: str, limit: int, temperature: float, seed: int) -> str:
+        if self.replies:
+            return self.replies[seed % len(self.replies)]
+        return CLAIM if "Evidence sentences" in prompt else "Traders in Sample3 lost a harbour office."
+
+
+def build(writer: Judge, second: Judge, small: Judge) -> tuple[generate_documents.Builder, io.StringIO]:
+    out = io.StringIO()
+    return generate_documents.Builder(writer, second, small, out), out
+
+
+def base() -> dict[str, object]:
+    return {"group": "0-0", "at": 0, "window": 0, "source": "s", "document": "d", "sentences": SENTENCES}
+
+
+def rows(out: io.StringIO) -> list[dict]:
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+def test_a_passage_keeps_sentence_order_and_stays_under_the_word_limit() -> None:
+    text = " ".join(SENTENCES * 40)
+    found = long_documents.passages([text], random.Random(0), 2)
+    assert len(found) == 2
+    joined = documents.sentences(text)
+    start = 0
+    for passage in found:
+        assert sum(len(s.split()) for s in passage) <= long_documents.LONGEST
+        assert passage == joined[start : start + len(passage)]
+        start += len(passage)
+
+
+def test_a_short_text_gives_no_passage() -> None:
+    assert long_documents.passages([" ".join(SENTENCES[:4])], random.Random(0), 3) == []
+
+
+def test_the_older_generator_still_cuts_short_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    used = []
+    monkeypatch.setattr(documents, "collect", used.append)
+    documents.main()
+    assert used == [documents.windows]
+
+
+@pytest.mark.parametrize(
+    ("scores", "label"), [([0.9, 0.7], 1), ([0.9, 0.69], None), ([0.04, 0.0], 0), ([0.05, 0.0], None)]
+)
+def test_a_label_needs_both_judges(scores: list[float], label: int | None) -> None:
+    assert generate_documents.verdict(scores) == label
+
+
+def test_the_longest_copied_run_is_counted_in_words() -> None:
+    assert generate_documents.longest_copy("He said the red boat sank fast.", "Then the red boat sank slowly.") == 4
+
+
+def test_removal_takes_the_key_sentence_and_its_repeats() -> None:
+    sentences = [
+        "Prices rose in May.",
+        "The mayor opened a new bridge on Monday.",
+        "A new bridge was opened by the mayor.",
+        "On Monday the mayor opened a new bridge.",
+    ]
+    gone = generate_documents.removal("The mayor opened a bridge.", sentences, [0, 1])
+    assert 1 in gone and 3 in gone and 0 not in gone
+
+
+def test_claims_that_start_with_a_pronoun_are_left_out() -> None:
+    text = "He opened the new bridge on Monday. The mayor opened the new bridge on Monday. The mayor opened a"
+    assert generate_documents.split_claims(text) == ["The mayor opened the new bridge on Monday."]
+
+
+def test_a_chain_gives_a_supported_claim_its_deletion_and_its_edits() -> None:
+    builder, out = build(Judge(0.9), Judge(0.9), Judge(0.9))
+    builder.chain({**base(), "chain": "0-0-0"}, [2, 3, 4], random.Random(0))
+    items = rows(out)
+    assert [(i["kind"], i["label"]) for i in items[:3]] == [("chain", 1), ("deletion", 0), ("swap", 0)]
+    assert items[1]["removed"] and 3 in items[1]["removed"]
+    assert all(i["evidence"] == [2, 3, 4] and i["chain"] == "0-0-0" and "sentences" not in i for i in items)
+
+
+def test_a_copied_chain_claim_is_not_kept() -> None:
+    builder, out = build(Judge(0.9, [SENTENCES[3]]), Judge(0.9), Judge(0.9))
+    builder.chain({**base(), "chain": "0-0-0"}, [2, 3, 4], random.Random(0))
+    assert rows(out) == []
+
+
+def test_natural_sentences_take_the_label_of_the_judges() -> None:
+    wrong = "Traders in Sample3 closed the harbour office forever."
+    builder, out = build(Judge(0.9), Judge(0.9), Judge(0.9, [f"{CLAIM} {wrong}"]))
+    builder.natural({**base(), "chain": None}, random.Random(0))
+    items = {i["claim"]: i for i in rows(out)}
+    assert items[CLAIM]["label"] == 1 and 3 in items[CLAIM]["evidence"]
+    assert items[wrong]["label"] == 0 and items[wrong]["evidence"] is None
+
+
+def test_a_natural_sentence_with_split_judges_is_dropped() -> None:
+    builder, out = build(Judge(0.9), Judge(0.5), Judge(0.9, [CLAIM]))
+    builder.natural({**base(), "chain": None}, random.Random(0))
+    assert rows(out) == []
+
+
+@pytest.mark.parametrize(
+    ("script", "modules"),
+    [("long_documents.py", ["documents.py"]), ("generate_documents.py", ["llama.py", "generate.py"])],
+)
+def test_the_kernel_file_runs_without_its_neighbours(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str, modules: list[str]
+) -> None:
+    arguments = ["push.py", script, "--user", "u", "--slug", "lumen-test", "--out", str(tmp_path), "--set", "SEED = 7"]
+    for module in modules:
+        arguments += ["--module", module]
+    monkeypatch.setattr(sys, "argv", arguments)
+    push.main()
+    source = (tmp_path / "kernel.py").read_text(encoding="utf-8")
+    assert not [m for m in modules if f"\nimport {Path(m).stem}\n" in source]
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(ROOT)])
+    for module in modules:
+        monkeypatch.delitem(sys.modules, Path(module).stem)
+    scope = {"__name__": "kernel"}
+    exec(compile(source, "kernel.py", "exec"), scope)
+    assert scope["SEED"] == 7
