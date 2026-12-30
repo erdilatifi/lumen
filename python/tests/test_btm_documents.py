@@ -305,3 +305,16 @@ def test_the_prompted_score_needs_every_claim_and_only_dev(tmp_path: Path) -> No
         prompted_eval.evaluate(prompted_shards(tmp_path / "s"), 201)
     with pytest.raises(SystemExit, match="dev only"):
         prompted_eval.evaluate(prompted_shards(tmp_path / "t", "test"), 200)
+
+
+def test_the_large_model_starts_from_the_teacher_and_both_start_at_step_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "kernel" / train_documents.START / "fp32"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}", encoding="utf-8")
+    (folder / "model.safetensors").write_bytes(b"weights")
+    monkeypatch.setattr(train_documents.student, "INPUT", tmp_path)
+    large, base = train_documents.jobs(5.0)
+    assert large["init"] == str(folder) and len(large["init_sha256"]) == 64 and "init" not in base
+    assert [j["start"] for j in (large, base)] == [0, 0]

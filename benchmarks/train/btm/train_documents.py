@@ -26,6 +26,7 @@ REPLAY, OWN = 25 / 60, 15 / 60
 DISTRACTOR = 0.25
 STOP_HOURS = 11.0
 START = "btm-b4-teacher-s0"
+RESUME: dict[str, int] = {}
 
 
 def around(focus: list[int], sizes: list[int], limit: int, rng: random.Random) -> list[int] | None:
@@ -74,15 +75,20 @@ def start() -> dict[str, str]:
     return {"init": str(folder), "init_sha256": student.sha256(folder / "model.safetensors")}
 
 
+def jobs(stop_at: float) -> list[dict[str, Any]]:
+    made = [{"name": "btm-t1-large-s0", "arm": "stage2", "size": "large", **start()},
+            {"name": "btm-t1-base-s0", "arm": "full", "size": "base"}]
+    return [{**job, "seed": 0, "flip": 0.0, "start": RESUME.get(job["name"], 0), "stop_at": stop_at} for job in made]
+
+
 def main() -> None:
-    shared = {"seed": 0, "flip": 0.0, "stop_at": time.time() + STOP_HOURS * 3600, "research_only": True}
-    jobs = [{"name": "btm-t1-large-s0", "arm": "stage2", "size": "large", **shared, **start()},
-            {"name": "btm-t1-base-s0", "arm": "full", "size": "base", **shared}]
+    chosen = jobs(time.time() + STOP_HOURS * 3600)
+    student.check_states(chosen)
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "onnx", "onnxruntime", "sentencepiece"], check=True)
     replay = train_b2.nli() + train_b2.vitaminc() + train_b2.openjev()
     new, own = document_pairs(), train_b2.clean_items(full=True)
-    student.run(jobs, {"stage2": train_b2.write("stage2", mix(new, replay, own)),
-                       "full": train_b2.write("full", replay + own + new)})
+    student.run(chosen, {"stage2": train_b2.write("stage2", mix(new, replay, own)),
+                         "full": train_b2.write("full", replay + own + new)})
 
 
 if __name__ == "__main__":
