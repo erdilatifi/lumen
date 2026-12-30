@@ -1,3 +1,4 @@
+import argparse
 import io
 import json
 import random
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "tra
 import clean_documents
 import documents
 import generate_documents
+import label
 import long_documents
 import overlap
 import prompted_dev
@@ -237,3 +239,31 @@ def test_an_item_near_a_floor_claim_takes_its_group_with_it() -> None:
         for g, c in (("a", "The bridge opened in May"), ("a", "Other words entirely."), ("b", "Boats left at noon."))
     ]
     assert [r["group"] for r in overlap.apart(rows, floor)] == ["b"]
+
+
+def test_the_label_sheet_balances_families_and_hides_the_labels(tmp_path: Path) -> None:
+    families = [
+        ("chain", 1),
+        ("natural", 1),
+        ("natural", 0),
+        ("deletion", 0),
+        ("swap", 0),
+        ("negation", 0),
+        ("addition", 0),
+    ]
+    rows = [
+        clean_documents.row(
+            item(kind=k, label=y, claim=f"{CLAIM} {k} {y} {n}", removed=[3] if k == "deletion" else []), SENTENCES
+        )
+        for k, y in families
+        for n in range(50)
+    ]
+    source = tmp_path / "rows.jsonl"
+    source.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    key = tmp_path / "key" / "key.json"
+    label.documents(argparse.Namespace(items=source, seed=7, out=tmp_path / "sheet", key=key))
+    truth = list(json.loads(key.read_text(encoding="utf-8")).values())
+    assert [sum(t["label"] == y for t in truth) for y in (1, 0)] == [80, 120]
+    assert sum(t["kind"] == "swap" for t in truth) == 24
+    page = (tmp_path / "sheet" / "label-sheet-seed7.html").read_text(encoding="utf-8")
+    assert '"label"' not in page and '"kind"' not in page and '"near"' in page
