@@ -12,9 +12,11 @@ pub mod guard;
 pub mod help;
 pub mod learn;
 pub mod openai;
+pub mod output_lineage;
 pub mod outputs;
 pub mod project_file;
 pub mod projects;
+pub mod repositories;
 pub mod review;
 pub mod routes;
 pub mod search;
@@ -22,6 +24,7 @@ pub mod share;
 pub mod skills;
 pub mod sources;
 pub mod starters;
+pub mod tools;
 pub mod usage;
 pub mod verify;
 
@@ -72,6 +75,19 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::test_connection,
         connections::project_models,
         connections::project_connections,
+        tools::list_tool_servers,
+        tools::add_tool_server,
+        tools::change_tool_server,
+        tools::remove_tool_server,
+        tools::replace_tool_key,
+        tools::look_at_tools,
+        tools::begin_tool_sign_in,
+        tools::tool_sign_in,
+        tools::approve_tool,
+        tools::withdraw_tool,
+        tools::project_tool_servers,
+        tools::add_project_tool_server,
+        tools::remove_project_tool_server,
         usage::usage,
         usage::usage_summary,
         usage::set_limit,
@@ -137,11 +153,20 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::get_project,
         projects::update_project,
         projects::delete_project,
+        projects::list_deleted_projects,
+        projects::preview_erase,
+        projects::erase_project,
         projects::list_project_collections,
         projects::create_project_collection,
         projects::link_collection,
         projects::unlink_collection,
         projects::unlink_hidden_collections,
+        repositories::list_repositories,
+        repositories::add_repository,
+        repositories::get_repository,
+        repositories::remove_repository,
+        repositories::confirm_command,
+        repositories::withdraw_command,
         project_file::export_project,
         project_file::import_project,
         conversations::list_conversations,
@@ -162,12 +187,17 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         outputs::restore_version,
         outputs::compare_versions,
         outputs::export_output,
+        outputs::create_output,
+        outputs::preview_version,
+        output_lineage::output_lineage,
         search::search,
         facts::list_facts,
         facts::create_fact,
         facts::correct_fact,
         facts::confirm_fact,
         facts::replace_fact,
+        facts::verify_fact,
+        facts::fact_history,
         facts::forget_fact,
         facts::export_facts,
         facts::import_facts,
@@ -419,6 +449,12 @@ pub fn router(engine: Arc<Engine>) -> Router {
                 .patch(projects::update_project)
                 .delete(projects::delete_project),
         )
+        .route("/v1/deleted-projects", get(projects::list_deleted_projects))
+        .route(
+            "/v1/projects/{id}/erase-preview",
+            get(projects::preview_erase),
+        )
+        .route("/v1/projects/{id}/erase", post(projects::erase_project))
         .route(
             "/v1/projects/{id}/collections",
             get(projects::list_project_collections).post(projects::create_project_collection),
@@ -430,6 +466,22 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/hidden-collections",
             axum::routing::delete(projects::unlink_hidden_collections),
+        )
+        .route(
+            "/v1/projects/{id}/repositories",
+            get(repositories::list_repositories).post(repositories::add_repository),
+        )
+        .route(
+            "/v1/repositories/{id}",
+            get(repositories::get_repository).delete(repositories::remove_repository),
+        )
+        .route(
+            "/v1/repositories/{id}/commands",
+            post(repositories::confirm_command),
+        )
+        .route(
+            "/v1/repositories/{id}/commands/{command}",
+            axum::routing::delete(repositories::withdraw_command),
         )
         .route(
             "/v1/conversations",
@@ -454,7 +506,11 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
-        .route("/v1/outputs", get(outputs::list_outputs))
+        .route(
+            "/v1/outputs",
+            get(outputs::list_outputs).post(outputs::create_output),
+        )
+        .route("/v1/outputs/{id}/preview", post(outputs::preview_version))
         .route(
             "/v1/outputs/{id}",
             get(outputs::get_output).delete(outputs::delete_output),
@@ -472,6 +528,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             post(outputs::restore_version),
         )
         .route("/v1/outputs/{id}/compare", get(outputs::compare_versions))
+        .route(
+            "/v1/outputs/{id}/lineage",
+            get(output_lineage::output_lineage),
+        )
         .route("/v1/outputs/{id}/export", get(outputs::export_output))
         .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
         .route("/v1/facts/export", get(facts::export_facts))
@@ -482,6 +542,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
         .route("/v1/facts/{id}/replace", post(facts::replace_fact))
+        .route("/v1/facts/{id}/verify", post(facts::verify_fact))
+        .route("/v1/facts/{id}/history", get(facts::fact_history))
         .route("/v1/outputs/{id}/revise", post(starters::revise_output))
         .route("/v1/starters", get(starters::list_starters))
         .route("/v1/starters/{id}/run", post(starters::run_starter))
@@ -548,6 +610,36 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/connections",
             get(connections::project_connections),
+        )
+        .route(
+            "/v1/tool-servers",
+            get(tools::list_tool_servers).post(tools::add_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}",
+            axum::routing::patch(tools::change_tool_server).delete(tools::remove_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}/key",
+            axum::routing::put(tools::replace_tool_key),
+        )
+        .route("/v1/tool-servers/{id}/look", post(tools::look_at_tools))
+        .route(
+            "/v1/tool-servers/{id}/sign-in",
+            get(tools::tool_sign_in).post(tools::begin_tool_sign_in),
+        )
+        .route(
+            "/v1/tool-servers/{id}/tools/{tool}",
+            axum::routing::put(tools::approve_tool).delete(tools::withdraw_tool),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers",
+            get(tools::project_tool_servers),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers/{server}",
+            axum::routing::put(tools::add_project_tool_server)
+                .delete(tools::remove_project_tool_server),
         )
         .route("/v1/usage", get(usage::usage))
         .route("/v1/usage/summary", get(usage::usage_summary))
@@ -638,6 +730,7 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
+    tokio::task::spawn_blocking(lumen_process::stop_leftovers);
     crate::capture::link_older_answers(engine.store.clone());
     crate::connections::spawn(engine.clone());
     warm_checker(engine.clone());

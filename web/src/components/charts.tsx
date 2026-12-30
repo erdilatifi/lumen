@@ -42,14 +42,14 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
         {ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={w - pad.r} y1={sy(t)} y2={sy(t)} stroke="var(--line)" />
-            <text x={pad.l - 8} y={sy(t) + 3} textAnchor="end" className="fill-[var(--faint)] font-mono text-[10px]">{t.toFixed(2)}</text>
+            <text x={pad.l - 8} y={sy(t) + 3} textAnchor="end" className="fill-[var(--faint)] font-mono text-[0.625rem]">{t.toFixed(2)}</text>
           </g>
         ))}
         {xticks.map((t) => (
-          <text key={t} x={sx(t)} y={h - pad.b + 16} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[10px]">{formatMs(t)}</text>
+          <text key={t} x={sx(t)} y={h - pad.b + 16} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[0.625rem]">{formatMs(t)}</text>
         ))}
-        <text x={(w + pad.l) / 2} y={h - 6} textAnchor="middle" className="fill-[var(--muted)] text-[11px]">p95 latency (log scale)</text>
-        <text x={14} y={(h - pad.b) / 2} textAnchor="middle" transform={`rotate(-90 14 ${(h - pad.b) / 2})`} className="fill-[var(--muted)] text-[11px]">{metric.replace(/_/g, " ")}</text>
+        <text x={(w + pad.l) / 2} y={h - 6} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">p95 latency (log scale)</text>
+        <text x={14} y={(h - pad.b) / 2} textAnchor="middle" transform={`rotate(-90 14 ${(h - pad.b) / 2})`} className="fill-[var(--muted)] text-[0.6875rem]">{metric.replace(/_/g, " ")}</text>
         {frontier.length > 1 && (
           <path d={frontier.map((p, i) => `${i ? "L" : "M"}${sx(p.latency_ms)},${sy(p.quality)}`).join(" ")} fill="none" stroke="var(--dense)" strokeOpacity={0.6} strokeDasharray="4 3" />
         )}
@@ -65,12 +65,12 @@ export function ParetoChart({ points, metric }: { points: FrontierPoint[]; metri
         {labels
           .filter((l) => l.id !== activeLabel?.id)
           .map((l) => (
-            <text key={l.id} x={l.x} y={l.y} textAnchor={l.anchor} className="pointer-events-none fill-[var(--fg)] font-mono text-[10px]">{l.id}</text>
+            <text key={l.id} x={l.x} y={l.y} textAnchor={l.anchor} className="pointer-events-none fill-[var(--fg)] font-mono text-[0.625rem]">{l.id}</text>
           ))}
         {activeLabel && (
           <g className="pointer-events-none">
             <rect x={activeLabel.box.x0 - 3} y={activeLabel.box.y0 - 2} width={activeLabel.box.x1 - activeLabel.box.x0 + 6} height={activeLabel.box.y1 - activeLabel.box.y0 + 4} fill="var(--surface)" stroke="var(--line-strong)" />
-            <text x={activeLabel.x} y={activeLabel.y} textAnchor={activeLabel.anchor} className="fill-[var(--fg)] font-mono text-[10px]">{activeLabel.id}</text>
+            <text x={activeLabel.x} y={activeLabel.y} textAnchor={activeLabel.anchor} className="fill-[var(--fg)] font-mono text-[0.625rem]">{activeLabel.id}</text>
           </g>
         )}
       </svg>
@@ -93,22 +93,22 @@ export function RiskCoverage({ curve, target, share, chosen }: { curve: CurvePoi
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Risk against coverage as the abstention threshold moves">
       {[0, 0.25, 0.5, 0.75, 1].map((c) => (
-        <text key={c} x={sx(c)} y={h - pad.b + 14} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[10px]">{Math.round(c * 100)}%</text>
+        <text key={c} x={sx(c)} y={h - pad.b + 14} textAnchor="middle" className="fill-[var(--faint)] font-mono text-[0.625rem]">{Math.round(c * 100)}%</text>
       ))}
       {[0, maxRisk / 2, maxRisk].map((r) => (
         <g key={r}>
           <line x1={pad.l} x2={w - pad.r} y1={sy(r)} y2={sy(r)} stroke="var(--line)" />
-          <text x={pad.l - 6} y={sy(r) + 3} textAnchor="end" className="fill-[var(--faint)] font-mono text-[10px]">{(r * 100).toFixed(0)}%</text>
+          <text x={pad.l - 6} y={sy(r) + 3} textAnchor="end" className="fill-[var(--faint)] font-mono text-[0.625rem]">{(r * 100).toFixed(0)}%</text>
         </g>
       ))}
       <line x1={pad.l} x2={w - pad.r} y1={sy(target)} y2={sy(target)} stroke="var(--partial)" strokeDasharray="5 4" />
-      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[10px]">target risk {(target * 100).toFixed(0)}% {share}</text>
+      <text x={w - pad.r} y={sy(target) - 5} textAnchor="end" className="fill-[var(--partial)] text-[0.625rem]">target risk {(target * 100).toFixed(0)}% {share}</text>
       {sorted.some((c) => c.risk_upper != null) && (
         <path d={sorted.map((c, i) => `${i ? "L" : "M"}${sx(c.coverage)},${sy(c.risk_upper ?? c.risk)}`).join(" ")} fill="none" stroke="var(--unsupported)" strokeOpacity={0.6} strokeDasharray="2 3" />
       )}
       <path d={sorted.map((c, i) => `${i ? "L" : "M"}${sx(c.coverage)},${sy(c.risk)}`).join(" ")} fill="none" stroke="var(--dense)" strokeWidth={1.8} />
       {pick && <circle cx={sx(pick.coverage)} cy={sy(pick.risk)} r={5} fill="var(--dense)" />}
-      <text x={(w + pad.l) / 2} y={h - 4} textAnchor="middle" className="fill-[var(--muted)] text-[11px]">coverage (share of questions answered)</text>
+      <text x={(w + pad.l) / 2} y={h - 4} textAnchor="middle" className="fill-[var(--muted)] text-[0.6875rem]">coverage (share of questions answered)</text>
     </svg>
   );
 }

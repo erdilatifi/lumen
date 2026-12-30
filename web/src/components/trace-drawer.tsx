@@ -81,7 +81,7 @@ export function TraceBody({
               return (
                 <li key={c.sentence_index} className="rounded-md border border-line p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] text-faint">#{c.sentence_index + 1}</span>
+                    <span className="font-mono text-[0.6875rem] text-faint">#{c.sentence_index + 1}</span>
                     <SentenceBadge verdict={c.verdict} state={state} score={chance || !developerTools ? undefined : c.score} />
                     {chance && <Chance calibrated={chance} />}
                     {c.cited.map((t) => (
@@ -151,7 +151,7 @@ export function TraceBody({
             Raw trace
           </SectionTitle>
           {raw && (
-            <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[11px] text-muted">
+            <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[0.6875rem] text-muted">
               {JSON.stringify(trace, null, 2)}
             </pre>
           )}

@@ -65,6 +65,11 @@ impl FactOrigin {
     }
 }
 
+pub struct CheckedStatement {
+    pub statement: String,
+    pub text_hash: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Fact {
     pub id: String,
@@ -301,6 +306,16 @@ fn need_active(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
     let fact = need_fact(conn, workspace, id)?;
     if fact.status != FactStatus::Active {
         return Err(not_active(&fact));
+    }
+    Ok(fact)
+}
+
+fn need_verifiable(conn: &Connection, workspace: &str, id: &str) -> Result<Fact> {
+    let fact = need_active(conn, workspace, id)?;
+    if fact.level < CONFIRMED {
+        return Err(Error::Invalid(format!(
+            "fact '{id}' must be confirmed before a source can support it"
+        )));
     }
     Ok(fact)
 }
@@ -619,6 +634,10 @@ impl Store {
         find_fact(&self.read(), workspace, id)
     }
 
+    pub fn verifiable_fact(&self, workspace: &str, id: &str) -> Result<Fact> {
+        need_verifiable(&self.read(), workspace, id)
+    }
+
     pub fn facts(&self, workspace: &str, filter: &FactFilter) -> Result<Vec<Fact>> {
         let mut found = all_facts(&self.read(), workspace)?;
         found.retain(|fact| filter.keeps(fact));
@@ -650,18 +669,24 @@ impl Store {
         workspace: &str,
         id: &str,
         place: &FactPlace,
+        checked: &CheckedStatement,
         readable_collections: &[String],
         by: &str,
     ) -> Result<Fact> {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        let old = need_active(&tx, workspace, id)?;
-        if old.level < CONFIRMED {
-            return Err(Error::Invalid(format!(
-                "fact '{id}' must be confirmed before a source can support it"
+        let old = need_verifiable(&tx, workspace, id)?;
+        let span = span_of(&tx, workspace, place, readable_collections)?;
+        let text_hash: String = tx
+            .query_row("SELECT text_hash FROM spans WHERE id = ?1", [&span], |r| {
+                r.get(0)
+            })
+            .map_err(db)?;
+        if old.statement != checked.statement || text_hash != checked.text_hash {
+            return Err(Error::Conflict(format!(
+                "fact '{id}' or its source changed while it was checked"
             )));
         }
-        let span = span_of(&tx, workspace, place, readable_collections)?;
         let now = now_ms();
         stop_support(&tx, id)?;
         tx.execute(

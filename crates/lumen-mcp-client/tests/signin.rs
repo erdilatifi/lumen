@@ -127,7 +127,7 @@ async fn handle(
             "access_token": "key-1",
             "token_type": if role == "other key" { "mac" } else { "Bearer" },
             "expires_in": 3600,
-            "refresh_token": "refresh-1",
+            "refresh_token": (role != "no refresh").then_some("refresh-1"),
             "scope": (role == "gives less").then_some("offline_access"),
         }),
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -436,6 +436,46 @@ async fn a_replaced_refresh_key_is_used_the_next_time() {
     renewed.renew().await.unwrap();
     assert_eq!(case.form(1)["refresh_token"], "refresh-1");
     assert_eq!(case.form(2)["refresh_token"], "refresh-2");
+}
+
+#[tokio::test]
+async fn a_kept_sign_in_works_again_without_its_short_key() {
+    let case = Case::new("replaces").await;
+    let grant = case.grant().await.unwrap();
+    let kept = grant.as_kept();
+    assert!(!kept.contains("key-1") && kept.contains("refresh-1"));
+    let again = Grant::from_kept(&kept).unwrap();
+    assert_eq!(again.ends(), Some(SystemTime::UNIX_EPOCH));
+    assert_eq!(again.address().url, case.address.url);
+    assert_eq!(again.as_kept(), kept);
+    let renewed = again.renew().await.unwrap();
+    assert_eq!(renewed.address().token.as_deref(), Some("key-2"));
+    assert_eq!(case.form(1), {
+        grant.renew().await.unwrap();
+        case.form(2)
+    });
+}
+
+#[tokio::test]
+async fn a_sign_in_that_cannot_be_renewed_is_kept_with_its_key() {
+    let grant = Case::new("no refresh").await.grant().await.unwrap();
+    let again = Grant::from_kept(&grant.as_kept()).unwrap();
+    assert_eq!(again.address().token.as_deref(), Some("key-1"));
+    let since = |g: &Grant| {
+        g.ends()
+            .unwrap()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    assert_eq!(since(&again), since(&grant));
+}
+
+#[test]
+fn a_plain_key_is_not_taken_for_a_sign_in() {
+    for text in ["", "sk-1", "{}", "lumen-sign-in-1:", "lumen-sign-in-1:{}"] {
+        assert!(Grant::from_kept(text).is_none(), "{text}");
+    }
 }
 
 #[tokio::test]

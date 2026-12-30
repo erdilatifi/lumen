@@ -31,6 +31,7 @@ A connection to a model provider needs a key. `lumen.db` is copied before upgrad
 
 - A backup or a copy of the data folder holds no key of a connection. After a move to another computer the keys have to be entered again.
 - Text that a caller puts in the label, the provider, the path of the address or the capabilities of a connection is stored as it is. The connection routes refuse text that contains the key.
+- The keys and sign-ins of tool servers are kept in the same way (ADR 0037).
 - `Cargo.lock` has 32 more packages, most of them for D-Bus on Linux.
 
 ## Not tested

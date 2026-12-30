@@ -12,8 +12,7 @@ use lumen_core::{Error, Result};
 use lumen_llm::LlmClient;
 use lumen_models::{EmbedBatcher, Hardware, ModelsError};
 use lumen_store::{
-    ClaimRecord, FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store,
-    TraceRecord, VectorIndex,
+    FlatIndex, KeywordIndex, LOCAL_WORKSPACE, QdrantIndex, QdrantParams, Store, VectorIndex,
 };
 use lumen_verify::{Loaded, VerifyError};
 
@@ -29,6 +28,7 @@ use crate::certify::Certification;
 use crate::config::ServerConfig;
 use crate::metrics::Metrics;
 use crate::secrets::Secrets;
+use crate::sign_in::SignIns;
 use crate::sources::SyncState;
 use crate::usage::Ledger;
 
@@ -54,6 +54,7 @@ pub struct Engine {
     pub metrics: Metrics,
     pub admission: Admission,
     pub events: EventHub,
+    pub(crate) erasing: tokio::sync::Mutex<()>,
     embedders: tokio::sync::Mutex<HashMap<String, Arc<EmbedderHandle>>>,
     rerankers: tokio::sync::Mutex<HashMap<String, Arc<dyn Reranker>>>,
     verifiers: tokio::sync::Mutex<HashMap<String, Arc<dyn Verifier>>>,
@@ -69,6 +70,7 @@ pub struct Engine {
     pub start_secret: std::sync::OnceLock<StartSecret>,
     pub secrets: std::sync::OnceLock<Secrets>,
     pub(crate) connecting: Mutex<()>,
+    pub(crate) sign_ins: SignIns,
     pub last_request: std::sync::atomic::AtomicI64,
     pub consolidating: std::sync::atomic::AtomicBool,
     pub background: crate::background::Signals,
@@ -124,6 +126,7 @@ impl Engine {
             verify_permits: Arc::new(tokio::sync::Semaphore::new(VERIFY_PERMITS)),
             readers: Default::default(),
             indexes: Default::default(),
+            erasing: Default::default(),
             query_vectors: Mutex::new((HashMap::new(), VecDeque::new())),
             clusters: Mutex::new(HashMap::new()),
             syncs: Default::default(),
@@ -132,6 +135,7 @@ impl Engine {
             start_secret: std::sync::OnceLock::new(),
             secrets: std::sync::OnceLock::new(),
             connecting: Default::default(),
+            sign_ins: Default::default(),
             last_request: Default::default(),
             consolidating: Default::default(),
             background: Default::default(),
@@ -337,22 +341,6 @@ impl Engine {
         entries.join(";")
     }
 
-    pub fn write_trace(
-        self: &Arc<Self>,
-        trace: TraceRecord,
-        claims: Vec<ClaimRecord>,
-        exposures: Vec<lumen_store::Exposure>,
-    ) -> tokio::task::JoinHandle<()> {
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = store.insert_trace_with_claims(&trace, &claims) {
-                tracing::warn!(error = %e, "failed to write trace");
-            } else if let Err(e) = store.insert_exposures(&trace.id, &exposures) {
-                tracing::warn!(error = %e, "failed to write retrieval features");
-            }
-        })
-    }
-
     pub async fn strict_verifier(
         &self,
         id: &str,
@@ -554,19 +542,23 @@ impl Engine {
             self.qdrant_of(&index)?;
         }
         let indexes = self.store.delete_collection(LOCAL_WORKSPACE, id)?;
-        let mut left = None;
-        for index in &indexes {
-            if let Err(error) = self.drop_index_files(index).await {
-                tracing::warn!(index = %index.id, %error, "the search index of a removed collection is left behind");
-                left = Some(self.config.index_dir(&index.id));
-            }
-        }
-        left.map_or(Ok(()), |dir| {
+        self.drop_indexes(&indexes).await.map_or(Ok(()), |index| {
             Err(Error::Storage(format!(
                 "the collection is removed, but its search index is still in use; stop Lumen and delete the folder {}",
-                dir.display()
+                self.config.index_dir(&index.id).display()
             )))
         })
+    }
+
+    pub(crate) async fn drop_indexes<'a>(&self, indexes: &'a [IndexInfo]) -> Option<&'a IndexInfo> {
+        let mut left = None;
+        for index in indexes {
+            if let Err(error) = self.drop_index_files(index).await {
+                tracing::warn!(index = %index.id, %error, "a search index is left behind");
+                left = Some(index);
+            }
+        }
+        left
     }
 
     fn qdrant_of(&self, info: &IndexInfo) -> Result<Option<&str>> {
@@ -580,12 +572,13 @@ impl Engine {
     }
 
     async fn drop_index_files(&self, info: &IndexInfo) -> Result<()> {
+        let qdrant = self.qdrant_of(info)?;
         self.indexes.lock().await.remove(&info.id);
         let dir = self.config.index_dir(&info.id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
         }
-        if let Some(url) = self.qdrant_of(info)? {
+        if let Some(url) = qdrant {
             QdrantIndex::create(
                 url,
                 &format!("lumen_{}", info.id),

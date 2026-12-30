@@ -7,6 +7,7 @@ mod claim_feedback;
 mod connection;
 mod conversation;
 mod erase;
+mod erase_project;
 mod evidence;
 mod fact;
 mod forget;
@@ -20,6 +21,7 @@ mod output;
 mod project_file;
 mod qdrant;
 mod records;
+mod repository;
 mod rerank;
 mod review;
 mod sampling;
@@ -54,6 +56,7 @@ pub use conversation::{
     MessagePart, MessageRole, MessageStatus, NewMessage, PART_VERSION, Part, PartContent,
 };
 pub use erase::ErasedText;
+pub use erase_project::{DeletedProject, Erasure, HeldCollection, ProjectHoldings};
 pub use evidence::{
     AnswerChange, ChangedAnswer, CheckResult, CheckedBy, EvidenceRole, LinkedDocument,
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
@@ -61,8 +64,9 @@ pub use evidence::{
 };
 pub use fact::SHORTEST_WORDING_WIPED_EVERYWHERE;
 pub use fact::{
-    Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
-    FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
+    CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin,
+    FactPlace, FactReason, FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS,
+    NewFact,
 };
 pub use forget::Forgotten;
 pub use influence::Unit as InfluenceUnit;
@@ -88,6 +92,7 @@ pub use project_file::{
 };
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use repository::{ConfirmedCommand, NewRepository, Repository};
 pub use rerank::{
     COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,
     RerankCandidate, RerankShadow,
