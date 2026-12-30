@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -41,6 +42,7 @@ impl Secret {
 #[derive(Clone, Default)]
 pub struct Session {
     server: Arc<Mutex<Option<(SocketAddr, Secret)>>>,
+    served: Arc<Mutex<HashSet<SocketAddr>>>,
     on_server_page: Arc<AtomicBool>,
     page: Arc<AtomicU64>,
     without_secret: Arc<AtomicU64>,
@@ -87,6 +89,7 @@ impl Session {
     }
 
     pub fn open(&self, address: SocketAddr, secret: Secret) {
+        self.served().insert(address);
         *self.current() = Some((address, secret));
     }
 
@@ -103,6 +106,14 @@ impl Session {
     pub fn holds(&self, url: &str) -> bool {
         let address = self.current().as_ref().map(|(address, _)| *address);
         pages::belongs_to_lumen(url, address)
+    }
+
+    pub fn leads_outside(&self, url: &str) -> bool {
+        !self.holds(url)
+            && !self
+                .served()
+                .iter()
+                .any(|address| pages::belongs_to_lumen(url, Some(*address)))
     }
 
     pub fn hand_over(&self, url: &str) -> Option<String> {
@@ -132,6 +143,10 @@ impl Session {
 
     fn current(&self) -> MutexGuard<'_, Option<(SocketAddr, Secret)>> {
         self.server.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn served(&self) -> MutexGuard<'_, HashSet<SocketAddr>> {
+        self.served.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -179,6 +194,22 @@ mod tests {
         session.close();
         assert_eq!(session.hand_over(own), None);
         assert!(!session.holds(own));
+    }
+
+    #[test]
+    fn a_page_of_a_stopped_server_is_never_opened_in_the_browser() {
+        let session = Session::default();
+        session.open("127.0.0.1:7700".parse().unwrap(), Secret::new().unwrap());
+        session.close();
+        let stopped = "http://127.0.0.1:7700/projects?id=1";
+        assert!(!session.holds(stopped) && !session.leads_outside(stopped));
+
+        session.open("127.0.0.1:7701".parse().unwrap(), Secret::new().unwrap());
+        assert!(!session.holds(stopped) && !session.leads_outside(stopped));
+        assert!(!session.leads_outside("http://127.0.0.1:7701/"));
+        for url in ["https://example.com/", "http://127.0.0.1:7702/"] {
+            assert!(session.leads_outside(url), "{url}");
+        }
     }
 
     #[test]

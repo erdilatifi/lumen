@@ -569,6 +569,17 @@ mod tests {
     }
 
     #[test]
+    fn a_started_task_is_running_until_it_is_interrupted() {
+        let (_dir, store) = store();
+        let chat = chat(&store);
+        assert!(!store.task_running(0).unwrap());
+        let task = started(&store, &asked(&chat, "r1"));
+        assert!(store.task_running(0).unwrap());
+        store.interrupt_agent_task(HERE, &task.id).unwrap();
+        assert!(!store.task_running(0).unwrap());
+    }
+
+    #[test]
     fn starting_twice_starts_one_task() {
         let (_dir, store) = store();
         let chat = chat(&store);

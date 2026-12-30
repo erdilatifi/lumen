@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use lumen_core::{Error, Result};
 use lumen_stats::calibrate::{Labelled, Platt, venn_abers};
-use lumen_stats::gate::{HOLDOUT_MIN, HOLDOUT_SHARE, NOISE_FLOOR};
+use lumen_stats::gate::{DEFAULT_QUERY_BUDGET, HOLDOUT_MIN, HOLDOUT_SHARE, NOISE_FLOOR};
 use lumen_stats::recipe::{self, Champion, Data, Example, GateReport, Outcome};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -333,7 +333,8 @@ impl Store {
         let mut stmt = conn
             .prepare(
                 "SELECT id, scope, kind, detail, created_at FROM learn_events
-                 WHERE (?1 IS NULL OR scope = ?1) ORDER BY created_at DESC, id LIMIT ?2",
+                 WHERE scope = ?1 OR (?1 IS NULL AND scope NOT LIKE 'project:%')
+                 ORDER BY created_at DESC, id LIMIT ?2",
             )
             .map_err(db)?;
         collect(
@@ -638,6 +639,19 @@ impl Store {
         .map_err(db)?;
         tx.commit().map_err(db)?;
         Ok(Some((id, ids, 0)))
+    }
+
+    pub(crate) fn holdout_among(
+        &self,
+        scope: &str,
+        claims: &HashSet<String>,
+        now: i64,
+    ) -> Result<bool> {
+        let (labels, _) = self.audit_labels(now)?;
+        let mine: Vec<&AuditLabel> = labels.iter().filter(|l| claims.contains(&l.id)).collect();
+        Ok(self
+            .holdout_for(scope, &mine, DEFAULT_QUERY_BUDGET, now)?
+            .is_some())
     }
 
     pub fn learn(&self, settings: &LearnSettings, now: i64) -> Result<Vec<LearnReport>> {

@@ -36,11 +36,13 @@ pub struct ServerConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsolidationConfig {
     pub nightly: bool,
+    pub catch_up: bool,
     pub hour_utc: u32,
     pub idle_seconds: u64,
     pub min_free_mb: u64,
     pub serve_memory: bool,
     pub explore: bool,
+    pub project_ranking: bool,
     pub local_training: bool,
     pub display_probability: bool,
     pub check_again: bool,
@@ -50,11 +52,13 @@ impl Default for ConsolidationConfig {
     fn default() -> Self {
         Self {
             nightly: true,
+            catch_up: false,
             hour_utc: 2,
             idle_seconds: 300,
             min_free_mb: 1024,
             serve_memory: true,
             explore: false,
+            project_ranking: false,
             local_training: false,
             display_probability: false,
             check_again: false,
@@ -155,11 +159,14 @@ fn consolidation() -> ConsolidationConfig {
         |name: &str, fallback: u64| env(name).and_then(|v| v.parse().ok()).unwrap_or(fallback);
     ConsolidationConfig {
         nightly: on_unless_off(env("LUMEN_LEARNING_CONSOLIDATE")),
+        catch_up: env("LUMEN_LEARNING_CATCH_UP").is_some_and(|v| v == "1" || v == "true"),
         hour_utc: read("LUMEN_LEARNING_CONSOLIDATE_HOUR", default.hour_utc.into()).min(23) as u32,
         idle_seconds: read("LUMEN_LEARNING_IDLE_SECONDS", default.idle_seconds),
         min_free_mb: read("LUMEN_LEARNING_MIN_FREE_MB", default.min_free_mb),
         serve_memory: on_unless_off(env("LUMEN_LEARNING_MEMORY")),
         explore: env("LUMEN_LEARNING_EXPLORE").is_some_and(|v| v == "1" || v == "true"),
+        project_ranking: env("LUMEN_LEARNING_PROJECT_RANKING")
+            .is_some_and(|v| v == "1" || v == "true"),
         local_training: env("LUMEN_LEARNING_ADAPTER").is_some_and(|v| v == "1" || v == "true"),
         display_probability: env("LUMEN_LEARNING_DISPLAY").is_some_and(|v| v == "1" || v == "true"),
         check_again: env("LUMEN_LEARNING_CHECK_AGAIN").is_some_and(|v| v == "1" || v == "true"),

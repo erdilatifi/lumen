@@ -44,6 +44,8 @@ pub struct RetrieveRequest {
     pub as_of: Option<String>,
     #[serde(default)]
     pub temporal: Option<bool>,
+    #[serde(skip)]
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -347,7 +349,16 @@ impl Engine {
         }
 
         let rrf_k = r.rrf_k;
-        let learned = self.store.champion_weights(&collection.id)?;
+        let own = match &req.project {
+            Some(project) if self.config.consolidation.project_ranking => {
+                self.store.project_weights(project)?
+            }
+            _ => None,
+        };
+        let learned = match own {
+            Some(weights) => Some(weights),
+            None => self.store.champion_weights(&collection.id)?,
+        };
         let mut features = Vec::new();
         if (learned.is_some() || observe.is_some()) && !hits.is_empty() {
             features = rerank::features(self, &index.info.id, &hits, now_ms())?;

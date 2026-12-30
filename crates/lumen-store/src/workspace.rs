@@ -8,6 +8,7 @@ use crate::connection;
 use crate::erase_project::is_erased;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
+use crate::project_learning::project_scope;
 
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
@@ -510,6 +511,7 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        crate::project_ranking::drop_ranking(&tx, id)?;
         for table in ["actions", "agent_tasks", "project_folders"] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
@@ -517,6 +519,11 @@ impl Store {
             )
             .map_err(db)?;
         }
+        tx.execute(
+            "DELETE FROM learn_events WHERE scope = ?1",
+            [project_scope(id)],
+        )
+        .map_err(db)?;
         tx.execute(
             "DELETE FROM scheduled_tasks WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],

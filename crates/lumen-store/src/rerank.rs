@@ -14,14 +14,15 @@ use crate::forget::LABELS_DELETED;
 use crate::influence::Unit as InfluenceUnit;
 use crate::learning::{Signal, hash};
 use crate::meta::{collect, db, to_json};
+use crate::project_ranking::PROJECT_SCOPE;
 use crate::sampling::unit;
 
 pub const RERANKER: &str = "reranker";
 pub const RERANKER_SHADOW: &str = "reranker_shadow";
-const DAY_MS: i64 = 86_400_000;
+pub(crate) const DAY_MS: i64 = 86_400_000;
 pub const OPEN_SOURCE: &str = "open_source";
 pub const COPY_SPAN: &str = "copy_span";
-const REPLAY_SHARE: f64 = 0.3;
+pub(crate) const REPLAY_SHARE: f64 = 0.3;
 const BASE_MODEL: &str = "fused";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +39,12 @@ pub struct Exposure {
     pub pair: Option<usize>,
     pub swapped: bool,
     pub tier: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Clicks {
+    Anyone,
+    Editors,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,7 +124,7 @@ impl RerankCandidate {
     }
 }
 
-fn stageable(conn: &Connection, id: &str) -> Result<bool> {
+pub(crate) fn stageable(conn: &Connection, id: &str) -> Result<bool> {
     conn.query_row(
         "SELECT NOT EXISTS (SELECT 1 FROM artefacts WHERE id = ?1)
          OR EXISTS (SELECT 1 FROM artefacts a
@@ -130,7 +137,52 @@ fn stageable(conn: &Connection, id: &str) -> Result<bool> {
     .map_err(db)
 }
 
-fn weights_of(payload: &Value) -> Option<Weights> {
+pub(crate) fn stage_in(
+    conn: &Connection,
+    new: &NewArtefact,
+    parent: Option<&str>,
+    traces: &[String],
+    now: i64,
+) -> Result<bool> {
+    let id = artefact_id(new);
+    if !stageable(conn, &id)? || !all_kept(conn, "traces", traces)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "UPDATE artefacts SET status = 'retired', status_at = ?3
+         WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
+        params![RERANKER, new.scope, now],
+    )
+    .map_err(db)?;
+    conn.execute(
+        "INSERT INTO artefacts (id, kind, scope, parent_id, base_model, train_labels_hash, status,
+         gate_report, path, created_at, status_at, payload)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'shadow', ?7, NULL, ?8, ?8, ?9)
+         ON CONFLICT (id) DO UPDATE SET parent_id = ?4, status = 'shadow', gate_report = ?7,
+         created_at = ?8, status_at = ?8",
+        params![
+            id,
+            RERANKER,
+            new.scope,
+            parent,
+            new.base_model,
+            new.train_labels_hash,
+            new.gate_report.as_ref().map(to_json),
+            now,
+            to_json(&new.payload)
+        ],
+    )
+    .map_err(db)?;
+    conn.execute(
+        "INSERT INTO champions (scope, kind, artefact_id, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (scope, kind) DO UPDATE SET artefact_id = ?3, updated_at = ?4",
+        params![new.scope, RERANKER_SHADOW, id, now],
+    )
+    .map_err(db)?;
+    Ok(true)
+}
+
+pub(crate) fn weights_of(payload: &Value) -> Option<Weights> {
     let listed = payload.get("features")?.as_array()?;
     if listed.len() != DIM
         || !listed
@@ -308,7 +360,7 @@ impl Store {
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
         let mut out = Vec::new();
         for (trace_id, collection, created_at) in traces {
-            let Some(query) = self.labelled_query(&trace_id, &trusted)? else {
+            let Some(query) = self.labelled_query(&trace_id, &trusted, Clicks::Anyone)? else {
                 continue;
             };
             out.push(LabelledQuery {
@@ -326,10 +378,11 @@ impl Store {
         Ok(out)
     }
 
-    fn labelled_query(
+    pub(crate) fn labelled_query(
         &self,
         trace_id: &str,
         trusted: &HashMap<String, bool>,
+        clicks_of: Clicks,
     ) -> Result<Option<Query>> {
         let shown = self.exposures(trace_id)?;
         if shown.is_empty() {
@@ -389,10 +442,11 @@ impl Store {
                 }
             }
         }
-        if self
-            .feedback(trace_id)?
-            .iter()
-            .any(|f| f.verdict == "wrong_source")
+        if clicks_of == Clicks::Anyone
+            && self
+                .feedback(trace_id)?
+                .iter()
+                .any(|f| f.verdict == "wrong_source")
         {
             for (i, e) in shown.iter().enumerate() {
                 if e.position.is_some() {
@@ -401,9 +455,14 @@ impl Store {
                 }
             }
         }
+        let viewers = match clicks_of {
+            Clicks::Anyone => HashSet::new(),
+            Clicks::Editors => self.viewer_signals(trace_id)?,
+        };
         let mut clicks: Vec<usize> = self
             .signals_for_trace(trace_id)?
             .into_iter()
+            .filter(|s| !viewers.contains(&s.id))
             .filter(|s| s.explored && (s.kind == OPEN_SOURCE || s.kind == COPY_SPAN))
             .filter_map(|s| {
                 shown
@@ -448,7 +507,16 @@ impl Store {
         }))
     }
 
-    fn held_claims(&self) -> Result<HashSet<String>> {
+    fn viewer_signals(&self, trace_id: &str) -> Result<HashSet<String>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare("SELECT id FROM signals WHERE trace_id = ?1 AND by_viewer IS NOT 0")
+            .map_err(db)?;
+        collect(stmt.query_map([trace_id], |r| r.get(0)).map_err(db)?)
+            .map(|ids: Vec<String>| ids.into_iter().collect())
+    }
+
+    pub(crate) fn held_claims(&self) -> Result<HashSet<String>> {
         Ok(self
             .holdouts()?
             .into_iter()
@@ -509,7 +577,10 @@ impl Store {
         Ok(true)
     }
 
-    fn capped_queries(&self, queries: Vec<LabelledQuery>) -> Result<(Vec<LabelledQuery>, Capped)> {
+    pub(crate) fn capped_queries(
+        &self,
+        queries: Vec<LabelledQuery>,
+    ) -> Result<(Vec<LabelledQuery>, Capped)> {
         let units: Vec<InfluenceUnit> = queries
             .iter()
             .map(|q| InfluenceUnit {
@@ -527,7 +598,7 @@ impl Store {
         Ok((kept, capped))
     }
 
-    fn first_used_after(&self, now: i64) -> Result<HashSet<String>> {
+    pub(crate) fn first_used_after(&self, now: i64) -> Result<HashSet<String>> {
         let conn = self.read();
         let mut stmt = conn
             .prepare(&format!(
@@ -599,43 +670,12 @@ impl Store {
         let id = artefact_id(&new);
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        if !stageable(&tx, &id)? || !all_kept(&tx, "traces", &candidate.traces)? {
-            return Ok(None);
-        }
         let parent = self
             .champion_artefact(&candidate.scope, RERANKER)?
             .map(|a| a.id);
-        tx.execute(
-            "UPDATE artefacts SET status = 'retired', status_at = ?3
-             WHERE kind = ?1 AND scope = ?2 AND status = 'shadow'",
-            params![RERANKER, candidate.scope, now],
-        )
-        .map_err(db)?;
-        tx.execute(
-            "INSERT INTO artefacts (id, kind, scope, parent_id, base_model, train_labels_hash, status,
-             gate_report, path, created_at, status_at, payload)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'shadow', ?7, NULL, ?8, ?8, ?9)
-             ON CONFLICT (id) DO UPDATE SET parent_id = ?4, status = 'shadow', gate_report = ?7,
-             created_at = ?8, status_at = ?8",
-            params![
-                id,
-                RERANKER,
-                candidate.scope,
-                parent,
-                BASE_MODEL,
-                candidate.train_labels_hash,
-                new.gate_report.as_ref().map(to_json),
-                now,
-                to_json(&new.payload)
-            ],
-        )
-        .map_err(db)?;
-        tx.execute(
-            "INSERT INTO champions (scope, kind, artefact_id, updated_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (scope, kind) DO UPDATE SET artefact_id = ?3, updated_at = ?4",
-            params![candidate.scope, RERANKER_SHADOW, id, now],
-        )
-        .map_err(db)?;
+        if !stage_in(&tx, &new, parent.as_deref(), &candidate.traces, now)? {
+            return Ok(None);
+        }
         tx.commit().map_err(db)?;
         Ok(Some(id))
     }
@@ -644,7 +684,9 @@ impl Store {
         let staged: Vec<StoredArtefact> = self
             .stored_artefacts()?
             .into_iter()
-            .filter(|a| a.kind == RERANKER && a.status == "shadow")
+            .filter(|a| {
+                a.kind == RERANKER && a.status == "shadow" && !a.scope.starts_with(PROJECT_SCOPE)
+            })
             .collect();
         let mut out = Vec::new();
         for artefact in staged {

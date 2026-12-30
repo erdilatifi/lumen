@@ -426,3 +426,175 @@ fn no_promotion_is_recorded_once_a_project_is_being_erased() {
     let refused = d.store.record_promotion(HERE, &d.other, &new, "erin");
     assert!(matches!(refused, Err(Error::NotFound(_))), "{refused:?}");
 }
+
+impl Desk {
+    fn look(&self, project: &str, now: i64) -> bool {
+        let found = self.store.project_signals(HERE, project).unwrap();
+        self.store
+            .keep_project_signals(HERE, project, &found, now)
+            .unwrap()
+    }
+
+    fn rows(&self, project: &str) -> Vec<serde_json::Value> {
+        self.store
+            .learn_events(Some(&project_scope(project)), 10)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.detail)
+            .collect()
+    }
+
+    fn table_sizes(&self) -> Vec<(String, i64)> {
+        let conn = self.sql();
+        let mut names = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .unwrap();
+        let names: Vec<String> = names
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        names
+            .into_iter()
+            .map(|name| {
+                let count = conn
+                    .query_row(&format!("SELECT count(*) FROM \"{name}\""), [], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                (name, count)
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_project_has_one_row_and_it_drops_what_was_forgotten() {
+    let d = desk();
+    let fact = d.fact(Some(&d.other), FactOrigin::Conversation, "Tea at four.");
+    d.store.confirm_fact(HERE, &fact, "erin").unwrap();
+    assert!(d.look(&d.other, 1));
+    let first = d.rows(&d.other);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["signals"], 1);
+    assert_eq!(first[0]["strong"], 1);
+    assert_eq!(first[0]["kinds"]["fact_confirmed"], 1);
+    assert_eq!(first[0]["more"], false);
+    d.store.forget_fact(HERE, &fact).unwrap();
+    assert!(d.look(&d.other, 2));
+    let second = d.rows(&d.other);
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0]["signals"], 0);
+}
+
+#[test]
+fn keeping_a_projects_signals_writes_one_row_and_nothing_else() {
+    let d = desk();
+    let before = d.table_sizes();
+    assert!(d.look(&d.other, 1));
+    let changed: Vec<(String, i64)> = d
+        .table_sizes()
+        .into_iter()
+        .zip(before)
+        .filter(|(after, before)| after != before)
+        .map(|(after, before)| (after.0, after.1 - before.1))
+        .collect();
+    assert_eq!(changed, [("learn_events".to_owned(), 1)]);
+}
+
+#[test]
+fn more_signals_than_are_read_is_said_in_the_row() {
+    let d = desk();
+    let fact = d.fact(Some(&d.other), FactOrigin::Conversation, "Tea at four.");
+    d.store.confirm_fact(HERE, &fact, "erin").unwrap();
+    d.sql()
+        .execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+             INSERT INTO fact_events (fact_id, old_level, new_level, reason, created_by, created_at)
+             SELECT ?1, 1, 2, 'verified', 'erin', i FROM n",
+            [&fact],
+        )
+        .unwrap();
+    let found = d.store.project_signals(HERE, &d.other).unwrap();
+    assert_eq!(found.signals, PROJECT_SIGNAL_LIMIT);
+    assert!(found.more);
+}
+
+#[test]
+fn another_workspace_neither_reads_nor_writes_a_projects_signals() {
+    let d = desk();
+    let fact = d.fact(Some(&d.other), FactOrigin::Conversation, "Tea at four.");
+    d.store.confirm_fact(HERE, &fact, "erin").unwrap();
+    let found = d.store.project_signals("elsewhere", &d.other).unwrap();
+    assert_eq!(found.signals, 0);
+    assert!(
+        !d.store
+            .keep_project_signals("elsewhere", &d.other, &found, 1)
+            .unwrap()
+    );
+    assert!(d.rows(&d.other).is_empty());
+}
+
+#[test]
+fn a_deleted_project_loses_its_row_and_gets_no_new_one() {
+    let d = desk();
+    assert!(d.look(&d.other, 1));
+    let found = d.store.project_signals(HERE, &d.other).unwrap();
+    d.store.delete_project(HERE, &d.other).unwrap();
+    assert!(d.rows(&d.other).is_empty());
+    assert!(
+        !d.store
+            .keep_project_signals(HERE, &d.other, &found, 2)
+            .unwrap()
+    );
+    assert!(d.rows(&d.other).is_empty());
+}
+
+#[test]
+fn an_erased_project_loses_its_row_and_gets_no_new_one() {
+    let d = desk();
+    assert!(d.look(&d.other, 1));
+    let held = d.store.project_holdings(HERE, &d.other).unwrap();
+    d.store
+        .begin_project_erasure(HERE, &d.other, &held.name, &[], &held.seen)
+        .unwrap();
+    assert!(!d.look(&d.other, 2));
+    let erasure = d.store.unfinished_project_erasures().unwrap()[&d.other].clone();
+    d.store.erase_project_rows(&d.other, &erasure).unwrap();
+    assert!(d.rows(&d.other).is_empty());
+}
+
+#[test]
+fn an_archived_project_is_neither_looked_at_nor_written() {
+    let d = desk();
+    d.sql()
+        .execute(
+            "UPDATE projects SET status = 'archived' WHERE id = ?1",
+            [&d.other],
+        )
+        .unwrap();
+    assert!(!d.look(&d.other, 1));
+    let due = d.store.projects_to_look_at(10).unwrap();
+    assert!(due.iter().all(|(_, project)| *project != d.other));
+}
+
+#[test]
+fn the_project_looked_at_longest_ago_comes_first() {
+    let d = desk();
+    let first = |d: &Desk| d.store.projects_to_look_at(1).unwrap()[0].1.clone();
+    assert!(d.look(DEFAULT_PROJECT, 1));
+    assert_eq!(first(&d), d.other);
+    assert!(d.look(&d.other, 2));
+    assert_eq!(first(&d), DEFAULT_PROJECT);
+}
+
+#[test]
+fn project_rows_do_not_push_other_learning_events_out() {
+    let d = desk();
+    d.store
+        .record_event("deployment", "alarm", &serde_json::json!({}), 1)
+        .unwrap();
+    assert!(d.look(&d.other, 2));
+    let listed = d.store.learn_events(None, 1).unwrap();
+    assert_eq!(listed[0].kind, "alarm");
+}

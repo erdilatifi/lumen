@@ -11,7 +11,8 @@ use lumen_stats::rerank::{
     self, Candidate, Read, Replay, SWAP_P, Weights, closed_by_noise, local_risk, order,
 };
 use lumen_store::{
-    Exposure, InfluenceUnit, LearnSettings, RerankCandidate, RerankShadow, TraceRecord, unit,
+    Exposure, InfluenceUnit, LearnSettings, ProjectShadow, ProjectVerdict, RerankCandidate,
+    RerankShadow, TraceRecord, project_scope, unit,
 };
 use serde_json::{Value, json};
 
@@ -393,6 +394,7 @@ async fn evaluate(
     candidate: &RerankCandidate,
     settings: &LearnSettings,
     noise: f64,
+    replayed: impl FnOnce(Read) -> Result<Replay>,
 ) -> Result<(bool, Vec<Value>)> {
     if closed_by_noise(noise, settings.alpha) {
         let gate = json!({ "name": "G3_noise_charge", "passed": false, "value": noise, "bound": settings.alpha });
@@ -404,7 +406,7 @@ async fn evaluate(
     else {
         return Ok((false, vec![refused("replay_holdout_missing_or_spent")]));
     };
-    let replay = candidate.replay(Read {
+    let replay = replayed(Read {
         query: read.query,
         seed: read.seed,
     })?;
@@ -439,6 +441,84 @@ async fn live_check(engine: &Arc<Engine>, shadow: &RerankShadow) -> Result<(Opti
             "gain": replay.holdout_gain,
         }),
     ))
+}
+
+fn check_project_shadow(shadow: &ProjectShadow) -> Result<(Option<ProjectVerdict>, Value)> {
+    let live = rerank::replay_groups(
+        &[],
+        &shadow.live,
+        &shadow.weights,
+        Read { query: 0, seed: 0 },
+    )
+    .map_err(|e| Error::Storage(e.to_string()))?;
+    let held = (live.queries > 0).then(|| {
+        live.holdout_gain >= 0.0
+            && live.losses <= live.wins
+            && rerank::no_group_worse(&shadow.live, &shadow.weights)
+    });
+    let verdict = held.map(|promote| ProjectVerdict {
+        promote,
+        score_before: rerank::mean_ordered_share(&shadow.live, None),
+        score_after: rerank::mean_ordered_share(&shadow.live, Some(&shadow.weights)),
+    });
+    Ok((
+        verdict,
+        json!({
+            "name": "G5_shadow", "passed": held, "answers": shadow.answers,
+            "queries": live.queries, "wins": live.wins, "losses": live.losses,
+            "gain": live.holdout_gain,
+        }),
+    ))
+}
+
+async fn update_projects(
+    engine: &Arc<Engine>,
+    settings: &LearnSettings,
+    noise: f64,
+    now: i64,
+) -> Result<Vec<Value>> {
+    let mut reports = Vec::new();
+    for project in engine.store.ranked_projects()? {
+        let scope = project_scope(&project);
+        if let Some(shadow) = engine.store.project_shadow(&project)? {
+            if !shadow.ready(now) {
+                continue;
+            }
+            let (verdict, gate) = check_project_shadow(&shadow)?;
+            let Some(verdict) = verdict else {
+                continue;
+            };
+            let promoted = engine.store.finish_project_shadow(&shadow, verdict, now)?;
+            reports.push(json!({ "scope": scope, "report": { "kind": "reranker", "passed": promoted, "gates": [gate] } }));
+            continue;
+        }
+        let Some(found) = engine.store.project_candidate(&project, now)? else {
+            continue;
+        };
+        let candidate = &found.candidate;
+        let (passed, gates) = evaluate(engine, candidate, settings, noise, |read| {
+            let mut replay =
+                rerank::replay_groups(&found.train, &found.held, &candidate.weights, read)
+                    .map_err(|e| Error::Storage(e.to_string()))?;
+            replay.passed &= rerank::no_group_worse(&found.held, &candidate.weights);
+            Ok(replay)
+        })
+        .await?;
+        let mut report = json!({
+            "kind": "reranker", "passed": passed, "train_pairs": candidate.train_pairs,
+            "weights": candidate.weights, "gates": gates,
+            "labeller_cap": { "train": cap_report(&candidate.train_cap), "held": cap_report(&candidate.held_cap) },
+        });
+        if passed {
+            report["staged"] = json!(engine.store.stage_project_ranking(
+                &found,
+                report.clone(),
+                now
+            )?);
+        }
+        reports.push(json!({ "scope": scope, "report": report }));
+    }
+    Ok(reports)
 }
 
 pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Vec<Value>> {
@@ -480,7 +560,10 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
         if staged.contains(&candidate.scope) {
             continue;
         }
-        let (passed, gates) = evaluate(engine, &candidate, settings, noise).await?;
+        let (passed, gates) = evaluate(engine, &candidate, settings, noise, |read| {
+            candidate.replay(read)
+        })
+        .await?;
         let mut report = json!({
             "kind": "reranker", "passed": passed, "train_pairs": candidate.train_pairs,
             "weights": candidate.weights, "gates": gates,
@@ -505,6 +588,9 @@ pub async fn update(engine: &Arc<Engine>, settings: &LearnSettings) -> Result<Ve
                 .record_event(&candidate.scope, "reranker_rejected", &report, now)?;
         }
         reports.push(json!({ "scope": candidate.scope, "report": report }));
+    }
+    if engine.config.consolidation.project_ranking {
+        reports.extend(update_projects(engine, settings, noise, now).await?);
     }
     Ok(reports)
 }
