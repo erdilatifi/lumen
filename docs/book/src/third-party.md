@@ -401,9 +401,9 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | winnow | 1.0.5 | MIT | https://crates.io/crates/winnow/1.0.5 |
 | writeable | 0.6.4 | Unicode-3.0 | https://crates.io/crates/writeable/0.6.4 |
 | yoke | 0.8.4 | Unicode-3.0 | https://crates.io/crates/yoke/0.8.4 |
-| zbus | 6.9.0 | MIT | https://crates.io/crates/zbus/6.9.0 |
+| zbus | 6.11.0 | MIT | https://crates.io/crates/zbus/6.11.0 |
 | zbus-secret-service-keyring-store | 2.0.0 | MIT OR Apache-2.0 | https://crates.io/crates/zbus-secret-service-keyring-store/2.0.0 |
-| zbus_utils | 6.2.0 | MIT | https://crates.io/crates/zbus_utils/6.2.0 |
+| zbus_utils | 6.2.1 | MIT | https://crates.io/crates/zbus_utils/6.2.1 |
 | zcheapstr | 1.4.0 | MIT | https://crates.io/crates/zcheapstr/1.4.0 |
 | zerocopy | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | https://crates.io/crates/zerocopy/0.8.63 |
 | zerofrom | 0.1.8 | Unicode-3.0 | https://crates.io/crates/zerofrom/0.1.8 |
@@ -412,8 +412,9 @@ Lumen downloads no datasets. What each model was trained on is in [Models and li
 | zerovec | 0.11.9 | Unicode-3.0 | https://crates.io/crates/zerovec/0.11.9 |
 | zlib-rs | 0.6.8 | Zlib | https://crates.io/crates/zlib-rs/0.6.8 |
 | zmij | 1.0.23 | MIT | https://crates.io/crates/zmij/1.0.23 |
-| zocket | 0.2.1 | MIT | https://crates.io/crates/zocket/0.2.1 |
+| zocket | 0.3.0 | MIT | https://crates.io/crates/zocket/0.3.0 |
 | zruntime | 0.2.5 | MIT | https://crates.io/crates/zruntime/0.2.5 |
+| zruntime | 0.3.1 | MIT | https://crates.io/crates/zruntime/0.3.1 |
 
 ## Native libraries built into the `lumen` binary
 

@@ -678,9 +678,11 @@ impl Store {
         let old = need_verifiable(&tx, workspace, id)?;
         let span = span_of(&tx, workspace, place, readable_collections)?;
         let text_hash: String = tx
-            .query_row("SELECT text_hash FROM spans WHERE id = ?1", [&span], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT text_hash FROM spans WHERE id = ?1 AND workspace_id = ?2",
+                [span.as_str(), workspace],
+                |r| r.get(0),
+            )
             .map_err(db)?;
         if old.statement != checked.statement || text_hash != checked.text_hash {
             return Err(Error::Conflict(format!(
