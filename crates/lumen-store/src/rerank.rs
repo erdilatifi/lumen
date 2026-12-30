@@ -216,7 +216,13 @@ impl Store {
         )
     }
 
-    pub fn record_source_signal(&self, trace_id: &str, kind: &str, tag: &str) -> Result<Signal> {
+    pub fn record_source_signal(
+        &self,
+        trace_id: &str,
+        kind: &str,
+        tag: &str,
+        by_viewer: bool,
+    ) -> Result<Signal> {
         if kind != OPEN_SOURCE && kind != COPY_SPAN {
             return Err(Error::Invalid(
                 "signal kind must be open_source or copy_span".into(),
@@ -240,8 +246,9 @@ impl Store {
         };
         self.write()
             .execute(
-                "INSERT OR IGNORE INTO signals (id, trace_id, claim_id, chunk_id, kind, position, explored, created_at)
-                 VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO signals (id, trace_id, claim_id, chunk_id, kind, position, explored, created_at, by_viewer)
+                 VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (id) DO UPDATE SET by_viewer = coalesce(min(by_viewer, excluded.by_viewer), excluded.by_viewer)",
                 params![
                     signal.id,
                     signal.trace_id,
@@ -249,7 +256,8 @@ impl Store {
                     signal.kind,
                     signal.position,
                     signal.explored,
-                    signal.created_at
+                    signal.created_at,
+                    by_viewer
                 ],
             )
             .map_err(db)?;

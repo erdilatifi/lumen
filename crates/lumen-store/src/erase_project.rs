@@ -290,6 +290,7 @@ impl Store {
             tx.execute(statement, [&collections]).map_err(db)?;
         }
         for statement in [
+            "DELETE FROM learning_promotions WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM actions WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM outputs WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM conversations WHERE project_id = ?1 AND workspace_id = ?2",
@@ -523,7 +524,7 @@ mod tests {
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 44] = [
+    const ERASED: [&str; 45] = [
         "actions",
         "artefacts",
         "champions",
@@ -547,6 +548,7 @@ mod tests {
         "jobs",
         "judgements",
         "learn_events",
+        "learning_promotions",
         "memory_gates",
         "message_traces",
         "messages",

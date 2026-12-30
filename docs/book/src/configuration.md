@@ -184,6 +184,8 @@ Retrieval can learn a re-ranker per collection from review labels: a small weigh
 
 Each answer stores the features of the chunks it retrieved, in the local database. Opening or copying a source in the web app is stored too. Without `LUMEN_LEARNING_EXPLORE` those two signals are never used, because clicks on an unshuffled list cannot tell position from relevance. With it, a swap changes which source is listed first, so the text an answer is written from can differ.
 
+What a person did is also readable per project: a fact confirmed, verified, corrected, replaced or revoked, a sentence confirmed or disputed, a source opened or copied, and an earlier version of a result restored. Only answers of a project's conversations count, and feedback given with a viewer key does not; anything else, and any signal stored before an upgrade without such a link, belongs to no project. Deleting a conversation, a result, a document or a project, or forgetting a fact, removes its signals. Recording them changes no answer.
+
 Pruning runs at start and then hourly while the server or the proxy runs. It never deletes a claim that has a review label or is part of a holdout, nor the trace and signals of such a claim. Traces of answers and retrievals are not deleted.
 
 ## Providers
