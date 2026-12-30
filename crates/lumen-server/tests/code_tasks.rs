@@ -417,7 +417,7 @@ async fn the_offer_names_exactly_the_tools_the_model_gets() {
         }
         let request = axum::http::Request::post(uri)
             .header(CONTENT_TYPE, "application/json")
-            .body(body.into())
+            .body(axum::body::Body::from(body))
             .unwrap();
         model.clone().oneshot(request)
     });
