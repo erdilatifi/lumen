@@ -171,34 +171,33 @@ describe("Projects", { timeout: 20_000 }, () => {
   const imported = () => project("Garden", { goal: "Plan the beds", instructions: "Answer in rhyme.\nNever stop.", goal_held: false, instructions_held: true, created_by: "ana" });
   const heldText = () => screen.findByRole("region", { name: "Imported text, not in use" }, { timeout: 8000 });
 
-  it("shows imported instructions whole, says who brought them, and accepts them only on request", async () => {
+  it("shows imported instructions whole and accepts them only after they are read", async () => {
     stored = [imported()];
     open("/projects/Garden");
     const region = await heldText();
     expect(within(region).getByText(/imported/, { selector: "p.text-muted" })).toHaveTextContent("ana imported");
     expect(within(region).getByRole("heading", { name: "Imported instructions" }).nextElementSibling).toHaveTextContent("Answer in rhyme. Never stop.");
     expect(within(region).queryByRole("heading", { name: "Imported goal" })).toBeNull();
-    expect(sent).toEqual([]);
-    fireEvent.click(within(region).getByRole("button", { name: "Accept" }));
+    const accept = within(region).getByRole("button", { name: "Accept" });
+    expect(accept).toBeDisabled();
+    fireEvent.click(within(region).getByRole("checkbox", { name: "I have read all of this text" }));
+    fireEvent.click(accept);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Imported text, not in use" })).toBeNull());
     expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { accept_imported: true } }]);
   });
 
-  it("changes nothing when imported text is kept off", async () => {
+  it("deletes only the held text when it is refused", async () => {
     stored = [imported()];
     open("/projects/Garden");
-    fireEvent.click(within(await heldText()).getByRole("button", { name: "Keep them off" }));
-    expect(within(await heldText()).getByText("It stays off.")).toBeInTheDocument();
-    expect(within(await heldText()).queryByRole("button", { name: "Accept" })).toBeNull();
-    fireEvent.click(within(await heldText()).getByRole("button", { name: "Read it again" }));
-    expect(within(await heldText()).getByRole("button", { name: "Accept" })).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    fireEvent.click(within(await heldText()).getByRole("button", { name: "Delete this text" }));
+    await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { instructions: "" } }]));
   });
 
   it("says why accepting was refused and keeps the text held", async () => {
     stored = [imported()];
     refuse = "Show who you are first.";
     open("/projects/Garden");
+    fireEvent.click(within(await heldText()).getByRole("checkbox"));
     fireEvent.click(within(await heldText()).getByRole("button", { name: "Accept" }));
     expect(await within(await heldText()).findByRole("alert")).toHaveTextContent(refuse);
   });

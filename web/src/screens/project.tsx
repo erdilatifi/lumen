@@ -134,12 +134,16 @@ function Details({ project }: { project: Project }) {
 
 function HeldImport({ project }: { project: Project }) {
   const keep = useKeepProject();
-  const [off, setOff] = useState(false);
-  const accept = useMutation({ mutationFn: () => backend().updateProject(project.id, { accept_imported: true }), onSuccess: keep });
+  const [read, setRead] = useState(false);
   const held = [
-    { label: "Imported goal", text: project.goal, held: project.goal_held },
-    { label: "Imported instructions", text: project.instructions, held: project.instructions_held },
+    { field: "goal" as const, label: "Imported goal", text: project.goal, held: project.goal_held },
+    { field: "instructions" as const, label: "Imported instructions", text: project.instructions, held: project.instructions_held },
   ].filter((part) => part.held);
+  const decide = useMutation({
+    mutationFn: (accepted: boolean) =>
+      backend().updateProject(project.id, accepted ? { accept_imported: true } : Object.fromEntries(held.map((part) => [part.field, ""]))),
+    onSuccess: keep,
+  });
   if (held.length === 0) return null;
   return (
     <section aria-labelledby="held-import" className="space-y-3 border border-line-strong p-4">
@@ -147,28 +151,25 @@ function HeldImport({ project }: { project: Project }) {
       <p className="text-sm text-muted">
         This text came in a project file that {project.created_by} imported {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
       </p>
-      {off ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="text-sm">It stays off.</p>
-          <Button size="sm" variant="ghost" onClick={() => setOff(false)}>Read it again</Button>
+      {held.map(({ label, text }) => (
+        <div key={label}>
+          <h3 className="text-xs text-muted">{label}</h3>
+          <p className="mt-1 whitespace-pre-wrap border-l border-line-strong pl-3 text-sm wrap-anywhere">{text}</p>
         </div>
-      ) : (
+      ))}
+      {project.status !== "archived" && (
         <>
-          {held.map(({ label, text }) => (
-            <div key={label}>
-              <h3 className="text-xs text-muted">{label}</h3>
-              <p className="mt-1 whitespace-pre-wrap border-l border-line-strong pl-3 text-sm wrap-anywhere">{text}</p>
-            </div>
-          ))}
-          {project.status !== "archived" && (
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={accept.isPending} onClick={() => accept.mutate()}>Accept</Button>
-              <Button size="sm" variant="outline" disabled={accept.isPending} onClick={() => setOff(true)}>Keep them off</Button>
-            </div>
-          )}
-          <ErrorNote error={accept.error} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} className="accent-fg" />
+            I have read all of this text
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={!read || decide.isPending} onClick={() => decide.mutate(true)}>Accept</Button>
+            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>Delete this text</Button>
+          </div>
         </>
       )}
+      <ErrorNote error={decide.error} />
     </section>
   );
 }
