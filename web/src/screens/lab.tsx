@@ -76,7 +76,7 @@ function Leaderboard({ results, metric, setMetric }: { results: RunResult[]; met
                 <td className="py-2 pr-4">
                   <div className="font-mono text-xs">{r.config_name}</div>
                   {r === best && <Badge tone="dense" className="mt-1">best</Badge>}
-                  {overlapsBest && <span className="mt-1 block text-[10px] text-faint">interval overlaps best</span>}
+                  {overlapsBest && <span className="mt-1 block text-[0.625rem] text-faint">interval overlaps best</span>}
                 </td>
                 {METRICS.map((m) => {
                   const iv = r.intervals[m.key];
@@ -85,7 +85,7 @@ function Leaderboard({ results, metric, setMetric }: { results: RunResult[]; met
                     <td key={m.key} className="py-2 pr-4">
                       <div className="tabular font-mono text-xs">{formatScore(v)}</div>
                       {iv && <IntervalBar value={v} low={iv.low} high={iv.high} />}
-                      {iv && <div className="tabular font-mono text-[10px] text-faint">[{formatScore(iv.low, 2)}, {formatScore(iv.high, 2)}]</div>}
+                      {iv && <div className="tabular font-mono text-[0.625rem] text-faint">[{formatScore(iv.low, 2)}, {formatScore(iv.high, 2)}]</div>}
                     </td>
                   );
                 })}
@@ -144,7 +144,7 @@ function Failures({ result, cases }: { result?: RunResult; cases: EvalCase[] }) 
               <li key={row.case_id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{c?.question ?? row.case_id}</span>
                 <Badge>{row.kind}</Badge>
-                <span className="tabular font-mono text-[11px] text-faint">recall {formatScore(row.recall_at_budget, 2)} · mrr {formatScore(row.mrr, 2)}</span>
+                <span className="tabular font-mono text-[0.6875rem] text-faint">recall {formatScore(row.recall_at_budget, 2)} · mrr {formatScore(row.mrr, 2)}</span>
               </li>
             ))}
           </ul>
@@ -211,7 +211,7 @@ function Review({ setId }: { setId: string }) {
                 <X /> Reject
               </Button>
               <Button size="sm" variant="ghost" onClick={() => (setPicked(null), setCursor((c) => c + 1))}>Skip</Button>
-              <span className="ml-auto font-mono text-[11px] text-faint">{doc.data?.document.uri}</span>
+              <span className="ml-auto font-mono text-[0.6875rem] text-faint">{doc.data?.document.uri}</span>
             </div>
             <ErrorNote error={save.error} />
           </CardBody>
@@ -251,7 +251,7 @@ function Calibration() {
           <div className="flex justify-between gap-4"><span className="text-faint">weights</span><span>top {formatScore(c.w_top, 2)} · gap {formatScore(c.w_gap, 2)} · cov {formatScore(c.w_coverage, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">bias</span><span>{formatScore(c.bias, 2)}</span></div>
           <div className="flex justify-between"><span className="text-faint">cases</span><span>{c.calibration_cases}</span></div>
-          <p className="pt-2 font-sans text-[11px] leading-5 text-muted">
+          <p className="pt-2 font-sans text-[0.6875rem] leading-5 text-muted">
             {c.risk_kind !== "selective" && "Risk counts wrong answers over all questions, including refused ones, so the wrong share among answered questions is higher. "}
             The guarantee holds only for questions like the calibration set. With about 150 cases the bound is loose; the upper curve shows it.
           </p>
@@ -292,7 +292,7 @@ function ContractCard({ contract }: { contract?: RiskContract }) {
           <div className="flex justify-between"><dt className="text-faint">calibrated on</dt><dd>{contract.calibration_run} · {contract.questions} questions</dd></div>
           <div className="flex justify-between"><dt className="text-faint">recalibrate</dt><dd>by {due.toISOString().slice(0, 10)} or after {percent(contract.recalibrate_corpus_change)} of documents change</dd></div>
         </dl>
-        <p className="text-[11px] leading-5 text-muted">Holds only if: {contract.assumption}</p>
+        <p className="text-[0.6875rem] leading-5 text-muted">Holds only if: {contract.assumption}</p>
       </CardBody>
     </Card>
   );
@@ -309,9 +309,9 @@ function Prompts() {
           <Card>
             <CardHeader>
               <CardTitle className="font-mono">{p.name} v{p.version}</CardTitle>
-              <span className="font-mono text-[11px] text-faint">{p.content_hash.slice(0, 12)} · {timeAgo(p.created_at)}</span>
+              <span className="font-mono text-[0.6875rem] text-faint">{p.content_hash.slice(0, 12)} · {timeAgo(p.created_at)}</span>
             </CardHeader>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap p-4 font-mono text-[11px] text-muted">{p.body}</pre>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap p-4 font-mono text-[0.6875rem] text-muted">{p.body}</pre>
           </Card>
         </li>
       ))}

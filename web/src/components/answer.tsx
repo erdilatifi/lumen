@@ -44,10 +44,14 @@ function withChips(text: string, cites: Cites): ReactNode[] {
         key={`${tag}-${m.index}`}
         type="button"
         onClick={() => cites.onCite(tag)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && cites.active === tag) cites.onCite(tag);
+        }}
+        aria-pressed={cites.active === undefined ? undefined : cites.active === tag}
         aria-label={suspect ? `Show source ${tag}, which contains text addressed to an assistant` : `Show source ${tag}`}
         title={suspect ? "This source contains text addressed to an assistant" : undefined}
         className={cn(
-          "mx-0.5 inline-flex -translate-y-px items-center rounded-sm border px-1 align-baseline font-mono text-[10px] leading-4 no-underline transition-colors",
+          "mx-0.5 inline-flex -translate-y-px items-center rounded-sm border px-1 align-baseline font-mono text-[0.625rem] leading-4 no-underline transition-colors",
           cites.active === tag ? "border-dense bg-dense/20 text-dense" : "border-line-strong text-muted hover:border-dense hover:text-dense",
           suspect && "border-dashed border-unsupported",
         )}
@@ -125,7 +129,7 @@ export function AnswerText({
         data-changed={changed}
         data-withheld={hidden || undefined}
         data-reviewed={reviewed ? true : undefined}
-        className={cn("underline decoration-2 underline-offset-[5px] outline-none", changed ? "decoration-partial/80 decoration-dashed" : unsure ? "decoration-muted" : underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
+        className={cn("underline decoration-2 underline-offset-[5px]", changed ? "decoration-partial/80 decoration-dashed" : unsure ? "decoration-muted" : underline[c.verdict], stale && "decoration-dashed", hidden && "text-faint")}
       >
         {withChips(text, cites)}
         {changed || unsure ? (
@@ -139,14 +143,14 @@ export function AnswerText({
             )}
           />
         )}
-        {stale && <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">stale</span>}
+        {stale && <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">stale</span>}
         {reviewed && !hidden && !changed && (
-          <span title={reviewed} className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">
+          <span title={reviewed} className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">
             reviewed
           </span>
         )}
         {contradicted && !hidden && (
-          <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-unsupported">contradicted</span>
+          <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-unsupported">contradicted</span>
         )}
       </span>,
     );
@@ -160,7 +164,7 @@ export function AnswerText({
     );
   }
   return (
-    <p className="whitespace-pre-wrap text-[15px] leading-8">
+    <p className="whitespace-pre-wrap text-[0.9375rem] leading-8">
       {parts}
       {streaming && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse-soft bg-dense" />}
     </p>

@@ -8,7 +8,7 @@ Verdicts: **holds** (the evidence supports the claim as written), **fixed** (the
 
 In every row about the abstention rule, risk means wrong answers over all questions, refused ones included.
 
-748 claims: holds 704, fixed 40, reworded 2, unproven-blocked 2.
+749 claims: holds 705, fixed 40, reworded 2, unproven-blocked 2.
 
 ## README
 
@@ -788,3 +788,4 @@ In every row about the abstention rule, risk means wrong answers over all questi
 | PU19 | Adding or checking a model connection sends short test requests with the key to the address given | `docs/book/src/privacy.md:17` | `crates/lumen-server/src/connections.rs`; `crates/lumen-llm/src/capability.rs`; `crates/lumen-server/tests/connections/key_leak.rs::a_marked_key_is_in_no_reply_log_database_backup_or_crash_file` | the test requests read | holds |
 | PU20 | A call to a tool goes to that tool server | `docs/book/src/privacy.md:22` | `crates/lumen-mcp-client/tests/web.rs::a_new_server_gets_every_header_it_needs`; `crates/lumen-mcp-client/tests/web.rs::only_the_chosen_kind_of_address_is_reached` | tests | holds |
 | PU21 | A tool server started as a program, and the system's web view, are outside what Lumen controls | `docs/book/src/privacy.md:29` | `crates/lumen-mcp-client/tests/program.rs`; `desktop/tauri.conf.json` | read; a limit, not a promise | holds |
+| PU22 | Erasing a project removes its text from the database, never your own folders, and Lumen lists what may still hold it | `docs/book/src/privacy.md:35` | `crates/lumen-store/src/erase_project.rs::an_erased_project_leaves_no_text_and_the_other_project_stays`; `crates/lumen-store/src/erase_project.rs::every_table_that_points_at_project_data_is_erased_or_has_a_reason_to_stay`; `crates/lumen-server/src/erasure.rs` | tests for the database; the list of what may remain read | holds |

@@ -15,6 +15,7 @@ const Certify = lazy(() => import("@/screens/certify"));
 const Review = lazy(() => import("@/screens/review"));
 const Share = lazy(() => import("@/screens/share"));
 const Help = lazy(() => import("@/screens/help"));
+const Skills = lazy(() => import("@/screens/skills"));
 
 function Deferred({ screen: Screen }: { screen: LazyExoticComponent<ComponentType> }) {
   return (
@@ -45,3 +46,4 @@ export const CertifyScreen = () => <Deferred screen={Certify} />;
 export const ReviewScreen = () => <Deferred screen={Review} />;
 export const ShareScreen = () => <Deferred screen={Share} />;
 export const HelpScreen = () => <Deferred screen={Help} />;
+export const SkillsScreen = () => <Deferred screen={Skills} />;

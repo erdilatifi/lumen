@@ -468,6 +468,7 @@ def test_the_signing_checks_run_on_windows() -> None:
 
 DRAFT_SKIPPED = {
     "ci.yml": {"cross-os", "wheel", "examples", "learn-sim"},
+    "desktop-packages.yml": {"build"},
     "desktop.yml": {"signing", "dependencies", "window"},
     "verify-docker.yml": {"docker"},
     "tiers-linux.yml": {"ht0", "smoke", "rehearsal"},

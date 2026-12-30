@@ -2,12 +2,13 @@ import { useState } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { useActions, useAnswerAction, useUndoAction } from "@/api/queries";
 import type { ActionView, AnswerChoice, QuestionView, Shown } from "@/api/types";
+import { Exact } from "@/components/exact";
 import { KeyForm } from "@/components/key-prompt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { timeAgo } from "@/lib/utils";
-import { lineEndings, visible } from "@/lib/visible";
+import { lineEndings } from "@/lib/visible";
 
 const ANSWER_LABEL: Record<AnswerChoice, string> = {
   no: "No",
@@ -24,18 +25,6 @@ const REASON_LABEL: Record<QuestionView["reason"], string> = {
   always_asked: "This is always asked",
   tool_has_no_class: "Nobody has said how risky this tool is",
 };
-
-function Exact({ text }: { text: string }) {
-  return visible(text).map((piece, i) =>
-    piece.hidden ? (
-      <mark key={i} title="A character you cannot see" className="mx-px rounded-sm bg-unsupported/20 px-0.5 text-unsupported">
-        {piece.text}
-      </mark>
-    ) : (
-      piece.text
-    ),
-  );
-}
 
 function Content({ label, text }: { label: string; text: string | Shown }) {
   const shown: Shown = typeof text === "string" ? { kind: "text", text } : text;
@@ -156,7 +145,7 @@ function Item({ action, unproven }: { action: ActionView; unproven: boolean }) {
           </span>
         </span>
         <Badge tone={action.state === "waiting" ? "partial" : action.state === "done" ? "supported" : "neutral"}>{action.state}</Badge>
-        <span className="font-mono text-[11px] text-faint">{timeAgo(action.created_at)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{timeAgo(action.created_at)}</span>
       </div>
       {action.note && (
         <p className="whitespace-pre-wrap break-all text-xs text-muted">

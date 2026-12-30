@@ -263,11 +263,17 @@ fn lock_all(indexes: &[PathBuf]) -> Result<Option<Vec<File>>> {
 }
 
 pub(crate) fn still_holding(data_dir: &Path, dir: &Path) -> Result<usize> {
+    Ok(holding(data_dir, dir)?.len())
+}
+
+pub(crate) fn holding(data_dir: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
     if !dir.is_dir() {
-        return Ok(0);
+        return Ok(Vec::new());
     }
     let source = data_dir.canonicalize()?.to_string_lossy().into_owned();
-    Ok(own_folders(dir, &source)?.len())
+    let mut copies = own_folders(dir, &source)?;
+    copies.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+    Ok(copies)
 }
 
 fn made_from(path: &Path, source: &str) -> bool {

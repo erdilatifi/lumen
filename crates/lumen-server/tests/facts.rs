@@ -4,17 +4,22 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
+use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{DEFAULT_PROJECT, Role};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn engine(dir: &Path) -> Arc<Engine> {
+    engine_checking_with(dir, "lexical")
+}
+
+fn engine_checking_with(dir: &Path, verifier: &str) -> Arc<Engine> {
     let mut pipeline = PipelineConfig {
         embedder: "hash-256".into(),
         ..PipelineConfig::default()
     };
-    pipeline.verify.model = "lexical".into();
+    pipeline.verify.model = verifier.into();
     pipeline.rerank.model = "lexical".into();
     Engine::new(ServerConfig {
         data_dir: dir.to_path_buf(),
@@ -486,4 +491,233 @@ async fn an_import_without_text_with_too_much_or_by_a_reader_is_refused() {
     let (status, _) = call(&e, Some(&reader), "POST", "/v1/facts/import", Some(body)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(statements(&e, Some(&reader), "").await.is_empty());
+}
+
+const RULE: &str = "Refunds are possible within 30 days.";
+
+fn rules(e: &Arc<Engine>, collection: &str, text: &str) -> Value {
+    let doc = SourceDoc {
+        uri: "rules.md".into(),
+        title: "rules".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: text.into(),
+    };
+    let (document, _) = e.store.upsert_document(collection, &doc).unwrap();
+    json!({ "document_id": document.id, "revision": document.revision, "start": 0, "end": RULE.len() })
+}
+
+#[tokio::test]
+async fn a_verified_fact_falls_back_when_its_source_changes_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    let id = remember(&e, None, json!({ "statement": RULE })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+    let history = format!("/v1/facts/{id}/history");
+
+    let fact = ok(&e, None, "POST", &verify, place).await;
+    assert_eq!(fact["level"], 3);
+    rules(&e, &docs.id, "Refunds are possible within 60 days.");
+
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+    let events = ok(&e, None, "GET", &history, Value::Null).await;
+    let last = events.as_array().unwrap().last().unwrap();
+    assert_eq!(
+        (&last["old_level"], &last["new_level"], &last["reason"]),
+        (&json!(3), &json!(2), &json!("place_changed"))
+    );
+}
+
+#[tokio::test]
+async fn a_source_that_does_not_support_or_contradicts_a_fact_leaves_it_confirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    for statement in [
+        "The office cat is called Momo.",
+        "Refunds are possible within 60 days.",
+    ] {
+        let id = remember(&e, None, json!({ "statement": statement })).await;
+        let verify = format!("/v1/facts/{id}/verify");
+        let (status, body) = call(&e, None, "POST", &verify, Some(place.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{statement}: {body}");
+        let history = format!("/v1/facts/{id}/history");
+        let events = ok(&e, None, "GET", &history, Value::Null).await;
+        assert_eq!(events.as_array().unwrap().len(), 1, "{statement}");
+    }
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    for fact in found.as_array().unwrap() {
+        assert_eq!(fact["level"], 2);
+    }
+}
+
+#[tokio::test]
+async fn without_a_checker_a_fact_stays_confirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_checking_with(dir.path(), "not-installed");
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    let id = remember(&e, None, json!({ "statement": RULE })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+
+    let (status, body) = call(&e, None, "POST", &verify, Some(place)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let reason = body["detail"].as_str().unwrap();
+    assert!(
+        reason.contains("no checker could check this place"),
+        "{reason}"
+    );
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+    let history = format!("/v1/facts/{id}/history");
+    let events = ok(&e, None, "GET", &history, Value::Null).await;
+    assert_eq!(events.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_fact_is_verified_only_by_an_editor_who_may_read_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let hr = e
+        .store
+        .create_collection("hr", LlmPolicy::LocalOnly)
+        .unwrap();
+    e.store.set_read_groups(&hr.id, &["hr".into()]).unwrap();
+    let place = rules(&e, &hr.id, RULE);
+    let outsider = key(&e, "outsider", &["sales"], Role::Editor);
+    let id = remember(&e, Some(&outsider), json!({ "statement": RULE })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+
+    let (status, hidden) = call(&e, Some(&outsider), "POST", &verify, Some(place.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut absent = place.clone();
+    absent["document_id"] = json!("absent");
+    let (_, missing) = call(&e, Some(&outsider), "POST", &verify, Some(absent)).await;
+    assert_eq!(
+        hidden
+            .to_string()
+            .replace(place["document_id"].as_str().unwrap(), "absent"),
+        missing.to_string()
+    );
+
+    let reader = key(&e, "reader", &["*"], Role::Reader);
+    let (status, _) = call(&e, Some(&reader), "POST", &verify, Some(place)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let history = format!("/v1/facts/{id}/history");
+    let events = ok(&e, Some(&reader), "GET", &history, Value::Null).await;
+    assert_eq!(events.as_array().unwrap().len(), 1);
+}
+
+fn place_of(e: &Arc<Engine>, collection: &str, text: &str, chosen: &str) -> Value {
+    let mut place = rules(e, collection, text);
+    let start = text.find(chosen).unwrap();
+    place["start"] = json!(start);
+    place["end"] = json!(start + chosen.len());
+    place
+}
+
+#[tokio::test]
+async fn words_cut_out_of_a_sentence_do_not_verify_the_opposite_of_what_it_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let cut = "the warranty covers water damage.";
+    let place = place_of(
+        &e,
+        &docs.id,
+        "It is not true that the warranty covers water damage.",
+        cut,
+    );
+    let id = remember(&e, None, json!({ "statement": cut })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+
+    let (status, body) = call(&e, None, "POST", &verify, Some(place)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+}
+
+#[tokio::test]
+async fn an_edit_beside_the_chosen_words_takes_the_level_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let chosen = "Refunds are possible within 30 days";
+    let place = place_of(&e, &docs.id, &format!("{chosen} of purchase."), chosen);
+    let id = remember(&e, None, json!({ "statement": chosen })).await;
+    let verify = format!("/v1/facts/{id}/verify");
+    let fact = ok(&e, None, "POST", &verify, place).await;
+    assert_eq!(fact["level"], 3);
+
+    rules(&e, &docs.id, &format!("{chosen} of delivery."));
+
+    let found = ok(&e, None, "GET", "/v1/facts", Value::Null).await;
+    assert_eq!(found[0]["level"], 2);
+}
+
+#[tokio::test]
+async fn a_fact_or_a_place_that_cannot_be_verified_is_refused_before_any_checker() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_checking_with(dir.path(), "not-installed");
+    let docs = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let place = rules(&e, &docs.id, RULE);
+    let hint = json!({ "statement": "Likes tea", "origin": "import" });
+    let suggested = remember(&e, None, hint).await;
+    let verify = |id: &str| format!("/v1/facts/{id}/verify");
+
+    let (status, body) = call(&e, None, "POST", &verify(&suggested), Some(place.clone())).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let gone = remember(&e, None, json!({ "statement": RULE })).await;
+    e.store.revoke_fact("local", &gone, "owner").unwrap();
+    let (status, body) = call(&e, None, "POST", &verify(&gone), Some(place)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(
+        body["detail"].as_str().unwrap().contains("revoked"),
+        "{body}"
+    );
+
+    let kept = remember(&e, None, json!({ "statement": "Likes coffee" })).await;
+    let long = place_of(&e, &docs.id, &"coffee ".repeat(700), "coffee");
+    let (status, body) = call(&e, None, "POST", &verify(&kept), Some(long)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test]
+async fn the_history_of_a_fact_of_another_key_does_not_exist() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let a = key(&e, "a", &["sales"], Role::Editor);
+    let b = key(&e, "b", &["sales"], Role::Editor);
+    let project = ok(&e, Some(&a), "POST", "/v1/projects", json!({"name": "A"})).await;
+    let inside = json!({"statement": "Inside", "project_id": project["id"]});
+    for said in [json!({"statement": "Outside"}), inside] {
+        let id = remember(&e, Some(&a), said).await;
+        let history = format!("/v1/facts/{id}/history");
+        ok(&e, Some(&a), "GET", &history, Value::Null).await;
+        let (status, body) = call(&e, Some(&b), "GET", &history, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
 }

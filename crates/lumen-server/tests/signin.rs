@@ -63,12 +63,28 @@ async fn stub(openai: &Arc<OpenAi>, revoke: StatusCode) -> SignIn {
 struct Keychain {
     entries: Arc<MemorySecrets>,
     refuses: Arc<AtomicBool>,
+    names: Arc<Mutex<Vec<SecretRef>>>,
+}
+
+impl Keychain {
+    fn held(&self) -> usize {
+        let names = self.names.lock().unwrap();
+        let held = |name: &&SecretRef| self.entries.read(name).unwrap().is_some();
+        names.iter().filter(held).count()
+    }
 }
 
 impl SecretStore for Keychain {
     fn save(&self, name: &SecretRef, secret: &Secret) -> Result<()> {
         if self.refuses.load(Ordering::SeqCst) {
             return Err(Error::Storage("locked".into()));
+        }
+        if secret.expose().len() > 2500 {
+            return Err(Error::Invalid("too long for this keychain".into()));
+        }
+        let mut names = self.names.lock().unwrap();
+        if !names.contains(name) {
+            names.push(name.clone());
         }
         self.entries.save(name, secret)
     }
@@ -158,6 +174,23 @@ async fn a_keychain_that_refuses_a_renewal_does_not_lose_the_sign_in() {
     let saved = keychain.entries.read(&it.name).unwrap().unwrap();
     assert!(saved.expose().contains("refresh-2"));
     assert_eq!(refresh(&it.secrets, &it.name).unwrap(), "refresh-2");
+}
+
+#[tokio::test]
+async fn a_long_sign_in_stays_in_the_keychain_and_leaves_no_parts_behind() {
+    let keychain = Keychain::default();
+    let secrets = Arc::new(Secrets::with_keychain(Box::new(keychain.clone())));
+    let long = KEPT.replace("first", &"x".repeat(6000));
+    let (name, place) = keep(&secrets, &Tokens::from_kept(&long).unwrap()).unwrap();
+    assert_eq!(place, SecretPlace::Keychain);
+    assert!(keychain.held() > 1);
+    let sign_in = stub(&Arc::default(), StatusCode::OK).await;
+    let plan = PlanSignIn::new(sign_in, secrets.clone(), name.clone());
+    plan.access(100).await.unwrap().unwrap();
+    assert_eq!(refresh(&secrets, &name).unwrap(), "refresh-1");
+    assert_eq!(keychain.held(), 1);
+    plan.sign_out().await.unwrap().unwrap();
+    assert_eq!(keychain.held(), 0);
 }
 
 #[tokio::test]

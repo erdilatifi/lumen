@@ -9,7 +9,7 @@ use zeroize::Zeroizing;
 use crate::secrets::{Secret, SecretPlace, Secrets};
 
 pub fn keep(secrets: &Secrets, held: &Tokens) -> Result<(SecretRef, SecretPlace)> {
-    secrets.keep(&Secret::new(held.to_keep().as_str())?)
+    secrets.keep_sign_in(&Secret::new(held.to_keep().as_str())?)
 }
 
 pub fn kept(secrets: &Secrets, name: &SecretRef) -> Result<Option<Tokens>> {

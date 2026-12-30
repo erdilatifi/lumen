@@ -332,6 +332,14 @@ fn turn(store: &Store, message: &Message, project: LlmPolicy) -> Result<Option<T
     }))
 }
 
+pub(super) fn taken_from(
+    store: &Store,
+    message: &Message,
+    project: LlmPolicy,
+) -> Result<Option<(String, LlmPolicy)>> {
+    Ok(turn(store, message, project)?.map(|turn| (message_text(&message.parts), turn.policy)))
+}
+
 fn memory_policy(store: &Store, message: &Message) -> Result<LlmPolicy> {
     let used = message.parts.iter().filter_map(|part| match part {
         Part::Known(PartContent::Memory { facts }) => Some(facts),

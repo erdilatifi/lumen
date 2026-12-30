@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::connection;
+use crate::erase_project::is_erased;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
 
@@ -338,6 +339,9 @@ pub(crate) fn link(
     collection: &str,
     access: ProjectAccess,
 ) -> Result<()> {
+    if is_erased(conn, collection)? {
+        return Err(Error::Conflict("the collection is being erased".into()));
+    }
     conn.execute(
         "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)
          ON CONFLICT(project_id, collection_id) DO UPDATE SET access = excluded.access",
@@ -485,6 +489,17 @@ impl Store {
         tx.execute(
             "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repository_commands WHERE repository_id IN
+             (SELECT id FROM repositories WHERE workspace_id = ?1 AND project_id = ?2)",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repositories WHERE workspace_id = ?1 AND project_id = ?2",
+            params![workspace, id],
         )
         .map_err(db)?;
         tx.commit().map_err(db)
