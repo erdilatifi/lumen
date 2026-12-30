@@ -958,3 +958,29 @@ async fn a_checker_that_fails_leaves_the_answer_whole_and_unchecked() {
     let parts = server.answer_parts(&task).await;
     assert_eq!(parts[0]["text"], FACT, "{parts}");
 }
+
+#[tokio::test]
+async fn a_start_is_refused_when_what_was_shown_is_no_longer_true() {
+    let url = model(&[], Some(FACT)).await;
+    let server = server_on(url, None).await;
+    server.switch(true).await;
+    let offer_path = format!("/v1/conversations/{}/agent-offer", server.conversation);
+    let (status, offer) = server.call("GET", &offer_path, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{offer}");
+    let shown = json!({
+        "connection_id": offer["connection_id"],
+        "model": offer["model"],
+        "host": offer["host"],
+        "folder": offer["folder"],
+    });
+    for part in ["connection_id", "model", "host", "folder"] {
+        let mut stale = shown.clone();
+        stale[part] = json!("another");
+        let body = json!({"request_id": part, "text": "write the note", "shown": stale});
+        let (status, answer) = server.call("POST", &server.tasks(), body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{part}: {answer}");
+    }
+    let body = json!({"request_id": "as shown", "text": "write the note", "shown": shown});
+    let (status, answer) = server.call("POST", &server.tasks(), body).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+}

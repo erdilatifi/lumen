@@ -58,14 +58,17 @@ function Offered({ offer }: { offer: AgentOffer }) {
 export function AgentStart({ conversation, text, onStarted, onClose }: { conversation: string; text: string; onStarted: () => void; onClose: () => void }) {
   const offer = useAgentOffer(conversation);
   const start = useStartAgentTask(conversation);
-  const request = useRef(newRequestId());
+  const request = useRef({ sent: "", id: "" });
   const [wanted, setWanted] = useState<Partial<Record<keyof AgentLimits, string>>>({});
   const unproven = lacksProof();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!offer.data) return;
     const limits = Object.fromEntries(LIMITS.map(({ key }) => [key, Number(wanted[key] ?? offer.data.limits[key])]));
-    start.mutate({ request_id: request.current, text, connection_id: offer.data.connection_id, limits }, { onSuccess: onStarted });
+    const sent = JSON.stringify([text, limits]);
+    if (request.current.sent !== sent) request.current = { sent, id: newRequestId() };
+    const { connection_id, model, host, folder } = offer.data;
+    start.mutate({ request_id: request.current.id, text, limits, shown: { connection_id, model, host, folder } }, { onSuccess: onStarted });
   };
   return (
     <form aria-label="Start an agent task" onSubmit={submit} className="mb-2 space-y-3 border border-line-strong bg-bg p-3">

@@ -112,8 +112,36 @@ describe("an agent task in a chat", { timeout: 20_000 }, () => {
     await card();
     expect(starts).toHaveLength(2);
     expect(starts[1]).toEqual(starts[0]);
-    expect(starts[0]).toMatchObject({ text: "Tidy the notes", connection_id: "k", limits: { steps: 5, seconds: 600, tokens: 200000 } });
+    expect(starts[0]).toMatchObject({ text: "Tidy the notes", limits: { steps: 5, seconds: 600, tokens: 200000 } });
+    expect(starts[0]!.shown).toEqual({ connection_id: "k", model: "big-1", host: "api.example.com", folder: null });
     expect(String(starts[0]!.request_id)).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("takes a new request id for a changed text or limit and fetches the offer again", async () => {
+    refuseStart = true;
+    open();
+    fireEvent.click(await asTask());
+    write("Tidy the notes");
+    const form = await screen.findByRole("form", { name: "Start an agent task" });
+    const start = within(form).getByRole("button", { name: "Start task" });
+    await waitFor(() => expect(start).toBeEnabled());
+    const offers = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/agent-offer")).length;
+    const attempt = async (count: number) => {
+      await waitFor(() => expect(start).toBeEnabled());
+      fireEvent.click(start);
+      await waitFor(() => expect(starts).toHaveLength(count));
+    };
+    const fetched = offers();
+    await attempt(1);
+    await waitFor(() => expect(offers()).toBeGreaterThan(fetched));
+    write("Tidy the garden notes");
+    await attempt(2);
+    fireEvent.change(within(form).getByLabelText("Steps"), { target: { value: "7" } });
+    await attempt(3);
+    await attempt(4);
+    const ids = starts.map((s) => s.request_id);
+    expect(new Set(ids.slice(0, 3)).size).toBe(3);
+    expect(ids[3]).toBe(ids[2]);
   });
 
   it("cannot be started by a browser that has no key", async () => {

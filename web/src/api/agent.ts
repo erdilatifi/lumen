@@ -48,6 +48,7 @@ export function useStartAgentTask(conversation: string) {
       announce(client, conversation);
       return client.invalidateQueries({ queryKey: [TASKS, task.conversation_id] });
     },
+    onError: () => client.invalidateQueries({ queryKey: [TASKS, "offer", conversation] }),
   });
 }
 
