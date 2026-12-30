@@ -10,6 +10,7 @@ import { keys, useCollections, useProject, useProjectCollections, useProjectConv
 import type { Collection, Project } from "@/api/types";
 import { EraseProject } from "@/components/erase-project";
 import { ResultsList } from "@/components/output/list";
+import { TaskCopyList } from "@/components/task-copies";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -355,6 +356,7 @@ function ProjectPage({ id }: { id: string }) {
               <ProjectFiles project={project} />
               <AgentFolder project={project.id} />
               <ProjectConversations project={project} />
+              <TaskCopyList project={project.id} />
               <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>

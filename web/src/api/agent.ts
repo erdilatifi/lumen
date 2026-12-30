@@ -9,6 +9,7 @@ const TASKS = "agent-tasks";
 const SETTINGS = "agent-settings";
 const FOLDER = "project-folder";
 const REPOSITORIES = "repositories";
+const COPIES = "task-copies";
 const FOLLOW_MS = 1000;
 
 const live = () => backend().mode === "live";
@@ -33,6 +34,17 @@ export const useAgentOffer = (conversation: string, repository?: string) =>
 
 export const useRepositories = (project: string) =>
   useQuery({ queryKey: [REPOSITORIES, project], queryFn: () => backend().repositories(project), enabled: live(), retry: false });
+
+export const useTaskCopies = (project: string) =>
+  useQuery({ queryKey: [COPIES, project], queryFn: () => backend().taskCopies(project), enabled: live(), retry: false });
+
+export function useRemoveTaskCopy(project: string, task: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (withWork: boolean) => backend().removeTaskCopy(project, task, withWork),
+    onSettled: () => client.invalidateQueries({ queryKey: [COPIES, project] }),
+  });
+}
 
 export function useAgentTasks(conversation: string | undefined) {
   const client = useQueryClient();
