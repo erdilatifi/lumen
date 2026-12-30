@@ -50,6 +50,8 @@ pub struct UpdateProject {
     #[schema(value_type = Option<String>)]
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    #[serde(default)]
+    pub accept_imported: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -118,16 +120,20 @@ pub async fn get_project(
 #[utoipa::path(patch, path = "/v1/projects/{id}", params(("id" = String, Path)), request_body = UpdateProject,
     responses((status = 200, body = Project),
         (status = 400, description = "the body is not JSON, a field is empty or too long, or the default project would be archived", body = Problem),
-        (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy", body = Problem),
+        (status = 403, description = "the key is not an editor, or not an admin when it changes the LLM policy, or the caller accepts imported text without showing who it is", body = Problem),
         (status = 404, description = "no project or connection this caller may use", body = Problem),
         (status = 422, description = "an unknown field, or a value a field cannot have", body = Problem)))]
 pub async fn update_project(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path(id): Path<String>,
     Json(body): Json<UpdateProject>,
 ) -> ApiResult<Json<Project>> {
     let project = e.writable_project(&caller, &id)?;
+    if body.accept_imported {
+        proof.proven_caller()?;
+    }
     if body.llm_policy.is_some() {
         caller.require(Role::Admin)?;
     }
@@ -141,6 +147,7 @@ pub async fn update_project(
         llm_policy: body.llm_policy,
         default_connection_id: body.default_connection_id,
         status: body.status,
+        accept_imported: body.accept_imported,
     };
     Ok(Json(e.store.update_project(
         LOCAL_WORKSPACE,

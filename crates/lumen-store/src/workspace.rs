@@ -17,7 +17,7 @@ pub(crate) const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
-    created_by, created_at, updated_at FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
+    created_by, created_at, updated_at, instructions_held, goal_held FROM projects WHERE workspace_id = ?1 AND deleted_at IS NULL";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Workspace {
@@ -87,6 +87,10 @@ pub struct Project {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default)]
+    pub instructions_held: bool,
+    #[serde(default)]
+    pub goal_held: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -106,6 +110,7 @@ pub struct ProjectChange {
     pub llm_policy: Option<LlmPolicy>,
     pub default_connection_id: Option<Option<String>>,
     pub status: Option<ProjectStatus>,
+    pub accept_imported: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -146,6 +151,8 @@ fn project_row(r: &Row) -> rusqlite::Result<Project> {
         created_by: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
+        instructions_held: r.get(11)?,
+        goal_held: r.get(12)?,
     })
 }
 
@@ -448,7 +455,9 @@ impl Store {
         tx.execute(
             "UPDATE projects SET name = COALESCE(?3, name), goal = COALESCE(?4, goal),
              instructions = COALESCE(?5, instructions), llm_policy = COALESCE(?6, llm_policy),
-             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9
+             status = COALESCE(?7, status), default_connection_id = ?8, updated_at = ?9,
+             instructions_held = instructions_held AND NOT ?10 AND (?5 IS NULL OR ?5 = instructions),
+             goal_held = goal_held AND NOT ?10 AND (?4 IS NULL OR ?4 = goal)
              WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
             params![
                 workspace,
@@ -459,7 +468,8 @@ impl Store {
                 change.llm_policy.map(LlmPolicy::as_str),
                 change.status.map(ProjectStatus::as_str),
                 connection,
-                now_ms()
+                now_ms(),
+                change.accept_imported
             ],
         )
         .map_err(db)?;
