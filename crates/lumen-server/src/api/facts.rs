@@ -3,7 +3,8 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderName, StatusCode, header};
 use axum::{Extension, Json};
-use lumen_core::text::{CharMap, paragraph_range};
+use lumen_core::paragraph::paragraph_range;
+use lumen_core::text::CharMap;
 use lumen_core::{Error, content_hash, now_ms};
 use lumen_store::{
     CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace,
