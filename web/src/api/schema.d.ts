@@ -861,7 +861,7 @@ export interface paths {
         };
         get: operations["list_outputs"];
         put?: never;
-        post?: never;
+        post: operations["create_output"];
         delete?: never;
         options?: never;
         head?: never;
@@ -910,6 +910,22 @@ export interface paths {
         get: operations["export_output"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1809,7 +1825,8 @@ export interface components {
         };
         AddVersion: {
             after: string;
-            content: string;
+            content?: string | null;
+            message_id?: string | null;
         };
         AddedSpan: {
             document_id: string;
@@ -2252,6 +2269,14 @@ export interface components {
             /** Format: int64 */
             valid_from?: number | null;
         };
+        CreateOutput: {
+            content?: string | null;
+            conversation_id?: string | null;
+            kind: components["schemas"]["OutputKind"];
+            message_id?: string | null;
+            project_id?: string | null;
+            title: string;
+        };
         CreateProject: {
             default_connection_id?: string | null;
             goal?: string;
@@ -2433,7 +2458,7 @@ export interface components {
             stage: string;
         };
         /** @enum {string} */
-        ExportFormat: "markdown" | "csv";
+        ExportFormat: "markdown" | "csv" | "word";
         Exported: {
             path: string;
         };
@@ -2926,9 +2951,15 @@ export interface components {
         OutputCheck: "not_checked" | "partly_checked" | "checked";
         /** @enum {string} */
         OutputKind: "document" | "table" | "checklist" | "code";
+        OutputSource: {
+            name?: string | null;
+            tag: string;
+        };
         OutputText: {
             content: string;
+            notice?: string | null;
             output: components["schemas"]["Output"];
+            sources: components["schemas"]["OutputSource"][];
             version: components["schemas"]["OutputVersion"];
         };
         OutputVersion: {
@@ -3093,6 +3124,13 @@ export interface components {
              *     }
              */
             verify: components["schemas"]["VerifyConfig"];
+        };
+        Preview: {
+            after: string;
+            lines: components["schemas"]["ComparedLine"][];
+        };
+        PreviewAnswer: {
+            message_id: string;
         };
         Problem: {
             detail: string;
@@ -6390,6 +6428,57 @@ export interface operations {
             };
         };
     };
+    create_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOutput"];
+            };
+        };
+        responses: {
+            /** @description a new result, from a finished answer or from the text given; saving the same answer twice gives the same result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the request names both `message_id` and `content`, another project than the answer's, or an unfinished answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project, conversation or answer this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_output: {
         parameters: {
             query?: never;
@@ -6511,7 +6600,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the text as a file */
+            /** @description the text as a file, with its sources and a line saying when it is not checked */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6519,6 +6608,7 @@ export interface operations {
                 content: {
                     "text/markdown": string;
                     "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
                 };
             };
             /** @description this kind of result has no CSV form */
@@ -6531,6 +6621,50 @@ export interface operations {
                 };
             };
             /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewAnswer"];
+            };
+        };
+        responses: {
+            /** @description how the newest text would change if this answer became the next version; nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description the answer is unfinished or has no text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result or answer this caller may use */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6676,7 +6810,7 @@ export interface operations {
                     "application/json": components["schemas"]["OutputText"];
                 };
             };
-            /** @description the text is longer than 1 MB */
+            /** @description the text is longer than 1 MB, or both or neither of `content` and `message_id` are given */
             400: {
                 headers: {
                     [name: string]: unknown;

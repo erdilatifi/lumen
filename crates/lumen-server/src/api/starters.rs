@@ -53,7 +53,7 @@ pub async fn run_starter(
     let made = e.run_starter(&caller, &starter, &run).await?;
     let current = made.output.current_version_id.clone();
     let result = StarterResult {
-        made: shown(&e, made.output, &current)?,
+        made: shown(&e, &caller, made.output, &current)?,
         notes: made.notes,
     };
     Ok((StatusCode::CREATED, Json(result)))
@@ -78,5 +78,8 @@ pub async fn revise_output(
         .revise_output(&caller, &id, &body.after, &body.request)
         .await?;
     let current = changed.current_version_id.clone();
-    Ok((StatusCode::CREATED, Json(shown(&e, changed, &current)?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(shown(&e, &caller, changed, &current)?),
+    ))
 }
