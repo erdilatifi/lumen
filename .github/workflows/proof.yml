@@ -12,61 +12,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - file: crates/lumen-store/src/project_learning.rs
-            old: "if !still_learning(&tx, project, &reading.ignored)? {"
-            new: "if false {"
-            run: "-p lumen-store --lib"
-            test: a_count_read_before_a_switch_or_a_reset_is_never_written
-          - file: crates/lumen-store/src/project_learning.rs
-            old: " AND NOT {off}\n"
-            new: " AND (1 OR {off})\n"
-            run: "-p lumen-store --lib"
-            test: a_switched_off_project_is_not_looked_at_until_it_is_on_again
-          - file: crates/lumen-store/src/project_learned.rs
-            old: "\"DELETE FROM holdouts WHERE scope = ?1\""
-            new: "\"DELETE FROM holdouts WHERE scope = ?1 AND 0\""
-            run: "-p lumen-server --test project_ranking"
-            test: after_a_reset_the_same_answers_teach_nothing_again
-          - file: crates/lumen-store/src/artefacts.rs
-            old: "? || !allowed(&tx)? {"
-            new: "? || (!allowed(&tx)? && false) {"
-            run: "-p lumen-store --lib"
-            test: a_reset_while_a_projects_change_is_computed_leaves_no_held_back_answers
           - file: crates/lumen-store/src/project_ranking.rs
-            old: ".filter(|id| !ignored.contains(*id)).count()"
-            new: ".filter(|id| !ignored.contains(*id) || true).count()"
+            old: "WHERE scope = ?3 AND kind = ?4)"
+            new: "WHERE scope = ?3 AND kind = ?4 AND 0)"
             run: "-p lumen-server --test project_ranking"
-            test: a_trial_does_not_count_answers_given_while_learning_was_off
+            test: a_trial_ended_by_the_alarm_needs_enough_new_evidence_to_come_back
           - file: crates/lumen-store/src/project_ranking.rs
-            old: "            || !still_learning(&tx, &shadow.project, &shadow.ignored)?\n"
+            old: "            || set_back_at(&tx, &project.project)? != project.set_back\n"
             new: ""
             run: "-p lumen-server --test project_ranking"
-            test: a_trial_judged_before_a_switch_or_a_reset_is_not_promoted_after_it
+            test: a_change_computed_before_an_alarm_is_not_tried_after_it
           - file: crates/lumen-store/src/project_ranking.rs
-            old: "!still_learning(&tx, &shadow.project, &shadow.ignored)?"
-            new: "!enabled_in(&tx, &shadow.project)?"
+            old: "AND project_id = ?2 AND action = 'undone'\n             UNION ALL"
+            new: "AND project_id = ?2 AND action = 'undone' AND 0\n             UNION ALL"
             run: "-p lumen-server --test project_ranking"
-            test: a_trial_judged_before_a_switch_or_a_reset_is_not_promoted_after_it
-          - file: crates/lumen-store/src/project_ranking.rs
-            old: "!still_learning(&tx, &project.project, &project.ignored)?"
-            new: "!enabled_in(&tx, &project.project)?"
-            run: "-p lumen-server --test project_ranking"
-            test: a_project_switched_off_is_not_looked_at_and_its_shadow_is_not_promoted
-          - file: crates/lumen-store/src/project_ranking.rs
-            old: "            || !still_learning(&tx, &project.project, &project.ignored)?\n"
-            new: ""
-            run: "-p lumen-server --test project_ranking"
-            test: a_change_computed_before_a_reset_is_not_tried_after_it
-          - file: crates/lumen-server/src/api/learned.rs
-            old: "    proof.proven_caller()?;\n    let project = e.writable_project(&caller, &id)?;\n    e.store\n        .set_project"
-            new: "    let _ = proof;\n    let project = e.writable_project(&caller, &id)?;\n    e.store\n        .set_project"
-            run: "-p lumen-server --test project_ranking"
-            test: a_caller_who_does_not_show_who_it_is_can_neither_switch_nor_reset
-          - file: crates/lumen-server/src/api/learned.rs
-            old: "    proof.proven_caller()?;\n    let project = e.writable_project(&caller, &id)?;\n    e.store\n        .reset_project"
-            new: "    let _ = proof;\n    let project = e.writable_project(&caller, &id)?;\n    e.store\n        .reset_project"
-            run: "-p lumen-server --test project_ranking"
-            test: a_caller_who_does_not_show_who_it_is_can_neither_switch_nor_reset
+            test: after_an_undo_nothing_is_staged_until_enough_new_evidence_has_come_in
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
