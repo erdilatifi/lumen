@@ -23,6 +23,8 @@ fn provider(name: &str, local: bool) -> ProviderConfig {
         kind: ProviderKind::default(),
         api_version: None,
         named_only: false,
+        openai_effort: Default::default(),
+        openai_address: None,
     }
 }
 
