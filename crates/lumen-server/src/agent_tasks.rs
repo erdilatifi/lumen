@@ -167,6 +167,15 @@ impl Basis {
         }
     }
 
+    pub fn described(&self) -> impl Iterator<Item = &str> {
+        [
+            self.project.accepted_goal(),
+            self.project.accepted_instructions(),
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+    }
+
     fn run_policy(&self) -> LlmPolicy {
         if self.local {
             LlmPolicy::LocalOnly
@@ -398,11 +407,7 @@ async fn job(
         let guard = guard.clone();
         Arc::new(Guarded { tool, guard }) as Arc<dyn AgentTool>
     });
-    let project = [&basis.project.goal, &basis.project.instructions]
-        .into_iter()
-        .filter(|part| !part.trim().is_empty())
-        .map(Message::system)
-        .collect::<Vec<_>>();
+    let project: Vec<_> = basis.described().map(Message::system).collect();
     Ok(Job {
         task: of_task(task),
         asked_by: basis.caller.principal(),

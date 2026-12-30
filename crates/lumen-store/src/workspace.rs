@@ -93,6 +93,20 @@ pub struct Project {
     pub goal_held: bool,
 }
 
+impl Project {
+    pub fn accepted_goal(&self) -> &str {
+        if self.goal_held { "" } else { self.goal.trim() }
+    }
+
+    pub fn accepted_instructions(&self) -> &str {
+        if self.instructions_held {
+            ""
+        } else {
+            self.instructions.trim()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct NewProject {
     pub name: String,

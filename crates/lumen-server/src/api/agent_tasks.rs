@@ -307,9 +307,7 @@ pub async fn agent_offer(
         .iter()
         .map(|tool| tool.tool().name().to_owned())
         .collect();
-    let described = [&basis.project.goal, &basis.project.instructions]
-        .iter()
-        .any(|part| !part.trim().is_empty());
+    let described = basis.described().next().is_some();
     let sends = [
         Some("your text"),
         described.then_some("the project's goal and instructions"),
