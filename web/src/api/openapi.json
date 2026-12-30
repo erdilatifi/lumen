@@ -12393,6 +12393,24 @@
           }
         ]
       },
+      "LearnedAlarm": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LearnedChange": {
         "type": "object",
         "required": [
@@ -13955,6 +13973,16 @@
           "changes"
         ],
         "properties": {
+          "alarm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LearnedAlarm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "changes": {
             "type": "array",
             "items": {

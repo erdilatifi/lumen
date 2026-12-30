@@ -3160,6 +3160,11 @@ export interface components {
         Learned: components["schemas"]["ProjectLearned"] & {
             available: boolean;
         };
+        LearnedAlarm: {
+            /** Format: int64 */
+            at: number;
+            order_id?: string | null;
+        };
         LearnedChange: {
             action: components["schemas"]["PromotionAction"];
             /** Format: int64 */
@@ -3587,6 +3592,7 @@ export interface components {
             used_elsewhere: components["schemas"]["HeldCollection"][];
         };
         ProjectLearned: {
+            alarm?: components["schemas"]["LearnedAlarm"] | null;
             changes: components["schemas"]["LearnedChange"][];
             enabled: boolean;
             signals: components["schemas"]["ProjectSignals"];
