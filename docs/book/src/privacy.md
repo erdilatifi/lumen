@@ -6,7 +6,7 @@ Lumen runs on your computer. It needs no account, and it has no usage statistics
 
 Everything is in the data directory: your documents' text, the search indexes, your conversations and the records of answers. [Running and scaling](operations.md#one-process) lists the files. Models are in the models folder.
 
-Rows about single answers, your feedback on them and the stored checks of the `/verify` endpoint and the proxy are deleted after 90 days (`learning.retention_days`; `0` keeps them).
+What Lumen notes about single sentences of an answer, your marks on them included, and the stored checks of the `/verify` endpoint and the proxy are deleted after 90 days (`learning.retention_days`; `0` keeps them). A sentence that was reviewed by hand or is part of a test set is kept. What you say about a whole answer stays with the answer until its conversation is deleted.
 
 With `learning.catch_up` on, Lumen asks Windows how long ago the last keyboard or mouse input was, never which key or window, and stores nothing of it.
 
