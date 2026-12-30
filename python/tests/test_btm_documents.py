@@ -17,6 +17,7 @@ import label
 import long_documents
 import overlap
 import prompted_dev
+import prompted_eval
 import push
 import run as aggrefact_run
 import train_documents
@@ -267,3 +268,40 @@ def test_the_label_sheet_balances_families_and_hides_the_labels(tmp_path: Path) 
     assert sum(t["kind"] == "swap" for t in truth) == 24
     page = (tmp_path / "sheet" / "label-sheet-seed7.html").read_text(encoding="utf-8")
     assert '"label"' not in page and '"kind"' not in page and '"near"' in page
+
+
+def prompted_shards(folder: Path, split: str = "dev") -> Path:
+    folder.mkdir()
+    subset, count = "Made-up", 200
+    held = ~prompted_eval.score_b2.split(prompted_eval.np.array([subset] * count))
+    records = []
+    for i in range(count):
+        good, wrong = 0.9 if i % 2 else 0.1, 0.1 if i % 2 else 0.9
+        flawed = None if i == 0 else good
+        records.append(
+            {
+                "i": i,
+                "label": i % 2,
+                "cut": i == 1,
+                "systems": {
+                    "parts": {"score": wrong if held[i] else flawed, "ms": 100.0, "error": None if i else "no answer"},
+                    "plain": {"score": good if held[i] else 0.5, "ms": 100.0, "error": None},
+                },
+            }
+        )
+    (folder / "a.json").write_text(json.dumps({"split": split, "subset": subset, "records": records}), encoding="utf-8")
+    return folder
+
+
+def test_the_prompt_is_chosen_on_dev_a_even_when_the_other_wins_dev_b(tmp_path: Path) -> None:
+    found = prompted_eval.evaluate(prompted_shards(tmp_path / "s"), 200)
+    assert found["used"] == "parts" and not found["passes"]
+    assert found["prompts"]["plain"]["bacc"] > found["prompts"]["parts"]["bacc"]
+    assert found["prompts"]["parts"]["no_answer"] == 1 and found["cut"] == 1
+
+
+def test_the_prompted_score_needs_every_claim_and_only_dev(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="200 of 201"):
+        prompted_eval.evaluate(prompted_shards(tmp_path / "s"), 201)
+    with pytest.raises(SystemExit, match="dev only"):
+        prompted_eval.evaluate(prompted_shards(tmp_path / "t", "test"), 200)

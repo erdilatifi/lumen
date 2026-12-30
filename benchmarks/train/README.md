@@ -48,7 +48,7 @@ Training and export are separate processes. Training ends by writing the FP32 we
 | `generate.py`, `documents.py` | B3 documents and items |
 | `long_documents.py`, `generate_documents.py`, `clean_documents.py` | whole-passage items: documents, items, overlap checks ([rules](../../docs/prereg/2026-12-31-document-items.md)) |
 | `train_documents.py` | T1, the large and base checkers on those items ([rules](../../docs/prereg/2026-12-31-document-training.md)) |
-| `prompted_dev.py` | a prompted Gemma-4-E4B on dev ([rules](../../docs/prereg/2026-12-31-prompted-gemma.md)) |
+| `prompted_dev.py`, `../aggrefact/prompted_eval.py` | a prompted Gemma-4-E4B on dev and its verdict ([rules](../../docs/prereg/2026-12-31-prompted-gemma.md)) |
 | `overlap.py` | drops items too close to the safety floor; `train_b2.py` needs it inlined |
 | `label.py` | blind label sheets, redesign filter, P-B3 verdict |
 | `teacher.py` | Decido-1 labels for arm T |
