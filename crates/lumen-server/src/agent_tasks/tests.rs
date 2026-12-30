@@ -165,7 +165,7 @@ async fn imported_goal_and_instructions_reach_the_agent_only_after_a_yes() {
         .import_project(LOCAL_WORKSPACE, &file, "owner")
         .unwrap()
         .project_id;
-    let imported = store.project(LOCAL_WORKSPACE, &id).unwrap();
+    let imported = store.project(LOCAL_WORKSPACE, &id).unwrap().unwrap();
     let task = started(&engine, &imported);
 
     for (accept_imported, expected) in [
