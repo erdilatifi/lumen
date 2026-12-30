@@ -161,6 +161,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::list_deleted_projects,
         projects::preview_erase,
         projects::erase_project,
+        projects::undo_ranking,
         projects::list_project_collections,
         projects::create_project_collection,
         projects::link_collection,
@@ -483,6 +484,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             get(projects::preview_erase),
         )
         .route("/v1/projects/{id}/erase", post(projects::erase_project))
+        .route(
+            "/v1/projects/{id}/ranking/undo",
+            post(projects::undo_ranking),
+        )
         .route(
             "/v1/projects/{id}/folder",
             get(projects::get_project_folder)

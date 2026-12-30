@@ -91,6 +91,11 @@ impl Engine {
             seed: setup.trace_id.clone(),
             explore: self.config.consolidation.explore,
         });
+        setup.req.retrieve.project = setup
+            .conversing
+            .as_ref()
+            .and_then(|c| c.scope.project.as_ref())
+            .map(|p| p.id.clone());
         let (mut retrieval, unsearched) = self
             .best_retrieval(&setup.req.retrieve, sources, observe.as_ref())
             .await?;

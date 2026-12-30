@@ -46,6 +46,7 @@ impl Store {
             .collect();
         scopes.insert(scope_of(trace.collection_id.as_deref()));
         scopes.insert(DEPLOYMENT.to_string());
+        scopes.extend(crate::project_ranking::scopes_of_trace(&tx, trace_id)?);
         let held: Vec<Holdout> = self
             .holdouts()?
             .into_iter()

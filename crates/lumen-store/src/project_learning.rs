@@ -1,9 +1,13 @@
 use lumen_core::{Error, Result, now_ms};
-use rusqlite::{Row, params};
+use rusqlite::{Connection, Row, params};
 
 use crate::meta::{collect, db};
 use crate::workspace::{need_open_project, need_project};
 use crate::{Store, new_id};
+
+pub fn project_scope(project: &str) -> String {
+    format!("project:{project}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strength {
@@ -90,6 +94,34 @@ fn promotion_row(r: &Row) -> rusqlite::Result<Promotion> {
     })
 }
 
+pub(crate) fn insert_promotion(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    new: &NewPromotion,
+    created_by: &str,
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO learning_promotions (id, workspace_id, project_id, artefact_id, action,
+         score_before, score_after, created_by, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        params![
+            id,
+            workspace,
+            project,
+            new.artefact_id,
+            new.action.as_str(),
+            new.score_before,
+            new.score_after,
+            created_by,
+            now_ms()
+        ],
+    )
+    .map_err(db)?;
+    Ok(id)
+}
+
 impl Store {
     pub fn learning_signals(&self, workspace: &str, project: &str) -> Result<Vec<LearningSignal>> {
         let conn = self.read();
@@ -119,24 +151,7 @@ impl Store {
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         need_open_project(&tx, workspace, project)?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO learning_promotions (id, workspace_id, project_id, artefact_id, action,
-             score_before, score_after, created_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-            params![
-                id,
-                workspace,
-                project,
-                new.artefact_id,
-                new.action.as_str(),
-                new.score_before,
-                new.score_after,
-                created_by,
-                now_ms()
-            ],
-        )
-        .map_err(db)?;
+        let id = insert_promotion(&tx, workspace, project, new, created_by)?;
         tx.commit().map_err(db)?;
         Ok(id)
     }

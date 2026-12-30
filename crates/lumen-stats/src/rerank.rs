@@ -336,28 +336,34 @@ fn ordered_share(q: &Query, w: &Weights) -> Option<f64> {
     Some(right as f64 / pairs.len() as f64)
 }
 
-fn paired_change(
-    queries: &[Query],
-    champion: &Weights,
-    candidate: &Weights,
-) -> (f64, u64, u64, u64) {
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub champion: Weights,
+    pub queries: Vec<Query>,
+}
+
+fn paired_change(groups: &[Group], candidate: &Weights) -> (f64, u64, u64, u64) {
     let (mut sum, mut n, mut wins, mut losses) = (0.0, 0_u64, 0_u64, 0_u64);
-    for q in queries {
-        let (Some(before), Some(after)) = (ordered_share(q, champion), ordered_share(q, candidate))
-        else {
-            continue;
-        };
-        n += 1;
-        sum += after - before;
-        wins += u64::from(after > before + 1e-12);
-        losses += u64::from(before > after + 1e-12);
+    for group in groups {
+        for q in &group.queries {
+            let (Some(before), Some(after)) = (
+                ordered_share(q, &group.champion),
+                ordered_share(q, candidate),
+            ) else {
+                continue;
+            };
+            n += 1;
+            sum += after - before;
+            wins += u64::from(after > before + 1e-12);
+            losses += u64::from(before > after + 1e-12);
+        }
     }
     (if n == 0 { 0.0 } else { sum / n as f64 }, n, wins, losses)
 }
 
-fn recall_in_context(queries: &[Query], w: &Weights) -> (u64, u64) {
+fn recall_in_context<'a>(queries: impl Iterator<Item = (&'a Query, &'a Weights)>) -> (u64, u64) {
     let (mut relevant, mut found) = (0, 0);
-    for q in queries {
+    for (q, w) in queries {
         let top: Vec<usize> = order(&q.candidates, w)
             .into_iter()
             .take(q.context)
@@ -370,6 +376,29 @@ fn recall_in_context(queries: &[Query], w: &Weights) -> (u64, u64) {
     (relevant, found)
 }
 
+pub fn mean_ordered_share(groups: &[Group], candidate: Option<&Weights>) -> f64 {
+    let shares: Vec<f64> = groups
+        .iter()
+        .flat_map(|g| {
+            g.queries
+                .iter()
+                .filter_map(|q| ordered_share(q, candidate.unwrap_or(&g.champion)))
+        })
+        .collect();
+    if shares.is_empty() {
+        0.0
+    } else {
+        shares.iter().sum::<f64>() / shares.len() as f64
+    }
+}
+
+pub fn no_group_worse(groups: &[Group], candidate: &Weights) -> bool {
+    groups.iter().all(|g| {
+        let (gain, _, wins, losses) = paired_change(std::slice::from_ref(g), candidate);
+        gain >= 0.0 && losses <= wins
+    })
+}
+
 pub fn replay(
     train: &[Query],
     holdout: &[Query],
@@ -377,14 +406,31 @@ pub fn replay(
     candidate: &Weights,
     read: Read,
 ) -> Result<Replay, StatsError> {
-    let (train_gain, _, _, _) = paired_change(train, champion, candidate);
-    let (holdout_gain, queries, wins, losses) = paired_change(holdout, champion, candidate);
-    let pairs = holdout
-        .iter()
-        .map(|q| confirmed_over_shown(q).len() as u64)
+    let group = |queries: &[Query]| Group {
+        champion: *champion,
+        queries: queries.to_vec(),
+    };
+    replay_groups(&[group(train)], &[group(holdout)], candidate, read)
+}
+
+pub fn replay_groups(
+    train: &[Group],
+    holdout: &[Group],
+    candidate: &Weights,
+    read: Read,
+) -> Result<Replay, StatsError> {
+    let (train_gain, _, _, _) = paired_change(train, candidate);
+    let (holdout_gain, queries, wins, losses) = paired_change(holdout, candidate);
+    let held = || {
+        holdout
+            .iter()
+            .flat_map(|g| g.queries.iter().map(move |q| (q, &g.champion)))
+    };
+    let pairs = held()
+        .map(|(q, _)| confirmed_over_shown(q).len() as u64)
         .sum();
-    let (relevant, champion_found) = recall_in_context(holdout, champion);
-    let (_, candidate_found) = recall_in_context(holdout, candidate);
+    let (relevant, champion_found) = recall_in_context(held());
+    let (_, candidate_found) = recall_in_context(held().map(|(q, _)| (q, candidate)));
     let thresholdout = Thresholdout {
         threshold: DEFAULT_THRESHOLD,
         noise: DEFAULT_NOISE,

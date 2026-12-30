@@ -510,6 +510,7 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        crate::project_ranking::drop_ranking(&tx, id)?;
         for table in ["actions", "agent_tasks", "project_folders"] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE workspace_id = ?1 AND project_id = ?2"),
