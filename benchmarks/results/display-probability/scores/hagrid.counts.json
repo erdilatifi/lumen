@@ -1,0 +1,23 @@
+{
+  "read": 7702,
+  "dropped": {
+    "cites a number that is not one quote": 1,
+    "cites no quote": 100,
+    "cites several quotes": 687,
+    "follows a sentence without a citation": 31,
+    "no label": 4183,
+    "unclear brackets": 43
+  },
+  "kept": 2657,
+  "after_cut": 2657,
+  "supported": 2099,
+  "groups": 911,
+  "shortfall": [],
+  "set": "hagrid",
+  "repo": "miracl/hagrid",
+  "revision": "b2a085913606be3c4f2f1a8bff1810e38bade8fa",
+  "files": {
+    "hagrid-v1.0-en/train.jsonl": "5bc48867fe4c11d3d9f0c290c22765fe0a67d0b7184dedcc758479f891f4f9c7",
+    "hagrid-v1.0-en/dev.jsonl": "b4ab48abe3447570c03005e50003339a631ecdb8709189afbbd31c4355fc7caf"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "read": 3417,
+  "dropped": {
+    "another label": 249
+  },
+  "kept": 3168,
+  "after_cut": 2997,
+  "supported": 608,
+  "groups": 719,
+  "shortfall": [],
+  "set": "faithdial",
+  "repo": "McGill-NLP/FaithDial",
+  "revision": "7a414e80725eac766f2602676dc8b39f80b061e4",
+  "files": {
+    "data/valid.json": "0f4da554dc07a2f5a14b96d6997f6e21358c6e7c159161526fc55a7f39751d5f"
+  }
+}

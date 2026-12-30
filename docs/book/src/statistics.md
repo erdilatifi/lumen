@@ -99,7 +99,7 @@ Every certificate carries a sensitivity table: the same procedure with the miss 
 
 ## The chance that a claim is supported
 
-With `learning.display` on, a trace can show, next to a claim, the chance that the claim is supported. The checker's raw score is a ranking number and stays as it is. The chance is fitted on the collection's own audit labels. It decides nothing: verdicts, cuts, withheld sentences and audit sampling are the same with it on or off. It is off by default, because its preregistered test (`docs/prereg/2026-12-22-display-probability.md`) has not been run yet.
+With `learning.display` on, a trace can show, next to a claim, the chance that the claim is supported. The checker's raw score is a ranking number and stays as it is. The chance is fitted on the collection's own audit labels. It decides nothing: verdicts, cuts, withheld sentences and audit sampling are the same with it on or off. It is off by default. Its preregistered test (`docs/prereg/2026-12-22-display-probability.md`, run 51200228449, `benchmarks/results/display-probability/`) passed all four bars: with 50 labels the mean Brier score on three datasets it had not seen fell from 0.237 to 0.168, a gain of 0.069 (95% interval 0.052 to 0.076), and no dataset got worse.
 
 **What the number means.** 70% means: of the claims in this collection that this checker scores like this one, about 70 in 100 are supported according to the reviewers. It is not a guarantee for one claim, and it is only as good as the labels. It is shown as a whole percentage from 1 to 99, never 0 or 100.
 

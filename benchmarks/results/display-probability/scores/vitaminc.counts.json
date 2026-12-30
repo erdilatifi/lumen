@@ -1,0 +1,15 @@
+{
+  "read": 63054,
+  "dropped": {},
+  "kept": 63054,
+  "after_cut": 2995,
+  "supported": 1503,
+  "groups": 122,
+  "shortfall": [],
+  "set": "vitaminc",
+  "repo": "tals/vitaminc",
+  "revision": "be6febb761b0b2807687e61e0b5282e459df2fa0",
+  "files": {
+    "dev.jsonl": "544934677f5d133873e6d38f4557f8966f4efa5d3d70874ffe6913f2091b86b5"
+  }
+}
