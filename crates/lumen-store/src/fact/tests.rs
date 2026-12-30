@@ -171,6 +171,7 @@ impl Desk {
             .unwrap()
             .id;
         let new = NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::User,
             parts: vec![crate::Part::text(text)],
@@ -1289,6 +1290,7 @@ fn forgetting_counts_the_answers_that_used_the_fact_or_what_it_replaced() {
         vec![other.id],
     ] {
         let new = NewMessage {
+            imported: false,
             parent_id: None,
             role: MessageRole::Assistant,
             parts: vec![crate::Part::Known(crate::PartContent::Memory {

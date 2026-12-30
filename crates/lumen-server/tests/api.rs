@@ -4575,6 +4575,7 @@ async fn only_an_editor_teaches_a_project_through_feedback() {
         .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Refunds", "erin")
         .unwrap();
     let said = NewMessage {
+        imported: false,
         parent_id: None,
         role: MessageRole::Assistant,
         parts: vec![Part::text("Refunds take a month.")],

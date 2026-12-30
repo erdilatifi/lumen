@@ -310,7 +310,7 @@ fn said_last(earlier: &[Message]) -> Option<(String, String)> {
     earlier
         .iter()
         .rev()
-        .find(|m| m.role == MessageRole::User)
+        .find(|m| m.role == MessageRole::User && !m.imported)
         .map(|m| (m.id.clone(), message_text(&m.parts)))
 }
 
