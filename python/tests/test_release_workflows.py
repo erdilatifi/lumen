@@ -37,7 +37,7 @@ def test_ci_builds_and_tests_on_three_operating_systems() -> None:
         "windows-latest",
     }
     commands = [step.get("run", "") for step in steps(job)]
-    assert "cargo test --workspace" in commands
+    assert "cargo test --workspace --no-fail-fast" in commands
 
 
 def test_ci_runs_cargo_audit_and_cargo_deny() -> None:
