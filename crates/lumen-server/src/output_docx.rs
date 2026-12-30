@@ -63,6 +63,28 @@ fn paragraph(text: &str, style: Option<&str>) -> String {
     format!("<w:p>{style}{}</w:p>", runs(text))
 }
 
+fn indented(line: &str) -> Option<String> {
+    let text = line.trim();
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    let numbered =
+        digits > 0 && (text[digits..].starts_with(". ") || text[digits..].starts_with(") "));
+    let said = item(text).or_else(|| numbered.then(|| text.to_owned()))?;
+    let spaces: usize = line
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .map(|c| if c == '\t' { 2 } else { 1 })
+        .sum();
+    let depth = (spaces / 2).min(4);
+    Some(match depth {
+        0 => paragraph(&said, None),
+        _ => format!(
+            r#"<w:p><w:pPr><w:ind w:left="{}"/></w:pPr>{}</w:p>"#,
+            depth * 360,
+            runs(&said)
+        ),
+    })
+}
+
 fn table(rows: &[Vec<String>]) -> String {
     let border: String = ["top", "left", "bottom", "right", "insideH", "insideV"]
         .iter()
@@ -132,10 +154,7 @@ fn body(markdown: &str) -> String {
                     let style = format!("Heading{}", level.min(3));
                     out.push_str(&paragraph(heading, Some(&style)));
                 }
-                _ => {
-                    let said = item(trimmed).unwrap_or_else(|| trimmed.to_owned());
-                    out.push_str(&paragraph(&said, None));
-                }
+                _ => out.push_str(&indented(line).unwrap_or_else(|| paragraph(trimmed, None))),
             }
         }
     }
@@ -207,6 +226,16 @@ pub fn to_docx(markdown: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nested_item_is_indented_and_numbers_stay() {
+        let made = body("1. a\n   - x\n2. b\n\n3. c");
+        for number in ["1. a", "2. b", "3. c"] {
+            assert!(made.contains(number), "{made}");
+        }
+        assert_eq!(made.matches("<w:ind w:left=\"360\"/>").count(), 1, "{made}");
+        assert!(body("- a\n\t- b").contains("<w:ind w:left=\"360\"/>"));
+    }
 
     #[test]
     fn a_row_of_dashes_below_the_divider_stays_a_row() {

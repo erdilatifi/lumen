@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pencil, Quote, RotateCcw, ScrollText } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileOutput, Pencil, Quote, RotateCcw, ScrollText } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AnswerText } from "@/components/answer";
@@ -115,12 +115,14 @@ export function AnswerMessage({
   busy,
   onChoose,
   onAgain,
+  onKeep,
 }: {
   step: Step;
   here: boolean;
   busy: boolean;
   onChoose: (id: string) => void;
   onAgain: () => void;
+  onKeep?: () => void;
 }) {
   const { message } = step;
   const developerTools = useApp((s) => s.developerTools);
@@ -169,6 +171,9 @@ export function AnswerMessage({
       {!streaming && (
         <div className="-ml-2.5 flex flex-wrap items-center">
           {copied && <CopyButton text={copied} />}
+          {onKeep && message.status === "done" && !incomplete && message.answer_kind !== "not_found" && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onKeep}><FileOutput /> Save as result</Button>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={onAgain}><RotateCcw /> Try again</Button>
           {cites && (
             <Button size="sm" variant="ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}><Quote /> {showSources ? "Hide sources" : "Sources"}</Button>

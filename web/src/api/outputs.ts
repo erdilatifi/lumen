@@ -37,7 +37,7 @@ export function useKeepResult() {
   return (made: OutputText | StarterResult) => {
     const { id, project_id } = made.output;
     client.setQueryData([NOTES, id], "notes" in made ? made.notes : []);
-    client.setQueryData([ONE, id, "newest"], { output: made.output, version: made.version, content: made.content });
+    client.setQueryData([ONE, id, "newest"], made);
     void refresh(project_id);
     void client.invalidateQueries({ queryKey: [ONE, id, "versions"] });
   };
@@ -58,7 +58,8 @@ export function useDeleteOutput(onDone: () => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => backend().deleteOutput(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      client.removeQueries({ queryKey: ["output-draft", id] });
       onDone();
       void client.invalidateQueries({ queryKey: [LIST] });
     },

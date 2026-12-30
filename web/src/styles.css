@@ -253,3 +253,38 @@
     transparent 45%
   );
 }
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  body:has(> .print-sheet),
+  html:has(.print-sheet) {
+    background: white;
+    color: black;
+    overflow: visible;
+    height: auto;
+  }
+
+  .print-sheet {
+    display: block;
+    color: black;
+  }
+
+  .print-sheet * {
+    color: black !important;
+  }
+
+  .print-sheet button {
+    display: none;
+  }
+
+  .print-sheet pre {
+    white-space: pre-wrap;
+  }
+}

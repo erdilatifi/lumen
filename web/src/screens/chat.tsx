@@ -9,10 +9,13 @@ import { keys, useCollection, useProject } from "@/api/queries";
 import { Composer } from "@/components/conversation/composer";
 import { ConversationList } from "@/components/conversation/list";
 import { AnswerMessage, QuestionMessage } from "@/components/conversation/message";
+import { Beside } from "@/components/output/beside";
+import { OutputView } from "@/components/output/output-view";
+import { SaveAnswer } from "@/components/output/save";
 import { Button } from "@/components/ui/button";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
-import { fromStored, questionText, titleFrom, versionKey, visiblePath, type ChatMessage } from "@/lib/chat";
+import { answerText, fromStored, questionText, titleFrom, versionKey, visiblePath, type ChatMessage } from "@/lib/chat";
 import { DEFAULT_PROJECT } from "@/lib/project";
 import { fileName, save, toMarkdown } from "@/lib/chat-export";
 import { startRun, stopRun, useRuns, withRun, type AnswerMode } from "@/lib/chat-runs";
@@ -21,7 +24,7 @@ const NEAR_THE_END = 120;
 const NO_CHOICE = {};
 
 export default function ChatScreen() {
-  const { c: id, project } = useSearch({ from: "/chat" });
+  const { c: id, project, r: result } = useSearch({ from: "/chat" });
   const client = useQueryClient();
   const navigate = useNavigate();
   const { collection } = useCollection();
@@ -31,6 +34,7 @@ export default function ChatScreen() {
   const [chosen, setChosen] = useState<Record<string, Record<string, string>>>({});
   const [mode, setMode] = useState<AnswerMode>("auto");
   const [memory, setMemory] = useState(false);
+  const [keeping, setKeeping] = useState<{ id: string; text: string }>();
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -65,6 +69,8 @@ export default function ChatScreen() {
     void navigate({ to: "/chat", search: { c, project } });
     if (!c) input.current?.focus();
   };
+
+  const showResult = (r: string | undefined) => void navigate({ to: "/chat", search: { c: id, project, r } });
 
   const send = (conversationId: string, query: string, parentId: string | null, again?: ChatMessage) => {
     followsEnd.current = true;
@@ -199,7 +205,7 @@ export default function ChatScreen() {
                   if (question.id === "asked") send(id!, questionText(question), question.parent_id);
                   else send(id!, questionText(question), question.id, question);
                 };
-                return <AnswerMessage key={message.id} step={step} here={message.status !== "streaming" || (writing && message.id === run.answer.id)} busy={writing || archived} onChoose={choose} onAgain={again} />;
+                return <AnswerMessage key={message.id} step={step} here={message.status !== "streaming" || (writing && message.id === run.answer.id)} busy={writing || archived} onChoose={choose} onAgain={again} onKeep={archived ? undefined : () => setKeeping({ id: message.id, text: answerText(message) })} />;
               })}
             <ErrorNote error={start.error ?? exported.error} />
             <div ref={end} />
@@ -231,6 +237,16 @@ export default function ChatScreen() {
           </div>
         )}
       </section>
+      <Beside open={!!result} onClose={() => showResult(undefined)}>
+        {result && (
+          <div className="p-4">
+            <OutputView key={result} id={result} beside readOnly={archived} onBack={() => showResult(undefined)} />
+          </div>
+        )}
+      </Beside>
+      {keeping && (
+        <SaveAnswer open onOpenChange={(open) => !open && setKeeping(undefined)} message={keeping.id} text={keeping.text} project={inProject} onSaved={showResult} />
+      )}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import { CopyButton } from "@/components/conversation/copy-button";
 import type { OutputKind } from "@/api/types";
 import { pieces } from "@/lib/chat";
 import { inline, textBlocks, type TextBlock } from "@/lib/markdown";
+
+type Tick = (index: number, done: boolean) => void;
 import { cn } from "@/lib/utils";
 
 function Line({ text }: { text: string }) {
@@ -35,26 +37,37 @@ function Table({ rows }: { rows: string[][] }) {
   );
 }
 
-function List({ ordered, items }: Extract<TextBlock, { type: "list" }>) {
+function Box({ done }: { done: boolean }) {
+  return done ? <SquareCheck aria-hidden className="size-4" /> : <Square aria-hidden className="size-4 text-faint" />;
+}
+
+function List({ ordered, start, indent = 0, items, first, onTick }: Extract<TextBlock, { type: "list" }> & { first: number; onTick?: Tick }) {
   const ticks = items.some((item) => item.done !== undefined);
   const Tag = ordered ? "ol" : "ul";
   return (
-    <Tag className={cn("space-y-1.5", !ticks && "pl-5", !ticks && (ordered ? "list-decimal" : "list-disc"))}>
-      {items.map((item, i) =>
-        item.done === undefined ? (
+    <Tag {...(ordered && { start })} style={indent ? { marginLeft: `${indent * 1.25}rem` } : undefined} className={cn("space-y-1.5", !ticks && "pl-5", !ticks && (ordered ? "list-decimal" : "list-disc"))}>
+      {items.map((item, i) => {
+        const index = first + items.slice(0, i).filter((other) => other.done !== undefined).length;
+        return item.done === undefined ? (
           <li key={i}><Line text={item.text} /></li>
         ) : (
           <li key={i} className="flex items-start gap-2.5">
-            {item.done ? <SquareCheck role="img" aria-label="Done" className="mt-1 size-4 shrink-0" /> : <Square role="img" aria-label="Open" className="mt-1 size-4 shrink-0 text-faint" />}
+            {onTick ? (
+              <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text} className="mt-1 shrink-0" onClick={() => onTick(index, !item.done)}>
+                <Box done={item.done} />
+              </button>
+            ) : (
+              <span role="img" aria-label={item.done ? "Done" : "Open"} className="mt-1 shrink-0"><Box done={item.done} /></span>
+            )}
             <span className={cn(item.done && "text-muted line-through")}><Line text={item.text} /></span>
           </li>
-        ),
-      )}
+        );
+      })}
     </Tag>
   );
 }
 
-function Block({ block }: { block: TextBlock }) {
+function Block({ block, first, onTick }: { block: TextBlock; first: number; onTick?: Tick }) {
   switch (block.type) {
     case "heading": {
       const Tag = block.level < 3 ? "h2" : "h3";
@@ -63,14 +76,18 @@ function Block({ block }: { block: TextBlock }) {
     case "table":
       return <Table rows={block.rows} />;
     case "list":
-      return <List {...block} />;
+      return <List {...block} first={first} onTick={onTick} />;
     case "paragraph":
       return <p className="whitespace-pre-line"><Line text={block.text} /></p>;
   }
 }
 
-export function OutputBody({ kind, text }: { kind: OutputKind; text: string }) {
-  const parts = kind === "code" ? [{ code: text, language: "" }] : pieces(text);
+const ticks = (block: TextBlock) => (block.type === "list" ? block.items.filter((item) => item.done !== undefined).length : 0);
+
+export function OutputBody({ kind, text, onTick }: { kind: OutputKind; text: string; onTick?: Tick }) {
+  const parts = (kind === "code" ? [{ code: text, language: "" }] : pieces(text)).map((part) => ("code" in part ? part : { blocks: textBlocks(part.prose) }));
+  const all = parts.flatMap((part) => ("blocks" in part ? part.blocks : []));
+  const first = new Map(all.map((block, i) => [block, all.slice(0, i).reduce((sum, earlier) => sum + ticks(earlier), 0)]));
   return (
     <div className="space-y-3 break-words text-[15px] leading-7">
       {parts.map((part, i) =>
@@ -83,7 +100,7 @@ export function OutputBody({ kind, text }: { kind: OutputKind; text: string }) {
             <pre tabIndex={0} className="overflow-x-auto p-3 font-mono text-xs leading-5">{part.code}</pre>
           </figure>
         ) : (
-          textBlocks(part.prose).map((block, j) => <Block key={`${i}-${j}`} block={block} />)
+          part.blocks.map((block, j) => <Block key={`${i}-${j}`} block={block} first={first.get(block)!} onTick={onTick} />)
         ),
       )}
     </div>
