@@ -3055,6 +3055,55 @@
         }
       }
     },
+    "/v1/outputs/{id}/lineage": {
+      "get": {
+        "tags": [
+          "output_lineage"
+        ],
+        "operationId": "output_lineage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "the newest version when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "for each sentence of the text whether the evidence of the answer it was taken from still holds; a sentence a person wrote or changed is edited, and only live means supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultLineage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/outputs/{id}/preview": {
       "post": {
         "tags": [
@@ -13585,6 +13634,73 @@
           }
         },
         "additionalProperties": false
+      },
+      "ResultLineage": {
+        "type": "object",
+        "required": [
+          "version_id",
+          "sentences"
+        ],
+        "properties": {
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            }
+          },
+          "version_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentence": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text",
+          "state",
+          "places"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPlace"
+            }
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ResultSentenceState"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentenceState": {
+        "type": "string",
+        "enum": [
+          "live",
+          "dirty",
+          "withdrawn",
+          "unknown",
+          "not_checked",
+          "edited"
+        ]
       },
       "Retrieval": {
         "type": "object",

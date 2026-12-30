@@ -46,7 +46,7 @@ pub enum StateReason {
     DocumentNotValid,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CurrentPlace {
     pub revision: u32,
     pub start: usize,
@@ -54,7 +54,7 @@ pub struct CurrentPlace {
     pub text: String,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct LinkedPlace {
     pub document_id: String,
     pub uri: String,

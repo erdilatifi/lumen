@@ -12,6 +12,7 @@ pub mod guard;
 pub mod help;
 pub mod learn;
 pub mod openai;
+pub mod output_lineage;
 pub mod outputs;
 pub mod project_file;
 pub mod projects;
@@ -187,6 +188,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         outputs::export_output,
         outputs::create_output,
         outputs::preview_version,
+        output_lineage::output_lineage,
         search::search,
         facts::list_facts,
         facts::create_fact,
@@ -521,6 +523,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             post(outputs::restore_version),
         )
         .route("/v1/outputs/{id}/compare", get(outputs::compare_versions))
+        .route(
+            "/v1/outputs/{id}/lineage",
+            get(output_lineage::output_lineage),
+        )
         .route("/v1/outputs/{id}/export", get(outputs::export_output))
         .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
         .route("/v1/facts/export", get(facts::export_facts))
