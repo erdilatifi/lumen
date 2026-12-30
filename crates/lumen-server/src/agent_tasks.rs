@@ -294,6 +294,10 @@ impl AgentTool for Guarded {
     fn backs(&self) -> Backs {
         self.tool.backs()
     }
+
+    fn is_described_by_outside_text(&self) -> bool {
+        self.tool.is_described_by_outside_text()
+    }
 }
 
 pub fn start(

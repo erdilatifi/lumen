@@ -21,6 +21,7 @@ pub struct AnswerScope {
     pub(super) sources: Vec<ScopeSource>,
     pub(super) text_policy: LlmPolicy,
     pub(super) asker: String,
+    pub(super) caller: Caller,
 }
 
 impl AnswerScope {
@@ -127,6 +128,7 @@ impl Engine {
             sources,
             text_policy,
             asker: caller.principal(),
+            caller: caller.clone(),
         };
         self.require_scoped_model(&scope, req).await?;
         Ok(scope)

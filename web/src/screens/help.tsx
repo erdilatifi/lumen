@@ -1,6 +1,7 @@
 import { Bug, Download, HardDrive, Info, Stethoscope } from "lucide-react";
 import { useHelp } from "@/api/queries";
 import type { HelpInfo } from "@/api/types";
+import { HelpAnswers } from "@/components/help-answers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,7 +52,7 @@ function Crashes({ crashes }: { crashes: HelpInfo["crashes"] }) {
                 <li key={crash.file} className="px-3 py-2">
                   <details>
                     <summary className="cursor-pointer font-mono text-xs">{new Date(crash.at_ms).toLocaleString()}</summary>
-                    <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[11px] text-muted">{crash.text}</pre>
+                    <pre className="mt-2 whitespace-pre-wrap break-all font-mono text-[0.6875rem] text-muted">{crash.text}</pre>
                     <Button size="sm" variant="ghost" onClick={() => save(crash.file, crash.text)}>
                       <Download /> Save a copy
                     </Button>
@@ -108,7 +109,8 @@ export default function HelpScreen() {
   const help = useHelp();
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="03" title="Help and status" caption="Version, space used, checks and crash files." />
+      <ScreenHeader index="03" title="Help and status" caption="Common questions, version, space used, checks and crash files." />
+      <HelpAnswers />
       {help.isLoading ? (
         <Skeleton className="h-40" />
       ) : help.data ? (

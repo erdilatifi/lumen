@@ -11,7 +11,9 @@ onnx = ["lumen-models/onnx"]
 
 [dependencies]
 lumen-actions.workspace = true
+lumen-skills.workspace = true
 lumen-core.workspace = true
+lumen-mcp-client.workspace = true
 lumen-stats.workspace = true
 lumen-store.workspace = true
 lumen-ingest.workspace = true

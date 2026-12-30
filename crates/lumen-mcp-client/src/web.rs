@@ -24,6 +24,7 @@ pub enum Reach {
     ThisComputer,
 }
 
+#[derive(Clone)]
 pub struct Address {
     pub url: String,
     pub token: Option<String>,

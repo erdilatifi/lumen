@@ -674,3 +674,28 @@ async fn a_cloud_model_named_by_the_pipeline_is_not_asked_for_a_local_only_colle
         assert_eq!(model.count(), asked, "{policy:?}");
     }
 }
+
+#[tokio::test]
+async fn a_spending_limit_says_why_the_model_was_not_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = Model::default();
+    let engine = open(dir.path(), Vec::new(), &Keychain::default(), |_| {});
+    fill(&engine, LlmPolicy::RemoteAllowed).await;
+    let body = json!({"provider": "mine", "base_url": model.start().await, "model": "m1-cloud", "key": KEY});
+    let (status, made) = call(&engine, "POST", "/v1/connections", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let limit = json!({"amount_usd": 1.0, "action": "stop"});
+    let limits = format!("{}/limits/day", path(&made));
+    let (status, said) = call(&engine, "PUT", &limits, limit).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{said}");
+    let before = model.count();
+    let events = ask(&engine, made["id"].as_str()).await;
+    let failed = event(&events, "model_failed").unwrap();
+    let message = failed["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("Lumen knows no price for m1-cloud"),
+        "{message}"
+    );
+    assert_eq!(generator(&events), "extractive (spending_limit)");
+    assert_eq!(model.count(), before);
+}

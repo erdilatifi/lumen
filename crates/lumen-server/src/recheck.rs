@@ -13,6 +13,7 @@ use lumen_store::{
     CheckResult, CheckedBy, EvidenceRole, LOCAL_WORKSPACE, LinkedDocument, Place, Store,
     VerdictState, WaitingClaim,
 };
+use lumen_verify::claims::contradiction_cited;
 use tokio::task::JoinHandle;
 
 use crate::background::{Outcome, Turn, Work};
@@ -136,12 +137,44 @@ fn checking_policy(engine: &Engine, collection: &str) -> Result<LlmPolicy> {
         .strictest(LlmPolicy::LocalOnly))
 }
 
-struct Passage {
-    document_id: String,
-    revision: u32,
-    start: usize,
-    end: usize,
-    text: String,
+pub(crate) struct Passage {
+    pub(crate) document_id: String,
+    pub(crate) revision: u32,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
+}
+
+pub(crate) async fn supports(
+    engine: &Arc<Engine>,
+    collection: String,
+    statement: String,
+    passage: Passage,
+) -> Result<bool> {
+    if contradicted(&statement, &passage) {
+        return Ok(false);
+    }
+    let mut checker = Checker::load(engine, &collection).await?;
+    checker.remembers = false;
+    let permit = engine
+        .verify_permits
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let places = checker.supported_by("", &statement, &collection, &[passage])?;
+        Ok(!places.is_empty())
+    })
+    .await
+    .map_err(|e| Error::Io(std::io::Error::other(e)))?
+}
+
+fn contradicted(statement: &str, passage: &Passage) -> bool {
+    let (sources, chunks) = as_evidence(std::slice::from_ref(passage));
+    let cited = sources.iter().map(|s| s.tag.clone()).collect();
+    contradiction_cited(0, statement, (0, 0), &sources, &chunks, cited).is_some()
 }
 
 struct Checker {
@@ -149,6 +182,7 @@ struct Checker {
     verifier: Arc<dyn Verifier>,
     by: CheckedBy,
     staged: bool,
+    remembers: bool,
 }
 
 impl Checker {
@@ -168,6 +202,7 @@ impl Checker {
                 calibration_id: None,
             },
             staged: pipeline.verify.staged,
+            remembers: engine.config.consolidation.serve_memory,
         })
     }
 
@@ -181,9 +216,17 @@ impl Checker {
         if documents.is_empty() {
             return Ok(());
         }
-        let mut found = self.supported_by(claim, &at_the_old_places(&places, &documents))?;
+        let supported_by = |passages: Vec<Passage>| {
+            self.supported_by(
+                &claim.question,
+                &claim.sentence,
+                &claim.collection_id,
+                &passages,
+            )
+        };
+        let mut found = supported_by(at_the_old_places(&places, &documents))?;
         if found.is_empty() {
-            found = self.supported_by(claim, &whole_texts(&documents))?;
+            found = supported_by(whole_texts(&documents))?;
         }
         let result = if found.is_empty() {
             CheckResult::NotSupported
@@ -196,13 +239,19 @@ impl Checker {
         }
     }
 
-    fn supported_by(&self, claim: &WaitingClaim, passages: &[Passage]) -> Result<Vec<Place>> {
+    fn supported_by(
+        &self,
+        question: &str,
+        claim: &str,
+        collection: &str,
+        passages: &[Passage],
+    ) -> Result<Vec<Place>> {
         if passages.is_empty() {
             return Ok(Vec::new());
         }
         let (sources, chunks) = as_evidence(passages);
         let tags: Vec<String> = sources.iter().map(|s| format!("[{}]", s.tag)).collect();
-        let sentence = format!("{} {}", claim.sentence, tags.join(" "));
+        let sentence = format!("{claim} {}", tags.join(" "));
         let config = &self.engine.config;
         let checker = SentenceChecker {
             verifier: self.verifier.clone(),
@@ -210,13 +259,13 @@ impl Checker {
             sources: Arc::new(sources),
             chunks: Arc::new(chunks),
             stale: Arc::default(),
-            question: Arc::new(claim.question.clone()),
+            question: Arc::new(question.to_string()),
             glossary: config.glossary.clone(),
             store: self.engine.store.clone(),
-            collection: claim.collection_id.clone(),
+            collection: collection.to_string(),
             staged: self.staged,
             symbols: false,
-            remembers: config.consolidation.serve_memory,
+            remembers: self.remembers,
         };
         let offsets = (0, sentence.chars().count());
         let (checked, _) = checker.check(0, &sentence, offsets, false, None)?;

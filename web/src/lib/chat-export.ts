@@ -71,8 +71,8 @@ export function fileName(title: string): string {
   return `${safe || "chat"}.md`;
 }
 
-export function save(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
+export function save(name: string, content: string | Blob) {
+  const url = URL.createObjectURL(typeof content === "string" ? new Blob([content], { type: "text/markdown" }) : content);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

@@ -86,6 +86,41 @@ fn write_entry(
     Ok(())
 }
 
+fn write_stale(conn: &Connection, workspace: &str) -> Result<bool> {
+    let stale: Vec<(i64, String, String)> = {
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT number, kind, item_id FROM search_entries
+                 WHERE workspace_id = ?1 AND stale = 1 ORDER BY number DESC LIMIT ?2",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![workspace, BATCH as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .map_err(db)?,
+        )?
+    };
+    for (number, kind, id) in &stale {
+        let words = match kind.as_str() {
+            "output" => output(conn, workspace, id)?,
+            _ => conversation(conn, workspace, id)?,
+        };
+        write_entry(conn, workspace, *number, words)?;
+    }
+    Ok(!stale.is_empty())
+}
+
+pub(crate) fn drop_deleted_words(conn: &Connection, workspace: &str) -> Result<()> {
+    while write_stale(conn, workspace)? {}
+    conn.execute(
+        "INSERT INTO search_words (search_words) VALUES ('optimize')",
+        [],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
 impl Store {
     fn search_is_current(&self, workspace: &str) -> Result<bool> {
         self.read()
@@ -103,29 +138,9 @@ impl Store {
         }
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        let stale: Vec<(i64, String, String)> = {
-            let mut stmt = tx
-                .prepare_cached(
-                    "SELECT number, kind, item_id FROM search_entries
-                     WHERE workspace_id = ?1 AND stale = 1 ORDER BY number DESC LIMIT ?2",
-                )
-                .map_err(db)?;
-            collect(
-                stmt.query_map(params![workspace, BATCH as i64], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })
-                .map_err(db)?,
-            )?
-        };
-        for (number, kind, id) in &stale {
-            let words = match kind.as_str() {
-                "output" => output(&tx, workspace, id)?,
-                _ => conversation(&tx, workspace, id)?,
-            };
-            write_entry(&tx, workspace, *number, words)?;
-        }
+        let wrote = write_stale(&tx, workspace)?;
         tx.commit().map_err(db)?;
-        Ok(!stale.is_empty())
+        Ok(wrote)
     }
 
     pub(crate) fn index_for_search(&self, workspace: &str) -> Result<()> {

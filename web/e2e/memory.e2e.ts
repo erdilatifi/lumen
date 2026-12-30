@@ -1,11 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { ForgottenFacts } from "../src/api/types";
 import { startLocalServer } from "./local-server";
 
 let local: Awaited<ReturnType<typeof startLocalServer>>;
+let answers: number;
 
 const long = "A long address without a space: https://example.org/".padEnd(400, "x");
 
 test.beforeEach(async () => {
+  answers = 0;
   let facts = Array.from({ length: 200 }, (_, n) => ({
     id: `f${n + 1}`,
     workspace_id: "local",
@@ -27,7 +30,7 @@ test.beforeEach(async () => {
     if (!id) return undefined;
     if (method === "DELETE") {
       facts = facts.filter((f) => f.id !== id);
-      return { json: { ids: [id], log_cleaned: true } };
+      return { json: { ids: [id], answers, log_cleaned: true } satisfies ForgottenFacts };
     }
     facts = facts.map((f) => (f.id === id ? { ...f, level: 2, ...(body as object) } : f));
     return { json: facts.find((f) => f.id === id) };
@@ -77,4 +80,12 @@ test("the memory screen fits a phone", async ({ page }) => {
   expect(await fits(page)).toBe(true);
   await page.getByRole("button", { name: "Change: Preference number 2." }).click();
   expect(await fits(page)).toBe(true);
+});
+
+test("forgetting says how many answers used the fact", async ({ page }) => {
+  answers = 2;
+  await page.goto(`${local.url}/memory`);
+  await page.getByRole("button", { name: "Forget: Preference number 2." }).click();
+  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Forgotten. 2 answers used it and may still say it in other words. 199 in memory");
 });
