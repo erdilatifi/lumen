@@ -11,8 +11,8 @@ use lumen_llm::{ProviderConfig, ProviderKind};
 use lumen_server::mock::MockOptions;
 use lumen_server::{Engine, ServerConfig};
 use lumen_store::{
-    CheckResult, CheckedBy, DEFAULT_PROJECT, EvidenceRole, LOCAL_WORKSPACE, NewMessage, Part,
-    Place, Role, Support, TraceRecord,
+    CheckResult, CheckedBy, DEFAULT_PROJECT, EvidenceRole, LOCAL_WORKSPACE, MadeBy, NewMessage,
+    NewOutput, NewVersion, Output, OutputKind, Part, Place, Role, Support, TraceRecord,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -276,6 +276,17 @@ async fn sentences(engine: &Arc<Engine>, id: &str) -> Vec<Value> {
 }
 
 fn stored(engine: &Engine, collection: &str, id: &str, uri: &str, quotes: &[&str]) -> Vec<String> {
+    saved(engine, collection, id, uri, quotes, None)
+}
+
+fn saved(
+    engine: &Engine,
+    collection: &str,
+    id: &str,
+    uri: &str,
+    quotes: &[&str],
+    message: Option<&str>,
+) -> Vec<String> {
     let documents = engine.store.documents(collection).unwrap();
     let document = documents.iter().find(|d| d.uri == uri).unwrap();
     let text = engine.store.document_text(&document.id).unwrap().unwrap();
@@ -308,10 +319,11 @@ fn stored(engine: &Engine, collection: &str, id: &str, uri: &str, quotes: &[&str
         &Default::default(),
         &Default::default(),
     );
-    engine
-        .store
-        .insert_trace_with_claims(&trace, &records)
-        .unwrap();
+    match message {
+        Some(message) => engine.store.insert_answer_trace(&trace, &records, message),
+        None => engine.store.insert_trace_with_claims(&trace, &records),
+    }
+    .unwrap();
     records.into_iter().map(|c| c.id).collect()
 }
 
@@ -424,7 +436,6 @@ async fn the_lineage_says_whether_an_answer_belongs_to_a_chat() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, docs) = engine(dir.path()).await;
     let store = &engine.store;
-    stored(&engine, &docs.id, "said", "prices.md", &[SEATS]);
     stored(&engine, &docs.id, "asked", "prices.md", &[SEATS]);
     let chat = store
         .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Prices", "owner")
@@ -436,9 +447,14 @@ async fn the_lineage_says_whether_an_answer_belongs_to_a_chat() {
     let message = store
         .add_message(LOCAL_WORKSPACE, &chat.id, &new, "owner")
         .unwrap();
-    store
-        .link_trace(LOCAL_WORKSPACE, &message.id, "said")
-        .unwrap();
+    saved(
+        &engine,
+        &docs.id,
+        "said",
+        "prices.md",
+        &[SEATS],
+        Some(&message.id),
+    );
     assert_eq!(lineage(&engine, None, "said").await.1["in_chat"], true);
     assert_eq!(lineage(&engine, None, "asked").await.1["in_chat"], false);
 }
@@ -721,4 +737,135 @@ async fn listeners_hear_when_sentences_of_an_answer_they_may_read_change() {
     engine.store.upsert_document(&docs.id, &empty).unwrap();
     assert_eq!(next_event(&mut stream).await, json!({ "type": "resync" }));
     watching.abort();
+}
+
+fn answered(engine: &Engine, collection: &str, trace: &str, quotes: &[&str]) -> String {
+    let store = &engine.store;
+    let chat = store
+        .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Prices", "owner")
+        .unwrap();
+    let new = NewMessage {
+        parts: vec![Part::text("because")],
+        ..NewMessage::default()
+    };
+    let message = store
+        .add_message(LOCAL_WORKSPACE, &chat.id, &new, "owner")
+        .unwrap();
+    saved(
+        engine,
+        collection,
+        trace,
+        "prices.md",
+        quotes,
+        Some(&message.id),
+    );
+    message.id
+}
+
+fn report(engine: &Engine, content: &str, message: Option<String>) -> Output {
+    let new = NewOutput {
+        project_id: DEFAULT_PROJECT.into(),
+        kind: OutputKind::Document,
+        title: "Plans".into(),
+        first: NewVersion {
+            content: content.into(),
+            made_by: MadeBy::Model,
+            message_id: message,
+            ..NewVersion::default()
+        },
+        ..NewOutput::default()
+    };
+    engine
+        .store
+        .create_output(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap()
+}
+
+fn edited(engine: &Engine, output: &Output, content: &str) {
+    let new = NewVersion {
+        content: content.into(),
+        made_by: MadeBy::User,
+        ..NewVersion::default()
+    };
+    engine
+        .store
+        .add_output_version(LOCAL_WORKSPACE, &output.id, &new, "owner")
+        .unwrap();
+}
+
+async fn states(engine: &Arc<Engine>, output: &Output) -> Vec<(String, String)> {
+    let uri = format!("/v1/outputs/{}/lineage", output.id);
+    let response = open(engine, None, &uri).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    body["sentences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            let text = s["text"].as_str().unwrap().to_owned();
+            (text, s["state"].as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+fn said(rows: &[(&str, &str)]) -> Vec<(String, String)> {
+    rows.iter()
+        .map(|(text, state)| (text.to_string(), state.to_string()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_report_keeps_its_links_through_editing_by_hand() {
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, docs) = engine(dir.path()).await;
+    let message = answered(&engine, &docs.id, "said", &[SEATS, SUPPORT]);
+    let written = format!("{SEATS} {SUPPORT} Nobody else said this.");
+    let output = report(&engine, &written, Some(message));
+    assert_eq!(
+        states(&engine, &output).await,
+        said(&[
+            (SEATS, "live"),
+            (SUPPORT, "live"),
+            ("Nobody else said this.", "not_checked")
+        ])
+    );
+
+    edited(&engine, &output, &format!("{SUPPORT} {SEATS}"));
+    assert_eq!(
+        states(&engine, &output).await,
+        said(&[(SUPPORT, "live"), (SEATS, "live")])
+    );
+
+    let changed = "The basic plan includes five seats.";
+    edited(&engine, &output, &format!("- {SUPPORT}\n- {changed}"));
+    assert_eq!(
+        states(&engine, &output).await,
+        said(&[
+            (&format!("- {SUPPORT}"), "live"),
+            (&format!("- {changed}"), "edited")
+        ])
+    );
+
+    let copy = report(&engine, "Start.", None);
+    edited(&engine, &copy, SEATS);
+    assert_eq!(states(&engine, &copy).await, said(&[(SEATS, "live")]));
+
+    let doc = SourceDoc {
+        uri: "prices.md".into(),
+        title: "prices.md".into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: DOCS[2].1.replace("two seats", "three seats"),
+    };
+    engine.store.upsert_document(&docs.id, &doc).unwrap();
+    assert_eq!(states(&engine, &copy).await, said(&[(SEATS, "dirty")]));
+
+    let outsider = key(&engine, "outsider", &["eng"]);
+    let uri = format!("/v1/outputs/{}/lineage", output.id);
+    let refused = open(&engine, Some(&outsider), &uri).await;
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
 }

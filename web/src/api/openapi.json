@@ -1712,6 +1712,39 @@
         }
       }
     },
+    "/v1/deleted-projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "list_deleted_projects",
+        "responses": {
+          "200": {
+            "description": "deleted projects whose text is still stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedProject"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/documents/{id}": {
       "get": {
         "tags": [],
@@ -2319,6 +2352,49 @@
         }
       }
     },
+    "/v1/facts/{id}/history": {
+      "get": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "fact_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what happened to the fact, oldest first: each change of level with its reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FactEvent"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/facts/{id}/replace": {
       "post": {
         "tags": [
@@ -2388,6 +2464,96 @@
           },
           "409": {
             "description": "the fact was replaced or revoked before, one already says this, or the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown field, a missing one, or a value a field cannot have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/facts/{id}/verify": {
+      "post": {
+        "tags": [
+          "facts"
+        ],
+        "operationId": "verify_fact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no fact or no document this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check",
             "content": {
               "application/json": {
                 "schema": {
@@ -2745,6 +2911,64 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "create_output",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOutput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "a new result, from a finished answer or from the text given; saving the same answer twice gives the same result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request names both `message_id` and `content`, another project than the answer's, or an unfinished answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project, conversation or answer this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/outputs/{id}": {
@@ -2922,7 +3146,7 @@
         ],
         "responses": {
           "200": {
-            "description": "the text as a file",
+            "description": "the text as a file, with its sources and a line saying when it is not checked",
             "content": {
               "text/markdown": {
                 "schema": {
@@ -2930,6 +3154,11 @@
                 }
               },
               "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
                 "schema": {
                   "type": "string"
                 }
@@ -2948,6 +3177,115 @@
           },
           "404": {
             "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/lineage": {
+      "get": {
+        "tags": [
+          "output_lineage"
+        ],
+        "operationId": "output_lineage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "the newest version when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "for each sentence of the text whether the evidence of the answer it was taken from still holds; a sentence a person wrote or changed is edited, and only live means supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultLineage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or version this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/outputs/{id}/preview": {
+      "post": {
+        "tags": [
+          "outputs"
+        ],
+        "operationId": "preview_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "how the newest text would change if this answer became the next version; nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the answer is unfinished or has no text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no result or answer this caller may use",
             "content": {
               "application/json": {
                 "schema": {
@@ -3138,7 +3476,7 @@
             }
           },
           "400": {
-            "description": "the text is longer than 1 MB",
+            "description": "the text is longer than 1 MB, or both or neither of `content` and `message_id` are given",
             "content": {
               "application/json": {
                 "schema": {
@@ -3509,7 +3847,7 @@
         ],
         "responses": {
           "204": {
-            "description": "the project and its conversations are gone; its collections stay"
+            "description": "the project is no longer listed; its text stays stored until the project is erased; its collections stay"
           },
           "400": {
             "description": "the default project cannot be deleted",
@@ -3934,6 +4272,136 @@
         }
       }
     },
+    "/v1/projects/{id}/erase": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "erase_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the project and its text are erased, or finished is false and the next start goes on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectErased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the name does not match, or the default project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project changed since the preview; nothing is erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/erase-preview": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "preview_erase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what erasing the project removes and what keeps the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasePreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/export": {
       "get": {
         "tags": [
@@ -4078,6 +4546,279 @@
         }
       }
     },
+    "/v1/projects/{id}/repositories": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "list_repositories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Repository"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "add_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRepository"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repository"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the path is not a git checkout, or the branch does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin or the caller did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project has this repository, or is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/tool-servers": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "project_tool_servers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "allowed is false when the project does not send text to servers on the internet, or uses no model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectToolServer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/tool-servers/{server}": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "add_project_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "remove_project_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/query": {
       "post": {
         "tags": [],
@@ -4149,6 +4890,237 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RemapResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "get_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the repository, the commands a person confirmed, and the commands found in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "remove_repository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Lumen forgets the repository and its confirmations; the folder is not touched"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}/commands": {
+      "post": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "confirm_command",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedCommand"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no program, too long, or a character that is not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an admin or the caller did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repositories/{id}/commands/{command}": {
+      "delete": {
+        "tags": [
+          "repositories"
+        ],
+        "operationId": "withdraw_command",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "command",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the command asks again"
+          },
+          "403": {
+            "description": "the key is not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such repository or command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5059,6 +6031,544 @@
         }
       }
     },
+    "/v1/tool-servers": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "list_tool_servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToolServerView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "add_tool_server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewToolServerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the server is saved, turned off and in no project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}": {
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "remove_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "change_tool_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolServerChangeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/key": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "replace_tool_key",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the new key replaces the old one; an empty body removes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolServerView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/look": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "look_at_tools",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the server was started or asked once, and these are its tools",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolsSeen"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/sign-in": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "tool_sign_in",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSignIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "begin_tool_sign_in",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSignInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "where the sign-in happens and what it allows; page is missing when the sign-in server wants a client that you registered there yourself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSignInPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tool-servers/{id}/tools/{tool}": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "approve_tool",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolApprovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "this exact definition may be used; any change asks again"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "operationId": "withdraw_tool",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/traces": {
       "get": {
         "tags": [],
@@ -5418,10 +6928,27 @@
           }
         }
       },
+      "AddRepository": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "main_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddVersion": {
         "type": "object",
         "required": [
-          "content",
           "after"
         ],
         "properties": {
@@ -5429,7 +6956,16 @@
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6813,6 +8349,48 @@
           "missing"
         ]
       },
+      "ConfirmCommand": {
+        "type": "object",
+        "required": [
+          "argv"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmedCommand": {
+        "type": "object",
+        "required": [
+          "id",
+          "argv",
+          "confirmed_by",
+          "confirmed_at"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmed_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "confirmed_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectedFolder": {
         "type": "object",
         "required": [
@@ -7213,6 +8791,45 @@
         },
         "additionalProperties": false
       },
+      "CreateOutput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "message_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CreateProject": {
         "type": "object",
         "required": [
@@ -7325,6 +8942,26 @@
           "changed",
           "added"
         ]
+      },
+      "DeletedProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deleted_at"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "Disagreement": {
         "type": "object",
@@ -7517,6 +9154,63 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "DroppedTool": {
+        "type": "object",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ErasePreview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectHoldings"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kept"
+            ],
+            "properties": {
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "EraseProject": {
+        "type": "object",
+        "required": [
+          "name",
+          "seen"
+        ],
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "string"
           }
         }
       },
@@ -7869,7 +9563,8 @@
         "type": "string",
         "enum": [
           "markdown",
-          "csv"
+          "csv",
+          "word"
         ]
       },
       "Exported": {
@@ -7978,6 +9673,49 @@
           }
         }
       },
+      "FactEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "fact_id",
+          "new_level",
+          "reason",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "old_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FactReason"
+          }
+        }
+      },
       "FactExport": {
         "type": "object",
         "required": [
@@ -8047,6 +9785,48 @@
           "document",
           "tool",
           "import"
+        ]
+      },
+      "FactPlace": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "revision",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "FactReason": {
+        "type": "string",
+        "enum": [
+          "created",
+          "confirmed",
+          "verified",
+          "corrected",
+          "replaced",
+          "revoked",
+          "place_changed",
+          "place_vanished",
+          "document_removed"
         ]
       },
       "FactStatus": {
@@ -8591,6 +10371,30 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "HeldCollection": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "documents",
+          "only_by_deleted_projects"
+        ],
+        "properties": {
+          "documents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "only_by_deleted_projects": {
+            "type": "boolean"
           }
         }
       },
@@ -9634,6 +11438,58 @@
         },
         "additionalProperties": false
       },
+      "NewToolServerBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "route"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string",
+              "writeOnly": true
+            },
+            "propertyNames": {
+              "type": "string",
+              "writeOnly": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "OldCopies": {
         "type": "object",
         "required": [
@@ -9781,19 +11637,49 @@
           "code"
         ]
       },
+      "OutputSource": {
+        "type": "object",
+        "required": [
+          "tag"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          }
+        }
+      },
       "OutputText": {
         "type": "object",
         "required": [
           "output",
           "version",
-          "content"
+          "content",
+          "sources"
         ],
         "properties": {
           "content": {
             "type": "string"
           },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "output": {
             "$ref": "#/components/schemas/Output"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutputSource"
+            }
           },
           "version": {
             "$ref": "#/components/schemas/OutputVersion"
@@ -10250,6 +12136,35 @@
         },
         "additionalProperties": false
       },
+      "Preview": {
+        "type": "object",
+        "required": [
+          "after",
+          "lines"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparedLine"
+            }
+          }
+        }
+      },
+      "PreviewAnswer": {
+        "type": "object",
+        "required": [
+          "message_id"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "required": [
@@ -10436,12 +12351,120 @@
           }
         }
       },
+      "ProjectErased": {
+        "type": "object",
+        "required": [
+          "finished",
+          "kept",
+          "shared_records"
+        ],
+        "properties": {
+          "finished": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shared_records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProjectHoldings": {
+        "type": "object",
+        "required": [
+          "name",
+          "conversations",
+          "outputs",
+          "facts",
+          "actions",
+          "folders",
+          "collections",
+          "used_elsewhere",
+          "seen"
+        ],
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
+          },
+          "conversations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "facts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seen": {
+            "type": "string"
+          },
+          "used_elsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCollection"
+            }
+          }
+        }
+      },
       "ProjectStatus": {
         "type": "string",
         "enum": [
           "active",
           "archived"
         ]
+      },
+      "ProjectToolServer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "route",
+          "enabled",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          }
+        }
       },
       "ProjectionDocument": {
         "type": "object",
@@ -11695,6 +13718,63 @@
           }
         }
       },
+      "Repository": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "path",
+          "main_branch",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "main_branch": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoryDetail": {
+        "type": "object",
+        "required": [
+          "repository",
+          "confirmed",
+          "suggested"
+        ],
+        "properties": {
+          "confirmed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedCommand"
+            }
+          },
+          "repository": {
+            "$ref": "#/components/schemas/Repository"
+          },
+          "suggested": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedCommand"
+            }
+          }
+        }
+      },
       "Request": {
         "type": "object",
         "required": [
@@ -11772,6 +13852,73 @@
           }
         },
         "additionalProperties": false
+      },
+      "ResultLineage": {
+        "type": "object",
+        "required": [
+          "version_id",
+          "sentences"
+        ],
+        "properties": {
+          "sentences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            }
+          },
+          "version_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentence": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text",
+          "state",
+          "places"
+        ],
+        "properties": {
+          "answer_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPlace"
+            }
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ResultSentenceState"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ResultSentenceState": {
+        "type": "string",
+        "enum": [
+          "live",
+          "dirty",
+          "withdrawn",
+          "unknown",
+          "not_checked",
+          "edited"
+        ]
       },
       "Retrieval": {
         "type": "object",
@@ -13523,6 +15670,24 @@
           }
         }
       },
+      "SuggestedCommand": {
+        "type": "object",
+        "required": [
+          "argv",
+          "found_in"
+        ],
+        "properties": {
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "found_in": {
+            "type": "string"
+          }
+        }
+      },
       "Summary": {
         "type": "object",
         "required": [
@@ -13599,6 +15764,281 @@
           },
           "replace": {
             "type": "string"
+          }
+        }
+      },
+      "ToolApprovalBody": {
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolClass": {
+        "type": "string",
+        "enum": [
+          "read_outside",
+          "undoable",
+          "irreversible"
+        ]
+      },
+      "ToolRouteKind": {
+        "type": "string",
+        "enum": [
+          "program",
+          "public_web",
+          "local_web"
+        ]
+      },
+      "ToolSecretBody": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "variables": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string",
+              "writeOnly": true
+            },
+            "propertyNames": {
+              "type": "string",
+              "writeOnly": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolServerChangeBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolServerView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "route",
+          "enabled",
+          "has_key",
+          "created_at"
+        ],
+        "properties": {
+          "command": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "$ref": "#/components/schemas/ToolRouteKind"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ToolSignIn": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ToolSignInState"
+          }
+        }
+      },
+      "ToolSignInBody": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolSignInPage": {
+        "type": "object",
+        "required": [
+          "host",
+          "rights"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ToolSignInState": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "waiting",
+          "done",
+          "failed"
+        ]
+      },
+      "ToolStanding": {
+        "type": "string",
+        "enum": [
+          "new",
+          "changed",
+          "approved"
+        ]
+      },
+      "ToolView": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "parameters",
+          "digest",
+          "standing"
+        ],
+        "properties": {
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolClass"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/ToolStanding"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ToolsSeen": {
+        "type": "object",
+        "required": [
+          "sign_in_needed",
+          "tools",
+          "dropped"
+        ],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedTool"
+            }
+          },
+          "sign_in_needed": {
+            "type": "boolean"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolView"
+            }
           }
         }
       },

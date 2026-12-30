@@ -72,7 +72,7 @@ flowchart TB
 | `lumen-stats` | Clopper-Pearson bounds, reviewer miss bounds from hidden controls, fixed-sequence Learn-then-Test, grounding certificates, confidence sequences and drift alarms; pure Rust |
 | `lumen-actions` | Rules that decide whether an action proposed by a model may run, or what to ask the user first; pure logic, called by the tool loop in `lumen-server`, which nothing starts yet |
 | `lumen-process` | Starts programs with a cleared environment and stops them with everything they started |
-| `lumen-mcp-client` | Connects to MCP servers of others, as a local program or at a web address; reads their tools, notices changes and calls only approved ones; not connected to the server yet |
+| `lumen-mcp-client` | Connects to MCP servers of others, as a local program or at a web address; reads their tools, notices changes and calls only approved ones; used by the server to add and look at such servers, not by the agent yet |
 | `lumen-skills` | Reads folders in the Agent Skills format as instructions, checks that they are the ones the user approved, and gives them no rights; not called yet |
 | `lumen-cli` | The `lumen` binary: `serve`, `ingest`, `query`, `ask`, `mcp`, `mock-llm`, keys, collections, indexes, lab tools |
 

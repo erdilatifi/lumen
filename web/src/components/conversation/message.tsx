@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pencil, Quote, RotateCcw, ScrollText } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileOutput, Pencil, Quote, RotateCcw, ScrollText } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AnswerText } from "@/components/answer";
@@ -19,7 +19,7 @@ function Versions({ step, onChoose }: { step: Step; onChoose: (id: string) => vo
   return (
     <div role="group" aria-label={`Versions of this ${what}`} className="flex items-center text-xs text-muted">
       <Button size="icon" variant="ghost" className="size-7" aria-label={`Earlier ${what}`} disabled={at === 0} onClick={() => onChoose(versions[at - 1]!)}><ChevronLeft /></Button>
-      <span className="tabular font-mono text-[11px]">{at + 1} of {versions.length}</span>
+      <span className="tabular font-mono text-[0.6875rem]">{at + 1} of {versions.length}</span>
       <Button size="icon" variant="ghost" className="size-7" aria-label={`Later ${what}`} disabled={at === versions.length - 1} onClick={() => onChoose(versions[at + 1]!)}><ChevronRight /></Button>
     </div>
   );
@@ -69,7 +69,7 @@ export function QuestionMessage({ step, busy, onChoose, onEdit }: { step: Step; 
         <EditQuestion text={text} onClose={close} onAsk={(t) => (setEditing(false), onEdit(t))} />
       ) : (
         <>
-          <p className="whitespace-pre-wrap break-words text-[17px] leading-7">{text}</p>
+          <p className="whitespace-pre-wrap break-words text-[1.0625rem] leading-7">{text}</p>
           <div className="-ml-2.5 mt-1 flex flex-wrap items-center">
             <Button ref={edit} size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>
             <CopyButton text={text} />
@@ -89,7 +89,7 @@ function Written({ text, streaming, active, onCite }: { text: string; streaming:
         "code" in p ? (
           <figure key={i} className="border border-line bg-surface">
             <figcaption className="flex items-center justify-between border-b border-line pl-3">
-              <span className="font-mono text-[11px] text-faint">{p.language || "code"}</span>
+              <span className="font-mono text-[0.6875rem] text-faint">{p.language || "code"}</span>
               <CopyButton text={p.code} />
             </figcaption>
             <pre tabIndex={0} className="overflow-x-auto p-3 font-mono text-xs leading-5">{p.code}</pre>
@@ -115,12 +115,14 @@ export function AnswerMessage({
   busy,
   onChoose,
   onAgain,
+  onKeep,
 }: {
   step: Step;
   here: boolean;
   busy: boolean;
   onChoose: (id: string) => void;
   onAgain: () => void;
+  onKeep?: () => void;
 }) {
   const { message } = step;
   const developerTools = useApp((s) => s.developerTools);
@@ -169,6 +171,9 @@ export function AnswerMessage({
       {!streaming && (
         <div className="-ml-2.5 flex flex-wrap items-center">
           {copied && <CopyButton text={copied} />}
+          {onKeep && message.status === "done" && !incomplete && message.answer_kind !== "not_found" && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onKeep}><FileOutput /> Save as result</Button>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={onAgain}><RotateCcw /> Try again</Button>
           {cites && (
             <Button size="sm" variant="ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}><Quote /> {showSources ? "Hide sources" : "Sources"}</Button>

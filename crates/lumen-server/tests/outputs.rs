@@ -4,8 +4,13 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use lumen_core::config::PipelineConfig;
+use lumen_core::events::{SectionLabel, StageTimings};
+use lumen_core::types::{DocKind, LlmPolicy, SourceDoc};
 use lumen_server::{Engine, ServerConfig};
-use lumen_store::{LOCAL_WORKSPACE, MadeBy, NewOutput, NewProject, NewVersion, OutputKind, Role};
+use lumen_store::{
+    AnswerKind, LOCAL_WORKSPACE, MadeBy, MessageRole, NewMessage, NewOutput, NewProject,
+    NewVersion, OutputKind, Part, PartContent, Role, TraceRecord,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -59,6 +64,17 @@ async fn send(
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, String, String) {
+    let (status, file, bytes) = raw(engine, key, method, uri, body).await;
+    (status, file, String::from_utf8(bytes).unwrap())
+}
+
+async fn raw(
+    engine: &Arc<Engine>,
+    key: Option<&str>,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, String, Vec<u8>) {
     let mut request = Request::builder()
         .method(method)
         .uri(uri)
@@ -80,7 +96,7 @@ async fn send(
     let bytes = axum::body::to_bytes(response.into_body(), 64 << 20)
         .await
         .unwrap();
-    (status, file, String::from_utf8(bytes.to_vec()).unwrap())
+    (status, file, bytes.to_vec())
 }
 
 async fn call(
@@ -400,4 +416,319 @@ async fn results_of_another_workspace_are_reached_by_no_route() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}");
     }
     assert_eq!(e.store.output_versions(OTHER, &id).unwrap().len(), 2);
+}
+
+struct Chat {
+    project: String,
+    conversation: String,
+}
+
+fn chat(e: &Engine) -> Chat {
+    let new = NewProject {
+        name: "Open".into(),
+        llm_policy: LlmPolicy::RemoteAllowed,
+        ..NewProject::default()
+    };
+    let project = e
+        .store
+        .create_project(LOCAL_WORKSPACE, &new, "owner")
+        .unwrap()
+        .id;
+    let conversation = e
+        .store
+        .create_conversation(LOCAL_WORKSPACE, &project, "", "owner")
+        .unwrap()
+        .id;
+    Chat {
+        project,
+        conversation,
+    }
+}
+
+fn said(
+    e: &Engine,
+    chat: &Chat,
+    role: MessageRole,
+    kind: AnswerKind,
+    parts: Vec<PartContent>,
+) -> String {
+    let new = NewMessage {
+        role,
+        parts: parts.into_iter().map(Part::Known).collect(),
+        answer_kind: Some(kind),
+        ..NewMessage::default()
+    };
+    e.store
+        .add_message(LOCAL_WORKSPACE, &chat.conversation, &new, "owner")
+        .unwrap()
+        .id
+}
+
+fn text(text: &str) -> PartContent {
+    PartContent::Text { text: text.into() }
+}
+
+fn answered(e: &Engine, chat: &Chat, words: &str) -> String {
+    said(
+        e,
+        chat,
+        MessageRole::Assistant,
+        AnswerKind::Model,
+        vec![text(words)],
+    )
+}
+
+fn cited(e: &Engine, message: &str, title: &str) {
+    let collection = e
+        .store
+        .create_collection("docs", LlmPolicy::LocalOnly)
+        .unwrap();
+    let doc = SourceDoc {
+        uri: title.into(),
+        title: title.into(),
+        kind: DocKind::Markdown,
+        language: None,
+        text: "Two seats.".into(),
+    };
+    let (document, _) = e.store.upsert_document(&collection.id, &doc).unwrap();
+    let trace: TraceRecord = serde_json::from_value(json!({
+        "id": title, "collection_id": collection.id, "index_id": null, "kind": "answer",
+        "origin": "api", "query": "seats?", "answer": "two", "timings": StageTimings::default(),
+        "confidence": null, "coverage": null, "top_score": null, "generator": null,
+        "abstained": false, "status": "verified", "abstain": null, "shown_answer": null,
+        "hits": [], "claims": [], "created_at": 1,
+        "sources": [{"tag": "S1", "document_id": document.id, "revision": document.revision,
+            "chunk_ids": [], "start": 0, "end": 10, "text": "Two seats.", "tokens": 3, "score": 1.0}]
+    }))
+    .unwrap();
+    e.store.insert_answer_trace(&trace, &[], message).unwrap();
+}
+
+#[tokio::test]
+async fn a_result_made_from_an_answer_takes_its_state_rule_and_sources_from_the_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let message = said(
+        &e,
+        &chat,
+        MessageRole::Assistant,
+        AnswerKind::Checked,
+        vec![text("The plan has two seats [S1].")],
+    );
+    cited(&e, &message, "Plans");
+    let save = Some(json!({"message_id": message, "kind": "document", "title": "Seats"}));
+
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["content"], "The plan has two seats [S1].");
+    assert_eq!(made["output"]["project_id"], chat.project.as_str());
+    assert_eq!(
+        made["output"]["conversation_id"],
+        chat.conversation.as_str()
+    );
+    assert_eq!(made["version"]["made_by"], "model");
+    assert_eq!(made["version"]["checked"], "checked");
+    assert_eq!(made["version"]["llm_policy"], "local_only");
+    assert_eq!(made["notice"], Value::Null);
+    assert_eq!(made["sources"], json!([{"tag": "[S1]", "name": "Plans"}]));
+
+    let (status, again) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(again["output"]["id"], made["output"]["id"]);
+    let id = made["output"]["id"].as_str().unwrap();
+    let first = made["version"]["id"].as_str().unwrap();
+
+    let unchecked = answered(&e, &chat, "The plan has three seats.");
+    let uri = format!("/v1/outputs/{id}");
+    let (status, preview) = call(
+        &e,
+        None,
+        "POST",
+        &format!("{uri}/preview"),
+        Some(json!({"message_id": unchecked})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["after"], first);
+    assert_eq!(preview["lines"][0]["change"], "removed");
+    assert_eq!(preview["lines"][1]["change"], "added");
+    assert_eq!(
+        e.store.output_versions(LOCAL_WORKSPACE, id).unwrap().len(),
+        1
+    );
+
+    let next = Some(json!({"after": first, "message_id": unchecked}));
+    for _ in 0..2 {
+        let (status, changed) =
+            call(&e, None, "POST", &format!("{uri}/versions"), next.clone()).await;
+        assert_eq!(status, StatusCode::CREATED, "{changed}");
+        assert_eq!(changed["version"]["number"], 2);
+        assert_eq!(changed["version"]["checked"], "not_checked");
+        assert_eq!(changed["version"]["llm_policy"], "local_only");
+        assert_eq!(
+            changed["notice"],
+            "Written by the AI model and not checked."
+        );
+    }
+
+    e.store
+        .delete_conversation(LOCAL_WORKSPACE, &chat.conversation)
+        .unwrap();
+    let (status, old) = call(&e, None, "GET", &format!("{uri}/versions/{first}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{old}");
+    assert_eq!(old["sources"], json!([{"tag": "[S1]", "name": null}]));
+}
+
+#[tokio::test]
+async fn a_result_from_an_answer_stays_in_the_project_of_its_conversation() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let message = answered(&e, &chat, "Text");
+    let asked = said(
+        &e,
+        &chat,
+        MessageRole::User,
+        AnswerKind::Model,
+        vec![text("Write it")],
+    );
+    let save = |extra: Value| {
+        let mut body = json!({"message_id": message, "kind": "document", "title": "T"});
+        for (name, value) in extra.as_object().unwrap() {
+            body[name] = value.clone();
+        }
+        Some(body)
+    };
+    for extra in [
+        json!({"project_id": "default"}),
+        json!({"conversation_id": "other"}),
+        json!({"content": "forged"}),
+        json!({"message_id": asked}),
+    ] {
+        let (status, body) = call(&e, None, "POST", "/v1/outputs", save(extra)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert_eq!(
+        call(&e, None, "GET", "/v1/outputs", None).await.1,
+        json!([])
+    );
+
+    let (elsewhere, first) = saved(&e, "default", OutputKind::Document, "a", "owner");
+    for (uri, body) in [
+        ("preview", json!({"message_id": message})),
+        ("versions", json!({"after": first, "message_id": message})),
+    ] {
+        let uri = format!("/v1/outputs/{elsewhere}/{uri}");
+        let (status, body) = call(&e, None, "POST", &uri, Some(body)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
+
+    let bob = key(&e, "bob", &["team"], Role::Editor);
+    let (status, _) = call(&e, Some(&bob), "POST", "/v1/outputs", save(json!({}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn every_export_says_that_the_text_is_only_partly_checked_and_names_its_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let message = said(
+        &e,
+        &chat,
+        MessageRole::Assistant,
+        AnswerKind::Model,
+        vec![
+            PartContent::Section {
+                label: SectionLabel::Checked,
+                text: "| Plan | Seats <&> |\n|---|---|\n| Basic | =2 [S1] |".into(),
+            },
+            PartContent::Section {
+                label: SectionLabel::Unchecked,
+                text: "- [x] Ask sales".into(),
+            },
+        ],
+    );
+    cited(&e, &message, "Plans & prices");
+    let save = Some(json!({"message_id": message, "kind": "table", "title": "Seats"}));
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["version"]["checked"], "partly_checked");
+    let export = |format: &str| {
+        format!(
+            "/v1/outputs/{}/export?format={format}",
+            made["output"]["id"].as_str().unwrap()
+        )
+    };
+    let said = "Only some sentences were checked against your files.";
+
+    let (_, _, markdown) = send(&e, None, "GET", &export("markdown"), None).await;
+    assert!(markdown.starts_with("# Seats\n\n| Plan |"));
+    assert!(markdown.ends_with(&format!(
+        "## Sources\n\n- [S1] Plans & prices\n\n*{said}*\n"
+    )));
+
+    let (_, _, csv) = send(&e, None, "GET", &export("csv"), None).await;
+    assert!(csv.ends_with(&format!("Sources\r\n[S1],Plans & prices\r\n{said}\r\n")));
+
+    let (status, file, bytes) = raw(&e, None, "GET", &export("word"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(file, "attachment; filename=\"Seats.docx\"");
+    let read = lumen_ingest::read_docx(&bytes).unwrap();
+    for wanted in [
+        said,
+        "Seats <&>",
+        "=2 [S1]",
+        "Ask sales",
+        "Sources",
+        "[S1] Plans & prices",
+    ] {
+        assert!(read.contains(wanted), "{wanted} {read}");
+    }
+}
+
+#[tokio::test]
+async fn each_line_keeps_the_source_of_the_answer_it_came_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let first = answered(&e, &chat, "Two seats [S1].");
+    cited(&e, &first, "Plans");
+    let save = Some(json!({"message_id": first, "kind": "document", "title": "Seats"}));
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let uri = format!(
+        "/v1/outputs/{}/versions",
+        made["output"]["id"].as_str().unwrap()
+    );
+
+    let second = answered(&e, &chat, "Nine euros [S1].");
+    cited(&e, &second, "Prices");
+    let next = Some(json!({"after": made["version"]["id"], "message_id": second}));
+    let (status, made) = call(&e, None, "POST", &uri, next).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["sources"], json!([{"tag": "[S1]", "name": "Prices"}]));
+
+    let both = "Two seats [S1].\nNine euros [S1].";
+    let next = Some(json!({"after": made["version"]["id"], "content": both}));
+    let (status, made) = call(&e, None, "POST", &uri, next).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(
+        made["sources"],
+        json!([{"tag": "[S1]", "name": "Plans"}, {"tag": "[S1]", "name": "Prices"}])
+    );
+}
+
+#[tokio::test]
+async fn code_from_an_answer_keeps_every_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let chat = chat(&e);
+    let words = "First:\n```sh\nls\n`````\nThen:\n````\n```\nb\n```\n````\nDone.";
+    let message = answered(&e, &chat, words);
+    let save = Some(json!({"message_id": message, "kind": "code", "title": "Steps"}));
+    let (status, made) = call(&e, None, "POST", "/v1/outputs", save).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["content"], "ls\n\n```\nb\n```");
 }

@@ -79,7 +79,7 @@ export function TagLayer({ tags, layerRef }: { tags: Tag[]; layerRef: RefObject<
         <span
           key={t.key}
           className={cn(
-            "absolute left-0 top-0 max-w-48 truncate whitespace-nowrap px-1 font-mono text-[10px] uppercase tracking-[0.12em] opacity-0 transition-opacity duration-300",
+            "absolute left-0 top-0 max-w-48 truncate whitespace-nowrap px-1 font-mono text-[0.625rem] uppercase tracking-[0.12em] opacity-0 transition-opacity duration-300",
             t.strong ? "bg-fg text-bg" : "bg-bg/70 text-muted",
           )}
         >

@@ -431,13 +431,21 @@ pub async fn load(
     }
 }
 
-pub fn sweep_clones(scratch: &Path) -> io::Result<usize> {
+pub fn is_clone_of(clone: &Path, url: &str) -> bool {
+    clone
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(CLONE_PREFIX)?.rsplit_once('-'))
+        .is_some_and(|(name, _)| name == repo_name(url))
+}
+
+pub fn sweep_clones(scratch: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match std::fs::read_dir(scratch) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let mut left = 0;
+    let mut left = Vec::new();
     for entry in entries {
         let entry = entry?;
         if !entry
@@ -453,7 +461,9 @@ pub fn sweep_clones(scratch: &Path) -> io::Result<usize> {
                 Some(held) => remove_clone(&path, Some(held)),
                 None => false,
             };
-            left += usize::from(!removed);
+            if !removed {
+                left.push(path);
+            }
         } else if path.extension().is_some_and(|e| e == "lock") {
             let clone = path.with_extension("");
             if !clone.is_dir()
@@ -606,13 +616,16 @@ mod tests {
         let orphan = lock_of(&scratch.path().join("git-never-made-3"));
         std::fs::write(&orphan, "").unwrap();
 
-        assert_eq!(sweep_clones(scratch.path()).unwrap(), 1);
+        assert_eq!(
+            sweep_clones(scratch.path()).unwrap(),
+            std::slice::from_ref(&busy)
+        );
 
         assert!(!left.exists() && !lock_of(&left).exists() && !orphan.exists());
         assert!(busy.join("a.md").exists());
         drop(held);
         let deadline = Instant::now() + Duration::from_secs(10);
-        while sweep_clones(scratch.path()).unwrap() != 0 {
+        while !sweep_clones(scratch.path()).unwrap().is_empty() {
             assert!(Instant::now() < deadline, "the released clone stays held");
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -630,6 +643,14 @@ mod tests {
             }
         }
         (docs, skipped)
+    }
+
+    #[test]
+    fn a_clone_belongs_to_the_repository_it_is_named_after() {
+        let url = "https://github.com/rust-lang/log.git";
+        assert!(is_clone_of(Path::new("scratch/git-log-17"), url));
+        assert!(!is_clone_of(Path::new("scratch/git-log-rs-17"), url));
+        assert!(!is_clone_of(Path::new("scratch/git-serde-17"), url));
     }
 
     #[test]

@@ -37,9 +37,15 @@ import type {
   Output,
   OutputText,
   OutputVersion,
+  CreateOutput,
+  Preview,
   Passage,
   Problem,
   Project,
+  DeletedProject,
+  ErasePreview,
+  EraseProject,
+  ProjectErased,
   ProjectCollection,
   ProjectCollections,
   SearchResults,
@@ -73,6 +79,8 @@ import type {
   UpdateConversation,
   UpdateProject,
   ActionView,
+  SkillFile,
+  SkillsView,
   AnswerChanges,
   AnswerChoice,
   UndoOutcome,
@@ -117,6 +125,9 @@ export interface Backend {
   project(id: string): Promise<Project>;
   createProject(name: string): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  deletedProjects(): Promise<DeletedProject[]>;
+  erasePreview(id: string): Promise<ErasePreview>;
+  eraseProject(id: string, body: EraseProject): Promise<ProjectErased>;
   projectCollections(id: string): Promise<ProjectCollections>;
   projectConversations(id: string, status: ProjectStatus): Promise<Conversation[]>;
   search(query: string, project?: string): Promise<SearchResults>;
@@ -181,6 +192,10 @@ export interface Backend {
   answerChanges(): Promise<AnswerChanges[]>;
   actions(): Promise<ActionView[]>;
   answerAction(id: string, answer: AnswerChoice): Promise<void>;
+  skills(): Promise<SkillsView>;
+  skillFile(name: string, path: string): Promise<SkillFile>;
+  approveSkill(name: string, digest: string): Promise<void>;
+  forgetSkill(name: string): Promise<void>;
   undoAction(id: string, seen?: string): Promise<UndoOutcome>;
   events(signal: AbortSignal): AsyncGenerator<AppEvent>;
   judgeClaim(claimId: string, body: InlineJudgementBody): Promise<InlineJudgementResult>;
@@ -211,11 +226,14 @@ export interface Backend {
   outputs(project: string): Promise<Output[]>;
   output(id: string, version?: string): Promise<OutputText>;
   outputVersions(id: string): Promise<OutputVersion[]>;
+  createOutput(body: CreateOutput): Promise<OutputText>;
   addOutputVersion(id: string, after: string, content: string): Promise<OutputText>;
+  addAnswerVersion(id: string, after: string, messageId: string): Promise<OutputText>;
+  previewOutput(id: string, messageId: string): Promise<Preview>;
   reviseOutput(id: string, after: string, request: string, signal: AbortSignal): Promise<OutputText>;
   restoreOutput(id: string, version: string): Promise<OutputText>;
   compareOutput(id: string, from: string, to: string): Promise<Comparison>;
-  exportOutput(id: string, version: string, format: "markdown" | "csv"): Promise<{ name: string; text: string }>;
+  exportOutput(id: string, version: string, format: "markdown" | "word" | "csv"): Promise<{ name: string; file: Blob }>;
   deleteOutput(id: string): Promise<void>;
 }
 
@@ -306,6 +324,10 @@ export class LiveBackend implements Backend {
   createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
+  deletedProjects = () => this.request<DeletedProject[]>("GET", "/v1/deleted-projects");
+  erasePreview = (id: string) => this.request<ErasePreview>("GET", `/v1/projects/${encodeURIComponent(id)}/erase-preview`);
+  eraseProject = (id: string, body: EraseProject) =>
+    this.request<ProjectErased>("POST", `/v1/projects/${encodeURIComponent(id)}/erase`, body);
   projectCollections = (id: string) =>
     this.request<ProjectCollections>("GET", `/v1/projects/${encodeURIComponent(id)}/collections`);
   projectConversations = (id: string, status: ProjectStatus) =>
@@ -410,6 +432,15 @@ export class LiveBackend implements Backend {
   lineage = (answerId: string) => this.request<AnswerLineage>("GET", `/v1/answers/${encodeURIComponent(answerId)}/lineage`);
   answerChanges = () => this.request<AnswerChanges[]>("GET", `/v1/answers/changed${qs({ limit: 200 })}`);
   actions = () => this.request<ActionView[]>("GET", "/v1/actions");
+  skills = () => this.request<SkillsView>("GET", "/v1/skills");
+  skillFile = (name: string, path: string) =>
+    this.request<SkillFile>("GET", `/v1/skills/${encodeURIComponent(name)}/file${qs({ path })}`);
+  approveSkill = async (name: string, digest: string) => {
+    await this.request("PUT", `/v1/skills/${encodeURIComponent(name)}/approval`, { digest });
+  };
+  forgetSkill = async (name: string) => {
+    await this.request("DELETE", `/v1/skills/${encodeURIComponent(name)}/approval`);
+  };
   answerAction = async (id: string, answer: AnswerChoice) => {
     await this.request("POST", `/v1/actions/${encodeURIComponent(id)}/answer`, { answer });
   };
@@ -468,6 +499,10 @@ export class LiveBackend implements Backend {
   output = (id: string, version?: string) =>
     this.request<OutputText>("GET", `/v1/outputs/${encodeURIComponent(id)}${version ? `/versions/${encodeURIComponent(version)}` : ""}`);
   outputVersions = (id: string) => this.request<OutputVersion[]>("GET", `/v1/outputs/${encodeURIComponent(id)}/versions`);
+  createOutput = (body: CreateOutput) => this.request<OutputText>("POST", "/v1/outputs", body);
+  addAnswerVersion = (id: string, after: string, message_id: string) =>
+    this.request<OutputText>("POST", `/v1/outputs/${id}/versions`, { after, message_id });
+  previewOutput = (id: string, message_id: string) => this.request<Preview>("POST", `/v1/outputs/${id}/preview`, { message_id });
   addOutputVersion = (id: string, after: string, content: string) =>
     this.request<OutputText>("POST", `/v1/outputs/${id}/versions`, { after, content });
   reviseOutput = (id: string, after: string, request: string, signal: AbortSignal) =>
@@ -479,11 +514,11 @@ export class LiveBackend implements Backend {
     await this.request<undefined>("DELETE", `/v1/outputs/${id}`);
   };
 
-  async exportOutput(id: string, version: string, format: "markdown" | "csv") {
+  async exportOutput(id: string, version: string, format: "markdown" | "word" | "csv") {
     const response = await reach(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "The file could not be made." });
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
-    return { name: name ?? "result", text: await response.text() };
+    return { name: name ?? "result", file: await response.blob() };
   }
 
   saveLabels = (labels: Labels) => this.request<undefined>("PUT", `/v1/certify/labels/${encodeURIComponent(labels.reviewer)}`, labels);
@@ -634,6 +669,13 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   updateProject = async (): Promise<Project> => {
+    throw new ReadOnlyError();
+  };
+  deletedProjects = async (): Promise<DeletedProject[]> => [];
+  erasePreview = async (): Promise<ErasePreview> => {
+    throw new ReadOnlyError();
+  };
+  eraseProject = async (): Promise<ProjectErased> => {
     throw new ReadOnlyError();
   };
   search = async (): Promise<SearchResults> => ({ files: [], conversations: [], results: [], words_only: [], not_searched: [] });
@@ -814,6 +856,16 @@ export class ReplayBackend implements Backend {
   lineage = async (answerId: string): Promise<AnswerLineage> => ({ answer_id: answerId, in_chat: false, sentences: [] });
   answerChanges = async () => [] as AnswerChanges[];
   actions = async () => [] as ActionView[];
+  skills = async (): Promise<SkillsView> => ({ folder: "", skills: [], refused: [] });
+  skillFile = async (): Promise<SkillFile> => {
+    throw new ReadOnlyError();
+  };
+  approveSkill = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  forgetSkill = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
   answerAction = async (): Promise<void> => {
     throw new ReadOnlyError();
   };
@@ -892,6 +944,9 @@ export class ReplayBackend implements Backend {
   addOutputVersion = refused;
   reviseOutput = refused;
   restoreOutput = refused;
+  createOutput = refused;
+  addAnswerVersion = refused;
+  previewOutput = refused;
   compareOutput = refused;
   exportOutput = refused;
   deleteOutput = refused;

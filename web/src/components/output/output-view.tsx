@@ -1,19 +1,53 @@
-import { ArrowLeft, Download, FileDiff, Pencil, RotateCcw, Sparkles, Square, Trash2 } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Download, FileDiff, Pencil, Printer, RotateCcw, Sparkles, Square, Trash2 } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { backend } from "@/api/backend-context";
-import { useChange, useDeleteOutput, useNotes, useOutput, useVersions } from "@/api/outputs";
+import { useChange, useDeleteOutput, useKeepResult, useNotes, useOutput, useVersions } from "@/api/outputs";
 import type { OutputText, OutputVersion } from "@/api/types";
 import { CopyButton } from "@/components/conversation/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, Skeleton } from "@/components/ui/misc";
 import { save } from "@/lib/chat-export";
-import { checkNote, kindName } from "@/lib/markdown";
+import { checkNote, kindName, ticked } from "@/lib/markdown";
 import { said } from "@/lib/said";
 import { timeAgo } from "@/lib/utils";
 import { Compare } from "./compare";
 import { OutputBody } from "./output-text";
+
+export const TICK_WAIT_MS = 800;
+
+type Edit = { text: string; after: string };
+
+const draftKey = (id: string) => ["output-draft", id];
+
+function useDrafts() {
+  const client = useQueryClient();
+  return {
+    get: (id: string) => client.getQueryData<Edit>(draftKey(id)),
+    set: (id: string, edit: Edit) => {
+      client.setQueryDefaults(draftKey(id), { gcTime: Infinity });
+      client.setQueryData(draftKey(id), edit);
+    },
+    drop: (id: string) => client.removeQueries({ queryKey: draftKey(id) }),
+  };
+}
+
+function PrintSheet({ children }: { children: ReactNode }) {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  return printing ? createPortal(<div className="print-sheet" aria-hidden>{children}</div>, document.body) : null;
+}
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
 
@@ -22,8 +56,19 @@ const writer = (version: OutputVersion) => (version.made_by === "model" ? "AI mo
 const checkName: Record<OutputVersion["checked"], string> = { checked: "checked", partly_checked: "partly checked", not_checked: "not checked" };
 
 function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
-  const [text, setText] = useState(shown.content);
-  const saving = useChange((content: string) => backend().addOutputVersion(shown.output.id, shown.version.id, content), onDone);
+  const drafts = useDrafts();
+  const [edit, setEdit] = useState<Edit>(() => drafts.get(shown.output.id) ?? { text: shown.content, after: shown.version.id });
+  const { text } = edit;
+  const change = (value: string) => {
+    const next = { ...edit, text: value };
+    drafts.set(shown.output.id, next);
+    setEdit(next);
+  };
+  const close = () => {
+    drafts.drop(shown.output.id);
+    onDone();
+  };
+  const saving = useChange((content: string) => backend().addOutputVersion(shown.output.id, edit.after, content), close);
   return (
     <form
       className="space-y-3"
@@ -32,11 +77,11 @@ function Editor({ shown, onDone }: { shown: OutputText; onDone: () => void }) {
         saving.mutate(text);
       }}
     >
-      <Textarea autoFocus aria-label="Text of the result" value={text} onChange={(e) => setText(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[13px] leading-6" />
+      <Textarea autoFocus aria-label="Text of the result" value={text} onChange={(e) => change(e.target.value)} className="min-h-[50vh] resize-y font-mono text-[0.8125rem] leading-6" />
       <ErrorNote error={said(saving.error)} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={saving.isPending || text === shown.content || !text.trim()}>Save as a new version</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={close}>Cancel</Button>
         <span className="text-xs text-faint">Version {shown.version.number} is kept.</span>
       </div>
     </form>
@@ -80,16 +125,74 @@ function AskForChange({ shown, onDone }: { shown: OutputText; onDone: (made: Out
   );
 }
 
-function Exports({ shown }: { shown: OutputText }) {
+function Sources({ shown }: { shown: OutputText }) {
+  if (!shown.sources?.length) return null;
+  return (
+    <section aria-label="Sources" className="space-y-1">
+      <h2 className="label-mono">Sources</h2>
+      <ul className="text-xs text-muted">
+        {shown.sources.map((s, i) => <li key={i}>{`${s.tag} ${s.name ?? "this source is no longer known"}`}</li>)}
+      </ul>
+    </section>
+  );
+}
+
+function useTicks(shown: OutputText | undefined) {
+  const [draft, setDraft] = useState<string>();
+  const [failed, setFailed] = useState<Error>();
+  const waiting = useRef<string>(undefined);
+  const base = useRef("");
+  const sending = useRef(Promise.resolve());
+  const timer = useRef<number>(undefined);
+  const keep = useKeepResult();
+  const latest = useRef({ keep, id: shown?.output.id });
+  useEffect(() => {
+    latest.current = { keep, id: shown?.output.id };
+  });
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current);
+    sending.current = sending.current.then(async () => {
+      const content = waiting.current;
+      const { id } = latest.current;
+      if (content === undefined || !id) return;
+      waiting.current = undefined;
+      try {
+        const made = await backend().addOutputVersion(id, base.current, content);
+        base.current = made.version.id;
+        latest.current.keep(made);
+      } catch (error) {
+        waiting.current = undefined;
+        setFailed(error as Error);
+      }
+      if (waiting.current === undefined) setDraft(undefined);
+    });
+  }, []);
+  useEffect(() => flush, [flush]);
+  const tick = (index: number, done: boolean) => {
+    if (!shown) return;
+    if (draft === undefined) base.current = shown.version.id;
+    const content = ticked(draft ?? shown.content, index, done);
+    setFailed(undefined);
+    setDraft(content);
+    waiting.current = content;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, TICK_WAIT_MS);
+  };
+  return { content: draft ?? shown?.content ?? "", tick, unsaved: draft !== undefined, failed };
+}
+
+function Exports({ shown, disabled }: { shown: OutputText; disabled: boolean }) {
   const exporting = useMutation({
-    mutationFn: (format: "markdown" | "csv") => backend().exportOutput(shown.output.id, shown.version.id, format),
-    onSuccess: (file) => save(file.name, file.text),
+    mutationFn: (format: "markdown" | "word" | "csv") => backend().exportOutput(shown.output.id, shown.version.id, format),
+    onSuccess: ({ name, file }) => save(name, file),
   });
   const rows = shown.output.kind === "table" || shown.output.kind === "checklist";
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => exporting.mutate("markdown")}><Download /> Markdown</Button>
-      {rows && <Button size="sm" variant="ghost" onClick={() => exporting.mutate("csv")}><Download /> CSV</Button>}
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("markdown")}><Download /> Markdown</Button>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("word")}><Download /> Word</Button>
+      {rows && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => exporting.mutate("csv")}><Download /> CSV</Button>}
+      <Button size="sm" variant="ghost" onClick={() => window.print()}><Printer /> Print</Button>
       <ErrorNote error={said(exporting.error)} />
     </>
   );
@@ -109,15 +212,18 @@ function Remove({ id, onGone }: { id: string; onGone: () => void }) {
   );
 }
 
-export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
+export function OutputView({ id, onBack, beside, readOnly }: { id: string; onBack: () => void; beside?: boolean; readOnly?: boolean }) {
   const [version, setVersion] = useState<string>();
-  const [editing, setEditing] = useState(false);
+  const drafts = useDrafts();
+  const [wanted, setEditing] = useState(() => !!drafts.get(id));
+  const editing = wanted && !readOnly;
   const [comparing, setComparing] = useState(false);
   const newest = useOutput(id);
   const found = useOutput(id, version);
   const versions = useVersions(id).data ?? [];
   const notes = useNotes(id);
   const shown = found.data;
+  const ticks = useTicks(shown);
   const current = newest.data?.output.current_version_id;
   const show = (change: { version?: string; comparing?: boolean }) => {
     setVersion(change.version);
@@ -125,7 +231,7 @@ export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
     setEditing(false);
   };
   const restoring = useChange((earlier: string) => backend().restoreOutput(id, earlier), () => show({}));
-  const back = <Button size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft /> Home</Button>;
+  const back = beside ? null : <Button size="sm" variant="ghost" className="-ml-2.5" onClick={onBack}><ArrowLeft /> Home</Button>;
   if (found.error) {
     return (
       <div className="space-y-4">
@@ -162,34 +268,41 @@ export function OutputView({ id, onBack }: { id: string; onBack: () => void }) {
           {before && (
             <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}><FileDiff /> {comparing ? "Show the text" : "What changed"}</Button>
           )}
-          {latest && <Button size="sm" variant="ghost" onClick={() => (setEditing(true), setComparing(false))}><Pencil /> Edit</Button>}
-          <CopyButton text={shown.output.kind === "code" ? shown.content : `${shown.content}\n\n${checkNote(shown.version)}`} />
-          <Exports shown={shown} />
-          <span className="ml-auto"><Remove id={id} onGone={onBack} /></span>
+          {latest && !readOnly && <Button size="sm" variant="ghost" disabled={ticks.unsaved} onClick={() => (setEditing(true), setComparing(false))}><Pencil /> Edit</Button>}
+          <CopyButton text={shown.output.kind === "code" ? ticks.content : `${ticks.content}\n\n${checkNote(shown.version)}`} />
+          <Exports shown={shown} disabled={ticks.unsaved} />
+          {!readOnly && <span className="ml-auto"><Remove id={id} onGone={onBack} /></span>}
         </div>
       )}
       {!latest && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span>This is an earlier version.</span>
-          <Button size="sm" variant="outline" disabled={restoring.isPending} onClick={() => restoring.mutate(shown.version.id)}><RotateCcw /> Use this version again</Button>
+          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(shown.version.id)}><RotateCcw /> Use this version again</Button>
         </div>
       )}
       {latest && comparing && before && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span>{shown.version.made_by === "model" ? "The AI model wrote this version." : "You wrote this version."} The one before it is kept.</span>
-          <Button size="sm" variant="outline" disabled={restoring.isPending} onClick={() => restoring.mutate(before.id)}><RotateCcw /> Go back to version {before.number}</Button>
+          <Button size="sm" variant="outline" disabled={restoring.isPending || readOnly} onClick={() => restoring.mutate(before.id)}><RotateCcw /> Go back to version {before.number}</Button>
           <Button size="sm" variant="ghost" onClick={() => setComparing(false)}>Keep version {shown.version.number}</Button>
         </div>
       )}
-      <ErrorNote error={said(restoring.error)} />
+      <ErrorNote error={said(restoring.error ?? ticks.failed)} />
       {editing ? (
         <Editor shown={shown} onDone={() => setEditing(false)} />
       ) : comparing && before ? (
         <Compare id={id} from={before.id} to={shown.version.id} />
       ) : (
-        <OutputBody kind={shown.output.kind} text={shown.content} />
+        <OutputBody kind={shown.output.kind} text={ticks.content} onTick={latest && !readOnly && shown.output.kind === "checklist" ? ticks.tick : undefined} />
       )}
-      {latest && !editing && <AskForChange shown={shown} onDone={() => show({ comparing: true })} />}
+      <Sources shown={shown} />
+      <PrintSheet>
+        <h1>{shown.output.title}</h1>
+        <p>{checkNote(shown.version)}</p>
+        <OutputBody kind={shown.output.kind} text={ticks.content} />
+        <Sources shown={shown} />
+      </PrintSheet>
+      {latest && !editing && !readOnly && <AskForChange shown={shown} onDone={() => show({ comparing: true })} />}
     </article>
   );
 }

@@ -32,7 +32,7 @@ function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {
           {totals.map((t) => (
             <li key={`${t.connection_id ?? ""}/${t.provider}/${t.model}`} className="flex flex-wrap justify-between gap-x-4 px-3 py-2">
               <span className="text-sm">{t.provider} · {t.model}</span>
-              <span className="font-mono text-[11px] text-faint">
+              <span className="font-mono text-[0.6875rem] text-faint">
                 {t.calls} {t.calls === 1 ? "call" : "calls"} · in {known(t.input_tokens)} · out {known(t.output_tokens)} · {t.cost_usd == null ? "cost unknown" : usd(t.cost_usd)}
               </span>
               {t.estimated_usd > 0 && <span className="w-full text-xs text-muted">{usd(t.estimated_usd)} of this is an estimate</span>}
@@ -86,7 +86,7 @@ function Limit({ connection, period, saved }: { connection: Connection; period: 
         <Button type="button" size="sm" variant="ghost" aria-label={`Remove limit for ${name}`} onClick={() => remove.mutate()}>Remove</Button>
       )}
       {saved && (
-        <span className="font-mono text-[11px] text-faint">{usd(saved.spent_usd)} of {usd(saved.amount_usd)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{usd(saved.spent_usd)} of {usd(saved.amount_usd)}</span>
       )}
       {saved?.reached && <Badge tone={saved.action === "stop" ? "unsupported" : "partial"}>limit reached</Badge>}
       {saved && saved.calls_without_cost > 0 && <span className="w-full text-xs text-muted">{withoutCost(saved.calls_without_cost)}</span>}
@@ -112,7 +112,7 @@ function Summary() {
       <p className="text-xs text-muted" role="status">
         {copied ? "Copied. Nothing was sent." : "Counts only, nothing from your documents. Nothing is sent: you paste it where you like."}
       </p>
-      {summary.data && <pre className="select-all whitespace-pre-wrap border border-line p-2 font-mono text-[11px]">{summary.data.text}</pre>}
+      {summary.data && <pre className="select-all whitespace-pre-wrap border border-line p-2 font-mono text-[0.6875rem]">{summary.data.text}</pre>}
       <ErrorNote error={summary.error} />
     </div>
   );

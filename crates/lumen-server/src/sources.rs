@@ -531,6 +531,7 @@ impl Engine {
                 }
             }
         });
+        self.continue_erasing()?;
         for source in self.store.sources_to_continue(LOCAL_WORKSPACE)? {
             self.start_source_sync(&source, None);
         }
@@ -626,7 +627,7 @@ impl Engine {
             let index = self.index(&info.id).await?;
             files_gone &= index.keyword.compact()?;
         }
-        files_gone &= lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))? == 0;
+        files_gone &= lumen_ingest::sweep_clones(&self.config.data_dir.join("scratch"))?.is_empty();
         let store = self.store.clone();
         let id = collection.id.clone();
         let mut erased =
