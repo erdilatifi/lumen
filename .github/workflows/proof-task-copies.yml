@@ -1,0 +1,60 @@
+name: proof task copies
+on:
+  push:
+    branches: [proof/task-copies]
+permissions:
+  contents: read
+jobs:
+  green:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo test -p lumen-server --test code_tasks --test repo_worktrees --test erase_project
+      - if: matrix.os == 'ubuntu-latest' && !cancelled()
+        run: cargo run -q -p lumen-cli -- openapi > openapi.json
+      - if: matrix.os == 'ubuntu-latest' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openapi
+          path: openapi.json
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: must each fail on its own assertion
+        run: |
+          missed=0
+          prove() {
+            local name="$1" file="$2" change="$3" suite="$4" test="$5"
+            git checkout -q -- crates
+            sed -i "$change" "$file"
+            if git diff --quiet -- crates; then echo "MUTATION $name changed nothing"; missed=1; return; fi
+            cargo test -p lumen-server --test "$suite" "$test" > out.txt 2>&1 && code=0 || code=$?
+            grep -E '^error|panicked|^test .*FAILED|test result|left:|right:' out.txt || true
+            if [ "$code" = 0 ] || ! grep -q 'FAILED' out.txt; then echo "MUTATION $name NOT CAUGHT"; missed=1; else echo "MUTATION $name caught"; fi
+          }
+          server=crates/lumen-server/src
+          copies=$server/api/task_copies.rs
+          tree=$server/repo/worktree.rs
+          prove running $copies 's/if task\.as_ref()\.is_some_and(runs)/if false/' code_tasks a_copy_is_removed
+          prove who $copies 's/^    if with_work {$/    if false {/' code_tasks a_copy_is_removed
+          prove work $tree 's/if !unsaved\.is_empty()/if false/' code_tasks a_copy_is_removed
+          prove empty $tree 's/^        place\.drop_empty_store()?;$//' repo_worktrees the_last_removal
+          prove lost-link $copies 's/^            return worktrees\.discard(id).*$//' code_tasks a_copy_is_removed
+          prove no-repository $tree 's/!user\.is_some_and(|user| has(user, commit))/user.is_some_and(|user| !has(user, commit))/' repo_worktrees without_the_repository
+          prove erased $server/erasure.rs 's/let copies_gone = delete_folder(&copies);/let copies_gone = true;/' erase_project erasing_a_project
+          exit $missed
