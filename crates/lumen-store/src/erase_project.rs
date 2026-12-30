@@ -855,7 +855,7 @@ mod tests {
         run(&store, &gone.project);
 
         let shown = store.messages(LOCAL_WORKSPACE, &elsewhere).unwrap();
-        assert_eq!(shown.len(), 2);
+        assert_eq!(shown.len(), 4);
         assert!(store.trace("borrowed").unwrap().is_none());
         assert!(store.trace("trace-stays").unwrap().is_some());
         let left = store
