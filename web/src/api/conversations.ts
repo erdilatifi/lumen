@@ -29,7 +29,7 @@ export const useMessages = (id: string | undefined, writingHere: boolean) =>
     refetchInterval: (query) => (!writingHere && query.state.data?.some((m) => m.status === "streaming") ? FOLLOW_MS : false),
   });
 
-function refresh(client: QueryClient, conversation?: string) {
+export function refreshChats(client: QueryClient, conversation?: string) {
   void client.invalidateQueries({ queryKey: [LIST] });
   void client.invalidateQueries({ queryKey: conversation ? [MESSAGES, conversation] : [MESSAGES] });
 }
@@ -39,15 +39,15 @@ let channel: BroadcastChannel | undefined;
 const others = () => (typeof BroadcastChannel === "undefined" ? undefined : (channel ??= new BroadcastChannel(CHANNEL)));
 
 export function announce(client: QueryClient, conversation: string) {
-  refresh(client, conversation);
+  refreshChats(client, conversation);
   others()?.postMessage(conversation);
 }
 
 export function useConversationSync() {
   const client = useQueryClient();
   useEffect(() => {
-    const heard = (e: MessageEvent<string>) => refresh(client, e.data);
-    const looked = () => refresh(client);
+    const heard = (e: MessageEvent<string>) => refreshChats(client, e.data);
+    const looked = () => refreshChats(client);
     const from = others();
     from?.addEventListener("message", heard);
     window.addEventListener("focus", looked);

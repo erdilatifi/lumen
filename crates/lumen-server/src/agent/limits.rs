@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use lumen_llm::Usage;
+pub use lumen_llm::estimated_tokens;
 
 const PER_MILLION: u128 = 1_000_000;
 
@@ -83,10 +84,6 @@ impl Spent {
     }
 }
 
-pub fn estimated_tokens(bytes: usize) -> u64 {
-    bytes.div_ceil(3) as u64
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,6 +117,7 @@ mod tests {
         let reported = Usage {
             input: Some(5),
             output: None,
+            ..Usage::default()
         };
         total.add(reported, 100, 7);
         total.add(Usage::default(), 100, 7);
@@ -127,6 +125,7 @@ mod tests {
         let nothing = Usage {
             input: Some(0),
             output: Some(0),
+            ..Usage::default()
         };
         total.add(nothing, 100, 7);
         assert_eq!(total, spent(205, 21));
@@ -137,6 +136,7 @@ mod tests {
         let huge = Usage {
             input: Some(u64::MAX),
             output: Some(u64::MAX),
+            ..Usage::default()
         };
         let mut total = spent(0, 0);
         total.add(huge, 0, 0);

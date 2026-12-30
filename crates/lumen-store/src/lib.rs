@@ -31,6 +31,7 @@ mod skill_approval;
 mod source;
 mod tool_server;
 mod upgrade;
+mod usage;
 mod vector;
 mod workspace;
 
@@ -58,6 +59,7 @@ pub use evidence::{
     OLDER_ANSWERS, Place, Support, Verdict, VerdictEvent, VerdictReason, VerdictState,
     WaitingClaim, WaitingDocument,
 };
+pub use fact::SHORTEST_WORDING_WIPED_EVERYWHERE;
 pub use fact::{
     Fact, FactChange, FactEvent, FactFilter, FactKind, FactLink, FactOrigin, FactPlace, FactReason,
     FactScope, FactSource, FactStatus, ForgottenFacts, MAX_STATEMENT_CHARS, NewFact,
@@ -101,6 +103,9 @@ pub use source::{
     SourceChanges, SourceItem, SourceKind, SourceListing, SourceStatus, SyncRun, Trust,
 };
 pub use tool_server::{ToolApproval, ToolRoute, ToolServer};
+pub use usage::{
+    Activity, LimitAction, NewUsage, Period, SpendingLimit, Spent, Started, UsageTotal,
+};
 pub use vector::{CodeBits, FlatIndex, Rescored, Scored, VectorIndex, Vectors};
 pub use workspace::{
     DEFAULT_PROJECT, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,

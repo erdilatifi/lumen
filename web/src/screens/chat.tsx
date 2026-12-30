@@ -30,6 +30,7 @@ export default function ChatScreen() {
   const [drafts, setDrafts] = useState<Record<string, string>>({ "": prepared });
   const [chosen, setChosen] = useState<Record<string, Record<string, string>>>({});
   const [mode, setMode] = useState<AnswerMode>("auto");
+  const [memory, setMemory] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -69,7 +70,7 @@ export default function ChatScreen() {
     followsEnd.current = true;
     input.current?.focus();
     setChosen((all) => ({ ...all, [conversationId]: {} }));
-    void startRun(client, conversationId, { query, mode, parentId, again, stored: messages.data?.length ?? 0 });
+    void startRun(client, conversationId, { query, mode, parentId, memory, again, stored: messages.data?.length ?? 0 });
   };
 
   const start = useMutation({
@@ -219,6 +220,8 @@ export default function ChatScreen() {
                 onDraft={(text) => setDrafts((all) => ({ ...all, [id ?? ""]: text }))}
                 mode={mode}
                 onMode={setMode}
+                memory={memory}
+                onMemory={setMemory}
                 writing={writing || start.isPending}
                 onAsk={ask}
                 onStop={stop}

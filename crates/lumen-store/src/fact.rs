@@ -161,6 +161,7 @@ pub struct FactEvent {
 pub struct ForgottenFacts {
     pub ids: Vec<String>,
     pub log_cleaned: bool,
+    pub answers: usize,
 }
 
 struct Draft {
@@ -559,10 +560,24 @@ impl Drop for ForeignKeysOff<'_> {
     }
 }
 
+fn answers_using(conn: &Connection, workspace: &str, ids: &[String]) -> Result<usize> {
+    conn.query_row(
+        "SELECT COUNT(DISTINCT m.id) FROM messages m, json_each(m.parts) part,
+            json_each(part.value, '$.facts') used
+         WHERE m.workspace_id = ?1 AND json_extract(part.value, '$.type') = 'memory'
+            AND used.value IN (SELECT value FROM json_each(?2))",
+        params![workspace, to_json(&ids)],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|found| found.unsigned_abs() as usize)
+    .map_err(db)
+}
+
 fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>> {
     let tx = conn.transaction().map_err(db)?;
     need_fact(&tx, workspace, id)?;
     let ids = with_all_it_replaced(&tx, workspace, id)?;
+    let wording = Wording::of(&tx, workspace, &ids)?;
     for id in &ids {
         tx.execute("DELETE FROM fact_sources WHERE fact_id = ?1", [id])
             .map_err(db)?;
@@ -579,6 +594,7 @@ fn erase(conn: &mut Connection, workspace: &str, id: &str) -> Result<Vec<String>
     )
     .map_err(db)?;
     drop_unused_spans(&tx)?;
+    wording.wipe(&tx)?;
     tx.commit().map_err(db)?;
     Ok(ids)
 }
@@ -796,7 +812,12 @@ impl Store {
                 r.get::<_, i64>(0)
             })
             .is_ok_and(|busy| busy == 0);
-        Ok(ForgottenFacts { ids, log_cleaned })
+        let answers = answers_using(&conn, workspace, &ids)?;
+        Ok(ForgottenFacts {
+            ids,
+            log_cleaned,
+            answers,
+        })
     }
 
     pub fn fact_links(&self, workspace: &str, id: &str) -> Result<Vec<FactLink>> {
@@ -841,6 +862,12 @@ impl Store {
         collect(stmt.query_map([id], event_row).map_err(db)?)
     }
 }
+
+mod wipe;
+
+use wipe::Wording;
+
+pub use wipe::SHORTEST_WORDING_WIPED_EVERYWHERE;
 
 #[cfg(test)]
 mod tests;

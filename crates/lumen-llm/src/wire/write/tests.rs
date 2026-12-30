@@ -238,8 +238,7 @@ fn a_turn_without_tools_sends_the_plain_body() {
         ProviderKind::Gemini,
         ProviderKind::Ollama,
     ] {
-        let mut turn = kind.turn_body("m", &plain, &Tools::default()).unwrap();
-        turn.as_object_mut().unwrap().remove("stream_options");
+        let turn = kind.turn_body("m", &plain, &Tools::default()).unwrap();
         assert_eq!(turn, kind.body("m", &plain), "{kind:?}");
     }
 }

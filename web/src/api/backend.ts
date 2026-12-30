@@ -55,6 +55,11 @@ import type {
   ReviewLabelled,
   ReviewNext,
   ReviewSettings,
+  Connection,
+  LimitBody,
+  Period,
+  UsageSummary,
+  UsageView,
   ShareConsentBody,
   ShareItem,
   ShareList,
@@ -119,7 +124,6 @@ export interface Backend {
   deleteProject(id: string): Promise<void>;
   deleteCollection(id: string): Promise<void>;
   projectModels(id: string): Promise<ModelOffer[]>;
-  connections(): Promise<ConnectionView[]>;
   addConnection(wanted: NewConnection): Promise<ConnectionView>;
   removeConnection(id: string): Promise<void>;
   projectCollections(id: string): Promise<ProjectCollections>;
@@ -194,6 +198,11 @@ export interface Backend {
   reviewSettings(): Promise<ReviewSettings>;
   learnStatus(): Promise<LearnStatus>;
   setReviewBudget(dailyBudget: number): Promise<ReviewSettings>;
+  connections(): Promise<Connection[]>;
+  usage(): Promise<UsageView>;
+  usageSummary(): Promise<UsageSummary>;
+  setLimit(connectionId: string, period: Period, limit: LimitBody): Promise<void>;
+  removeLimit(connectionId: string, period: Period): Promise<void>;
   shareClaims(): Promise<ShareList>;
   sharePreview(claimId: string, body: SharePreviewBody): Promise<ShareItem>;
   shareConsent(claimId: string, body: ShareConsentBody): Promise<ShareItem>;
@@ -228,6 +237,20 @@ export class ApiError extends Error {
   }
 }
 
+export class Unreachable extends Error {
+  constructor() {
+    super("Lumen is not answering. Check that it is still running, then try again.");
+  }
+}
+
+async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw error instanceof TypeError ? new Unreachable() : error;
+  }
+}
+
 class ReadOnlyError extends Error {
   constructor() {
     super("Replay mode is read-only. Run the server to make changes.");
@@ -254,7 +277,7 @@ export class LiveBackend implements Backend {
   }
 
   private async send(method: string, path: string, body?: unknown, signal?: AbortSignal) {
-    const response = await fetch(`${this.base}${path}`, {
+    const response = await reach(`${this.base}${path}`, {
       method,
       headers: await this.headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -276,7 +299,7 @@ export class LiveBackend implements Backend {
 
   async health() {
     try {
-      return (await fetch(`${this.base}/health`)).ok;
+      return (await reach(`${this.base}/health`)).ok;
     } catch {
       return false;
     }
@@ -338,7 +361,7 @@ export class LiveBackend implements Backend {
     this.request<FolderFile[]>("GET", `/v1/sources/${id}/files${qs({ state, offset, limit: FOLDER_FILES })}`);
 
   async *ask(req: AskRequest, signal?: AbortSignal): AsyncGenerator<QueryEvent> {
-    const response = await fetch(`${this.base}/v1/query`, {
+    const response = await reach(`${this.base}/v1/query`, {
       method: "POST",
       headers: await this.headers({ accept: "text/event-stream" }),
       body: JSON.stringify({ ...req, stream: true }),
@@ -365,7 +388,7 @@ export class LiveBackend implements Backend {
     this.request<ProjectionMeta>("GET", `/v1/indexes/${id}/projection/meta${qs({ method })}`);
 
   async projection(id: string, method?: string) {
-    const response = await fetch(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
+    const response = await reach(`${this.base}/v1/indexes/${id}/projection${qs({ method })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "projection unavailable" });
     return response.arrayBuffer();
   }
@@ -402,7 +425,7 @@ export class LiveBackend implements Backend {
   undoAction = (id: string, seen?: string) => this.request<UndoOutcome>("POST", `/v1/actions/${encodeURIComponent(id)}/undo`, { seen });
 
   async *events(signal: AbortSignal): AsyncGenerator<AppEvent> {
-    const response = await fetch(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
+    const response = await reach(`${this.base}/v1/events`, { headers: await this.headers({ accept: "text/event-stream" }), signal });
     if (!response.ok || !response.body) throw new ApiError(response.status, { title: response.statusText });
     yield* readSse<AppEvent>(response.body, signal);
   }
@@ -414,6 +437,15 @@ export class LiveBackend implements Backend {
     this.request<ReviewLabelled>("POST", `/v1/review/${item}/label`, body);
   reviewSettings = () => this.request<ReviewSettings>("GET", "/v1/review/settings");
   learnStatus = () => this.request<LearnStatus>("GET", "/v1/learn");
+  connections = () => this.request<Connection[]>("GET", "/v1/connections");
+  usage = () => this.request<UsageView>("GET", "/v1/usage");
+  usageSummary = () => this.request<UsageSummary>("GET", "/v1/usage/summary");
+  setLimit = async (connectionId: string, period: Period, limit: LimitBody) => {
+    await this.request<undefined>("PUT", `/v1/connections/${connectionId}/limits/${period}`, limit);
+  };
+  removeLimit = async (connectionId: string, period: Period) => {
+    await this.request<undefined>("DELETE", `/v1/connections/${connectionId}/limits/${period}`);
+  };
   setReviewBudget = (daily_budget: number) =>
     this.request<ReviewSettings>("PUT", "/v1/review/settings", { daily_budget });
   shareClaims = () => this.request<ShareList>("GET", "/v1/share/claims");
@@ -441,7 +473,6 @@ export class LiveBackend implements Backend {
   deleteProject = (id: string) => this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(id)}`);
   deleteCollection = (id: string) => this.request<undefined>("DELETE", `/v1/collections/${encodeURIComponent(id)}`);
   projectModels = (id: string) => this.request<ModelOffer[]>("GET", `/v1/projects/${encodeURIComponent(id)}/models`);
-  connections = () => this.request<ConnectionView[]>("GET", "/v1/connections");
   addConnection = (wanted: NewConnection) => this.request<ConnectionView>("POST", "/v1/connections", wanted);
   removeConnection = async (id: string) => {
     await this.request("DELETE", `/v1/connections/${encodeURIComponent(id)}`);
@@ -465,7 +496,7 @@ export class LiveBackend implements Backend {
   };
 
   async exportOutput(id: string, version: string, format: "markdown" | "csv") {
-    const response = await fetch(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
+    const response = await reach(`${this.base}/v1/outputs/${id}/export${qs({ version, format })}`, { headers: await this.headers() });
     if (!response.ok) throw new ApiError(response.status, { title: "The file could not be made." });
     const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
     return { name: name ?? "result", text: await response.text() };
@@ -578,7 +609,7 @@ export class ReplayBackend implements Backend {
 
   private file<T>(path: string): Promise<T> {
     if (!this.cache.has(path)) {
-      const request = fetch(`${this.root}/${path}`).then((r) => {
+      const request = reach(`${this.root}/${path}`).then((r) => {
         if (!r.ok) throw new ApiError(r.status, { title: `Not in the recording: ${path}` });
         return r.json();
       });
@@ -744,7 +775,7 @@ export class ReplayBackend implements Backend {
 
   async projection(id: string, method?: string) {
     const methods = (await this.manifest()).projections[id] ?? [];
-    const r = await fetch(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
+    const r = await reach(`${this.root}/projections/${id}.${method ?? methods[0] ?? "pca"}.bin`);
     if (!r.ok) throw new ApiError(r.status, { title: "projection not in the recording" });
     return r.arrayBuffer();
   }
@@ -824,6 +855,21 @@ export class ReplayBackend implements Backend {
   setReviewBudget = async (): Promise<ReviewSettings> => {
     throw new ReadOnlyError();
   };
+  connections = async (): Promise<Connection[]> => {
+    throw new ReadOnlyError();
+  };
+  usage = async (): Promise<UsageView> => {
+    throw new ReadOnlyError();
+  };
+  usageSummary = async (): Promise<UsageSummary> => {
+    throw new ReadOnlyError();
+  };
+  setLimit = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
+  removeLimit = async (): Promise<void> => {
+    throw new ReadOnlyError();
+  };
   shareClaims = async (): Promise<ShareList> => {
     throw new ReadOnlyError();
   };
@@ -857,7 +903,6 @@ export class ReplayBackend implements Backend {
   deleteProject = refused;
   deleteCollection = refused;
   projectModels = async () => [] as ModelOffer[];
-  connections = async () => [] as ConnectionView[];
   addConnection = refused;
   removeConnection = refused;
   starters = async () => [] as Starter[];

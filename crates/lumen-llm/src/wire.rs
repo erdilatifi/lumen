@@ -81,6 +81,7 @@ impl ProviderKind {
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "stream": true,
+                "stream_options": {"include_usage": true},
             }),
             Self::Anthropic => {
                 let (system, turns) = split_system(&request.messages);
@@ -124,9 +125,6 @@ impl ProviderKind {
     pub fn turn_body(self, model: &str, request: &ChatRequest, tools: &Tools) -> Result<Value> {
         write::images_come_from_users(request)?;
         let mut body = self.body(model, request);
-        if matches!(self, Self::Openai | Self::Azure) {
-            body["stream_options"] = json!({"include_usage": true});
-        }
         write::add_tools(self, &mut body, tools)?;
         Ok(body)
     }
@@ -321,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_plain_text_body_keeps_its_exact_bytes() {
-        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"temperature":0.20000000298023224}"#;
+        let openai = r#"{"max_tokens":64,"messages":[{"content":"cite","role":"system"},{"content":"q","role":"user"},{"content":"a","role":"assistant"}],"model":"m","stream":true,"stream_options":{"include_usage":true},"temperature":0.20000000298023224}"#;
         for (kind, expected) in [
             (ProviderKind::Openai, openai),
             (ProviderKind::Azure, openai),
