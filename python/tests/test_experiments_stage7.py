@@ -821,6 +821,7 @@ SCORED_WORKFLOWS = (
     "recipe-linux.yml",
     "release-risk.yml",
     "repair-linux.yml",
+    "simulated-use.yml",
     "verify-accuracy.yml",
     "verify-speed.yml",
 )
