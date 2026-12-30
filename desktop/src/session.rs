@@ -110,6 +110,10 @@ impl Session {
 
     pub fn leads_outside(&self, url: &str) -> bool {
         !self.holds(url)
+            && !self
+                .served()
+                .iter()
+                .any(|address| pages::belongs_to_lumen(url, Some(*address)))
     }
 
     pub fn hand_over(&self, url: &str) -> Option<String> {
@@ -141,7 +145,6 @@ impl Session {
         self.server.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    #[allow(dead_code)]
     fn served(&self) -> MutexGuard<'_, HashSet<SocketAddr>> {
         self.served.lock().unwrap_or_else(PoisonError::into_inner)
     }
