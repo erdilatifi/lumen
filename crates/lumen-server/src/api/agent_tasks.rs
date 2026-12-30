@@ -257,7 +257,7 @@ fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
     })
 }
 
-fn own_task(e: &Engine, caller: &Caller, id: &str) -> ApiResult<AgentTask> {
+pub(super) fn own_task(e: &Engine, caller: &Caller, id: &str) -> ApiResult<AgentTask> {
     let missing = || ApiError::not_found(format!("agent task '{id}'"));
     let task = e
         .store

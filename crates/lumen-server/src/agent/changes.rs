@@ -1,10 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use lumen_actions::ProjectPath;
+use lumen_actions::{ProjectPath, Task};
 use lumen_core::{Error, Result};
 use lumen_store::{ActionRecord, ActionState, Store};
 use serde::{Deserialize, Serialize};
@@ -115,6 +115,18 @@ impl Changes {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
+    }
+
+    pub fn written(&self, task: &Task, root: &Path) -> Result<BTreeSet<String>> {
+        let mut written = BTreeSet::new();
+        for action in self.store.actions_of_task(&self.workspace, task)? {
+            if let Some(change) = self.find(&action.id)?
+                && change.root == root
+            {
+                written.insert(change.path);
+            }
+        }
+        Ok(written)
     }
 
     pub fn undone(&self, records: &[ActionRecord]) -> HashSet<String> {

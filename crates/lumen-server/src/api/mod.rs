@@ -27,6 +27,7 @@ pub mod skills;
 pub mod sources;
 pub mod starters;
 pub mod task_copies;
+pub mod task_review;
 pub mod tools;
 pub mod usage;
 pub mod verify;
@@ -176,6 +177,10 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         repositories::withdraw_command,
         task_copies::list_task_copies,
         task_copies::remove_task_copy,
+        task_review::task_changes,
+        task_review::task_file_changes,
+        task_review::refuse_task_change,
+        task_review::commit_task_changes,
         project_file::export_project,
         project_file::import_project,
         conversations::list_conversations,
@@ -563,6 +568,22 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/agent-tasks/{id}/stop",
             post(agent_tasks::stop_agent_task),
+        )
+        .route(
+            "/v1/agent-tasks/{id}/changes",
+            get(task_review::task_changes),
+        )
+        .route(
+            "/v1/agent-tasks/{id}/changes/file",
+            get(task_review::task_file_changes),
+        )
+        .route(
+            "/v1/agent-tasks/{id}/changes/refuse",
+            post(task_review::refuse_task_change),
+        )
+        .route(
+            "/v1/agent-tasks/{id}/commit",
+            post(task_review::commit_task_changes),
         )
         .route("/v1/skills", get(skills::list_skills))
         .route("/v1/skills/{name}/file", get(skills::skill_file))

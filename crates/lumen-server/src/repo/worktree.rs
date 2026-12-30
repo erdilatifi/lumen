@@ -9,6 +9,8 @@ use lumen_core::{Error, Result};
 use lumen_process::environment;
 use sha2::{Digest, Sha256};
 
+use super::content;
+
 const SETTINGS: &[&str] = &[
     "core.hooksPath=/dev/null",
     "core.fsmonitor=false",
@@ -54,6 +56,58 @@ pub struct Held {
     pub task: String,
     pub branch: String,
     pub bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Author {
+    pub name: String,
+    pub email: String,
+}
+
+impl Author {
+    pub fn of(repo: &Path) -> Result<Self> {
+        let known = |name| {
+            git(repo, &["config", "--default", "", "--get", name], "")
+                .map(|value| value.trim().to_owned())
+                .and_then(|value| match value.is_empty() {
+                    true => Err(Error::Invalid(format!(
+                        "git does not know who you are: set {name} in this repository first"
+                    ))),
+                    false => Ok(value),
+                })
+        };
+        Ok(Self {
+            name: known("user.name")?,
+            email: known("user.email")?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    pub id: String,
+    pub title: String,
+}
+
+pub fn commits(dir: &Path, base: &str) -> Result<Vec<Commit>> {
+    let said = git(
+        dir,
+        &["log", "--format=%H %s", &format!("{base}..HEAD"), "--"],
+        "",
+    )?;
+    Ok(said
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(id, title)| Commit {
+            id: id.to_owned(),
+            title: title.to_owned(),
+        })
+        .collect())
+}
+
+pub fn is_tracked(dir: &Path, path: &str) -> Result<bool> {
+    let only = format!(":(top,literal){path}");
+    Ok(!git(dir, &["ls-files", "-z", "--", &only], "")?.is_empty())
 }
 
 pub struct Worktrees {
@@ -152,6 +206,98 @@ impl Worktrees {
         place.clear(tip.as_deref())?;
         place.drop_empty_store()?;
         Ok(Cleanup::Removed)
+    }
+
+    pub fn open(&self, task: &str) -> Result<PathBuf> {
+        let place = self.find(task)?;
+        if !place.occupied() || place.marked(MAKING) || place.marked(REMOVING) {
+            return Err(Error::NotFound(format!("worktree of task '{task}'")));
+        }
+        place.check_own()?;
+        Ok(place.path)
+    }
+
+    pub fn commit(
+        &self,
+        task: &str,
+        author: &Author,
+        message: &str,
+        is_as_shown: impl Fn(&Path) -> Result<bool>,
+    ) -> Result<String> {
+        let place = self.find(task)?;
+        let _turn = place.turn()?;
+        let path = self.open(task)?;
+        let as_shown = || match is_as_shown(&path)? {
+            true => Ok(()),
+            false => Err(Error::Conflict(
+                "the files changed since they were shown, look at them again".into(),
+            )),
+        };
+        as_shown()?;
+        let on = git(&path, &["rev-parse", "--symbolic-full-name", "HEAD"], "")?;
+        if on != place.branch_ref() {
+            return Err(Error::Conflict(format!(
+                "the working copy is no longer on its branch {}",
+                place.branch
+            )));
+        }
+        let names = content::changed(&path, "HEAD")?;
+        if let Some(inner) = names.iter().find(|name| name.ends_with('/')) {
+            return Err(Error::Invalid(format!(
+                "'{inner}' is a repository of its own and cannot be committed"
+            )));
+        }
+        git(&path, &["read-tree", "HEAD"], "")?;
+        let staged: String = names.iter().map(|name| format!("{name}\0")).collect();
+        git(
+            &path,
+            &[
+                "update-index",
+                "--add",
+                "--remove",
+                "--replace",
+                "-z",
+                "--stdin",
+            ],
+            &staged,
+        )?;
+        let tree = git(&path, &["write-tree"], "")?;
+        as_shown()?;
+        if !content::changed(&path, &tree)?.is_empty() {
+            return Err(Error::Conflict(
+                "git was told to hide changes in this copy, look at the files again".into(),
+            ));
+        }
+        if tree == git(&path, &["rev-parse", "HEAD^{tree}"], "")? {
+            return Err(Error::Invalid("there is nothing new to commit".into()));
+        }
+        let parent = git(&path, &["rev-parse", "HEAD"], "")?;
+        let commit = git(
+            &path,
+            &[
+                "-c",
+                &format!("user.name={}", author.name),
+                "-c",
+                &format!("user.email={}", author.email),
+                "commit-tree",
+                &tree,
+                "-p",
+                &parent,
+                "-F",
+                "-",
+            ],
+            message,
+        )?;
+        let branch = place.branch_ref();
+        git(
+            &path,
+            &["update-ref", "-m", "commit", &branch, &commit, &parent],
+            "",
+        )?;
+        if let Err(error) = git(&path, &["update-index", "-q", "--refresh"], "") {
+            tracing::warn!(%error, "git cannot refresh its list of files");
+        }
+        Ok(commit)
     }
 
     pub fn discard(&self, task: &str) -> Result<()> {
@@ -549,6 +695,12 @@ fn remove_if_there(removed: std::io::Result<()>) -> Result<()> {
 }
 
 pub(super) fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
+    let said = git_bytes(dir, args, input)?;
+    let text = String::from_utf8_lossy(&said);
+    Ok(text.trim_end_matches(['\n', '\r']).to_string())
+}
+
+pub(super) fn git_bytes(dir: &Path, args: &[&str], input: &str) -> Result<Vec<u8>> {
     let mut child = Command::new("git")
         .current_dir(dir)
         .env_clear()
@@ -568,8 +720,7 @@ pub(super) fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
     let out = child.wait_with_output()?;
     let _ = writer.join();
     if out.status.success() {
-        let text = String::from_utf8_lossy(&out.stdout);
-        return Ok(text.trim_end_matches(['\n', '\r']).to_string());
+        return Ok(out.stdout);
     }
     let said = String::from_utf8_lossy(&out.stderr);
     let reason: Vec<&str> = said.split_whitespace().collect();

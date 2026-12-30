@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -67,18 +66,7 @@ impl CodeSpace {
     }
 
     pub(super) fn content(&self) -> Result<String> {
-        let actions = self
-            .changes
-            .store()
-            .actions_of_task(self.changes.workspace(), &self.task)?;
-        let mut written = BTreeSet::new();
-        for action in actions {
-            if let Some(change) = self.changes.find(&action.id)?
-                && change.root == self.folder.root()
-            {
-                written.insert(change.path);
-            }
-        }
+        let written = self.changes.written(&self.task, self.folder.root())?;
         content::fingerprint(&self.path, written)
     }
 

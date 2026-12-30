@@ -25,8 +25,10 @@ pub fn fingerprint(dir: &Path, also: BTreeSet<String>) -> Result<String> {
     )?)?);
     let mut all = Sha256::new();
     for name in names {
-        all.update(Sha256::digest(&name));
-        all.update(Sha256::digest(state(&dir.join(&name))?));
+        if let Some(state) = state(&dir.join(&name))? {
+            all.update(Sha256::digest(&name));
+            all.update(Sha256::digest(state));
+        }
     }
     Ok(hex::encode(all.finalize()))
 }
@@ -64,22 +66,24 @@ fn listed(names: String) -> Result<BTreeSet<String>> {
     Ok(names.split_terminator('\0').map(str::to_owned).collect())
 }
 
-fn state(place: &Path) -> io::Result<Vec<u8>> {
+fn state(place: &Path) -> io::Result<Option<Vec<u8>>> {
     let found = match fs::symlink_metadata(place) {
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            return Ok(b"gone".to_vec());
+            return Ok(None);
         }
         found => found?,
     };
     if found.is_symlink() {
         let target = fs::read_link(place)?;
-        return Ok([b"link ", target.as_os_str().as_encoded_bytes()].concat());
+        return Ok(Some(
+            [b"link ", target.as_os_str().as_encoded_bytes()].concat(),
+        ));
     }
     if found.is_dir() {
-        return Ok(b"folder".to_vec());
+        return Ok(None);
     }
     if !found.is_file() {
-        return Ok(b"special".to_vec());
+        return Ok(Some(b"special".to_vec()));
     }
     let mut file = File::open(place)?;
     let mut content = Sha256::new();
@@ -95,7 +99,7 @@ fn state(place: &Path) -> io::Result<Vec<u8>> {
     } else {
         b"file "
     };
-    Ok([kind, &content.finalize()].concat())
+    Ok(Some([kind, &content.finalize()].concat()))
 }
 
 #[cfg(unix)]
@@ -156,6 +160,7 @@ mod tests {
         std::fs::remove_file(dir.join("kept")).unwrap();
         is_new("gone");
         std::fs::create_dir(dir.join("kept")).unwrap();
+        write(dir, "kept/inside", "one");
         is_new("a folder in its place");
         write(dir, "added", "");
         is_new("added");
@@ -179,6 +184,18 @@ mod tests {
         write(dir.path(), "kept", "one");
         write(dir.path(), "built", "by a command");
         assert_eq!(now(dir.path()), before);
+    }
+
+    #[test]
+    fn a_commit_of_the_files_does_not_change_their_content() {
+        let dir = repository();
+        let dir = dir.path();
+        std::fs::remove_file(dir.join("kept")).unwrap();
+        std::fs::create_dir(dir.join("kept")).unwrap();
+        write(dir, "kept/inside", "one");
+        let before = now(dir);
+        git(dir, &["add", "--all"], "").unwrap();
+        assert_eq!(now(dir), before);
     }
 
     #[test]

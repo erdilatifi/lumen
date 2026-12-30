@@ -529,3 +529,261 @@ async fn the_inside_of_git_and_what_a_link_leads_to_are_out_of_reach() {
     let own = std::fs::read_to_string(outside.path().join("own.txt")).unwrap();
     assert_eq!(own, "mine\n");
 }
+
+const LONG: &str = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n";
+
+impl Code {
+    fn commits_in_checkout(&self, name: &str, text: &str) {
+        std::fs::write(self.checkout.path().join(name), text).unwrap();
+        git(self.checkout.path(), &["add", "."]);
+        git(self.checkout.path(), &["commit", "--quiet", "-m", name]);
+    }
+
+    fn is_owned_by(&self, name: &str) {
+        for (key, value) in [("user.name", name), ("user.email", "ana@example.com")] {
+            git(self.checkout.path(), &["config", key, value]);
+        }
+    }
+
+    async fn on_task(&self, method: &str, task: &Value, end: &str, body: Value) -> Reviewed {
+        let route = format!("/v1/agent-tasks/{}/{end}", task["id"].as_str().unwrap());
+        self.server.call(method, &route, body).await
+    }
+
+    async fn changes(&self, task: &Value) -> Value {
+        let (status, seen) = self.on_task("GET", task, "changes", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{seen}");
+        seen
+    }
+
+    async fn parts(&self, task: &Value, path: &str) -> Value {
+        let end = format!("changes/file?path={path}");
+        let (status, seen) = self.on_task("GET", task, &end, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{seen}");
+        seen
+    }
+
+    async fn refuse(&self, task: &Value, body: Value) -> Reviewed {
+        self.on_task("POST", task, "changes/refuse", body).await
+    }
+
+    async fn commit(&self, task: &Value, content: &Value, message: &str) -> Reviewed {
+        let body = json!({"content": content, "message": message});
+        self.on_task("POST", task, "commit", body).await
+    }
+}
+
+type Reviewed = (StatusCode, Value);
+
+fn text_at(place: &Path) -> String {
+    std::fs::read_to_string(place).unwrap()
+}
+
+fn git_says(dir: &Path, args: &[&str]) -> String {
+    let ran = Command::new("git").current_dir(dir).args(args).output();
+    String::from_utf8(ran.unwrap().stdout).unwrap()
+}
+
+#[tokio::test]
+async fn a_pass_is_current_only_for_the_files_it_saw_and_stays_so_after_the_commit() {
+    let code = code().await;
+    code.is_owned_by("ana");
+    let passes = code.confirm(PASSES).await;
+    code.says(&[("change_code", NEW_TEXT.into()), run(&passes)]);
+    let task = code.start().await;
+    code.yes(&task, "change_code").await;
+    code.yes(&task, "run_command").await;
+    code.server.ended(&task).await;
+
+    let seen = code.changes(&task).await;
+    let file = json!({"path": "one.txt", "change": "changed", "added_lines": 1,
+        "removed_lines": 1, "can_be_refused": true});
+    assert_eq!(seen["files"], json!([file]));
+    assert_eq!(seen["checks"][0]["command"], json!(PASSES));
+    assert_eq!(seen["checks"][0]["passed"], true);
+    assert_eq!(seen["checks"][0]["current"], true);
+    assert_eq!(seen["uncommitted"], true);
+    assert_eq!(seen["running"], false);
+
+    let (status, made) = code.commit(&task, &seen["content"], "Say second").await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let after = code.changes(&task).await;
+    let commit = json!({"id": made["commit"], "title": "Say second"});
+    assert_eq!(after["commits"], json!([commit]));
+    assert_eq!(after["uncommitted"], false);
+    assert_eq!(after["files"], seen["files"]);
+    assert_eq!(after["checks"][0]["current"], true);
+    let place = code.worktree(&task);
+    let said = git_says(&place, &["show", "HEAD:one.txt"]);
+    assert_eq!(said, "second\n");
+    let by = git_says(&place, &["log", "-1", "--format=%an <%ae>"]);
+    assert_eq!(by, "ana <ana@example.com>\n");
+    assert_eq!(git_says(&place, &["status", "--porcelain"]), "");
+    let own = code.checkout.path();
+    assert_eq!(text_at(&own.join("one.txt")), "first\n");
+    assert_eq!(git_says(own, &["log", "--format=%s", "--all"]), "start\n");
+
+    let (status, _) = code.commit(&task, &after["content"], "Again").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    std::fs::write(place.join("one.txt"), "third\n").unwrap();
+    let old = code.changes(&task).await;
+    assert_eq!(old["checks"][0]["passed"], true);
+    assert_eq!(old["checks"][0]["current"], false);
+}
+
+#[tokio::test]
+async fn a_refused_part_goes_back_alone_and_the_refusal_can_be_undone() {
+    let code = code().await;
+    code.commits_in_checkout("long.txt", LONG);
+    let both = LONG
+        .replace("1\n2\n", "one\n2\n")
+        .replace("12\n", "twelve\n");
+    let change = json!({"path": "long.txt", "text": both}).to_string();
+    let new = json!({"path": "new.txt", "text": "new\n"}).to_string();
+    code.says(&[("change_code", change), ("change_code", new)]);
+    let task = code.start().await;
+    let waiting = code.yes(&task, "change_code").await;
+    code.server
+        .until(&task, |seen| {
+            let next = &seen["waiting"][0]["action_id"];
+            next.is_string() && *next != waiting["action_id"]
+        })
+        .await;
+    code.yes(&task, "change_code").await;
+    code.server.ended(&task).await;
+    let place = code.worktree(&task);
+
+    let seen = code.parts(&task, "long.txt").await;
+    let parts = seen["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2, "{seen}");
+    assert_eq!(parts[0]["lines"][0], json!({"side": "old", "text": "1"}));
+    assert_eq!(parts[0]["lines"][1], json!({"side": "new", "text": "one"}));
+
+    let first = json!({"path": "long.txt", "state": seen["state"], "parts": [0]});
+    let (status, refused) = code.refuse(&task, first.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    let left = LONG.replace("12\n", "twelve\n");
+    assert_eq!(text_at(&place.join("long.txt")), left);
+    let (status, _) = code.refuse(&task, first).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(text_at(&place.join("long.txt")), left);
+
+    let undo = format!(
+        "/v1/actions/{}/undo",
+        refused["action_id"].as_str().unwrap()
+    );
+    let (status, said) = code.server.call("POST", &undo, json!({})).await;
+    assert!(status.is_success(), "{said}");
+    assert_eq!(text_at(&place.join("long.txt")), both);
+
+    let state = code.parts(&task, "new.txt").await["state"].clone();
+    let part = json!({"path": "new.txt", "state": state, "parts": [0]});
+    let (status, _) = code.refuse(&task, part).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let whole = json!({"path": "new.txt", "state": state});
+    let (status, said) = code.refuse(&task, whole).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert!(!place.join("new.txt").exists());
+
+    std::fs::remove_file(place.join("one.txt")).unwrap();
+    let deleted = json!({"path": "one.txt", "state": null});
+    let (status, said) = code.refuse(&task, deleted).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert_eq!(text_at(&place.join("one.txt")), "first\n");
+}
+
+#[tokio::test]
+async fn only_what_was_shown_is_committed() {
+    let code = code().await;
+    code.is_owned_by("");
+    code.commits_in_checkout(".gitignore", "*.log\n");
+    let log = json!({"path": "out.log", "text": "noise\n"}).to_string();
+    code.says(&[("change_code", log)]);
+    let task = code.start().await;
+    code.yes(&task, "change_code").await;
+    code.server.ended(&task).await;
+    let place = code.worktree(&task);
+    std::fs::write(place.join("one.txt"), "second\n").unwrap();
+    let seen = code.changes(&task).await;
+    assert_eq!(seen["left_out"], json!(["out.log"]));
+
+    let (status, said) = code.commit(&task, &seen["content"], "No name").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{said}");
+    assert!(said.to_string().contains("user.name"), "{said}");
+    code.is_owned_by("ana");
+    let (status, _) = code.commit(&task, &seen["content"], "  ").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    std::fs::write(place.join("one.txt"), "unseen\n").unwrap();
+    let (status, said) = code.commit(&task, &seen["content"], "Unseen").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    let now = code.changes(&task).await;
+    assert_eq!(now["commits"], json!([]));
+
+    git(&place, &["update-index", "--assume-unchanged", "one.txt"]);
+    let hidden = code.changes(&task).await;
+    let (status, said) = code.commit(&task, &hidden["content"], "Hidden").await;
+    assert_ne!(status, StatusCode::OK, "{said}");
+    git(
+        &place,
+        &["update-index", "--no-assume-unchanged", "one.txt"],
+    );
+
+    git(&place, &["checkout", "--quiet", "--detach"]);
+    let (status, said) = code.commit(&task, &now["content"], "Elsewhere").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    assert!(said.to_string().contains("branch"), "{said}");
+    let branch = now["branch"].as_str().unwrap();
+    git(&place, &["checkout", "--quiet", branch]);
+    let (status, said) = code.commit(&task, &now["content"], "Shown").await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    let names = git_says(&place, &["show", "--format=", "--name-only", "HEAD"]);
+    assert_eq!(names, "one.txt\n");
+}
+
+#[tokio::test]
+async fn changes_are_decided_by_a_known_admin_when_the_task_is_at_rest() {
+    let code = code().await;
+    code.is_owned_by("ana");
+    code.says(&[("change_code", NEW_TEXT.into())]);
+    let task = code.start().await;
+    let waiting = code.waits_for(&task, "change_code").await;
+    let place = code.worktree(&task);
+    std::fs::write(place.join("two.txt"), "two\n").unwrap();
+    let seen = code.changes(&task).await;
+    assert_eq!(seen["running"], true);
+    let state = code.parts(&task, "two.txt").await["state"].clone();
+    let refusal = json!({"path": "two.txt", "state": state});
+    let commit = json!({"content": seen["content"], "message": "Two"});
+    let (status, said) = code.refuse(&task, refusal.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    let (status, said) = code.commit(&task, &seen["content"], "Two").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    code.answer(&waiting, "no").await;
+    code.server.ended(&task).await;
+
+    let engine = &code.server.engine;
+    let editor = key(engine, "editor", &["*"], Role::Editor);
+    let route = |end: &str| format!("/v1/agent-tasks/{}/{end}", task["id"].as_str().unwrap());
+    let reads = ["changes", "changes/file?path=two.txt"];
+    for end in reads {
+        let (status, said) = server::call(engine, &editor, "GET", &route(end), Value::Null).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{end}: {said}");
+    }
+    for (end, body) in [("changes/refuse", refusal), ("commit", commit)] {
+        for who in ["", editor.as_str()] {
+            let (status, said) = server::call(engine, who, "POST", &route(end), body.clone()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{end}: {said}");
+        }
+    }
+    assert!(place.join("two.txt").exists());
+    let (status, _) = code
+        .on_task("GET", &task, "changes/file?path=one.txt", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        code.remove_copy(&task, "?with_work=true").await.0,
+        StatusCode::OK
+    );
+    let (status, _) = code.on_task("GET", &task, "changes", Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

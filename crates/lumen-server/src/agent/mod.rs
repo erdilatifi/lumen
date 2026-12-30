@@ -16,7 +16,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 
-use changes::{Edit, NotChanged, current, hash_of};
+use changes::{Edit, NotChanged};
+pub(crate) use changes::{current, hash_of};
 use lumen_actions::{
     Action, Approval, AskedBecause, Class, Permissions, Question, RecordKey, Target, Task, Tool,
 };
@@ -35,7 +36,7 @@ pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
 pub use stop::Stop;
 pub use tool::{AgentTool, Backs, Kit, Outcome, Preview, Proposal};
-use tools::ProjectFolder;
+pub(crate) use tools::{Names, ProjectFolder};
 
 const NO_FILE: &str = "no file";
 
@@ -64,6 +65,12 @@ pub enum Undo {
         now: Option<Vec<u8>>,
         saved: Option<Vec<u8>>,
     },
+}
+
+pub struct Refusal<'a> {
+    pub path: &'a str,
+    pub now: Option<&'a [u8]>,
+    pub after: Option<&'a [u8]>,
 }
 
 struct Waiting {
@@ -202,34 +209,109 @@ impl Agent {
             Target::Project(path.clone()),
             json!({"undo": id, "before": now_hash, "after": change.before}).to_string(),
         );
+        let edit = |id: &str| {
+            let edit = Edit {
+                id,
+                path: &path,
+                before: now_hash.as_deref(),
+                after: saved.as_deref(),
+                access: change.access.as_ref(),
+                undoes: Some(&record.id),
+            };
+            self.changes.apply(&folder, edit, || true)
+        };
+        self.recorded(
+            &record.task,
+            &action,
+            by,
+            "the user asked for this undo",
+            edit,
+        )
+        .map(|record| Undo::Ended(Box::new(record)))
+    }
+
+    pub fn refuse(
+        &self,
+        task: &Task,
+        folder: &ProjectFolder,
+        refusal: Refusal<'_>,
+        by: &str,
+    ) -> Result<ActionRecord> {
+        let Refusal { path, now, after } = refusal;
+        let path = folder.writable(path)?;
+        let before = now.map(hash_of);
+        let action = Action::new(
+            Tool::classified("refuse_change", Class::Undoable),
+            Target::Project(path.clone()),
+            json!({"before": before, "after": after.map(hash_of)}).to_string(),
+        );
+        let edit = |id: &str| {
+            let edit = Edit {
+                id,
+                path: &path,
+                before: before.as_deref(),
+                after,
+                access: None,
+                undoes: None,
+            };
+            self.changes.apply(folder, edit, || true)
+        };
+        self.recorded(task, &action, by, "the user refused this change", edit)
+    }
+
+    pub fn commit(
+        &self,
+        task: &Task,
+        branch: &str,
+        message: &str,
+        by: &str,
+        commit: impl FnOnce() -> Result<String>,
+    ) -> Result<String> {
+        let action = Action::new(
+            Tool::classified("commit_changes", Class::Irreversible),
+            Target::ProjectItem {
+                kind: "branch".into(),
+                id: branch.into(),
+            },
+            json!({"message": message}).to_string(),
+        );
+        let mut made = Err(Error::Conflict("the commit was not made".into()));
+        self.recorded(task, &action, by, "the user asked for this commit", |_| {
+            made = commit();
+            match &made {
+                Ok(_) => Ok(()),
+                Err(error) => Err(NotChanged::Failed(Error::Invalid(error.to_string()))),
+            }
+        })?;
+        made
+    }
+
+    fn recorded(
+        &self,
+        task: &Task,
+        action: &Action,
+        by: &str,
+        why: &str,
+        run: impl FnOnce(&str) -> std::result::Result<(), NotChanged>,
+    ) -> Result<ActionRecord> {
         let key = self
             .record_key
             .get_or_init(|| find_record_key(&self.store, &self.secrets))
             .as_ref();
-        let undo = self
+        let record = self
             .store
-            .add_action(&self.workspace, &record.task, &action, false, by, key)?;
+            .add_action(&self.workspace, task, action, false, by, key)?;
         let step = |next, note: &str| {
             self.store
-                .advance_action(&self.workspace, &undo.id, next, Some(by), note)
+                .advance_action(&self.workspace, &record.id, next, Some(by), note)
         };
-        step(ActionState::Approved, "the user asked for this undo")?;
+        step(ActionState::Approved, why)?;
         step(ActionState::Running, "")?;
-        let edit = Edit {
-            id: &undo.id,
-            path: &path,
-            before: now_hash.as_deref(),
-            after: saved.as_deref(),
-            access: change.access.as_ref(),
-            undoes: Some(id),
-        };
-        let done = self.changes.apply(&folder, edit, || true);
-        let ended = match done {
+        match run(&record.id) {
             Ok(()) => step(ActionState::Done, ""),
             Err(NotChanged::Failed(error)) => step(ActionState::Failed, &error.to_string()),
             Err(NotChanged::Unknown(error)) => step(ActionState::Unknown, &error.to_string()),
-        };
-        ended.map(|record| Undo::Ended(Box::new(record)))
+        }
     }
 
     fn check_project(&self, task: &Task) -> Result<()> {
