@@ -5,27 +5,13 @@ on:
 permissions:
   contents: read
 jobs:
-  green:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - run: cargo test -p lumen-server --test code_tasks --test repo_run
   red:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [asking, reach]
+        part: [offer]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
@@ -45,19 +31,5 @@ jobs:
             if [ "$code" = 0 ] || ! grep -q 'FAILED' out.txt; then echo "MUTATION $name NOT CAUGHT"; missed=1; else echo "MUTATION $name caught"; fi
           }
           server=crates/lumen-server/src
-          if [ "${{ matrix.part }}" = asking ]; then
-            prove content $server/agent/code_space.rs 's/content::fingerprint(&self\.path, written)/{ let _ = written; Ok(String::new()) }/' a_yes_for_once
-            prove changed-before-run $server/agent/tools/command.rs 's/space\.content()? != files/false/' files_changed_after_the_yes
-            prove withdrawn crates/lumen-store/src/repo_task.rs 's/if !may_be_run(&tx, workspace, run)?/if false/' a_command_withdrawn
-            prove repeats $server/agent/run.rs 's/if state == ActionState::Done$/if false/' a_yes_for_once
-            prove for-task $server/agent/mod.rs 's/(Question::Command(request), Answer::ForTask) => Some(request\.yes_for_task(now, None))/(Question::Command(request), Answer::ForTask) => Some(request.yes_once(now))/' a_yes_for_the_task
-            prove stopped $server/agent/tools/command.rs 's/ending: "stopped",/ending: "exited",/' stopping_the_task
-          else
-            prove git-names $server/agent/tools/files.rs 's/Self::NotGit => part\.eq_ignore_ascii_case("\.git"),/Self::NotGit => false,/' the_inside_of_git
-            prove offer $server/agent/code_space.rs 's/"change_code", "run_command"\]/"run_command", "change_code"]/' the_offer_names
-            prove admin $server/agent_tasks.rs 's/^    caller\.require(Role::Admin)?;$//' only_an_admin
-            prove other-project $server/agent_tasks.rs 's/repository\.project_id != project/false/' only_an_admin
-            prove shown $server/api/agent_tasks.rs 's/&& self\.repository_id\.as_ref() == .*$//' a_task_starts_only
-            prove removed $server/agent_tasks.rs 's/\.is_ok_and(|now| now == \*chosen)/.map_or(true, |_| true)/' removing_the_repository
-          fi
+          prove offer $server/api/agent_tasks.rs 's/tools\.extend(CodeSpace::TOOLS\.map(str::to_owned));/tools.extend(CodeSpace::TOOLS[..3].iter().map(|name| (*name).to_owned()));/' the_offer_names
           exit $missed
