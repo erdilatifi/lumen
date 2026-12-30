@@ -285,6 +285,10 @@ impl AgentTool for Guarded {
     fn brings_outside_text(&self) -> bool {
         self.tool.brings_outside_text()
     }
+
+    fn is_described_by_outside_text(&self) -> bool {
+        self.tool.is_described_by_outside_text()
+    }
 }
 
 pub fn start(
