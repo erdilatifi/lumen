@@ -5,8 +5,10 @@ mod decide;
 mod find;
 mod history;
 mod keep;
+mod memory_words;
 mod origin;
 mod prepare;
+mod recall;
 mod record;
 mod relate;
 mod scope;
@@ -71,6 +73,8 @@ pub struct AnswerRequest {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub mode: Option<AnswerMode>,
+    #[serde(default)]
+    pub memory: Option<bool>,
 }
 
 pub(crate) struct Conversing {
@@ -191,6 +195,12 @@ impl Engine {
             return Err(Error::Invalid(format!(
                 "query must be 1 to {MAX_QUERY_CHARS} characters"
             )));
+        }
+        if let Some(events) = self.memory_command(&scope, req.parent_id.as_deref(), query)? {
+            return Ok(events);
+        }
+        if req.memory == Some(true) {
+            history.recall(self.recall(&scope, query)?);
         }
         let exchange = match &scope.conversation {
             Some(c) => {
@@ -343,4 +353,12 @@ impl Engine {
             .await;
         Ok(())
     }
+}
+
+pub(crate) fn taken_from(
+    store: &lumen_store::Store,
+    message: &lumen_store::Message,
+    project: lumen_core::types::LlmPolicy,
+) -> lumen_core::Result<Option<(String, lumen_core::types::LlmPolicy)>> {
+    history::taken_from(store, message, project)
 }

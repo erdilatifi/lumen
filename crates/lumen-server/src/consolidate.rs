@@ -298,7 +298,7 @@ impl Run<'_> {
                             checker.glossary = self.engine.config.glossary.clone();
                             Some(Arc::new(checker))
                         }
-                        Err(Error::Policy(_)) => None,
+                        Err(Error::Policy(_) | Error::SpendingLimit(_)) => None,
                         Err(e) => return Err(e),
                     };
                     checkers.push((policy, checker.clone()));

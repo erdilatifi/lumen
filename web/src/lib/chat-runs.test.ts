@@ -50,6 +50,11 @@ describe("a run of one answer", () => {
     );
   });
 
+  it("puts no model label on a reply that was not searched or written by a model", () => {
+    const run = play(start, { type: "token", text: "Remembered." }, done({ trace_id: "", status: "provisional" }));
+    expect(run.answer).toMatchObject({ status: "done", answer_kind: null, trace_ids: [], parts: [{ type: "text", text: "Remembered." }] });
+  });
+
   it("never calls an answer checked that was not verified", () => {
     expect(play(start, { type: "token", text: "x" }, done({ status: "provisional" })).answer.answer_kind).toBe("model");
   });
@@ -95,6 +100,16 @@ describe("asking", () => {
     await startRun(client, "c", asked);
     expect(ask).toHaveBeenCalledWith({ collection: "", query: "Beans?", conversation_id: "c", mode: "auto", parent_id: "before" }, expect.any(AbortSignal));
     expect(answer()).toMatchObject({ active: false, answer: { status: "done" } });
+  });
+
+  it("asks for memory only when told to and keeps what the answer used", async () => {
+    const used: QueryEvent = { type: "memory", facts: ["f1", "f2"] };
+    const sections: QueryEvent = { type: "sections", basis: "model", sections: [{ label: "unchecked", text: "Beans." }] };
+    ask.mockImplementation(async function* () { yield start; yield used; yield token("Bea"); yield token("ns"); yield sections; yield done(); });
+    await startRun(client, "c", { ...asked, memory: true });
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ memory: true }), expect.any(AbortSignal));
+    expect(answer().answer.parts).toContainEqual({ type: "memory", facts: ["f1", "f2"] });
+    expect(answerText(answer().answer)).toBe("Beans.");
   });
 
   it("stops on request and asks nothing twice at once", async () => {

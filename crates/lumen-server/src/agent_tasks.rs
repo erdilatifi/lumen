@@ -182,14 +182,15 @@ impl Basis {
             .transpose()
     }
 
-    pub fn tools(&self, engine: &Arc<Engine>) -> Result<Vec<Arc<dyn AgentTool>>> {
+    pub async fn tools(&self, engine: &Arc<Engine>) -> Result<Vec<Arc<dyn AgentTool>>> {
         let mut tools = Scope {
             engine: Arc::clone(engine),
             caller: self.caller.clone(),
             project: self.project.id.clone(),
             run_policy: self.run_policy(),
         }
-        .tools();
+        .tools()
+        .await;
         if let Some(folder) = self.folder(engine)? {
             tools.push(Arc::new(ReadProjectFile(folder.clone())));
             tools.push(Arc::new(ListProjectFolder(folder.clone())));
@@ -294,6 +295,10 @@ impl AgentTool for Guarded {
     fn backs(&self) -> Backs {
         self.tool.backs()
     }
+
+    fn is_described_by_outside_text(&self) -> bool {
+        self.tool.is_described_by_outside_text()
+    }
 }
 
 pub fn start(
@@ -317,7 +322,7 @@ pub fn start(
         let guard = guard.clone();
         let task = task.clone();
         async move {
-            let job = job(&guard, &task, text, events)?;
+            let job = job(&guard, &task, text, events).await?;
             guard.engine.agent.run(&guard, job).await
         }
     };
@@ -382,14 +387,14 @@ fn of_task(task: &AgentTask) -> Task {
     Task::new(ProjectId::new(&task.project_id), &task.id)
 }
 
-fn job(
+async fn job(
     guard: &Guard,
     task: &AgentTask,
     text: String,
     events: UnboundedSender<Event>,
 ) -> Result<Job> {
     let basis = &guard.basis;
-    let tools = basis.tools(&guard.engine)?.into_iter().map(|tool| {
+    let tools = basis.tools(&guard.engine).await?.into_iter().map(|tool| {
         let guard = guard.clone();
         Arc::new(Guarded { tool, guard }) as Arc<dyn AgentTool>
     });

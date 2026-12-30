@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { backend } from "@/api/backend-context";
 import { keys, useBackgroundWork, useCollection, useFolderFiles, useFolders } from "@/api/queries";
 import type { ConnectedFolder, FileState, FolderEstimate } from "@/api/types";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { CreateCollection } from "@/components/create-collection";
 import { IngestProgress } from "@/components/ingest-progress";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -206,7 +207,7 @@ function Folder({ folder }: { folder: ConnectedFolder }) {
           <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <span className="break-all">{folder.name}</span> <Badge tone={tone}>{label}</Badge>
           </h3>
-          {folder.location && <p className="mt-1 break-all font-mono text-[11px] text-faint">{folder.location}</p>}
+          {folder.location && <p className="mt-1 break-all font-mono text-[0.6875rem] text-faint">{folder.location}</p>}
         </div>
         {manages && (
           <div className="flex gap-2">
@@ -317,6 +318,7 @@ export default function KnowledgeScreen() {
             <div key={collection.id} className="space-y-8">
               <section>
                 <SectionTitle>Add a folder</SectionTitle>
+                <p className="mb-3 text-xs text-muted"><HelpTopicLink topic="connect">How connecting a folder works</HelpTopicLink></p>
                 <AddFolder collection={collection.id} />
               </section>
               <section>

@@ -838,3 +838,25 @@ async fn shutting_the_proxy_down_releases_the_database() {
     assert_eq!(reopened.claims_for_trace(&traces[0].id).unwrap().len(), 1);
     drop(store);
 }
+
+#[tokio::test]
+async fn a_proxy_call_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(lumen_store::Store::open(&dir.path().join("lumen.db")).unwrap());
+    let proxy = start(ProxyConfig {
+        usage: Some(store.clone()),
+        ..config(&mock(PASSAGE).await)
+    })
+    .await;
+    let response = ask(&proxy, &grounded()).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let day = store
+        .usage_of(
+            lumen_store::LOCAL_WORKSPACE,
+            lumen_store::Period::Day,
+            lumen_core::now_ms(),
+        )
+        .unwrap();
+    assert_eq!((day[0].calls, day[0].provider.as_str()), (1, "proxy"));
+    assert!(day[0].input_tokens > Some(0));
+}

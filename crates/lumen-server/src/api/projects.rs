@@ -7,8 +7,8 @@ use axum::{Extension, Json};
 use lumen_core::Error;
 use lumen_core::types::LlmPolicy;
 use lumen_store::{
-    LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess, ProjectChange,
-    ProjectCollection, ProjectStatus, Role,
+    DeletedProject, LOCAL_WORKSPACE, NewProject, NewProjectCollection, Project, ProjectAccess,
+    ProjectChange, ProjectCollection, ProjectHoldings, ProjectStatus, Role,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use super::error::{ApiError, ApiResult, Problem};
 use crate::access::{Caller, Proof};
 use crate::engine::Engine;
+use crate::erasure::ProjectErased;
 
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
@@ -238,7 +239,7 @@ pub async fn update_project(
 }
 
 #[utoipa::path(delete, path = "/v1/projects/{id}", params(("id" = String, Path)),
-    responses((status = 204, description = "the project and its conversations are gone; its collections stay"),
+    responses((status = 204, description = "the project is no longer listed; its text stays stored until the project is erased; its collections stay"),
         (status = 400, description = "the default project cannot be deleted", body = Problem),
         (status = 403, description = "the key is not an editor", body = Problem),
         (status = 404, description = "no project this caller may use", body = Problem)))]
@@ -253,6 +254,73 @@ pub async fn delete_project(
         .await
         .map_err(|error| Error::Storage(error.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErasePreview {
+    #[serde(flatten)]
+    pub holdings: ProjectHoldings,
+    pub kept: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EraseProject {
+    pub name: String,
+    pub seen: String,
+    #[serde(default)]
+    pub collections: Vec<String>,
+}
+
+#[utoipa::path(get, path = "/v1/deleted-projects",
+    responses((status = 200, description = "deleted projects whose text is still stored", body = Vec<DeletedProject>),
+        (status = 403, description = "the caller is not an admin", body = Problem)))]
+pub async fn list_deleted_projects(
+    State(e): S,
+    Extension(caller): C,
+) -> ApiResult<Json<Vec<DeletedProject>>> {
+    caller.require_everything()?;
+    Ok(Json(e.store.deleted_projects(LOCAL_WORKSPACE)?))
+}
+
+#[utoipa::path(get, path = "/v1/projects/{id}/erase-preview", params(("id" = String, Path)),
+    responses((status = 200, description = "what erasing the project removes and what keeps the text", body = ErasePreview),
+        (status = 403, description = "the caller is not an admin", body = Problem),
+        (status = 404, description = "no such project", body = Problem)))]
+pub async fn preview_erase(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ErasePreview>> {
+    caller.require_everything()?;
+    Ok(Json(ErasePreview {
+        holdings: e.store.project_holdings(LOCAL_WORKSPACE, &id)?,
+        kept: e.kept_after_erasing()?,
+    }))
+}
+
+#[utoipa::path(post, path = "/v1/projects/{id}/erase", params(("id" = String, Path)), request_body = EraseProject,
+    responses((status = 200, description = "the project and its text are erased, or finished is false and the next start goes on", body = ProjectErased),
+        (status = 400, description = "the name does not match, or the default project", body = Problem),
+        (status = 403, description = "the caller is not an admin or did not show who it is", body = Problem),
+        (status = 404, description = "no such project", body = Problem),
+        (status = 409, description = "the project changed since the preview; nothing is erased", body = Problem)))]
+pub async fn erase_project(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(wanted): Json<EraseProject>,
+) -> ApiResult<Json<ProjectErased>> {
+    caller.require_everything()?;
+    proof.proven_caller()?;
+    e.store.begin_project_erasure(
+        LOCAL_WORKSPACE,
+        &id,
+        &wanted.name,
+        &wanted.collections,
+        &wanted.seen,
+    )?;
+    Ok(Json(e.finish_erasing(&id).await?))
 }
 
 #[utoipa::path(get, path = "/v1/projects/{id}/collections", params(("id" = String, Path)),

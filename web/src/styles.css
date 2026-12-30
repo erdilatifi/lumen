@@ -195,7 +195,7 @@
 }
 
 @utility hud-title {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.42em;
   text-transform: uppercase;
@@ -237,7 +237,7 @@
 
 @utility label-mono {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--faint);
@@ -252,4 +252,39 @@
     color-mix(in oklab, var(--fg) 7%, transparent),
     transparent 45%
   );
+}
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  body:has(> .print-sheet),
+  html:has(.print-sheet) {
+    background: white;
+    color: black;
+    overflow: visible;
+    height: auto;
+  }
+
+  .print-sheet {
+    display: block;
+    color: black;
+  }
+
+  .print-sheet * {
+    color: black !important;
+  }
+
+  .print-sheet button {
+    display: none;
+  }
+
+  .print-sheet pre {
+    white-space: pre-wrap;
+  }
 }

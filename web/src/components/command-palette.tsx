@@ -81,24 +81,24 @@ export function CommandPalette() {
               ) : (
                 <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches.</Command.Empty>
               )}
-              <Command.Group heading="Screens" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+              <Command.Group heading="Screens" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                 {visibleScreens(developerTools).map(({ to, label, icon: Icon, key }) => (
                   <Command.Item key={to} value={`screen ${label}`} onSelect={() => run(() => navigate({ to }))} className={item}>
                     <Icon /> {label}
-                    <span className="ml-auto font-mono text-[10px] text-faint">g {key}</span>
+                    <span className="ml-auto font-mono text-[0.625rem] text-faint">g {key}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Collections" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+              <Command.Group heading="Collections" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                 {collections.map((c) => (
                   <Command.Item key={c.id} value={`collection ${c.name}`} onSelect={() => run(() => setCollection(c.name))} className={item}>
                     <span className="font-mono text-xs">{c.name}</span>
-                    <span className="ml-auto text-[11px] text-faint">{c.document_count} {docsLabel(c.document_count)}</span>
+                    <span className="ml-auto text-[0.6875rem] text-faint">{c.document_count} {docsLabel(c.document_count)}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
               {developerTools && (
-                <Command.Group heading="Recent traces" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+                <Command.Group heading="Recent traces" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                   {(traces.data ?? []).slice(0, 12).map((t) => (
                     <Command.Item key={t.id} value={`trace ${t.query} ${t.id}`} onSelect={() => run(() => openTrace(t.id))} className={item}>
                       <ScrollText /> <span className="truncate">{t.query}</span>
@@ -106,7 +106,7 @@ export function CommandPalette() {
                   ))}
                 </Command.Group>
               )}
-              <Command.Group heading="Actions" className="text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
+              <Command.Group heading="Actions" className="text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5">
                 <Command.Item value="toggle theme light dark" onSelect={() => run(toggleTheme)} className={item}>
                   <Moon /> Toggle theme
                 </Command.Item>

@@ -1,10 +1,11 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/text/errors";
 
 export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
     <kbd
-      className={cn("rounded-sm border border-line-strong px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted", className)}
+      className={cn("rounded-sm border border-line-strong px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-muted", className)}
       {...props}
     />
   );
@@ -28,8 +29,8 @@ export function Stat({ label, value, hint, className }: { label: ReactNode; valu
   return (
     <div className={cn("min-w-0 border-l border-line-strong pl-3", className)}>
       <div className="label-mono">{label}</div>
-      <div className="readout mt-2 truncate text-[26px]">{value}</div>
-      {hint ? <div className="mt-1.5 text-[11px] text-muted">{hint}</div> : null}
+      <div className="readout mt-2 truncate text-[1.625rem]">{value}</div>
+      {hint ? <div className="mt-1.5 text-[0.6875rem] text-muted">{hint}</div> : null}
     </div>
   );
 }
@@ -38,7 +39,7 @@ export function Figure({ label, value }: { label: ReactNode; value: ReactNode })
   return (
     <div>
       <dt className="label-mono">{label}</dt>
-      <dd className="readout mt-1 text-[22px]">{value}</dd>
+      <dd className="readout mt-1 text-[1.375rem]">{value}</dd>
     </div>
   );
 }
@@ -69,10 +70,10 @@ export function ScreenHeader({
     <header>
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 pb-4">
         <div className="flex min-w-0 items-start gap-4">
-          <span aria-hidden className="readout text-[40px] text-faint">{index}</span>
+          <span aria-hidden className="readout text-[2.5rem] text-faint">{index}</span>
           <div className="min-w-0 pt-1">
             <Title className="hud-title">{title}</Title>
-            {caption ? <p className="mt-2 max-w-xl text-[13px] leading-5 text-muted">{caption}</p> : null}
+            {caption ? <p className="mt-2 max-w-xl text-[0.8125rem] leading-5 text-muted">{caption}</p> : null}
           </div>
         </div>
         {children ? <div className="flex flex-wrap items-end gap-x-8 gap-y-3">{children}</div> : null}
@@ -94,10 +95,9 @@ export function SectionTitle({ children, actions }: { children: ReactNode; actio
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
-  const message = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="rounded-md border border-unsupported/40 bg-unsupported/10 px-3 py-2 text-sm text-unsupported">
-      {message}
+      {plainError(error)}
     </div>
   );
 }

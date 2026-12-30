@@ -4,29 +4,29 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  deny:
+  deny-audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
-
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        if: ${{ !cancelled() }}
         with:
           tool: cargo-audit,cargo-machete
       - run: cargo audit
+        if: ${{ !cancelled() }}
       - run: cargo machete
+        if: ${{ !cancelled() }}
 
   cross-os:
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +42,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo build -p lumen-cli
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"
@@ -79,10 +79,17 @@ jobs:
       - name: Actions are pinned to commits
         run: "! grep -rhE '^ *(- )?uses: [^.]' .github/workflows action.yml | grep -vE '@[0-9a-f]{40}$'"
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           python-version: "3.13"
+      - name: A full disk is said plainly
+        run: |
+          sudo mkdir -p /mnt/small
+          sudo mount -t tmpfs -o size=96m,mode=1777 tmpfs /mnt/small
+          LUMEN_SMALL_DISK=/mnt/small cargo test -p lumen-server --test full_disk -- --nocapture
+          LUMEN_SMALL_DISK=/mnt/small cargo test -p lumen-models --lib a_download_onto_a_full_disk -- --nocapture
+          sudo umount /mnt/small
       - name: OpenAI SDK through the proxy
         working-directory: python
         run: |
@@ -97,6 +104,7 @@ jobs:
           diff -u web/src/api/openapi.json "$RUNNER_TEMP/openapi.json"
 
   examples:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -158,6 +166,7 @@ jobs:
         run: cargo test -p lumen-cli --test quickstart
 
   learn-sim:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -196,6 +205,7 @@ jobs:
           echo "smoke and check took $(( $(date +%s) - start )) s"
 
   wheel:
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -238,7 +248,6 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        python: ["3.9", "3.10", "3.11", "3.13"]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -248,14 +257,23 @@ jobs:
         with:
           name: wheel-${{ matrix.arch }}
           path: wheel
-      - name: Each extra, installed from the built wheel
-        run: deploy/release/wheel_extras.sh wheel/*.whl "${{ matrix.python }}"
-      - name: The first check() downloads the verifier, then works offline
+      - name: Each Python version, installed from the built wheel
         run: |
           wheel="$(ls "$PWD"/wheel/*.whl)"
           cp deploy/release/wheel_download.py "$RUNNER_TEMP/"
-          cd "$RUNNER_TEMP"
-          uv run --isolated --no-project --python "${{ matrix.python }}" --with "$wheel" python wheel_download.py
+          failed=()
+          for python in 3.9 3.10 3.11 3.13; do
+            echo "::group::Python $python"
+            home="$(mktemp -d)"
+            HOME="$home" deploy/release/wheel_extras.sh "$wheel" "$python" || failed+=("$python extras")
+            (cd "$RUNNER_TEMP" && HOME="$home" uv run --isolated --no-project --python "$python" --with "$wheel" python wheel_download.py) ||
+              failed+=("$python first download")
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '::error::failed on Python %s\n' "${failed[@]}"
+            exit 1
+          fi
 
   python:
     runs-on: ubuntu-latest

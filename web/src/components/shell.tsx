@@ -1,6 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Moon, Radio, Search, Sun } from "lucide-react";
-import { useEffect, useState, type ComponentProps } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { backend, replayOnly, signedInByApp, switchMode } from "@/api/backend-context";
 import { useCollection, useHealth } from "@/api/queries";
 import { Select } from "@/components/ui/input";
@@ -18,7 +18,7 @@ function useActiveScreen() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   const found = path.startsWith(base) ? path.slice(base.length) || "/" : path;
-  const local = found === "/help" ? "/settings" : found;
+  const local = found === "/help" ? "/settings" : found === "/" && backend().mode === "replay" ? "/ask" : found;
   return screens.find((s) => (s.to === "/" ? local === "/" : local.startsWith(s.to))) ?? screens[0];
 }
 
@@ -53,7 +53,7 @@ function Rail() {
                   )}
                 />
                 <Icon className={cn("size-[17px] stroke-[1.5]", on && "drop-shadow-[0_0_6px_var(--fg)]")} />
-                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[8px] leading-none", on ? "text-muted" : "text-faint/70")}>{screenNumber(key)}</span>
+                <span aria-hidden className={cn("absolute bottom-0.5 right-1 font-mono text-[0.5rem] leading-none", on ? "text-muted" : "text-faint/70")}>{screenNumber(key)}</span>
               </Link>
             </Tooltip>
           );
@@ -74,7 +74,7 @@ function ModeBadge() {
           type="button"
           disabled={replayOnly()}
           onClick={() => (switchMode("live"), window.location.reload())}
-          className="flex items-center gap-1.5 rounded-sm border border-line-strong px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted"
+          className="flex items-center gap-1.5 rounded-sm border border-line-strong px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.14em] text-muted"
         >
           <Radio className="size-3" /> replay
         </button>
@@ -88,7 +88,7 @@ function ModeBadge() {
         type="button"
         onClick={() => !ok && (switchMode("replay"), window.location.reload())}
         className={cn(
-          "flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]",
+          "flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.14em]",
           ok ? "border-line-strong text-fg" : "border-unsupported/50 text-unsupported",
         )}
       >
@@ -199,7 +199,7 @@ function StatusBar() {
   const mode = backend().mode;
   const developerTools = useApp((s) => s.developerTools);
   return (
-    <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+    <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[0.625rem] uppercase tracking-[0.14em] text-faint">
       <Cell className="w-14 justify-center border-r px-0 text-muted">
         <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode === "replay" ? "rec" : "live"}
       </Cell>
@@ -221,9 +221,20 @@ export function Shell() {
   const theme = useApp((s) => s.theme);
   const active = useActiveScreen();
   useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    document.title = `${active.label} · Lumen`;
+  }, [active.label]);
+  const main = useRef<HTMLElement>(null);
   useLiveChanges();
   return (
     <div className="flex h-full flex-col">
+      <button
+        type="button"
+        onClick={() => main.current?.focus()}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:border focus:border-fg focus:bg-bg focus:px-3 focus:py-2 focus:text-sm"
+      >
+        Skip to content
+      </button>
       <div className="flex min-h-0 flex-1">
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -231,7 +242,7 @@ export function Shell() {
           <div className="relative min-h-0 flex-1">
             <div aria-hidden className="grid-field pointer-events-none absolute inset-0" />
             <div aria-hidden className="atmosphere pointer-events-none absolute inset-0" />
-            <main className="absolute inset-0 overflow-y-auto">
+            <main ref={main} tabIndex={-1} className="absolute inset-0 overflow-y-auto">
               <KeyPrompt />
               <div key={active.to} className="animate-rise h-full">
                 <Outlet />

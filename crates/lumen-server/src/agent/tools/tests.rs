@@ -376,7 +376,7 @@ async fn all(library: &Library, scope: &Scope) -> Vec<std::result::Result<String
         json!({"conversation": library.conversation}),
     ];
     let mut read_texts = Vec::new();
-    for (tool, input) in scope.tools().iter().zip(inputs) {
+    for (tool, input) in scope.tools().await.iter().zip(inputs) {
         read_texts.push(read(tool, input).await);
     }
     read_texts
@@ -536,8 +536,7 @@ async fn an_answer_keeps_the_rule_of_its_sources_after_they_leave_the_project() 
         collection_id: Some(collection.clone()),
         ..trace("t1")
     };
-    store.insert_trace(&trace).unwrap();
-    store.link_trace(LOCAL_WORKSPACE, &quoted, "t1").unwrap();
+    store.insert_answer_trace(&trace, &[], &quoted).unwrap();
     let refused = reads(remote.clone()).await.unwrap_err();
     assert!(!refused.contains("Each value"), "{refused}");
     assert!(reads(library.scope.clone()).await.is_ok());
@@ -653,7 +652,7 @@ async fn another_project_and_another_person_see_nothing() {
         project: own.id,
         ..library.scope.clone()
     };
-    let tools = in_own.tools();
+    let tools = in_own.tools().await;
     let listed = read(&tools[2], json!({})).await.unwrap();
     assert!(!listed.contains("private"), "{listed}");
     let input = json!({"conversation": foreign.id});
@@ -725,7 +724,7 @@ fn a_page_is_shown_as_text_and_a_move_to_another_site_is_not_followed() {
 #[tokio::test]
 async fn every_reading_tool_brings_outside_text_and_refuses_unknown_input() {
     let folder = folder();
-    let mut tools = library().await.scope.tools();
+    let mut tools = library().await.scope.tools().await;
     tools.extend([folder.reader(), folder.lister(), Arc::new(OpenWebPage)]);
     let inputs = [
         json!({"query": "q"}),

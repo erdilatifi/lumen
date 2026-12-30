@@ -380,19 +380,18 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
     } else {
         Some(Engine::new(config.clone())?)
     };
+    let store = match &engine {
+        Some(engine) => engine.store.clone(),
+        None => Arc::new(Store::open(&config.db_path())?),
+    };
     let capture = if config.capture_verify {
-        let store = match &engine {
-            Some(engine) => engine.store.clone(),
-            None => {
-                let store = Arc::new(Store::open(&config.db_path())?);
-                store.set_retention_days(config.retention_days);
-                store.apply_retention(lumen_core::now_ms())?;
-                Store::keep_leases(&store, Duration::from_secs(10));
-                store
-            }
-        };
+        if engine.is_none() {
+            store.set_retention_days(config.retention_days);
+            store.apply_retention(lumen_core::now_ms())?;
+            Store::keep_leases(&store, Duration::from_secs(10));
+        }
         Some(Capture {
-            store,
+            store: store.clone(),
             sampling: config.sampling,
         })
     } else {
@@ -400,6 +399,7 @@ async fn serve(args: Args, config: &ServerConfig) -> Result<u8> {
     };
     let proxy = ProxyConfig {
         capture,
+        usage: Some(store),
         engine,
         retrieval: Retrieval {
             collections,
