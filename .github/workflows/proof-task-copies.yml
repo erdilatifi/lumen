@@ -1,0 +1,68 @@
+name: proof repository review
+on:
+  push:
+    branches: [proof/repository-review]
+permissions:
+  contents: read
+jobs:
+  green:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo test -p lumen-server --lib repo::
+      - if: ${{ !cancelled() }}
+        run: cargo test -p lumen-server --test code_tasks --test repo_worktrees
+      - if: matrix.os == 'ubuntu-latest' && !cancelled()
+        run: cargo run -q -p lumen-cli -- openapi > openapi.json
+      - if: matrix.os == 'ubuntu-latest' && !cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openapi
+          path: openapi.json
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: must each fail on its own assertion
+        run: |
+          missed=0
+          prove() {
+            local name="$1" file="$2" change="$3" suite="$4" test="$5"
+            git checkout -q -- crates
+            sed -i "$change" "$file"
+            if git diff --quiet -- crates; then echo "MUTATION $name changed nothing"; missed=1; return; fi
+            cargo test -p lumen-server --test "$suite" "$test" > out.txt 2>&1 && code=0 || code=$?
+            grep -E '^error|panicked|^test .*FAILED|test result|left:|right:' out.txt || true
+            if [ "$code" = 0 ] || ! grep -q 'FAILED' out.txt; then echo "MUTATION $name NOT CAUGHT"; missed=1; else echo "MUTATION $name caught"; fi
+          }
+          server=crates/lumen-server/src
+          api=$server/api/task_review.rs
+          tree=$server/repo/worktree.rs
+          pass=a_pass_is_current
+          part=a_refused_part
+          shown=only_what_was_shown
+          who=changes_are_decided
+          prove current $api 's/current: run.content_before == now/current: true/' code_tasks $pass
+          prove stale-file $api 's/if now.as_deref().map(hash_of) != \*state/if false/' code_tasks $part
+          prove whole-only $api 's/a new or deleted file can only/ONLY/; s/(Some(_), \.\.) => {/(Some(_), ..) if false => {/; s/(None, \.\.) => old/_ => old/' code_tasks $part
+          prove branch $tree 's/if on != place.branch_ref()/if false/' code_tasks $shown
+          prove seen $tree 's/            false => Err(Error::Conflict($/            false if true => Ok(()),\n            false => Err(Error::Conflict(/' code_tasks $shown
+          prove left-out $api 's/^                left_out.push(path);/                drop(path);/' code_tasks $shown
+          prove rest $api 's/match self.running {/match false {/' code_tasks $who
+          prove proven $api 's/^    proof.proven_caller()?;$/    let _ = proof;/' code_tasks $who
+          prove admin $api 's/caller.require(Role::Admin)?;/caller.require(Role::Editor)?;/' code_tasks $who
+          exit $missed
