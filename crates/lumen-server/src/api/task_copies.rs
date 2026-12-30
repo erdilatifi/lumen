@@ -10,7 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::error::{ApiResult, Problem};
 use super::repositories::blocking;
-use crate::access::Caller;
+use crate::access::{Caller, Proof};
 use crate::engine::Engine;
 use crate::repo::worktree::{Cleanup, Unsaved};
 
@@ -132,16 +132,20 @@ pub async fn list_task_copies(
     params(("id" = String, Path), ("task" = String, Path), RemoveTaskCopy),
     responses((status = 200, description = "removed, or kept with the work that is only in this copy; with_work=true removes that work too", body = TaskCopyRemoval),
         (status = 400, description = "the copy no longer belongs to its repository, so its work cannot be checked", body = Problem),
-        (status = 403, description = "the key is not an admin", body = Problem),
+        (status = 403, description = "the key is not an admin, or with_work=true and the caller did not show who it is", body = Problem),
         (status = 404, description = "no such project or copy", body = Problem),
         (status = 409, description = "the task is still running, or a file is in use", body = Problem)))]
 pub async fn remove_task_copy(
     State(e): S,
     Extension(caller): C,
+    Extension(proof): Extension<Proof>,
     Path((id, task)): Path<(String, String)>,
     Query(RemoveTaskCopy { with_work }): Query<RemoveTaskCopy>,
 ) -> ApiResult<Json<TaskCopyRemoval>> {
     caller.require(Role::Admin)?;
+    if with_work {
+        proof.proven_caller()?;
+    }
     let project = e.readable_project(&caller, &id)?;
     let cleanup = blocking(move || e.remove_task_copy(&project.id, &task, with_work)).await??;
     Ok(Json(cleanup.into()))

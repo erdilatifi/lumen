@@ -208,6 +208,12 @@ async fn erasing_a_project_removes_its_text_and_stops_work_on_it() {
     let clone = kept.data.path().join("scratch/git-notes-1");
     std::fs::create_dir_all(&clone).unwrap();
     std::fs::write(clone.join("a.md"), MARKER).unwrap();
+    let copies = kept.data.path().join("worktrees");
+    let (copy, other) = (copies.join(&kept.project), copies.join("another"));
+    for folder in [&copy, &other] {
+        std::fs::create_dir_all(folder.join("home")).unwrap();
+    }
+    std::fs::write(copy.join("home/a.md"), MARKER).unwrap();
     std::fs::write(kept.data.path().join("server.log"), "started").unwrap();
 
     let (release, held) = tokio::sync::oneshot::channel::<()>();
@@ -256,6 +262,8 @@ async fn erasing_a_project_removes_its_text_and_stops_work_on_it() {
 
     assert!(!index.exists());
     assert!(!clone.exists());
+    assert!(!copy.exists());
+    assert!(other.exists());
     kept.assert_gone();
 }
 
