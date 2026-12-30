@@ -1236,6 +1236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_schedules"];
+        put?: never;
+        post: operations["add_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/tool-servers": {
         parameters: {
             query?: never;
@@ -1406,6 +1422,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["review_label"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_schedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disable_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/schedules/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enable_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1870,6 +1934,18 @@ export interface components {
         AddRepository: {
             main_branch?: string | null;
             path: string;
+        };
+        AddSchedule: {
+            instruction: string;
+            /** Format: int32 */
+            max_minutes: number;
+            /** Format: int32 */
+            max_steps: number;
+            provider: string;
+            repeats: components["schemas"]["RepeatChoice"];
+            /** Format: int64 */
+            starts_at: number;
+            time_zone: string;
         };
         AddVersion: {
             after: string;
@@ -3533,6 +3609,8 @@ export interface components {
         RepairReject: "no_candidate" | "instruction" | "too_long" | "bad_citation" | "new_fact" | "new_cause" | "lost_hedge" | "duplicate" | "not_supported" | "off_topic" | "remembered" | "generator_refused" | "generator_failed" | "timeout" | "checker_failed";
         /** @enum {string} */
         RepairStrategy: "quote" | "rewrite";
+        /** @enum {string} */
+        RepeatChoice: "once" | "daily" | "weekly";
         ReplaceFact: {
             /** Format: int64 */
             expires_at?: number | null;
@@ -3758,6 +3836,26 @@ export interface components {
             tokio_threads: number;
             /** Format: int32 */
             vector_bits: number;
+        };
+        ScheduleView: {
+            enabled: boolean;
+            id: string;
+            instruction: string;
+            last_note: string;
+            /** Format: int64 */
+            last_run_at?: number | null;
+            /** Format: int32 */
+            max_minutes: number;
+            /** Format: int32 */
+            max_steps: number;
+            /** Format: int64 */
+            next_run_at?: number | null;
+            project_id: string;
+            provider: string;
+            repeats: components["schemas"]["RepeatChoice"];
+            /** Format: int64 */
+            starts_at: number;
+            time_zone: string;
         };
         ScopeStatus: {
             alarms: components["schemas"]["LearnEvent"][];
@@ -6283,7 +6381,7 @@ export interface operations {
                     "application/json": components["schemas"]["Fact"];
                 };
             };
-            /** @description the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet */
+            /** @description the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7996,6 +8094,99 @@ export interface operations {
             };
         };
     };
+    list_schedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the scheduled tasks of this project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"][];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSchedule"];
+            };
+        };
+        responses: {
+            /** @description the task is saved and switched off */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description no limit, an unknown time zone or a model that is not on this computer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     project_tool_servers: {
         parameters: {
             query?: never;
@@ -8496,6 +8687,133 @@ export interface operations {
                 };
             };
             /** @description the item was already labelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task is removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disable_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task no longer runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enable_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the task runs at its next time */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description the key is not an editor, or the caller has not shown who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
