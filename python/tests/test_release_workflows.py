@@ -277,14 +277,16 @@ def test_image_build_stage_copies_every_file_the_crates_embed() -> None:
     dockerfile = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
     stage = dockerfile.split("RUN cargo build", 1)[0]
     copied = {line.split()[1] for line in stage.splitlines() if line.startswith("COPY ")}
-    include = re.compile(r'include_(?:str|bytes)!\("(\.\./\.\./\.\./[^"]+)"\)')
+    include = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
     embedded = {
-        Path(match).parts[3]
+        (source.parent / match).resolve().relative_to(ROOT)
         for source in (ROOT / "crates").glob("*/src/**/*.rs")
+        if source.name != "tests.rs"
         for match in include.findall(source.read_text(encoding="utf-8"))
     }
-    assert embedded
-    assert embedded <= copied
+    assert {"configs", "migrations"} <= {path.parts[0] for path in embedded}
+    assert [path for path in sorted(embedded) if not (ROOT / path).is_file()] == []
+    assert {path.parts[0] for path in embedded} <= copied
 
 
 def folder(workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]) -> str:
@@ -462,3 +464,70 @@ def test_the_signing_checks_run_on_windows() -> None:
         paths = workflow["on"][event]["paths"]
         assert "deploy/release/sign_windows.ps1" in paths
         assert "python/tests/test_sign_windows.py" in paths
+
+
+DRAFT_SKIPPED = {
+    "ci.yml": {"cross-os", "wheel", "examples", "learn-sim"},
+    "desktop-packages.yml": {"build"},
+    "desktop.yml": {"signing", "dependencies", "window"},
+    "verify-docker.yml": {"docker"},
+    "tiers-linux.yml": {"ht0", "smoke", "rehearsal"},
+    "eval-gate.yml": {"smoke"},
+}
+
+
+@pytest.mark.parametrize("name", sorted(DRAFT_SKIPPED))
+def test_heavy_jobs_wait_until_a_pull_request_is_ready(name: str) -> None:
+    workflow = load(name)
+    assert workflow["on"]["pull_request"]["types"] == [
+        "opened",
+        "synchronize",
+        "reopened",
+        "ready_for_review",
+    ]
+    for job in DRAFT_SKIPPED[name]:
+        assert "!github.event.pull_request.draft" in workflow["jobs"][job]["if"]
+
+
+@pytest.mark.parametrize(
+    ("broken", "expected"),
+    [
+        ("", []),
+        ("3.9 3.11", ["3.9 extras", "3.11 extras"]),
+        ("3.13", ["3.13 extras"]),
+    ],
+)
+def test_the_wheel_is_tried_on_every_python_and_every_failure_is_named(
+    tmp_path: Path, broken: str, expected: list[str]
+) -> None:
+    bash = shutil.which("bash")
+    assert bash
+    job = load("ci.yml")["jobs"]["wheel-test"]
+    assert job["needs"] == "wheel"
+    assert job["strategy"]["matrix"] == {"arch": ["x86_64", "aarch64"]}
+    release = tmp_path / "deploy" / "release"
+    release.mkdir(parents=True)
+    (release / "wheel_download.py").write_text("")
+    stub = release / "wheel_extras.sh"
+    stub.write_bytes(b'#!/usr/bin/env bash\necho "$2 $HOME" >> ran\ncase " $BROKEN " in *" $2 "*) exit 1 ;; esac\n')
+    stub.chmod(0o755)
+    (tmp_path / "wheel").mkdir()
+    (tmp_path / "wheel" / "lumen.whl").write_bytes(b"")
+    (tmp_path / "temp").mkdir()
+    done = subprocess.run(
+        [bash, "-eo", "pipefail", "-c", "uv() { :; }\n" + steps(job)[-1]["run"]],
+        cwd=tmp_path,
+        env={**os.environ, "BROKEN": broken, "RUNNER_TEMP": "temp"},
+        capture_output=True,
+        text=True,
+    )
+    ran = [line.split(" ", 1) for line in (tmp_path / "ran").read_text().splitlines()]
+    assert [python for python, _ in ran] == ["3.9", "3.10", "3.11", "3.13"]
+    assert len({home for _, home in ran}) == 4
+    named = [
+        line.removeprefix("::error::failed on Python ")
+        for line in done.stdout.splitlines()
+        if line.startswith("::error::")
+    ]
+    assert named == expected
+    assert done.returncode == (1 if expected else 0)

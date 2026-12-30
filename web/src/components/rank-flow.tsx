@@ -50,14 +50,14 @@ export function RankFlow({
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="How each chunk's rank changes from dense and BM25 retrieval through fusion to the final order">
         {COLUMNS.map((c, i) => (
           <g key={c.key} opacity={i <= stage ? 1 : 0.25}>
-            <text x={colX(i)} y={14} textAnchor="middle" className="fill-[var(--muted)] font-mono text-[10px]">
+            <text x={colX(i)} y={14} textAnchor="middle" className="fill-[var(--muted)] font-mono text-[0.625rem]">
               {c.label}
             </text>
             <line x1={colX(i)} x2={colX(i)} y1={top - 4} y2={height - 4} stroke="var(--line)" />
           </g>
         ))}
         {Array.from({ length: rows }, (_, r) => (
-          <text key={r} x={8} y={y(r) + 3} className="fill-[var(--faint)] font-mono text-[9px]">
+          <text key={r} x={8} y={y(r) + 3} className="fill-[var(--faint)] font-mono text-[0.5625rem]">
             #{r + 1}
           </text>
         ))}
@@ -97,7 +97,7 @@ export function RankFlow({
           );
         })}
       </svg>
-      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted">
         <span><span className="mr-1 inline-block size-2 rounded-full bg-dense" />dense rank</span>
         <span><span className="mr-1 inline-block size-2 rounded-full bg-keyword" />BM25 rank</span>
         <span><span className="mr-1 inline-block size-2 rounded-full bg-fused" />in the packed context</span>

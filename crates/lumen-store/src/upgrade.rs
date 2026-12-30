@@ -146,7 +146,7 @@ fn has_tables(conn: &Connection) -> Result<bool> {
     .map_err(db)
 }
 
-fn backups(path: &Path) -> PathBuf {
+pub(crate) fn backups(path: &Path) -> PathBuf {
     path.parent().unwrap_or(Path::new("")).join("backups")
 }
 
@@ -343,6 +343,12 @@ mod tests {
                 at,
             },
         )
+    }
+
+    #[test]
+    fn the_migrations_are_numbered_without_a_gap() {
+        let numbers: Vec<i64> = MIGRATIONS.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, (2..=LATEST).collect::<Vec<_>>());
     }
 
     #[test]

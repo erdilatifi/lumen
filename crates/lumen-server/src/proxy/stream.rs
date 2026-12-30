@@ -8,6 +8,7 @@ use futures::Stream;
 use serde_json::{Map, Value, json};
 use tokio::sync::OwnedSemaphorePermit;
 
+use super::counted::Counted;
 use super::error::ProxyError;
 use super::evidence::Evidence;
 use super::handler::{Lumen, judge, mark};
@@ -100,6 +101,7 @@ pub(super) fn relay(
     mut live: Live,
     admitted: OwnedSemaphorePermit,
     plan: Plan,
+    mut used: Counted,
 ) -> impl Stream<Item = Result<Bytes, Infallible>> + Send + 'static {
     async_stream::stream! {
         let _admitted = admitted;
@@ -111,6 +113,7 @@ pub(super) fn relay(
                 Ok(Some(bytes)) => {
                     for data in parser.feed(&bytes) {
                         let data = state.upstream.scrub(Bytes::from(data));
+                        used.heard(&data);
                         match tail.absorb(&String::from_utf8_lossy(&data), &plan.model) {
                             Ok(Some(event)) => yield Ok(frame(&event)),
                             Ok(None) => {}

@@ -1,4 +1,3 @@
-mod environment;
+pub mod discover;
 pub mod run;
-mod tree;
 pub mod worktree;

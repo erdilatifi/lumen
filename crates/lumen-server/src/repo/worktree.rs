@@ -5,9 +5,8 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 
 use lumen_core::{Error, Result};
+use lumen_process::environment;
 use sha2::{Digest, Sha256};
-
-use super::environment;
 
 const SETTINGS: &[&str] = &[
     "core.hooksPath=/dev/null",
@@ -285,7 +284,7 @@ impl Place {
     }
 }
 
-fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
+pub(super) fn git(dir: &Path, args: &[&str], input: &str) -> Result<String> {
     let mut child = Command::new("git")
         .current_dir(dir)
         .env_clear()

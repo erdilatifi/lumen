@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
+import { BookOpen, Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { backend, setApiKey, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { BackupCard } from "@/components/backup-card";
 import { GoBackCard } from "@/components/go-back-card";
+import { OtherPrograms } from "@/components/other-programs";
 import { KeyForm } from "@/components/key-prompt";
+import { UsageCard } from "@/components/usage-card";
 import { keys, useCollection, useHelp, useKeys, useReviewSettings, useSettings, useSystem } from "@/api/queries";
 import type { ProviderStatus, SystemInfo } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +44,8 @@ function TierLadder({ active, auto }: { active: string; auto: string }) {
           aria-current={t === active ? "true" : undefined}
           className={`px-2 py-2 text-center ${t === active ? "bg-fg text-bg" : "bg-bg text-faint"}`}
         >
-          <div className="font-mono text-[11px] uppercase tracking-wider">{t}</div>
-          <div className="mt-0.5 font-mono text-[10px]">{t === auto ? "detected" : "\u00a0"}</div>
+          <div className="font-mono text-[0.6875rem] uppercase tracking-wider">{t}</div>
+          <div className="mt-0.5 font-mono text-[0.625rem]">{t === auto ? "detected" : "\u00a0"}</div>
         </div>
       ))}
     </div>
@@ -53,7 +56,7 @@ function Gauge({ label, used, total }: { label: string; used: number; total: num
   const share = total > 0 ? Math.min(1, Math.max(0, used / total)) : 0;
   return (
     <div className="space-y-1">
-      <div className="flex justify-between font-mono text-[11px] text-muted">
+      <div className="flex justify-between font-mono text-[0.6875rem] text-muted">
         <span className="label-mono">{label}</span>
         <span>{Math.round(share * 100)}%</span>
       </div>
@@ -123,6 +126,8 @@ const POLICY_HELP: Record<string, string> = {
 
 const breakerTone = { closed: "supported", half_open: "partial", open: "unsupported" } as const;
 
+const OPENAI_ADDRESS = "https://api.openai.com/v1";
+
 function keyState(provider: ProviderStatus) {
   if (provider.local) return "no key needed";
   return provider.has_key ? "key added" : "no key added";
@@ -147,9 +152,10 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
               {developerTools && <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>}
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
-            <div className="w-full break-all font-mono text-[11px] text-faint">
+            <div className="w-full break-all font-mono text-[0.6875rem] text-faint">
               {developerTools ? `${p.model} · ${p.base_url} · ${keyState(p)}` : keyState(p)}
             </div>
+            {p.base_url === OPENAI_ADDRESS && <p className="w-full text-xs text-muted">Not yet tried with the real service</p>}
           </li>
         ))}
       </ul>
@@ -170,16 +176,28 @@ function HelpLink() {
   );
 }
 
+function SkillsLink() {
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><BookOpen className="size-4" /> Skills</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <span className="text-muted">Read and approve the instructions Lumen may follow.</span>
+        <Link to="/skills" className="underline underline-offset-4">Open</Link>
+      </CardBody>
+    </Card>
+  );
+}
+
 function ApiKeys() {
   const list = useKeys();
   const client = useQueryClient();
   const [name, setName] = useState("");
   const [created, setCreated] = useState<string | null>(null);
   const readOnly = backend().mode === "replay";
+  const unproven = !readOnly && !signedInByApp() && !storedApiKey();
   const create = useMutation({
     mutationFn: () => backend().createKey(name.trim()),
     onSuccess: (k) => {
-      if (!signedInByApp() && !storedApiKey()) setApiKey(k.key);
       setCreated(k.key);
       setName("");
       client.invalidateQueries({ queryKey: keys.keys });
@@ -201,10 +219,14 @@ function ApiKeys() {
         <span className="text-xs text-faint">Once any key exists, every request needs one.</span>
       </CardHeader>
       <CardBody className="space-y-4">
-        <form onSubmit={submit} className="flex gap-2">
-          <Input placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
-          <Button type="submit" disabled={readOnly || !name.trim() || create.isPending}>Create</Button>
-        </form>
+        {unproven ? (
+          <p className="text-xs text-muted">Make the first key with <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on, then save it below.</p>
+        ) : (
+          <form onSubmit={submit} className="flex gap-2">
+            <Input aria-label="Key name" placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
+            <Button type="submit" disabled={readOnly || !name.trim() || create.isPending}>Create</Button>
+          </form>
+        )}
         {created && (
           <div className="rounded-md border border-supported/40 bg-supported/10 p-3 text-sm">
             <p className="mb-2 text-xs text-muted">Copy this key now. It cannot be shown again.</p>
@@ -228,7 +250,7 @@ function ApiKeys() {
             {list.data.map((k) => (
               <li key={k.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="flex-1">{k.name}</span>
-                <span className="font-mono text-[11px] text-faint">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
+                <span className="font-mono text-[0.6875rem] text-faint">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
                 {k.revoked ? (
                   <Badge tone="unsupported">revoked</Badge>
                 ) : (
@@ -273,6 +295,7 @@ function CollectionPolicy() {
         ) : (
           <p className="text-xs text-muted">{POLICY_HELP[collection.llm_policy]}</p>
         )}
+        <p className="text-xs"><HelpTopicLink topic="models">On this computer or online?</HelpTopicLink></p>
         <ErrorNote error={update.error} />
       </CardBody>
     </Card>
@@ -360,6 +383,7 @@ export default function SettingsScreen() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {system.data ? <SystemCard system={system.data} /> : null}
             <Providers providers={s.providers as unknown as ProviderStatus[]} />
+            <OtherPrograms />
             {developerTools && <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Server className="size-4" /> Default pipeline</CardTitle></CardHeader>
               <CardBody>
@@ -374,6 +398,7 @@ export default function SettingsScreen() {
               </CardBody>
             </Card>}
             <CollectionPolicy />
+            {backend().mode === "live" && <UsageCard />}
             {developerTools && <ReviewBudget />}
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" /> When Lumen declines to answer</CardTitle></CardHeader>
@@ -392,6 +417,7 @@ export default function SettingsScreen() {
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
             {backend().mode === "live" && <BackupCard />}
+            {backend().mode === "live" && <SkillsLink />}
             {backend().mode === "live" && <HelpLink />}
             <GoBackCard />
             <Card>

@@ -7,6 +7,7 @@ import { useAnswerChanges, useCollection, useIndexes, useLineage, useTraces } fr
 import { useProjection } from "@/observatory/data";
 import { sendSignal } from "@/lib/source-signal";
 import type { AnswerLineage, ClaimCheck, EventOf, Hit, RepairRecord, Source, TraceSummary } from "@/api/types";
+import { HelpTopicLink } from "@/components/help-topic-link";
 import { AnswerText } from "@/components/answer";
 import { AnswerChange, SourcesUnknown } from "@/components/evidence/answer-change";
 import { ClaimJudge } from "@/components/claim-judge";
@@ -24,6 +25,7 @@ import { correctedPieces, repairedOnly, withheldCount } from "@/lib/verified";
 import { fallbackHint, hintParts } from "@/lib/fallback";
 import { submitsQuestion, listedChoice } from "@/lib/ask-form";
 import { useApp } from "@/state/app";
+import { plainError, PROBLEMS } from "@/text/errors";
 
 const CorpusField = lazy(() => import("@/components/corpus-field").then((m) => ({ default: m.CorpusField })));
 
@@ -37,10 +39,6 @@ const PLAIN_ABSTAIN: Partial<Record<EventOf<"abstain">["reason"], string>> = {
   no_evidence: "Lumen found no answer to this in your documents.",
   weak_retrieval: "Your documents do not say enough to answer this.",
   unsupported_answer: "Your documents do not support this answer well enough to show it.",
-};
-
-const PLAIN_PROBLEM: Partial<Record<string, string>> = {
-  "/problems/no-model-connected": "No AI model is set up yet. Start one on this computer, or set up an online AI service, then try again.",
 };
 
 const PRINCIPLES = [
@@ -76,6 +74,7 @@ function highlight(text: string, needles: string[]) {
 export function SourceCard({
   source,
   hit,
+  origin,
   evidence,
   active,
   focused,
@@ -84,6 +83,7 @@ export function SourceCard({
 }: {
   source: Source;
   hit?: Hit;
+  origin?: string;
   evidence: string[];
   active: boolean;
   focused: boolean;
@@ -109,12 +109,13 @@ export function SourceCard({
       <button type="button" onClick={onSelect} className="flex w-full items-start gap-2 text-left">
         <Badge tone="fused" style={{ opacity: brightness }}>{source.tag}</Badge>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-mono text-[11px] text-muted">{hit?.document_uri ?? source.document_id}</div>
+          <div className="truncate font-mono text-[0.6875rem] text-muted">{hit?.document_uri ?? source.document_id}</div>
+          {origin && <div className="text-xs text-muted">{origin}</div>}
           {hit && hit.chunk.heading_path.length > 0 && (
             <div className="truncate text-xs text-faint">{hit.chunk.heading_path.slice(-2).join(" › ")}</div>
           )}
         </div>
-        {developerTools && <span className="tabular font-mono text-[11px] text-faint">{formatScore(source.score)}</span>}
+        {developerTools && <span className="tabular font-mono text-[0.6875rem] text-faint">{formatScore(source.score)}</span>}
       </button>
       <p className={cn("mt-2 text-xs leading-5 text-muted", !active && "line-clamp-5")}>{highlight(source.text, evidence)}</p>
       {developerTools && hit && (
@@ -154,7 +155,7 @@ function Feedback({ traceId }: { traceId: string }) {
       <Button size="sm" variant="ghost" onClick={() => send.mutate("helpful")} aria-label="Helpful"><ThumbsUp /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong")} aria-label="Wrong"><ThumbsDown /></Button>
       <Button size="sm" variant="ghost" onClick={() => send.mutate("wrong_source")} aria-label="Wrong source"><FileX /></Button>
-      {send.error && <span className="text-xs text-unsupported">{send.error.message}</span>}
+      {send.error && <span className="text-xs text-unsupported">{plainError(send.error)}</span>}
     </div>
   );
 }
@@ -183,7 +184,7 @@ function CorrectedText({ text, repairs }: { text: string; repairs: RepairRecord[
             className="underline decoration-1 decoration-dotted underline-offset-[5px]"
           >
             {p.text}
-            <span className="ml-1 align-super font-mono text-[10px] uppercase tracking-wider text-muted">corrected</span>
+            <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">corrected</span>
           </span>
         ) : (
           <span key={i}>{p.text}</span>
@@ -227,7 +228,7 @@ export function AnswerPanel({
   activeTag: string | null;
   setActiveTag: (t: string | null) => void;
   setFocus: (c: ClaimCheck | null) => void;
-  onRetry: () => void;
+  onRetry: (provider?: string) => void;
   lineage?: AnswerLineage;
   lineageFailed?: boolean;
   stored?: TraceSummary;
@@ -264,15 +265,27 @@ export function AnswerPanel({
       standing={standing}
     />
   );
-  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PLAIN_PROBLEM[state.problem ?? ""]) || state.error : null;
+  const lost = state.status === "incomplete" ? "Connection lost before checking finished." : state.status === "error" ? (!developerTools && PROBLEMS[state.problem ?? ""]) || state.error : null;
+
+  const next = state.failedModel?.next;
 
   return (
     <article aria-live="polite" aria-busy={streaming} className="space-y-5">
       <div className="border-l border-fg pl-4">
         <p className="label-mono mb-1.5">question</p>
-        <h1 className="text-[22px] font-normal leading-7 tracking-tight">{state.query}</h1>
+        <h1 className="text-[1.375rem] font-normal leading-7 tracking-tight">{state.query}</h1>
       </div>
       {state.status === "retrieving" && <p className="label-mono animate-pulse-soft text-muted">Searching your documents…</p>}
+      {state.failedModel && (
+        <div className="space-y-3" data-testid="failed-model">
+          <ErrorNote error={state.failedModel.message} />
+          {next && !streaming && (
+            <Button size="sm" variant="outline" onClick={() => onRetry(next.provider)}>
+              Ask {next.name} ({next.model}, {next.local ? "on this computer" : "online"})
+            </Button>
+          )}
+        </div>
+      )}
       {state.abstain && (
         <div className="flex gap-3 border border-partial/40 bg-partial/10 p-4">
           <CircleSlash className="mt-0.5 size-5 shrink-0 text-partial" />
@@ -282,6 +295,7 @@ export function AnswerPanel({
             {developerTools && (state.abstain.reason === "weak_retrieval" || state.abstain.reason === "unsupported_answer") && (
               <p className="mt-1 text-xs text-faint">Confidence {formatScore(state.abstain.confidence, 2)} is below the calibrated threshold.</p>
             )}
+            <p className="mt-2 text-xs"><HelpTopicLink topic="not-found">Why does this happen?</HelpTopicLink></p>
           </div>
         </div>
       )}
@@ -315,11 +329,12 @@ export function AnswerPanel({
           {draft}
         </div>
       )}
+      {final?.status === "verified" && <p className="text-xs text-muted"><HelpTopicLink topic="marks">What the marks mean</HelpTopicLink></p>}
       {final?.status === "abstained" && state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
       {lost && (
         <div className="space-y-3">
-          <ErrorNote error={lost} />
-          <Button size="sm" variant="outline" onClick={onRetry}>
+          {!state.failedModel && <ErrorNote error={lost} />}
+          <Button size="sm" variant="outline" onClick={() => onRetry()}>
             Retry
           </Button>
           {state.answer && <Unverified label="Show unverified draft">{draft}</Unverified>}
@@ -350,7 +365,7 @@ export function AnswerPanel({
               <Orbit /> Observatory
             </Button>
           )}
-          <span className="font-mono text-[11px] text-faint">
+          <span className="font-mono text-[0.6875rem] text-faint">
             {developerTools && `${state.done.generator} · `}{formatMs(state.done.timings.total_ms)}
           </span>
           <div className="ml-auto">{backend().mode === "live" && <Feedback traceId={traceId} />}</div>
@@ -376,7 +391,7 @@ export function AnswerPanel({
         </section>
       )}
       {state.done && fallbackHint(state.done.generator, developerTools) && (
-        <p className="border-l-2 border-line pl-3 text-[12px] text-muted" data-testid="fallback-hint">
+        <p className="border-l-2 border-line pl-3 text-[0.75rem] text-muted" data-testid="fallback-hint">
           {hintParts(fallbackHint(state.done.generator, developerTools) ?? "").map((part, i) =>
             part.code ? (
               <code key={i} className="whitespace-nowrap font-mono text-fg">
@@ -407,7 +422,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
       <ul className="brackets panel divide-y divide-line">
         {answers.map((t, i) => (
           <li key={t.id} className="group flex items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-raised/60">
-            <span className="tabular w-5 font-mono text-[10px] text-faint">{String(i + 1).padStart(2, "0")}</span>
+            <span className="tabular w-5 font-mono text-[0.625rem] text-faint">{String(i + 1).padStart(2, "0")}</span>
             <button type="button" className="min-w-0 flex-1 truncate text-left transition-transform group-hover:translate-x-0.5" onClick={() => onPick(t.query)}>
               {t.query}
             </button>
@@ -418,7 +433,7 @@ function Recent({ onPick }: { onPick: (q: string) => void }) {
             ) : (
               <Badge>{percent(t.coverage)} evidence when written</Badge>
             )}
-            <span className="hidden font-mono text-[11px] text-faint sm:inline">{timeAgo(t.created_at)}</span>
+            <span className="hidden font-mono text-[0.6875rem] text-faint sm:inline">{timeAgo(t.created_at)}</span>
             <Button size="sm" variant="ghost" aria-label={developerTools ? "Open trace" : "Open details"} onClick={() => openTrace(t.id)}>
               <ScrollText />
             </Button>
@@ -445,11 +460,11 @@ export function AskScreen() {
   const fieldIndex = indexId || collection?.default_index_id || undefined;
   useProjection(fieldIndex);
 
-  const submit = (e?: FormEvent, q = query) => {
+  const submit = (e?: FormEvent, q = query, provider?: string) => {
     e?.preventDefault();
     if (!q.trim() || !collection) return;
     setActiveTag(null);
-    ask({ collection: collection.id, query: q.trim(), rerank, index_id: indexId || undefined });
+    ask({ collection: collection.id, query: q.trim(), rerank, index_id: indexId || undefined, provider });
   };
 
   const question = useApp((s) => s.question);
@@ -504,7 +519,7 @@ export function AskScreen() {
               if (submitsQuestion(e)) submit(e);
             }}
             placeholder={collection ? `Ask ${collection.name} a question` : isLoading ? "Loading collections…" : "Create a collection in Knowledge first"}
-            className="border-0 bg-transparent text-[15px] focus-visible:ring-0"
+            className="border-0 bg-transparent text-[0.9375rem] focus-visible:ring-0"
             rows={2}
           />
           <div className="flex flex-wrap items-center gap-3 px-2 pb-1">
@@ -523,7 +538,7 @@ export function AskScreen() {
                 </Select>
               </>
             )}
-            <span className="hidden text-[11px] text-faint sm:inline">
+            <span className="hidden text-[0.6875rem] text-faint sm:inline">
               <Kbd>Enter</Kbd> to ask
             </span>
             <div className="ml-auto">
@@ -560,7 +575,7 @@ export function AskScreen() {
               activeTag={activeTag}
               setActiveTag={setActiveTag}
               setFocus={setFocus}
-              onRetry={() => submit(undefined, state.query)}
+              onRetry={(provider) => submit(undefined, state.query, provider)}
               lineage={lineage.data}
               lineageFailed={lineage.isError}
               stored={stored}
@@ -597,7 +612,7 @@ export function AskScreen() {
         )}
         {developerTools && state.retrieval && (
           <Tooltip content="Signals feed the calibrated abstention decision.">
-            <p className="mt-4 font-mono text-[11px] text-faint">
+            <p className="mt-4 font-mono text-[0.6875rem] text-faint">
               top {formatScore(state.retrieval.signals.top_score)} · gap {formatScore(state.retrieval.signals.gap)} · retrieval {formatMs(state.retrieval.timings.total_ms)}
             </p>
           </Tooltip>

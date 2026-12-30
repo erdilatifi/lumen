@@ -58,7 +58,7 @@ export function Waterfall({ timings }: { timings: StageTimings }) {
           </div>
         );
       })}
-      <p className="pt-1 text-[11px] text-faint">
+      <p className="pt-1 text-[0.6875rem] text-faint">
         Total {formatMs(timings.total_ms)}. BM25 runs alongside embedding and dense search; verification trails the stream and is off the critical path. Red values exceed the stage budget.
       </p>
     </div>

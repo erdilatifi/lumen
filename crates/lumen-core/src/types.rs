@@ -44,6 +44,14 @@ impl LlmPolicy {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ModelOffer {
+    pub provider: String,
+    pub name: String,
+    pub model: String,
+    pub local: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Collection {
     pub id: String,

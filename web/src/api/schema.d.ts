@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/v1/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answer_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/actions/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undo_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/answers/changed": {
         parameters: {
             query?: never;
@@ -79,6 +127,22 @@ export interface paths {
         put?: never;
         post: operations["export_everything"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backup/old-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_old_copies"];
         options?: never;
         head?: never;
         patch?: never;
@@ -228,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/erase-removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["erase_removed_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/gaps": {
         parameters: {
             query?: never;
@@ -276,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/collections/{id}/organise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organise"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/collections/{id}/upload": {
         parameters: {
             query?: never;
@@ -286,6 +382,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_connections"];
+        put?: never;
+        post: operations["add_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_connection"];
+        options?: never;
+        head?: never;
+        patch: operations["change_connection"];
+        trace?: never;
+    };
+    "/v1/connections/{id}/limits/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_limit"];
+        post?: never;
+        delete: operations["remove_limit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test_connection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,6 +492,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list_messages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/deleted-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_deleted_projects"];
         put?: never;
         post?: never;
         delete?: never;
@@ -484,6 +660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/facts/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fact_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/facts/{id}/replace": {
         parameters: {
             query?: never;
@@ -494,6 +686,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["replace_fact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/facts/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verify_fact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -685,7 +893,7 @@ export interface paths {
         };
         get: operations["list_outputs"];
         put?: never;
-        post?: never;
+        post: operations["create_output"];
         delete?: never;
         options?: never;
         head?: never;
@@ -734,6 +942,54 @@ export interface paths {
         get: operations["export_output"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["output_lineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/outputs/{id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revise_output"];
         delete?: never;
         options?: never;
         head?: never;
@@ -804,6 +1060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["import_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}": {
         parameters: {
             query?: never;
@@ -852,6 +1124,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_connections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["erase_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/erase-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview_erase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_project"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/hidden-collections": {
         parameters: {
             query?: never;
@@ -863,6 +1199,70 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["unlink_hidden_collections"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_repositories"];
+        put?: never;
+        post: operations["add_repository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/tool-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_tool_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/tool-servers/{server}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["add_project_tool_server"];
+        post?: never;
+        delete: operations["remove_project_tool_server"];
         options?: never;
         head?: never;
         patch?: never;
@@ -895,6 +1295,54 @@ export interface paths {
         put?: never;
         post: operations["remap_spans"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repositories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_repository"];
+        put?: never;
+        post?: never;
+        delete: operations["remove_repository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repositories/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repositories/{id}/commands/{command}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["withdraw_command"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1012,6 +1460,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_skills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{name}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["approve_skill"];
+        post?: never;
+        delete: operations["forget_skill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/skills/{name}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["skill_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources": {
         parameters: {
             query?: never;
@@ -1092,6 +1588,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_starters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/starters/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run_starter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/system": {
         parameters: {
             query?: never;
@@ -1103,6 +1631,102 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tool-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_tool_servers"];
+        put?: never;
+        post: operations["add_tool_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tool-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_tool_server"];
+        options?: never;
+        head?: never;
+        patch: operations["change_tool_server"];
+        trace?: never;
+    };
+    "/v1/tool-servers/{id}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replace_tool_key"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tool-servers/{id}/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["look_at_tools"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tool-servers/{id}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tool_sign_in"];
+        put?: never;
+        post: operations["begin_tool_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tool-servers/{id}/tools/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["approve_tool"];
+        post?: never;
+        delete: operations["withdraw_tool"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1172,6 +1796,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["usage_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verify": {
         parameters: {
             query?: never;
@@ -1194,9 +1850,31 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AbstainReason: "weak_retrieval" | "unsupported_answer" | "no_evidence" | "unmentioned_term" | "off_topic" | "missing_slot";
+        ActionView: {
+            asked_by: string;
+            can_undo: boolean;
+            class: string;
+            /** Format: int64 */
+            created_at: number;
+            decided_by?: string | null;
+            /** Format: int64 */
+            ended_at?: number | null;
+            id: string;
+            note: string;
+            question?: components["schemas"]["QuestionView"] | null;
+            state: string;
+            target: string;
+            task_id: string;
+            tool: string;
+        };
+        AddRepository: {
+            main_branch?: string | null;
+            path: string;
+        };
         AddVersion: {
             after: string;
-            content: string;
+            content?: string | null;
+            message_id?: string | null;
         };
         AddedSpan: {
             document_id: string;
@@ -1209,6 +1887,11 @@ export interface components {
             suffix: string;
             text: string;
         };
+        AnswerAction: {
+            answer: components["schemas"]["AnswerChoice"];
+        };
+        /** @enum {string} */
+        AnswerBasis: "checked" | "mixed" | "model" | "not_found" | "incomplete";
         AnswerChanges: {
             answer_id: string;
             /** Format: int64 */
@@ -1220,16 +1903,25 @@ export interface components {
             sentences: components["schemas"]["SentenceState"][];
         };
         /** @enum {string} */
+        AnswerChoice: "no" | "once" | "for_task" | "for_project";
+        /** @enum {string} */
         AnswerKind: "model" | "checked" | "not_found";
         AnswerLineage: {
             answer_id: string;
             in_chat: boolean;
             sentences: components["schemas"]["SentenceLineage"][];
         };
+        /** @enum {string} */
+        AnswerMode: "auto" | "sources" | "chat";
         AnswerRequest: components["schemas"]["RetrieveRequest"] & {
             complete?: boolean | null;
+            conversation_id?: string | null;
             evidence?: components["schemas"]["EvidenceEdits"] | null;
+            memory?: boolean | null;
+            mode?: components["schemas"]["AnswerMode"] | null;
+            parent_id?: string | null;
             partial?: boolean | null;
+            project_id?: string | null;
             provider?: string | null;
             reader?: boolean | null;
             relevance?: boolean | null;
@@ -1238,6 +1930,11 @@ export interface components {
             staged?: boolean | null;
             stream?: boolean | null;
             verify?: boolean | null;
+        };
+        AnswerSection: {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            title?: string | null;
         };
         /** @enum {string} */
         AnswerStatus: "verified" | "provisional" | "abstained" | "failed";
@@ -1271,6 +1968,9 @@ export interface components {
             sentences: components["schemas"]["ChangedSentence"][];
             /** @enum {string} */
             type: "answer";
+        };
+        ApproveSkill: {
+            digest: string;
         };
         Assignment: {
             items: components["schemas"]["Item"][];
@@ -1511,6 +2211,16 @@ export interface components {
         };
         /** @enum {string} */
         CompletenessStatus: "complete" | "partial" | "missing";
+        ConfirmCommand: {
+            argv: string[];
+        };
+        ConfirmedCommand: {
+            argv: string[];
+            /** Format: int64 */
+            confirmed_at: number;
+            confirmed_by: string;
+            id: string;
+        };
         ConnectedFolder: {
             collection_id: string;
             counts: components["schemas"]["ItemCounts"];
@@ -1522,6 +2232,40 @@ export interface components {
             problem?: string | null;
             reading?: components["schemas"]["Reading"] | null;
             state: components["schemas"]["FolderState"];
+        };
+        Connection: {
+            base_url?: string | null;
+            capabilities: Record<string, never>;
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            label: string;
+            /** Format: int64 */
+            last_checked_at?: number | null;
+            method: components["schemas"]["ConnectionMethod"];
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+            /** Format: int64 */
+            updated_at: number;
+            workspace_id: string;
+        };
+        ConnectionChangeBody: {
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionMethod: "sign_in" | "api_key" | "local" | "external_program";
+        ConnectionRemoved: {
+            notice?: string | null;
+        };
+        /** @enum {string} */
+        ConnectionStatus: "unchecked" | "working" | "failed";
+        ConnectionView: components["schemas"]["Connection"] & {
+            model?: string | null;
+            notice?: string | null;
+            problem?: string | null;
         };
         Conversation: {
             /** Format: int64 */
@@ -1573,6 +2317,14 @@ export interface components {
             /** Format: int64 */
             valid_from?: number | null;
         };
+        CreateOutput: {
+            content?: string | null;
+            conversation_id?: string | null;
+            kind: components["schemas"]["OutputKind"];
+            message_id?: string | null;
+            project_id?: string | null;
+            title: string;
+        };
         CreateProject: {
             default_connection_id?: string | null;
             goal?: string;
@@ -1600,6 +2352,18 @@ export interface components {
             risk_upper?: number | null;
             /** Format: float */
             threshold: number;
+        };
+        /** @enum {string} */
+        DateKind: "dated" | "changed" | "added";
+        DeletedProject: {
+            /** Format: int64 */
+            deleted_at: number;
+            id: string;
+            name: string;
+        };
+        Disagreement: {
+            first: components["schemas"]["Statement"];
+            second: components["schemas"]["Statement"];
         };
         DiskPart: {
             /** Format: int64 */
@@ -1644,6 +2408,25 @@ export interface components {
             document_id: string;
             /** Format: int32 */
             revision: number;
+        };
+        DroppedTool: {
+            name: string;
+            reason: string;
+        };
+        ErasePreview: components["schemas"]["ProjectHoldings"] & {
+            kept: string[];
+        };
+        EraseProject: {
+            collections?: string[];
+            name: string;
+            seen: string;
+        };
+        ErasedText: {
+            copies: string[];
+            documents: number;
+            finished: boolean;
+            kept: string[];
+            log_cleaned: boolean;
         };
         EscalationInfo: {
             backend: string;
@@ -1723,7 +2506,7 @@ export interface components {
             stage: string;
         };
         /** @enum {string} */
-        ExportFormat: "markdown" | "csv";
+        ExportFormat: "markdown" | "csv" | "word";
         Exported: {
             path: string;
         };
@@ -1753,6 +2536,19 @@ export interface components {
             verified_at?: number | null;
             workspace_id: string;
         };
+        FactEvent: {
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            fact_id: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            new_level: number;
+            /** Format: int32 */
+            old_level?: number | null;
+            reason: components["schemas"]["FactReason"];
+        };
         FactExport: {
             /** Format: int64 */
             exported_at: number;
@@ -1769,6 +2565,15 @@ export interface components {
         FactKind: "fact" | "preference" | "decision" | "instruction" | "way_of_working";
         /** @enum {string} */
         FactOrigin: "user" | "conversation" | "document" | "tool" | "import";
+        FactPlace: {
+            document_id: string;
+            end: number;
+            /** Format: int32 */
+            revision: number;
+            start: number;
+        };
+        /** @enum {string} */
+        FactReason: "created" | "confirmed" | "verified" | "corrected" | "replaced" | "revoked" | "place_changed" | "place_vanished" | "document_removed";
         /** @enum {string} */
         FactStatus: "active" | "replaced" | "revoked" | "expired";
         Feedback: {
@@ -1784,8 +2589,33 @@ export interface components {
             trace_id: string;
             verdict: string;
         };
+        FileDate: {
+            /** Format: int64 */
+            at: number;
+            kind: components["schemas"]["DateKind"];
+        };
+        FileDisagreement: {
+            first: components["schemas"]["FileStatement"];
+            second: components["schemas"]["FileStatement"];
+        };
+        FileOrigin: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            owner?: components["schemas"]["FileOwner"] | null;
+        };
+        /** @enum {string} */
+        FileOwner: "mine" | "others";
         /** @enum {string} */
         FileState: "partial" | "skipped" | "failed";
+        FileStatement: {
+            date: components["schemas"]["FileDate"];
+            document_id: string;
+            name: string;
+            text: string;
+        };
+        /** @enum {string} */
+        FileUse: "required" | "optional" | "several" | "links";
         FolderBody: {
             collection: string;
             location: string;
@@ -1806,6 +2636,7 @@ export interface components {
         /** @enum {string} */
         FolderState: "reading" | "ready" | "stopped" | "not_reachable";
         ForgottenFacts: {
+            answers: number;
             ids: string[];
             log_cleaned: boolean;
         };
@@ -1889,6 +2720,12 @@ export interface components {
             /** Format: int64 */
             total_ram_mb?: number | null;
         };
+        HeldCollection: {
+            documents: number;
+            id: string;
+            name: string;
+            only_by_deleted_projects: boolean;
+        };
         HelpCheck: {
             fix?: string | null;
             name: string;
@@ -1927,6 +2764,10 @@ export interface components {
         ImportFacts: {
             project_id?: string | null;
             text: string;
+        };
+        ImportedProjectFile: {
+            jobs: string[];
+            project_id: string;
         };
         IndexInfo: {
             backend: string;
@@ -2040,6 +2881,20 @@ export interface components {
         /** @enum {string} */
         LeftOutReason: "secret" | "too_long";
         /** @enum {string} */
+        LimitAction: "stop" | "warn";
+        LimitBody: {
+            action: components["schemas"]["LimitAction"];
+            /** Format: double */
+            amount_usd: number;
+        };
+        LimitView: components["schemas"]["SpendingLimit"] & {
+            /** Format: int64 */
+            calls_without_cost: number;
+            reached: boolean;
+            /** Format: double */
+            spent_usd: number;
+        };
+        /** @enum {string} */
         LineChange: "same" | "added" | "removed";
         LinkCollection: {
             access: components["schemas"]["ProjectAccess"];
@@ -2101,6 +2956,12 @@ export interface components {
         MessageRole: "user" | "assistant";
         /** @enum {string} */
         MessageStatus: "done" | "streaming" | "stopped" | "failed";
+        ModelOffer: {
+            local: boolean;
+            model: string;
+            name: string;
+            provider: string;
+        };
         MonitorInfo: {
             action?: string | null;
             /** Format: double */
@@ -2110,11 +2971,37 @@ export interface components {
             notice?: string | null;
             state: string;
         };
+        NewConnectionBody: {
+            base_url?: string | null;
+            key?: string | null;
+            label?: string | null;
+            model?: string | null;
+            provider: string;
+        };
+        NewToolServerBody: {
+            command?: string[] | null;
+            key?: string | null;
+            name: string;
+            route: components["schemas"]["ToolRouteKind"];
+            url?: string | null;
+            variables?: {
+                [key: string]: string;
+            } | null;
+        };
+        OldCopies: {
+            removed: string[];
+        };
         Options: {
             assurance?: string | null;
             language?: string | null;
             mode?: string | null;
             signals?: boolean | null;
+        };
+        Order: {
+            disagreements: components["schemas"]["Disagreement"][];
+            near_copies: string[][];
+            partial: boolean;
+            topics: components["schemas"]["Topic"][];
         };
         Output: {
             conversation_id?: string | null;
@@ -2131,17 +3018,27 @@ export interface components {
             workspace_id: string;
         };
         /** @enum {string} */
+        OutputCheck: "not_checked" | "partly_checked" | "checked";
+        /** @enum {string} */
         OutputKind: "document" | "table" | "checklist" | "code";
+        OutputSource: {
+            name?: string | null;
+            tag: string;
+        };
         OutputText: {
             content: string;
+            notice?: string | null;
             output: components["schemas"]["Output"];
+            sources: components["schemas"]["OutputSource"][];
             version: components["schemas"]["OutputVersion"];
         };
         OutputVersion: {
+            checked: components["schemas"]["OutputCheck"];
             /** Format: int64 */
             created_at: number;
             created_by: string;
             id: string;
+            llm_policy: components["schemas"]["LlmPolicy"];
             made_by: components["schemas"]["MadeBy"];
             message_id?: string | null;
             /** Format: int32 */
@@ -2191,6 +3088,27 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "output";
+        } | {
+            label: components["schemas"]["SectionLabel"];
+            text: string;
+            /** @enum {string} */
+            type: "section";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "summary";
+        } | {
+            collections: string[];
+            /** @enum {string} */
+            type: "unsearched";
+        } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
+        } | {
+            provenance: components["schemas"]["Provenance"];
+            /** @enum {string} */
+            type: "provenance";
         };
         Passage: {
             after: string;
@@ -2206,6 +3124,8 @@ export interface components {
             uri: string;
         };
         PassageInput: string | components["schemas"]["VerifyPassage"];
+        /** @enum {string} */
+        Period: "day" | "month";
         PipelineConfig: {
             /**
              * @default {
@@ -2275,6 +3195,13 @@ export interface components {
              */
             verify: components["schemas"]["VerifyConfig"];
         };
+        Preview: {
+            after: string;
+            lines: components["schemas"]["ComparedLine"][];
+        };
+        PreviewAnswer: {
+            message_id: string;
+        };
         Problem: {
             detail: string;
             /** Format: int32 */
@@ -2315,8 +3242,39 @@ export interface components {
             collections: components["schemas"]["ProjectCollection"][];
             hidden: number;
         };
+        ProjectConnection: {
+            id: string;
+            label: string;
+            local: boolean;
+            model: string;
+            provider: string;
+            status: components["schemas"]["ConnectionStatus"];
+        };
+        ProjectErased: {
+            finished: boolean;
+            kept: string[];
+            shared_records: string[];
+        };
+        ProjectHoldings: {
+            actions: number;
+            collections: components["schemas"]["HeldCollection"][];
+            conversations: number;
+            facts: number;
+            folders: string[];
+            name: string;
+            outputs: number;
+            seen: string;
+            used_elsewhere: components["schemas"]["HeldCollection"][];
+        };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
+        ProjectToolServer: {
+            allowed: boolean;
+            enabled: boolean;
+            id: string;
+            name: string;
+            route: components["schemas"]["ToolRouteKind"];
+        };
         ProjectionDocument: {
             id: string;
             title: string;
@@ -2332,6 +3290,11 @@ export interface components {
             method: string;
             methods: string[];
         };
+        Provenance: {
+            disagreements?: components["schemas"]["FileDisagreement"][];
+            only_from_others?: string[];
+            origins?: components["schemas"]["FileOrigin"][];
+        };
         QualityInfo: {
             reader?: string | null;
             rerank: boolean;
@@ -2339,6 +3302,32 @@ export interface components {
             verifier: string;
         };
         QueryEvent: {
+            conversation_id?: string | null;
+            message_id?: string | null;
+            mode: components["schemas"]["AnswerMode"];
+            project_id?: string | null;
+            question_id?: string | null;
+            /** @enum {string} */
+            type: "started";
+        } | {
+            messages: number;
+            shortened?: string[];
+            summary?: string | null;
+            /** @enum {string} */
+            type: "context";
+            withheld: number;
+        } | {
+            facts: string[];
+            /** @enum {string} */
+            type: "memory";
+        } | {
+            basis: components["schemas"]["AnswerBasis"];
+            provenance?: components["schemas"]["Provenance"];
+            sections: components["schemas"]["AnswerSection"][];
+            /** @enum {string} */
+            type: "sections";
+            unsearched?: string[];
+        } | {
             hits: components["schemas"]["Hit"][];
             index_id: string;
             query: string;
@@ -2350,6 +3339,11 @@ export interface components {
             trace_id: string;
             /** @enum {string} */
             type: "retrieval";
+        } | {
+            message: string;
+            next?: components["schemas"]["ModelOffer"] | null;
+            /** @enum {string} */
+            type: "model_failed";
         } | {
             text: string;
             /** @enum {string} */
@@ -2402,6 +3396,14 @@ export interface components {
         };
         /** @enum {string} */
         QuestionClass: "factoid" | "procedural" | "comparison" | "multi_part" | "global" | "other";
+        QuestionView: {
+            after?: string | null;
+            answers: components["schemas"]["AnswerChoice"][];
+            before?: string | null;
+            content: components["schemas"]["Shown"];
+            expired: boolean;
+            reason: components["schemas"]["WhyAsked"];
+        };
         ReaderOutcome: {
             in_answer: boolean;
             /** Format: float */
@@ -2424,6 +3426,10 @@ export interface components {
         };
         /** @enum {string} */
         Reason: "not_checkable" | "unsupported_language" | "low_margin" | "weakest_clause" | "no_entailing_passage" | "number_mismatch" | "entity_mismatch" | "negation_mismatch" | "unit_mismatch" | "date_mismatch" | "version_mismatch" | "identifier_mismatch" | "not_verbatim" | "context_partial" | "context_entity" | "context_attribution" | "context_condition" | "context_negation" | "context_scope" | "context_repeated";
+        RefusedSkill: {
+            folder: string;
+            reason: string;
+        };
         ReliabilityBin: {
             /** Format: double */
             from: number;
@@ -2545,6 +3551,20 @@ export interface components {
             verified_text: string;
             verifier: components["schemas"]["VerifierInfo"];
         };
+        Repository: {
+            /** Format: int64 */
+            created_at: number;
+            created_by: string;
+            id: string;
+            main_branch: string;
+            path: string;
+            project_id: string;
+        };
+        RepositoryDetail: {
+            confirmed: components["schemas"]["ConfirmedCommand"][];
+            repository: components["schemas"]["Repository"];
+            suggested: components["schemas"]["SuggestedCommand"][];
+        };
         Request: {
             answer: string;
             answer_sentences?: number[][] | null;
@@ -2563,6 +3583,20 @@ export interface components {
             /** @default 10 */
             top_n: number;
         };
+        ResultLineage: {
+            sentences: components["schemas"]["ResultSentence"][];
+            version_id: string;
+        };
+        ResultSentence: {
+            answer_id?: string | null;
+            end: number;
+            places: components["schemas"]["LinkedPlace"][];
+            start: number;
+            state: components["schemas"]["ResultSentenceState"];
+            text: string;
+        };
+        /** @enum {string} */
+        ResultSentenceState: "live" | "dirty" | "withdrawn" | "unknown" | "not_checked" | "edited";
         Retrieval: {
             collection: components["schemas"]["Collection"];
             hits: components["schemas"]["Hit"][];
@@ -2664,6 +3698,10 @@ export interface components {
             source: string;
             start: number;
         };
+        ReviseOutput: {
+            after: string;
+            request: string;
+        };
         RiskContract: {
             assumption: string;
             /** Format: float */
@@ -2746,6 +3784,8 @@ export interface components {
             results: components["schemas"]["Found"][];
             words_only: string[];
         };
+        /** @enum {string} */
+        SectionLabel: "checked" | "unchecked";
         SentenceLineage: {
             places: components["schemas"]["LinkedPlace"][];
             reason?: components["schemas"]["StateReason"] | null;
@@ -2827,6 +3867,16 @@ export interface components {
         };
         /** @enum {string} */
         ShareState: "not_shared" | "shared" | "stale";
+        Shown: {
+            /** @enum {string} */
+            kind: "text";
+            text: string;
+        } | {
+            /** @enum {string} */
+            kind: "bytes";
+            sha256: string;
+            size: number;
+        };
         Signals: {
             /** Format: float */
             coverage?: number | null;
@@ -2836,6 +3886,28 @@ export interface components {
             reader_margin?: number | null;
             /** Format: float */
             top_score: number;
+        };
+        SkillFile: {
+            text: string;
+        };
+        /** @enum {string} */
+        SkillStanding: "new" | "changed" | "approved";
+        SkillView: {
+            asks_for?: string | null;
+            compatibility?: string | null;
+            description: string;
+            digest: string;
+            files: string[];
+            instructions: string;
+            leaves_out_git: boolean;
+            license?: string | null;
+            name: string;
+            standing: components["schemas"]["SkillStanding"];
+        };
+        SkillsView: {
+            folder: string;
+            refused: components["schemas"]["RefusedSkill"][];
+            skills: components["schemas"]["SkillView"][];
         };
         Slot: {
             attribute: string;
@@ -2880,6 +3952,13 @@ export interface components {
             revision?: number | null;
             start: number;
         };
+        SpendingLimit: {
+            action: components["schemas"]["LimitAction"];
+            /** Format: double */
+            amount_usd: number;
+            connection_id: string;
+            period: components["schemas"]["Period"];
+        };
         StageTimings: {
             /** Format: double */
             dense_ms: number;
@@ -2916,8 +3995,37 @@ export interface components {
         };
         /** @enum {string} */
         Stance: "confirm" | "dispute";
+        Starter: {
+            fields: components["schemas"]["StarterField"][];
+            files: components["schemas"]["FileUse"];
+            id: string;
+            kind: components["schemas"]["OutputKind"];
+            summary: string;
+            title: string;
+        };
+        StarterField: {
+            example?: string;
+            label: string;
+            long?: boolean;
+            name: string;
+            required?: boolean;
+        };
+        StarterResult: components["schemas"]["OutputText"] & {
+            notes: string[];
+        };
+        StarterRun: {
+            document_ids?: string[];
+            fields?: {
+                [key: string]: string;
+            };
+            project_id?: string | null;
+        };
         /** @enum {string} */
         StateReason: "checked" | "document_changed" | "place_changed" | "place_vanished" | "document_removed" | "document_not_valid";
+        Statement: {
+            document: string;
+            text: string;
+        };
         StoredArtefact: {
             base_model: string;
             /** Format: int64 */
@@ -2932,6 +4040,10 @@ export interface components {
             /** Format: int64 */
             status_at: number;
             train_labels_hash: string;
+        };
+        SuggestedCommand: {
+            argv: string[];
+            found_in: string;
         };
         Summary: {
             contradicted: number;
@@ -2951,6 +4063,70 @@ export interface components {
         TextEdit: {
             find: string;
             replace: string;
+        };
+        ToolApprovalBody: {
+            class?: components["schemas"]["ToolClass"] | null;
+            digest: string;
+        };
+        /** @enum {string} */
+        ToolClass: "read_outside" | "undoable" | "irreversible";
+        /** @enum {string} */
+        ToolRouteKind: "program" | "public_web" | "local_web";
+        ToolSecretBody: {
+            key?: string | null;
+            variables?: {
+                [key: string]: string;
+            } | null;
+        };
+        ToolServerChangeBody: {
+            enabled: boolean;
+        };
+        ToolServerView: {
+            command?: string[] | null;
+            /** Format: int64 */
+            created_at: number;
+            enabled: boolean;
+            has_key: boolean;
+            id: string;
+            name: string;
+            notice?: string | null;
+            route: components["schemas"]["ToolRouteKind"];
+            url?: string | null;
+        };
+        ToolSignIn: {
+            notice?: string | null;
+            state: components["schemas"]["ToolSignInState"];
+        };
+        ToolSignInBody: {
+            client_id?: string | null;
+            client_secret?: string | null;
+        };
+        ToolSignInPage: {
+            host: string;
+            page?: string | null;
+            rights: string[];
+        };
+        /** @enum {string} */
+        ToolSignInState: "not_started" | "waiting" | "done" | "failed";
+        /** @enum {string} */
+        ToolStanding: "new" | "changed" | "approved";
+        ToolView: {
+            class?: components["schemas"]["ToolClass"] | null;
+            description: string;
+            digest: string;
+            name: string;
+            parameters: Record<string, never>;
+            standing: components["schemas"]["ToolStanding"];
+            title?: string | null;
+        };
+        ToolsSeen: {
+            dropped: components["schemas"]["DroppedTool"][];
+            sign_in_needed: boolean;
+            tools: components["schemas"]["ToolView"][];
+        };
+        Topic: {
+            documents: string[];
+            label: string;
         };
         TraceDetail: components["schemas"]["TraceRecord"] & {
             claim_rows: components["schemas"]["ClaimRow"][];
@@ -3004,6 +4180,20 @@ export interface components {
             /** Format: double */
             total_ms: number;
         };
+        UndoAction: {
+            seen?: string | null;
+        };
+        UndoOutcome: {
+            action: components["schemas"]["ActionView"];
+            /** @enum {string} */
+            outcome: "ended";
+        } | {
+            now?: components["schemas"]["Shown"] | null;
+            /** @enum {string} */
+            outcome: "changed_since";
+            saved?: components["schemas"]["Shown"] | null;
+            state: string;
+        };
         UpdateConversation: {
             status?: components["schemas"]["ConversationStatus"] | null;
             title?: string | null;
@@ -3024,6 +4214,33 @@ export interface components {
             base64?: string | null;
             name: string;
             text?: string | null;
+        };
+        UsageSummary: {
+            text: string;
+        };
+        UsageTotal: {
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            calls_without_cost: number;
+            /** Format: int64 */
+            calls_without_tokens: number;
+            connection_id?: string | null;
+            /** Format: double */
+            cost_usd?: number | null;
+            /** Format: double */
+            estimated_usd: number;
+            /** Format: int64 */
+            input_tokens?: number | null;
+            model: string;
+            /** Format: int64 */
+            output_tokens?: number | null;
+            provider: string;
+        };
+        UsageView: {
+            limits: components["schemas"]["LimitView"][];
+            month: components["schemas"]["UsageTotal"][];
+            today: components["schemas"]["UsageTotal"][];
         };
         Validity: {
             supersedes?: string | null;
@@ -3084,6 +4301,8 @@ export interface components {
             source?: string | null;
             text: string;
         };
+        /** @enum {string} */
+        WhyAsked: "not_allowed_yet" | "allowance_expired" | "outside_text_was_read" | "outcome_unknown" | "always_asked" | "tool_has_no_class";
     };
     responses: never;
     parameters: never;
@@ -3093,6 +4312,160 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_actions: {
+        parameters: {
+            query?: {
+                /** @description every project this caller may use when left out */
+                project_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description every open question this caller may see, then the newest other actions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionView"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answer_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerAction"];
+            };
+        };
+        responses: {
+            /** @description the answer was taken */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the question expired or does not offer this answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no open question this caller may answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoAction"];
+            };
+        };
+        responses: {
+            /** @description the undo ran, or the file changed since and was left alone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoOutcome"];
+                };
+            };
+            /** @description there is nothing to undo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or a yes or an undo came without a key or the start secret */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no change this caller may undo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     changed: {
         parameters: {
             query?: {
@@ -3227,6 +4600,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Exported"];
+                };
+            };
+        };
+    };
+    delete_old_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the copies of all data made before an upgrade or a restore are deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldCopies"];
                 };
             };
         };
@@ -3588,6 +4981,46 @@ export interface operations {
             };
         };
     };
+    erase_removed_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the stored text of removed documents is gone; `copies` names database copies that still hold it, and `log_cleaned` is false when another program was reading the database */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedText"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no collection this caller may read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     gaps: {
         parameters: {
             query?: never;
@@ -3655,6 +5088,37 @@ export interface operations {
             };
         };
     };
+    organise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description suggestions only; no file is moved or changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description no collection this caller may read, or organising is switched off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     upload: {
         parameters: {
             query?: never;
@@ -3676,6 +5140,239 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+        };
+    };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"][];
+                };
+            };
+        };
+    };
+    add_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnectionBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionRemoved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionChangeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                period: components["schemas"]["Period"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -3947,6 +5644,35 @@ export interface operations {
             };
             /** @description no conversation this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_deleted_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description deleted projects whose text is still stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedProject"][];
+                };
+            };
+            /** @description the caller is not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4431,6 +6157,37 @@ export interface operations {
             };
         };
     };
+    fact_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what happened to the fact, oldest first: each change of level with its reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactEvent"][];
+                };
+            };
+            /** @description no fact this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     replace_fact: {
         parameters: {
             query?: never;
@@ -4483,6 +6240,77 @@ export interface operations {
                 };
             };
             /** @description the fact was replaced or revoked before, one already says this, or the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown field, a missing one, or a value a field cannot have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactPlace"];
+            };
+        };
+        responses: {
+            /** @description the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description the body is not JSON, the place is not in the current revision of the document, or the fact is not confirmed yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no fact or no document this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4786,6 +6614,57 @@ export interface operations {
             };
         };
     };
+    create_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOutput"];
+            };
+        };
+        responses: {
+            /** @description a new result, from a finished answer or from the text given; saving the same answer twice gives the same result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the request names both `message_id` and `content`, another project than the answer's, or an unfinished answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project, conversation or answer this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_output: {
         parameters: {
             query?: never;
@@ -4907,7 +6786,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the text as a file */
+            /** @description the text as a file, with its sources and a line saying when it is not checked */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4915,6 +6794,7 @@ export interface operations {
                 content: {
                     "text/markdown": string;
                     "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
                 };
             };
             /** @description this kind of result has no CSV form */
@@ -4928,6 +6808,164 @@ export interface operations {
             };
             /** @description no result or version this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    output_lineage: {
+        parameters: {
+            query?: {
+                /** @description the newest version when left out */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description for each sentence of the text whether the evidence of the answer it was taken from still holds; a sentence a person wrote or changed is edited, and only live means supported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultLineage"];
+                };
+            };
+            /** @description no result or version this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewAnswer"];
+            };
+        };
+        responses: {
+            /** @description how the newest text would change if this answer became the next version; nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description the answer is unfinished or has no text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result or answer this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revise_output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseOutput"];
+            };
+        };
+        responses: {
+            /** @description the AI model wrote the newest version from version `after`, and every earlier version is kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputText"];
+                };
+            };
+            /** @description the request is empty, or the text is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no result this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `after` is not the newest version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent text of another form; nothing was changed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4992,7 +7030,7 @@ export interface operations {
                     "application/json": components["schemas"]["OutputText"];
                 };
             };
-            /** @description the text is longer than 1 MB */
+            /** @description the text is longer than 1 MB, or both or neither of `content` and `message_id` are given */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5189,6 +7227,66 @@ export interface operations {
             };
         };
     };
+    import_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description a new project on this computer only, with its documents stored and one indexing job for each set of them; what a job does not index is indexed when Lumen next starts */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportedProjectFile"];
+                };
+            };
+            /** @description the file is damaged, of another format, or too large */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not the owner or an admin key in group '*' */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the body is not a project file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_project: {
         parameters: {
             query?: never;
@@ -5230,7 +7328,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the project and its conversations are gone; its collections stay */
+            /** @description the project is no longer listed; its text stays stored until the project is erased; its collections stay */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -5540,6 +7638,188 @@ export interface operations {
             };
         };
     };
+    project_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the connections this caller may make the default of the project, with their models; a local_only or ask_each_time project gets no online one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnection"][];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    erase_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseProject"];
+            };
+        };
+        responses: {
+            /** @description the project and its text are erased, or finished is false and the next start goes on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectErased"];
+                };
+            };
+            /** @description the name does not match, or the default project */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the caller is not an admin or did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project changed since the preview; nothing is erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_erase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what erasing the project removes and what keeps the text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasePreview"];
+                };
+            };
+            /** @description the caller is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the project as one file, which names what it leaves out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description the project holds more text than a project file may */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not the owner or an admin key in group '*' */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     unlink_hidden_collections: {
         parameters: {
             query?: never;
@@ -5568,6 +7848,246 @@ export interface operations {
                 };
             };
             /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    project_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOffer"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_repositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"][];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_repository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRepository"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
+            };
+            /** @description the path is not a git checkout, or the branch does not exist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an admin or the caller did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project has this repository, or is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown or missing field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    project_tool_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description allowed is false when the project does not send text to servers on the internet, or uses no model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectToolServer"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_project_tool_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                server: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_project_tool_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                server: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5639,6 +8159,193 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RemapResult"];
+                };
+            };
+        };
+    };
+    get_repository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the repository, the commands a person confirmed, and the commands found in it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryDetail"];
+                };
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such repository */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_repository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lumen forgets the repository and its confirmations; the folder is not touched */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such repository */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCommand"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedCommand"];
+                };
+            };
+            /** @description no program, too long, or a character that is not visible */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an admin or the caller did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such repository */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the project is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown or missing field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                command: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the command asks again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the key is not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such repository or command */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -5888,6 +8595,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareList"];
+                };
+            };
+        };
+    };
+    list_skills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsView"];
+                };
+            };
+        };
+    };
+    approve_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveSkill"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forget_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skill_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFile"];
                 };
             };
         };
@@ -6169,6 +8960,97 @@ export interface operations {
             };
         };
     };
+    list_starters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the tasks of the start screen, in their order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Starter"][];
+                };
+            };
+        };
+    };
+    run_starter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterRun"];
+            };
+        };
+        responses: {
+            /** @description the result is saved in the project; `notes` say how it was made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterResult"];
+                };
+            };
+            /** @description a field or a file is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the key is not an editor, or no AI model may read the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no such starter, no project or file this caller may use, or no answer in the files */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description the AI model failed or sent no text; nothing was saved */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no AI model is connected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     system: {
         parameters: {
             query?: never;
@@ -6184,6 +9066,433 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+        };
+    };
+    list_tool_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolServerView"][];
+                };
+            };
+        };
+    };
+    add_tool_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewToolServerBody"];
+            };
+        };
+        responses: {
+            /** @description the server is saved, turned off and in no project */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolServerView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_tool_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_tool_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolServerChangeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolServerView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replace_tool_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolSecretBody"];
+            };
+        };
+        responses: {
+            /** @description the new key replaces the old one; an empty body removes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolServerView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    look_at_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the server was started or asked once, and these are its tools */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolsSeen"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tool_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolSignIn"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    begin_tool_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolSignInBody"];
+            };
+        };
+        responses: {
+            /** @description where the sign-in happens and what it allows; page is missing when the sign-in server wants a client that you registered there yourself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolSignInPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approve_tool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description this exact definition may be used; any change asks again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw_tool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -6277,6 +9586,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    usage_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

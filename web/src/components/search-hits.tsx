@@ -5,11 +5,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSearchResults } from "@/api/queries";
 import type { Found } from "@/api/types";
 import { useApp } from "@/state/app";
+import { plainError } from "@/text/errors";
 
 const PAUSE_MS = 250;
 export const item =
   "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm text-muted data-[selected=true]:bg-raised data-[selected=true]:text-fg [&_svg]:size-4";
-const heading = "text-[11px] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5";
+const heading = "text-[0.6875rem] text-faint [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5";
 
 function useSettled(value: string) {
   const [settled, setSettled] = useState(value);
@@ -27,7 +28,7 @@ function Hit({ value, icon, name, place, text, onSelect }: { value: string; icon
       <span className="min-w-0 flex-1">
         <span className="flex gap-3">
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          <span className="max-w-[40%] shrink-0 truncate text-[11px] text-faint">{place}</span>
+          <span className="max-w-[40%] shrink-0 truncate text-[0.6875rem] text-faint">{place}</span>
         </span>
         <span className="line-clamp-2 break-words text-xs text-faint">{text}</span>
       </span>
@@ -45,7 +46,8 @@ export function SearchHits({ typed, project, onOpen }: { typed: string; project:
   const { data, error } = useSearchResults(query === settled ? query : "", project);
   if (!query) return null;
   const count = data ? data.files.length + data.conversations.length + data.results.length : 0;
-  const status = error ? `The search did not work: ${error.message}` : !data ? "Searching…" : count ? `${count} found` : "Nothing found in your files, conversations and results.";
+  const why = error ? plainError(error) : "";
+  const status = error ? `The search did not work. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : !data ? "Searching…" : count ? `${count} found` : "Nothing found in your files, conversations and results.";
   const inProject = (found: Found) => () => onOpen(() => void navigate({ to: "/projects/$id", params: { id: found.project_id } }));
   return (
     <>

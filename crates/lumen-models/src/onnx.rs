@@ -67,7 +67,7 @@ fn environment() -> Result<&'static Environment> {
     if let Some(env) = ENV.get() {
         return Ok(env);
     }
-    let init = ort::init().with_name("lumen");
+    let init = ort::init().with_name("lumen").with_telemetry(false);
     let env = match ort_pool() {
         OrtPool::Session => init.build(),
         OrtPool::Global => init

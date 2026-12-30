@@ -5,14 +5,15 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::connection;
+use crate::erase_project::is_erased;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
 
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
 const MAX_NAME_CHARS: usize = 200;
-const MAX_GOAL_CHARS: usize = 2_000;
-const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
+pub(crate) const MAX_GOAL_CHARS: usize = 2_000;
+pub(crate) const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
 
 const WORKSPACE_SQL: &str = "SELECT id, name, created_by, created_at, updated_at FROM workspaces";
 const PROJECT_SQL: &str = "SELECT id, workspace_id, name, goal, instructions, llm_policy, default_connection_id, status,
@@ -158,7 +159,7 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
-fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
+pub(crate) fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
     if text.chars().count() > max {
         return Err(Error::Invalid(format!(
             "{field} can have at most {max} characters"
@@ -167,7 +168,7 @@ fn check_length(field: &str, text: &str, max: usize) -> Result<()> {
     Ok(())
 }
 
-fn missing_workspace(id: &str) -> Error {
+pub(crate) fn missing_workspace(id: &str) -> Error {
     Error::NotFound(format!("workspace '{id}'"))
 }
 
@@ -175,7 +176,7 @@ fn missing_project(id: &str) -> Error {
     Error::NotFound(format!("project '{id}'"))
 }
 
-fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
+pub(crate) fn find_workspace(conn: &Connection, id: &str) -> Result<Option<Workspace>> {
     conn.query_row(
         &format!("{WORKSPACE_SQL} WHERE id = ?1"),
         [id],
@@ -201,6 +202,74 @@ fn find_project(conn: &Connection, workspace: &str, id: &str) -> Result<Option<P
 
 pub(crate) fn need_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
     find_project(conn, workspace, id)?.ok_or_else(|| missing_project(id))
+}
+
+pub(crate) fn insert_project(
+    conn: &Connection,
+    workspace: &str,
+    name: &str,
+    new: &NewProject,
+    created_by: &str,
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
+         created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        params![
+            id,
+            workspace,
+            name,
+            new.goal,
+            new.instructions,
+            new.llm_policy.as_str(),
+            new.default_connection_id,
+            created_by,
+            now_ms()
+        ],
+    )
+    .map_err(db)?;
+    Ok(id)
+}
+
+pub(crate) fn insert_project_collection(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    display_name: &str,
+    llm_policy: LlmPolicy,
+    groups: &[String],
+) -> Result<String> {
+    let id = new_id();
+    conn.execute(
+        "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            id,
+            format!("project-{id}"),
+            llm_policy.as_str(),
+            now_ms(),
+            to_json(&groups),
+            workspace,
+            display_name
+        ],
+    )
+    .map_err(db)?;
+    link(conn, project, &id, ProjectAccess::Write)?;
+    Ok(id)
+}
+
+pub(crate) fn set_project_status(
+    conn: &Connection,
+    workspace: &str,
+    id: &str,
+    status: ProjectStatus,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE projects SET status = ?3 WHERE workspace_id = ?1 AND id = ?2",
+        params![workspace, id, status.as_str()],
+    )
+    .map_err(db)?;
+    Ok(())
 }
 
 pub(crate) fn need_open_project(conn: &Connection, workspace: &str, id: &str) -> Result<Project> {
@@ -270,6 +339,9 @@ pub(crate) fn link(
     collection: &str,
     access: ProjectAccess,
 ) -> Result<()> {
+    if is_erased(conn, collection)? {
+        return Err(Error::Conflict("the collection is being erased".into()));
+    }
     conn.execute(
         "INSERT INTO project_collections (project_id, collection_id, access) VALUES (?1, ?2, ?3)
          ON CONFLICT(project_id, collection_id) DO UPDATE SET access = excluded.access",
@@ -316,23 +388,7 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         find_workspace(&tx, workspace)?.ok_or_else(|| missing_workspace(workspace))?;
         check_connection(&tx, workspace, new.default_connection_id.as_deref())?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO projects (id, workspace_id, name, goal, instructions, llm_policy, default_connection_id,
-             created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-            params![
-                id,
-                workspace,
-                name,
-                new.goal,
-                new.instructions,
-                new.llm_policy.as_str(),
-                new.default_connection_id,
-                created_by,
-                now_ms()
-            ],
-        )
-        .map_err(db)?;
+        let id = insert_project(&tx, workspace, name, new, created_by)?;
         let created = need_project(&tx, workspace, &id)?;
         tx.commit().map_err(db)?;
         Ok(created)
@@ -340,6 +396,10 @@ impl Store {
 
     pub fn project(&self, workspace: &str, id: &str) -> Result<Option<Project>> {
         find_project(&self.read(), workspace, id)
+    }
+
+    pub fn active_project(&self, workspace: &str, id: &str) -> Result<Project> {
+        need_open_project(&self.read(), workspace, id)
     }
 
     pub fn projects(&self, workspace: &str) -> Result<Vec<Project>> {
@@ -414,8 +474,9 @@ impl Store {
                 "the default project cannot be deleted".into(),
             ));
         }
-        let changed = self
-            .write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        let changed = tx
             .execute(
                 "UPDATE projects SET deleted_at = ?3, updated_at = ?3
                  WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL",
@@ -425,7 +486,23 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
-        Ok(())
+        tx.execute(
+            "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
+            [workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repository_commands WHERE repository_id IN
+             (SELECT id FROM repositories WHERE workspace_id = ?1 AND project_id = ?2)",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repositories WHERE workspace_id = ?1 AND project_id = ?2",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     pub fn project_collections(
@@ -450,22 +527,14 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         let target = need_open_project(&tx, workspace, project)?;
         check_not_looser(&target, new.llm_policy)?;
-        let id = new_id();
-        tx.execute(
-            "INSERT INTO collections (id, name, llm_policy, created_at, read_groups, workspace_id, display_name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                id,
-                format!("project-{id}"),
-                new.llm_policy.as_str(),
-                now_ms(),
-                to_json(&groups),
-                workspace,
-                display_name
-            ],
-        )
-        .map_err(db)?;
-        link(&tx, project, &id, ProjectAccess::Write)?;
+        let id = insert_project_collection(
+            &tx,
+            workspace,
+            project,
+            display_name,
+            new.llm_policy,
+            &groups,
+        )?;
         let created = linked(&tx, workspace, project, Some(&id))?
             .pop()
             .ok_or_else(|| Error::Storage("collection vanished".into()))?;
@@ -597,7 +666,8 @@ pub(crate) mod tests {
         let conn = Connection::open(path).unwrap();
         strings(
             &conn,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name",
         )
         .into_iter()
         .map(|table| {
@@ -861,6 +931,7 @@ pub(crate) mod tests {
             method: ConnectionMethod::Local,
             label: "theirs".into(),
             base_url: None,
+            model: None,
             secret_ref: None,
         };
         let connection = s.create_connection("other", &connection, "owner").unwrap();

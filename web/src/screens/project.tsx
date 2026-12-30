@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams } from "@tanstack/react-router";
-import { Archive, ArrowLeft, Files, Undo2 } from "lucide-react";
+import { Archive, ArrowLeft, Files, Plus, Undo2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/api/backend";
 import { backend } from "@/api/backend-context";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
+import { EraseProject } from "@/components/erase-project";
+import { ResultsList } from "@/components/output/list";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -104,7 +106,7 @@ function Details({ project }: { project: Project }) {
                   value={choice.value}
                   checked={shown.llm_policy === choice.value}
                   onChange={() => edit({ llm_policy: choice.value })}
-                  className="mt-0.5 accent-fg focus-visible:outline-none"
+                  className="mt-0.5 accent-fg"
                 />
                 <span>
                   <span className="block text-sm">{choice.label}</span>
@@ -219,27 +221,44 @@ function ProjectFiles({ project }: { project: Project }) {
 }
 
 function ProjectConversations({ project }: { project: Project }) {
+  const chat = useApp((s) => s.developerTools);
   const conversations = useProjectConversations(project.id, project.status);
-  if (!conversations.error && !conversations.data?.length) return null;
+  const startable = chat && project.status === "active";
+  if (!conversations.error && !conversations.data?.length && !startable) return null;
   return (
     <section aria-labelledby="project-conversations" className="space-y-3">
       <SectionTitle><span id="project-conversations">Conversations</span></SectionTitle>
       <ErrorNote error={conversations.error} />
-      <ul aria-label="Conversations in this project" className="border-t border-line">
+      <ul aria-label="Conversations in this project" className="border-t border-line empty:hidden">
         {(conversations.data ?? []).map((c) => (
           <li key={c.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
-            <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            {chat ? (
+              <Link to="/chat" search={{ c: c.id, project: project.id }} className="min-w-0 flex-1 truncate text-sm hover:underline hover:underline-offset-4">{c.title || "Untitled"}</Link>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm">{c.title || "Untitled"}</span>
+            )}
             <span className="text-xs text-muted">{timeAgo(c.updated_at)}</span>
           </li>
         ))}
       </ul>
+      {startable && (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/chat" search={{ project: project.id }}><Plus /> New chat</Link>
+        </Button>
+      )}
     </section>
   );
 }
 
 function ArchiveProject({ project }: { project: Project }) {
   const keep = useKeepProject();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const archived = project.status === "archived";
+  const onErased = () => {
+    void client.invalidateQueries({ queryKey: keys.projects, exact: true });
+    return navigate({ to: "/projects" });
+  };
   const move = useMutation({
     mutationFn: () => backend().updateProject(project.id, { status: archived ? "active" : "archived" }),
     onSuccess: keep,
@@ -253,6 +272,8 @@ function ArchiveProject({ project }: { project: Project }) {
         {archived ? <Undo2 /> : <Archive />} {archived ? "Bring back" : "Archive project"}
       </Button>
       <ErrorNote error={move.error} />
+      <p className="text-xs text-muted">Erasing removes the project and its text for good.</p>
+      <EraseProject id={project.id} name={project.name} onGone={onErased} />
     </section>
   );
 }
@@ -276,6 +297,7 @@ function ProjectPage({ id }: { id: string }) {
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
               <ProjectConversations project={project} />
+              <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>

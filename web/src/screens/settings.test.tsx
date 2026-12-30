@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsScreen, { ReviewBudget } from "./settings";
 
-vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: string }) => <a href={to}>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ to, hash, children }: { to: string; hash?: string; children: string }) => <a href={hash ? `${to}#${hash}` : to}>{children}</a> }));
 
 const settings = {
   version: "0.0.0",
@@ -39,7 +39,19 @@ describe("SettingsScreen", () => {
     vi.unstubAllGlobals();
   });
 
+  it("tells a browser without a key to make the first one on the server's computer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(answer(path, init?.method ?? "GET")))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("lumen key create <name>", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+  });
+
   it("shows a new key whole and copies it even without a clipboard", async () => {
+    localStorage.setItem("lumen.apiKey", "lmn_saved");
     vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(answer(path, init?.method ?? "GET")))));
     vi.stubGlobal("navigator", { clipboard: undefined });
     render(
@@ -112,5 +124,26 @@ describe("ReviewBudget", () => {
     await waitFor(() => expect(puts).toEqual([{ daily_budget: 25 }]));
     fireEvent.change(input, { target: { value: "5000" } });
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
+describe("SettingsScreen with OpenAI", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("says the real service is not yet tried, and not for a person's own address", async () => {
+    const openai = { name: "openai", base_url: "https://api.openai.com/v1", model: "m", local: false, has_key: true, available: true, breaker: "closed", named_only: false };
+    const own = { ...openai, name: "mine", base_url: "http://127.0.0.1:8000/v1", local: true };
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => new Response(JSON.stringify(path === "/v1/settings" ? { ...settings, providers: [openai, own] } : answer(path, init?.method ?? "GET")))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("mine", {}, { timeout: 8000 })).toBeDefined();
+    expect(screen.getAllByText("Not yet tried with the real service")).toHaveLength(1);
   });
 });

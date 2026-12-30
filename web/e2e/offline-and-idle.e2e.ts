@@ -46,7 +46,7 @@ const motion = (page: Page) =>
   });
 
 test("an idle window stops moving and wakes with the pointer", async ({ page }) => {
-  await page.goto(local.url);
+  await page.goto(`${local.url}/ask`);
   await expect(page.getByRole("button", { name: "live" })).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
   await expect.poll(async () => (await motion(page)).frames).toBeGreaterThan(0);
