@@ -31,6 +31,17 @@ export default tseslint.config(
   },
   {
     files: [
+      "src/components/agent-folder.tsx",
+      "src/components/agent-switch.tsx",
+      "src/components/answer.tsx",
+      "src/components/connect-model.tsx",
+      "src/components/conversation/agent-task.tsx",
+      "src/components/conversation/composer.tsx",
+      "src/components/conversation/list.tsx",
+      "src/components/conversation/message.tsx",
+      "src/components/usage-card.tsx",
+      "src/screens/ask.tsx",
+      "src/screens/settings.tsx",
       "src/components/backup-card.tsx",
       "src/components/conversation/copy-button.tsx",
       "src/components/conversation/sources.tsx",
