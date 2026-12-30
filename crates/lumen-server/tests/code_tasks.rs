@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::http::{StatusCode, Uri, header::CONTENT_TYPE};
 use lumen_server::mock::router;
 use lumen_store::{CheckRun, LOCAL_WORKSPACE, Role};
 use serde_json::{Value, json};
 use server::{Server, key, options, server_on, swappable_model};
+use tower::ServiceExt;
 
 const PASSES: &[&str] = &["git", "--version"];
 const FAILS: &[&str] = &["git", "cat-file", "-e", "there-is-no-such-thing"];
@@ -398,4 +400,65 @@ async fn stopping_the_task_ends_its_command_and_says_so() {
     let runs = code.runs(&task);
     assert_eq!(runs[0].ending.as_deref(), Some("stopped"), "{runs:?}");
     assert_eq!(runs[0].content_after, None);
+}
+
+#[tokio::test]
+async fn the_offer_names_exactly_the_tools_the_model_gets() {
+    let code = code().await;
+    let given = Arc::new(Mutex::new(Vec::new()));
+    let (seen, model) = (Arc::clone(&given), router(options(&[], None)));
+    *code.model.lock().unwrap() = Router::new().fallback(move |uri: Uri, body: Bytes| {
+        let asked: Value = serde_json::from_slice(&body).unwrap_or_default();
+        if let Some(tools) = asked["tools"].as_array() {
+            *seen.lock().unwrap() = tools
+                .iter()
+                .map(|t| t["function"]["name"].clone())
+                .collect();
+        }
+        let request = axum::http::Request::post(uri)
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.into())
+            .unwrap();
+        model.clone().oneshot(request)
+    });
+    let path = format!("{}?repository_id={}", code.server.offer(), code.repository);
+    let (_, offer) = code.server.call("GET", &path, Value::Null).await;
+    let task = code.start().await;
+    code.server.ended(&task).await;
+    let given = given.lock().unwrap().clone();
+    assert!(given.contains(&json!("run_command")), "{given:?}");
+    assert_eq!(offer["tools"], json!(given));
+}
+
+#[tokio::test]
+async fn the_inside_of_git_and_what_a_link_leads_to_are_out_of_reach() {
+    let code = code().await;
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("own.txt"), "mine\n").unwrap();
+    #[cfg(unix)]
+    {
+        let link = code.checkout.path().join("out");
+        std::os::unix::fs::symlink(outside.path(), link).unwrap();
+        git(code.checkout.path(), &["add", "."]);
+        git(code.checkout.path(), &["commit", "--quiet", "-m", "link"]);
+    }
+    let paths = [
+        ".git",
+        ".GIT",
+        "GIT~1",
+        ".git.",
+        "out/own.txt",
+        "../own.txt",
+    ];
+    let calls = paths.map(|path| {
+        let input = json!({"path": path, "text": "changed"});
+        ("change_code", input.to_string())
+    });
+    code.says(&calls);
+    let task = code.start().await;
+    let ended = code.server.ended(&task).await;
+    assert_eq!(ended["ending"], "answered", "{ended}");
+    assert!(ended["actions"].as_array().unwrap().is_empty(), "{ended}");
+    let own = std::fs::read_to_string(outside.path().join("own.txt")).unwrap();
+    assert_eq!(own, "mine\n");
 }
