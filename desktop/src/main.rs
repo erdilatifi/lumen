@@ -136,6 +136,7 @@ fn main() {
                         return false;
                     }
                     if shown.leads_outside(url.as_str()) {
+                        eprintln!("PROOF opened outside: {url}");
                         pages::open_in_browser(url.as_str());
                     }
                     shown.holds(url.as_str())
