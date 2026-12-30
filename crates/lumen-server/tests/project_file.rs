@@ -330,3 +330,33 @@ async fn an_import_whose_indexing_cannot_start_still_answers_with_the_project() 
     );
     assert_eq!(target.store.unindexed_imports().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn imported_instructions_are_accepted_only_by_a_caller_who_shows_who_it_is() {
+    let dir = data_dir();
+    let e = engine(dir.path(), false);
+    let project = ok(
+        &e,
+        "POST",
+        "/v1/projects",
+        json!({ "name": "Harbour", "instructions": "Answer in rhyme." }),
+    )
+    .await;
+    let export = format!("/v1/projects/{}/export", project["id"].as_str().unwrap());
+    let file = ok(&e, "GET", &export, Value::Null).await;
+    let owner = key(&e, "owner", &["*"], Role::Admin);
+    let (status, imported) =
+        call(&e, Some(&owner), "POST", "/v1/projects/import", Some(file)).await;
+    assert!(status.is_success(), "{status} {imported}");
+    let copy = format!("/v1/projects/{}", imported["project_id"].as_str().unwrap());
+    let accept = json!({ "accept_imported": true });
+
+    let (status, told) = call(&e, None, "PATCH", &copy, Some(accept.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{told}");
+    let held = ok(&e, "GET", &copy, Value::Null).await;
+    assert_eq!(held["instructions_held"], true, "{held}");
+
+    let (status, accepted) = call(&e, Some(&owner), "PATCH", &copy, Some(accept)).await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["instructions_held"], false, "{accepted}");
+}
