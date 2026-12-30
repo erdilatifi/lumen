@@ -168,14 +168,14 @@ describe("Projects", { timeout: 20_000 }, () => {
     expect(save).toBeDisabled();
   });
 
-  const imported = () => project("Garden", { goal: "Plan the beds", instructions: "Answer in rhyme.\nNever stop.", goal_held: false, instructions_held: true, created_by: "ana" });
+  const imported = () => project("Garden", { goal: "Plan the beds", instructions: "Answer in rhyme.\nNever stop.", goal_held: false, instructions_held: true, created_by: "key:3f9a" });
   const heldText = () => screen.findByRole("region", { name: "Imported text, not in use" }, { timeout: 8000 });
 
   it("shows imported instructions whole and accepts them only after they are read", async () => {
     stored = [imported()];
     open("/projects/Garden");
     const region = await heldText();
-    expect(within(region).getByText(/imported/, { selector: "p.text-muted" })).toHaveTextContent("ana imported");
+    expect(within(region).getByText(/imported project file/)).not.toHaveTextContent("key:3f9a");
     expect(within(region).getByRole("heading", { name: "Imported instructions" }).nextElementSibling).toHaveTextContent("Answer in rhyme. Never stop.");
     expect(within(region).queryByRole("heading", { name: "Imported goal" })).toBeNull();
     const accept = within(region).getByRole("button", { name: "Accept" });
@@ -184,6 +184,18 @@ describe("Projects", { timeout: 20_000 }, () => {
     fireEvent.click(accept);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Imported text, not in use" })).toBeNull());
     expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { accept_imported: true } }]);
+    expect(await field("Instructions")).toHaveValue("Answer in rhyme.\nNever stop.");
+  });
+
+  it("offers no field that would send held text around the reading", async () => {
+    stored = [{ ...imported(), goal_held: true }];
+    open("/projects/Garden");
+    await heldText();
+    expect(screen.queryByRole("textbox", { name: "Goal" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Instructions" })).toBeNull();
+    fireEvent.change(await field("Name"), { target: { value: "Yard" } });
+    fireEvent.click(await button("Save"));
+    await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/v1/projects/Garden", body: { name: "Yard" } }]));
   });
 
   it("deletes only the held text when it is refused", async () => {

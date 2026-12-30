@@ -73,23 +73,27 @@ function Details({ project }: { project: Project }) {
           Name
           <Input value={shown.name} onChange={(e) => edit({ name: e.target.value })} maxLength={NAME_LIMIT} required autoComplete="off" />
         </label>
-        <label className="grid gap-1.5 text-xs text-muted">
-          Goal
-          <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder="What should come out of this project?" />
-        </label>
-        <div className="grid gap-1.5">
-          <label htmlFor="instructions" className="text-xs text-muted">Instructions</label>
-          <Textarea
-            id="instructions"
-            aria-describedby="instructions-help"
-            value={shown.instructions}
-            onChange={(e) => edit({ instructions: e.target.value })}
-            maxLength={INSTRUCTIONS_LIMIT}
-            rows={6}
-            placeholder="How should Lumen work here?"
-          />
-          <p id="instructions-help" className="text-xs text-muted">Kept with the project. Answers do not use them yet.</p>
-        </div>
+        {project.goal_held ? <Waiting field="Goal" /> : (
+          <label className="grid gap-1.5 text-xs text-muted">
+            Goal
+            <Textarea value={shown.goal} onChange={(e) => edit({ goal: e.target.value })} maxLength={GOAL_LIMIT} rows={3} placeholder="What should come out of this project?" />
+          </label>
+        )}
+        {project.instructions_held ? <Waiting field="Instructions" /> : (
+          <div className="grid gap-1.5">
+            <label htmlFor="instructions" className="text-xs text-muted">Instructions</label>
+            <Textarea
+              id="instructions"
+              aria-describedby="instructions-help"
+              value={shown.instructions}
+              onChange={(e) => edit({ instructions: e.target.value })}
+              maxLength={INSTRUCTIONS_LIMIT}
+              rows={6}
+              placeholder="How should Lumen work here?"
+            />
+            <p id="instructions-help" className="text-xs text-muted">Chat and agent tasks in this project follow them. The Ask screen does not.</p>
+          </div>
+        )}
         <fieldset aria-describedby="privacy-help" className="min-w-0">
           <legend className="mb-1.5 text-xs text-muted">Privacy</legend>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -117,7 +121,7 @@ function Details({ project }: { project: Project }) {
             ))}
           </div>
           <p id="privacy-help" className="mt-2 text-xs text-muted">
-            Kept with the project. Questions on the Ask screen do not use it yet. They follow the setting of the collection you ask.
+            Chat, agent tasks and results in this project keep to it. Questions on the Ask screen follow the setting of the collection you ask.
           </p>
         </fieldset>
         <ErrorNote error={save.error} />
@@ -130,6 +134,15 @@ function Details({ project }: { project: Project }) {
         )}
       </fieldset>
     </form>
+  );
+}
+
+function Waiting({ field }: { field: "Goal" | "Instructions" }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs text-muted">{field}</span>
+      <p className="text-sm text-muted">The imported {field.toLowerCase()} waits above, under Imported text. Accept or delete it to write here.</p>
+    </div>
   );
 }
 
@@ -150,7 +163,7 @@ function HeldImport({ project }: { project: Project }) {
     <section aria-labelledby="held-import" className="space-y-3 border border-line-strong p-4">
       <SectionTitle><span id="held-import">Imported text, not in use</span></SectionTitle>
       <p className="text-sm text-muted">
-        This text came in a project file that {project.created_by} imported {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
+        This text came in an imported project file, {timeAgo(project.created_at)}. Lumen does not follow it unless you accept it.
       </p>
       {held.map(({ label, text }) => (
         <div key={label}>
