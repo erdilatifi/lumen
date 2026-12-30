@@ -23,6 +23,7 @@ pub mod share;
 pub mod skills;
 pub mod sources;
 pub mod starters;
+pub mod tools;
 pub mod usage;
 pub mod verify;
 
@@ -73,6 +74,19 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         connections::test_connection,
         connections::project_models,
         connections::project_connections,
+        tools::list_tool_servers,
+        tools::add_tool_server,
+        tools::change_tool_server,
+        tools::remove_tool_server,
+        tools::replace_tool_key,
+        tools::look_at_tools,
+        tools::begin_tool_sign_in,
+        tools::tool_sign_in,
+        tools::approve_tool,
+        tools::withdraw_tool,
+        tools::project_tool_servers,
+        tools::add_project_tool_server,
+        tools::remove_project_tool_server,
         usage::usage,
         usage::usage_summary,
         usage::set_limit,
@@ -578,6 +592,36 @@ pub fn router(engine: Arc<Engine>) -> Router {
             "/v1/projects/{id}/connections",
             get(connections::project_connections),
         )
+        .route(
+            "/v1/tool-servers",
+            get(tools::list_tool_servers).post(tools::add_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}",
+            axum::routing::patch(tools::change_tool_server).delete(tools::remove_tool_server),
+        )
+        .route(
+            "/v1/tool-servers/{id}/key",
+            axum::routing::put(tools::replace_tool_key),
+        )
+        .route("/v1/tool-servers/{id}/look", post(tools::look_at_tools))
+        .route(
+            "/v1/tool-servers/{id}/sign-in",
+            get(tools::tool_sign_in).post(tools::begin_tool_sign_in),
+        )
+        .route(
+            "/v1/tool-servers/{id}/tools/{tool}",
+            axum::routing::put(tools::approve_tool).delete(tools::withdraw_tool),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers",
+            get(tools::project_tool_servers),
+        )
+        .route(
+            "/v1/projects/{id}/tool-servers/{server}",
+            axum::routing::put(tools::add_project_tool_server)
+                .delete(tools::remove_project_tool_server),
+        )
         .route("/v1/usage", get(usage::usage))
         .route("/v1/usage/summary", get(usage::usage_summary))
         .route(
@@ -667,6 +711,7 @@ pub async fn serve(
         crate::consolidate::spawn(engine.clone());
     }
     crate::shadow::spawn(engine.clone());
+    tokio::task::spawn_blocking(lumen_process::stop_leftovers);
     crate::capture::link_older_answers(engine.store.clone());
     crate::connections::spawn(engine.clone());
     evidence::watch(engine.clone());

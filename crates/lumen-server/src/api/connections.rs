@@ -20,6 +20,8 @@ use crate::secrets::Secret;
 type S = State<Arc<Engine>>;
 type C = Extension<Caller>;
 
+const CONNECTION: &str = "the connection";
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewConnectionBody {
@@ -77,29 +79,30 @@ fn shown(e: &Engine, connection: Connection, notice: Option<&str>) -> Connection
     }
 }
 
-fn read<T>(body: Result<Json<T>, JsonRejection>) -> ApiResult<T> {
+pub(super) fn read<T>(body: Result<Json<T>, JsonRejection>, what: &str) -> ApiResult<T> {
     body.map(|Json(body)| body).map_err(|rejection| {
         ApiError::new(
             rejection.status(),
-            "the connection could not be read; send a JSON object with the fields of the API description",
+            format!("{what} could not be read; send a JSON object with the fields of the API description"),
         )
     })
 }
 
-fn filled(text: Option<String>) -> Option<String> {
+pub(super) fn filled(text: Option<String>) -> Option<String> {
     text.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
 }
 
-fn secret(key: Option<String>) -> lumen_core::Result<Option<Secret>> {
+pub(super) fn secret(key: Option<String>) -> lumen_core::Result<Option<Secret>> {
     key.filter(|k| !k.is_empty()).map(Secret::new).transpose()
 }
 
-async fn to_the_end<T: Send + 'static>(
+pub(super) async fn to_the_end<T: Send + 'static>(
     work: impl Future<Output = lumen_core::Result<T>> + Send + 'static,
+    what: &str,
 ) -> ApiResult<T> {
     Ok(tokio::spawn(work)
         .await
-        .map_err(|_| Error::Storage("the connection could not be changed".into()))??)
+        .map_err(|_| Error::Storage(format!("{what} could not be changed")))??)
 }
 
 #[utoipa::path(get, path = "/v1/connections", responses((status = 200, body = Vec<ConnectionView>)))]
@@ -124,7 +127,7 @@ pub async fn add_connection(
     body: Result<Json<NewConnectionBody>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ConnectionView>)> {
     owner_only(&caller)?;
-    let body = read(body)?;
+    let body = read(body, CONNECTION)?;
     let input = ConnectionInput {
         provider: body.provider.trim().into(),
         label: filled(body.label),
@@ -133,7 +136,11 @@ pub async fn add_connection(
         key: secret(body.key)?,
     };
     let engine = e.clone();
-    let saved = to_the_end(async move { engine.add_connection(&caller, input).await }).await?;
+    let saved = to_the_end(
+        async move { engine.add_connection(&caller, input).await },
+        CONNECTION,
+    )
+    .await?;
     Ok((StatusCode::CREATED, view(&e, saved)))
 }
 
@@ -147,14 +154,18 @@ pub async fn change_connection(
     body: Result<Json<ConnectionChangeBody>, JsonRejection>,
 ) -> ApiResult<Json<ConnectionView>> {
     owner_only(&caller)?;
-    let body = read(body)?;
+    let body = read(body, CONNECTION)?;
     let change = ConnectionChange {
         label: filled(body.label),
         model: filled(body.model),
         key: secret(body.key)?,
     };
     let engine = e.clone();
-    let saved = to_the_end(async move { engine.change_connection(&id, change).await }).await?;
+    let saved = to_the_end(
+        async move { engine.change_connection(&id, change).await },
+        CONNECTION,
+    )
+    .await?;
     Ok(view(&e, saved))
 }
 
@@ -166,7 +177,7 @@ pub async fn remove_connection(
     Path(id): Path<String>,
 ) -> ApiResult<Json<ConnectionRemoved>> {
     owner_only(&caller)?;
-    let notice = to_the_end(async move { e.remove_connection(&id).await }).await?;
+    let notice = to_the_end(async move { e.remove_connection(&id).await }, CONNECTION).await?;
     Ok(Json(ConnectionRemoved {
         notice: notice.map(String::from),
     }))
@@ -181,7 +192,8 @@ pub async fn test_connection(
 ) -> ApiResult<Json<ConnectionView>> {
     owner_only(&caller)?;
     let engine = e.clone();
-    let connection = to_the_end(async move { engine.test_connection(&id).await }).await?;
+    let connection =
+        to_the_end(async move { engine.test_connection(&id).await }, CONNECTION).await?;
     Ok(Json(shown(&e, connection, None)))
 }
 
