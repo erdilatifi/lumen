@@ -18,7 +18,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - run: cargo test -p lumen-server --lib repo::
+      - run: cargo test -p lumen-server --lib "repo::" --no-fail-fast
       - if: ${{ !cancelled() }}
         run: cargo test -p lumen-server --test code_tasks --test repo_worktrees
       - if: matrix.os == 'ubuntu-latest' && !cancelled()
