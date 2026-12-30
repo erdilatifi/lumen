@@ -207,7 +207,7 @@ async fn run(engine: &Arc<Engine>, model: &dyn Model, due: &Schedule, now: i64) 
             Message::user(due.task.instruction.clone()),
         ],
         messages_hold_outside_text: false,
-        kit: Kit::new(scope.tools())?,
+        kit: Kit::new(scope.tools().await)?,
         limits: Limits {
             steps: due.task.max_steps,
             time: Duration::from_secs(u64::from(due.task.max_minutes) * 60),
