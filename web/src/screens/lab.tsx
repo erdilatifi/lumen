@@ -406,7 +406,7 @@ export default function LabScreen() {
             <>
               <div className="flex items-center gap-2 text-xs text-muted">
                 {LAB_TEXT.qualityMetric}
-                <Select className="h-7 w-44 text-xs" value={metric} onChange={(e) => setMetric(e.target.value)}>
+                <Select aria-label={LAB_TEXT.qualityMetric} className="h-7 w-44 text-xs" value={metric} onChange={(e) => setMetric(e.target.value)}>
                   {METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                 </Select>
               </div>
