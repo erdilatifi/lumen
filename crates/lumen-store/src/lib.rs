@@ -19,6 +19,7 @@ mod memory;
 mod meta;
 mod output;
 mod project_file;
+mod project_learning;
 mod qdrant;
 mod records;
 mod repository;
@@ -90,6 +91,7 @@ pub use project_file::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE, PROJECT_FILE_FORMAT,
     ProjectFile,
 };
+pub use project_learning::{LearningSignal, NewPromotion, Promotion, PromotionAction, Strength};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use repository::{ConfirmedCommand, NewRepository, Repository};

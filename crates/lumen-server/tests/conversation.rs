@@ -1473,3 +1473,56 @@ async fn memory_is_used_only_when_asked_for_and_the_answer_says_how_much() {
         answer.parts
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_person_does_with_an_answer_is_kept_for_its_project_alone() {
+    let rig = rig(Mock::default(), &[("returns.md", RETURNS)]).await;
+    let other = project(&rig.engine);
+    let events = rig.ask(QUESTION, None).await;
+    let message = events
+        .iter()
+        .find_map(|event| match event {
+            QueryEvent::Started { message_id, .. } => message_id.clone(),
+            _ => None,
+        })
+        .unwrap();
+    let trace = rig.linked(&message).await.remove(0);
+    for (uri, body) in [
+        (
+            "/v1/feedback/claims",
+            json!({ "trace_id": trace, "claims": [{ "index": 0, "verdict": "confirm" }] }),
+        ),
+        (
+            "/v1/feedback/signals",
+            json!({ "trace_id": trace, "kind": "open_source", "source": "S1" }),
+        ),
+    ] {
+        let request = axum::http::Request::post(uri)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body.to_string()))
+            .unwrap();
+        let response = lumen_server::api::router(rig.engine.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED, "{uri}");
+    }
+
+    let kinds = |project: &str| -> Vec<String> {
+        let mut kinds: Vec<String> = rig
+            .engine
+            .store
+            .learning_signals(HERE, project)
+            .unwrap()
+            .into_iter()
+            .map(|signal| signal.kind)
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    assert_eq!(
+        kinds(&rig.conversation.project_id),
+        ["app_confirm", "open_source"]
+    );
+    assert!(kinds(&other).is_empty());
+}

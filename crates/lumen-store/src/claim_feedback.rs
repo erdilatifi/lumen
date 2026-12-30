@@ -38,10 +38,19 @@ impl ClaimVerdict {
     }
 }
 
-fn insert_signal_row(conn: &Connection, s: &Signal) -> Result<()> {
+fn insert_signal_row(conn: &Connection, s: &Signal, by_viewer: bool) -> Result<()> {
     conn.execute(
-        "INSERT OR IGNORE INTO signals (id, trace_id, claim_id, kind, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![s.id, s.trace_id, s.claim_id, s.kind, s.created_at],
+        "INSERT INTO signals (id, trace_id, claim_id, kind, created_at, by_viewer)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (id) DO UPDATE SET by_viewer = coalesce(min(by_viewer, excluded.by_viewer), excluded.by_viewer)",
+        params![
+            s.id,
+            s.trace_id,
+            s.claim_id,
+            s.kind,
+            s.created_at,
+            by_viewer
+        ],
     )
     .map_err(db)?;
     Ok(())
@@ -60,6 +69,7 @@ impl Store {
         claim: &ClaimRef,
         verdict: ClaimVerdict,
         sampling: &Sampling,
+        by_viewer: bool,
     ) -> Result<Signal> {
         let id = match claim {
             ClaimRef::Id(id) => id.clone(),
@@ -81,14 +91,14 @@ impl Store {
         };
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
-        insert_signal_row(&tx, &signal)?;
+        insert_signal_row(&tx, &signal, by_viewer)?;
         if verdict == ClaimVerdict::Dispute {
             let nominated = Signal {
                 id: signal_id(NOMINATED, &record.id),
                 kind: NOMINATED.into(),
                 ..signal.clone()
             };
-            insert_signal_row(&tx, &nominated)?;
+            insert_signal_row(&tx, &nominated, by_viewer)?;
             let priority = &record.scores["priority"];
             let p = sampling.active_probability(&Priority {
                 disagreement: priority["disagreement"].as_bool().unwrap_or(false),
