@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { cn, timeAgo } from "@/lib/utils";
+import { LIST_TEXT } from "@/text/list";
 
 const nameOf = (c: Conversation) => c.title || "Untitled chat";
 
@@ -27,7 +28,7 @@ function Rename({ conversation, onClose }: { conversation: Conversation; onClose
     <form onSubmit={save} className="space-y-2 p-2">
       <Input
         autoFocus
-        aria-label="New name"
+        aria-label={LIST_TEXT.newName}
         maxLength={200}
         value={title}
         onFocus={(e) => e.target.select()}
@@ -35,8 +36,8 @@ function Rename({ conversation, onClose }: { conversation: Conversation; onClose
         onKeyDown={onEscape(onClose)}
       />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!title.trim() || rename.isPending}>Save</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={!title.trim() || rename.isPending}>{LIST_TEXT.save}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>{LIST_TEXT.cancel}</Button>
       </div>
       <ErrorNote error={rename.error} />
     </form>
@@ -46,11 +47,11 @@ function Rename({ conversation, onClose }: { conversation: Conversation; onClose
 function Remove({ conversation, onClose, onDeleted }: { conversation: Conversation; onClose: () => void; onDeleted: () => void }) {
   const remove = useDelete();
   return (
-    <div role="group" aria-label={`Delete ${nameOf(conversation)}`} className="space-y-2 p-2" onKeyDown={onEscape(onClose)}>
-      <p className="break-words text-xs text-muted">Delete “{nameOf(conversation)}”? Your files stay.</p>
+    <div role="group" aria-label={LIST_TEXT.deleteNamed(nameOf(conversation))} className="space-y-2 p-2" onKeyDown={onEscape(onClose)}>
+      <p className="break-words text-xs text-muted">{LIST_TEXT.deleteAsk(nameOf(conversation))}</p>
       <div className="flex gap-2">
-        <Button size="sm" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(conversation.id, { onSuccess: onDeleted })}>Delete</Button>
-        <Button autoFocus size="sm" variant="ghost" onClick={onClose}>Keep</Button>
+        <Button size="sm" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(conversation.id, { onSuccess: onDeleted })}>{LIST_TEXT.delete}</Button>
+        <Button autoFocus size="sm" variant="ghost" onClick={onClose}>{LIST_TEXT.keep}</Button>
       </div>
       <ErrorNote error={remove.error} />
     </div>
@@ -95,15 +96,15 @@ export function ConversationList({
     onDeleted(id);
   };
   return (
-    <nav aria-label="Chats" className="flex h-full min-h-0 flex-col gap-3 p-3">
-      <Button ref={first} variant="outline" size="sm" onClick={onNew} className="justify-start"><Plus /> New chat</Button>
+    <nav aria-label={LIST_TEXT.chats} className="flex h-full min-h-0 flex-col gap-3 p-3">
+      <Button ref={first} variant="outline" size="sm" onClick={onNew} className="justify-start"><Plus />{" "}{LIST_TEXT.newChat}</Button>
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-        <Input type="search" aria-label="Search chats by name" placeholder="Search by name" value={title} onChange={(e) => onTitle(e.target.value)} className="h-8 pl-8 text-xs" />
+        <Input type="search" aria-label={LIST_TEXT.searchChatsByName} placeholder={LIST_TEXT.searchByName} value={title} onChange={(e) => onTitle(e.target.value)} className="h-8 pl-8 text-xs" />
       </div>
       <ErrorNote error={error} />
       {!error && !loading && conversations.length === 0 && (
-        <p className="px-1 text-xs text-faint">{title ? "No chat has this in its name." : "Your chats appear here."}</p>
+        <p className="px-1 text-xs text-faint">{title ? LIST_TEXT.noChatHasThis : LIST_TEXT.yourChatsAppearHere}</p>
       )}
       <ul className="-mx-1 min-h-0 flex-1 space-y-px overflow-y-auto px-1">
         {conversations.map((c) => (
@@ -116,8 +117,8 @@ export function ConversationList({
                 <span className="block font-mono text-[0.625rem] text-faint">{timeAgo(c.updated_at)}</span>
               </button>
               <span className={cn("flex pr-1 focus-within:opacity-100 group-hover:opacity-100", c.id !== active && "opacity-0 pointer-coarse:opacity-100")}>
-                <Button size="icon" variant="ghost" className="size-7" aria-label={`Rename ${nameOf(c)}`} onClick={change(c.id, "rename")}><Pencil className="!size-3.5" /></Button>
-                <Button size="icon" variant="ghost" className="size-7" aria-label={`Delete ${nameOf(c)}`} onClick={change(c.id, "delete")}><Trash2 className="!size-3.5" /></Button>
+                <Button size="icon" variant="ghost" className="size-7" aria-label={LIST_TEXT.renameNamed(nameOf(c))} onClick={change(c.id, "rename")}><Pencil className="!size-3.5" /></Button>
+                <Button size="icon" variant="ghost" className="size-7" aria-label={LIST_TEXT.deleteNamed(nameOf(c))} onClick={change(c.id, "delete")}><Trash2 className="!size-3.5" /></Button>
               </span>
             </div>
           </li>

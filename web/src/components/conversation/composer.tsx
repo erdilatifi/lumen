@@ -7,6 +7,7 @@ import { submitsQuestion } from "@/lib/ask-form";
 import type { AnswerMode } from "@/lib/chat-runs";
 import { useAttachments } from "@/lib/use-attachments";
 import { cn } from "@/lib/utils";
+import { COMPOSER_TEXT } from "@/text/composer";
 
 const MODES: { value: AnswerMode; label: string }[] = [
   { value: "auto", label: "My files first" },
@@ -66,7 +67,7 @@ export function Composer({
 
   return (
     <form
-      aria-label="Ask"
+      aria-label={COMPOSER_TEXT.ask}
       onSubmit={(e: FormEvent) => submit(e)}
       onDragOver={(e) => (e.preventDefault(), setOver(true))}
       onDragLeave={() => setOver(false)}
@@ -82,26 +83,26 @@ export function Composer({
           <div role="status" className="flex items-start justify-between gap-3">
             <p className="min-w-0 break-words">
               {files.waiting
-                ? "Reading your files…"
+                ? COMPOSER_TEXT.readingYourFiles
                 : files.failed
-                  ? "Some files could not be read. Look under Documents for the reason."
+                  ? COMPOSER_TEXT.someFilesCouldNot
                   : attached?.names.length && !files.error
                     ? `Added to ${attached.place}: ${attached.names.join(", ")}`
                     : null}
               {attached?.problems.map((p) => <span key={p} className="block">{p}</span>)}
             </p>
-            {!files.waiting && <Button type="button" size="icon" variant="ghost" className="size-6" aria-label="Hide this note" onClick={files.clear}><X /></Button>}
+            {!files.waiting && <Button type="button" size="icon" variant="ghost" className="size-6" aria-label={COMPOSER_TEXT.hideThisNote} onClick={files.clear}><X /></Button>}
           </div>
           <ErrorNote error={files.error} />
         </div>
       )}
-      <label htmlFor="chat-question" className="sr-only">Question</label>
+      <label htmlFor="chat-question" className="sr-only">{COMPOSER_TEXT.question}</label>
       <Textarea
         id="chat-question"
         ref={inputRef}
         value={draft}
         rows={2}
-        placeholder="Ask a question"
+        placeholder={COMPOSER_TEXT.askAQuestion}
         onChange={(e) => onDraft(e.target.value)}
         onKeyDown={(e) => {
           if (submitsQuestion(e)) submit(e);
@@ -114,33 +115,33 @@ export function Composer({
         className="max-h-60 min-h-14 border-0 bg-transparent text-[0.9375rem] [field-sizing:content] focus-visible:ring-0"
       />
       <div className="flex flex-wrap items-center gap-2 px-1">
-        <Button type="button" size="sm" variant="ghost" disabled={files.waiting} onClick={() => picker.current?.click()}><Paperclip /> Add files</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={files.waiting} onClick={() => picker.current?.click()}><Paperclip />{" "}{COMPOSER_TEXT.addFiles}</Button>
         <input
           ref={picker}
           type="file"
           multiple
           hidden
-          aria-label="Files to add"
+          aria-label={COMPOSER_TEXT.filesToAdd}
           onChange={(e) => {
             pick(e.target.files);
             e.target.value = "";
           }}
         />
-        <Select aria-label="Answer from" className="h-7 w-auto text-xs" value={mode} onChange={(e) => onMode(e.target.value as AnswerMode)}>
+        <Select aria-label={COMPOSER_TEXT.answerFrom} className="h-7 w-auto text-xs" value={mode} onChange={(e) => onMode(e.target.value as AnswerMode)}>
           {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </Select>
         <label className="flex items-center gap-1.5 text-xs text-muted">
           <input type="checkbox" checked={memory} onChange={(e) => onMemory(e.target.checked)} className="accent-fg" />
-          Use memory
+          {COMPOSER_TEXT.useMemory}
         </label>
         <span className="hidden text-[0.6875rem] text-faint md:inline">
-          {writing ? <><Kbd>Esc</Kbd> to stop</> : <><Kbd>Enter</Kbd> to ask</>}
+          {writing ? <><Kbd>{COMPOSER_TEXT.esc}</Kbd> to stop</> : <><Kbd>{COMPOSER_TEXT.enter}</Kbd> to ask</>}
         </span>
         <div className="ml-auto">
           {writing ? (
-            <Button ref={action} type="button" size="sm" variant="subtle" onClick={onStop}><Square /> Stop</Button>
+            <Button ref={action} type="button" size="sm" variant="subtle" onClick={onStop}><Square />{" "}{COMPOSER_TEXT.stop}</Button>
           ) : (
-            <Button ref={action} type="submit" size="sm" disabled={!ready}><ArrowUp /> Ask</Button>
+            <Button ref={action} type="submit" size="sm" disabled={!ready}><ArrowUp />{" "}{COMPOSER_TEXT.ask}</Button>
           )}
         </div>
       </div>

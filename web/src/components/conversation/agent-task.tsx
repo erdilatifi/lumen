@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, Skeleton } from "@/components/ui/misc";
+import { AGENT_TASK_TEXT } from "@/text/agent-task";
 
 const LIMITS: { key: keyof AgentLimits; label: string }[] = [
   { key: "steps", label: "Steps" },
@@ -35,20 +36,20 @@ const lacksProof = () => backend().mode === "live" && !signedInByApp() && !store
 function Offered({ offer }: { offer: AgentOffer }) {
   return (
     <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
-      <dt className="text-muted">Model</dt>
+      <dt className="text-muted">{AGENT_TASK_TEXT.model}</dt>
       <dd className="break-all">
-        {offer.model}, {offer.local ? "on this computer" : `run by ${offer.provider}${offer.host ? ` at ${offer.host}` : ""}`}
+        {offer.model}, {offer.local ? AGENT_TASK_TEXT.onThisComputer : `run by ${offer.provider}${offer.host ? ` at ${offer.host}` : ""}`}
       </dd>
-      <dt className="text-muted">Sent to it</dt>
+      <dt className="text-muted">{AGENT_TASK_TEXT.sentToIt}</dt>
       <dd>{offer.sends.join(", ")}</dd>
-      <dt className="text-muted">Folder</dt>
+      <dt className="text-muted">{AGENT_TASK_TEXT.folder}</dt>
       <dd className="break-all">{offer.folder ?? "None. The task cannot read or write files."}</dd>
-      <dt className="text-muted">It can use</dt>
+      <dt className="text-muted">{AGENT_TASK_TEXT.itCanUse}</dt>
       <dd className="break-words">{offer.tools.join(", ")}</dd>
       {!offer.local && !offer.price_known && (
         <>
-          <dt className="text-muted">Price</dt>
-          <dd>Not known. Your provider may charge for it.</dd>
+          <dt className="text-muted">{AGENT_TASK_TEXT.price}</dt>
+          <dd>{AGENT_TASK_TEXT.notKnownYourProvider}</dd>
         </>
       )}
     </dl>
@@ -71,15 +72,15 @@ export function AgentStart({ conversation, text, onStarted, onClose }: { convers
     start.mutate({ request_id: request.current.id, text, limits, shown: { connection_id, model, host, folder } }, { onSuccess: onStarted });
   };
   return (
-    <form aria-label="Start an agent task" onSubmit={submit} className="mb-2 space-y-3 border border-line-strong bg-bg p-3">
-      <p className="text-sm">Lumen works on your text step by step and asks before it changes anything.</p>
+    <form aria-label={AGENT_TASK_TEXT.startAnAgentTask} onSubmit={submit} className="mb-2 space-y-3 border border-line-strong bg-bg p-3">
+      <p className="text-sm">{AGENT_TASK_TEXT.lumenWorksOnYour}</p>
       {offer.isLoading && <Skeleton className="h-16" />}
       <ErrorNote error={offer.error} />
       {offer.data && (
         <>
           <Offered offer={offer.data} />
           <fieldset className="grid gap-2 sm:grid-cols-3">
-            <legend className="mb-1 text-xs text-muted">Limits</legend>
+            <legend className="mb-1 text-xs text-muted">{AGENT_TASK_TEXT.limits}</legend>
             {LIMITS.map(({ key, label }) => (
               <label key={key} className="grid gap-1 text-xs text-muted">
                 {label}
@@ -99,7 +100,7 @@ export function AgentStart({ conversation, text, onStarted, onClose }: { convers
       {unproven && (
         <div className="space-y-2">
           <p className="text-xs text-muted">
-            To start a task this browser needs a key. Run <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on and enter the key here.
+            {AGENT_TASK_TEXT.toStartATask}{" "}<code className="font-mono">lumen key create &lt;name&gt;</code>{" "}{AGENT_TASK_TEXT.onTheComputerThe}
           </p>
           <KeyForm />
         </div>
@@ -107,12 +108,12 @@ export function AgentStart({ conversation, text, onStarted, onClose }: { convers
       <ErrorNote error={start.error} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={!offer.data || !text || unproven || start.isPending}>
-          <Bot /> Start task
+          <Bot />{" "}{AGENT_TASK_TEXT.startTask}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-          Cancel
+          {AGENT_TASK_TEXT.cancel}
         </Button>
-        {!text && <span className="text-xs text-muted">Write what the task should do in the box below.</span>}
+        {!text && <span className="text-xs text-muted">{AGENT_TASK_TEXT.writeWhatTheTask}</span>}
       </div>
     </form>
   );
@@ -123,23 +124,23 @@ export function AgentTaskCard({ task }: { task: AgentTaskView }) {
   const running = task.state === "running";
   const ending = ENDINGS[task.ending ?? task.state];
   return (
-    <section aria-label="Agent task" className="space-y-3 border border-line bg-surface p-3">
+    <section aria-label={AGENT_TASK_TEXT.agentTask} className="space-y-3 border border-line bg-surface p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="label-mono min-w-0 flex-1 text-muted">Agent task · {task.model}</span>
-        <Badge tone={running ? "partial" : "neutral"}>{task.waiting.length ? "waiting for you" : task.state}</Badge>
+        <span className="label-mono min-w-0 flex-1 text-muted">{AGENT_TASK_TEXT.title(task.model)}</span>
+        <Badge tone={running ? "partial" : "neutral"}>{task.waiting.length ? AGENT_TASK_TEXT.waitingForYou : task.state}</Badge>
         {running && (
           <Button size="sm" variant="subtle" disabled={task.stop_requested || stop.isPending} onClick={() => stop.mutate(task.id)}>
-            <Square /> {task.stop_requested ? "Stopping…" : "Stop task"}
+            <Square /> {task.stop_requested ? AGENT_TASK_TEXT.stopping : AGENT_TASK_TEXT.stopTask}
           </Button>
         )}
       </div>
       <p className="tabular text-xs text-muted">
-        {task.steps} of {task.limits.steps} steps · {task.input_tokens + task.output_tokens} of {task.limits.tokens} model tokens
+        {AGENT_TASK_TEXT.used(task.steps, task.limits.steps, task.input_tokens + task.output_tokens, task.limits.tokens)}
       </p>
-      {running && <p className="text-xs text-muted">Closing this window does not stop the task.</p>}
+      {running && <p className="text-xs text-muted">{AGENT_TASK_TEXT.closingThisWindowDoes}</p>}
       {!running && ending && <p className="text-sm">{ending}</p>}
       {task.note && <p className="whitespace-pre-wrap break-words text-xs text-muted">{task.note}</p>}
-      {!running && <p className="text-xs text-muted">{task.checked ? "Parts of the answer were checked against what the task read." : "The answer was not checked against what the task read."}</p>}
+      {!running && <p className="text-xs text-muted">{task.checked ? AGENT_TASK_TEXT.partsOfTheAnswer : AGENT_TASK_TEXT.theAnswerWasNot}</p>}
       <ErrorNote error={stop.error} />
       {task.waiting.map((waiting) => (
         <div key={waiting.action_id} className="space-y-2 border border-line-strong bg-bg p-3">
@@ -150,7 +151,7 @@ export function AgentTaskCard({ task }: { task: AgentTaskView }) {
         </div>
       ))}
       {task.actions.length > 0 && (
-        <ul aria-label="What the task did" className="divide-y divide-line border-t border-line">
+        <ul aria-label={AGENT_TASK_TEXT.whatTheTaskDid} className="divide-y divide-line border-t border-line">
           {task.actions.map((action) => (
             <li key={action.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="min-w-0 flex-1 basis-60 break-all text-xs">
