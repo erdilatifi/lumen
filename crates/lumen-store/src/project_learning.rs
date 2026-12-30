@@ -1,9 +1,30 @@
+use std::collections::BTreeMap;
+
 use lumen_core::{Error, Result, now_ms};
 use rusqlite::{Row, params};
+use serde::Serialize;
 
-use crate::meta::{collect, db};
+use crate::meta::{collect, db, to_json};
 use crate::workspace::{need_open_project, need_project};
 use crate::{Store, new_id};
+
+const SIGNALS_EVENT: &str = "project_signals";
+pub const PROJECT_SIGNAL_LIMIT: usize = 500;
+
+pub fn project_scope(project: &str) -> String {
+    format!("project:{project}")
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ProjectSignals {
+    pub signals: usize,
+    pub more: bool,
+    pub strong: usize,
+    pub medium: usize,
+    pub weak: usize,
+    pub kinds: BTreeMap<String, usize>,
+    pub latest: Option<i64>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strength {
@@ -104,6 +125,85 @@ impl Store {
             stmt.query_map([workspace, project], signal_row)
                 .map_err(db)?,
         )
+    }
+
+    pub fn projects_to_look_at(&self, limit: usize) -> Result<Vec<(String, String)>> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.workspace_id, p.id FROM projects p
+                 LEFT JOIN learn_events e ON e.scope = 'project:' || p.id AND e.kind = ?1
+                 WHERE p.deleted_at IS NULL AND p.status = 'active'
+                 ORDER BY e.created_at, p.id LIMIT ?2",
+            )
+            .map_err(db)?;
+        collect(
+            stmt.query_map(params![SIGNALS_EVENT, limit as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(db)?,
+        )
+    }
+
+    pub fn project_signals(&self, workspace: &str, project: &str) -> Result<ProjectSignals> {
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT kind, subject_id, created_at FROM learning_signals
+                 WHERE workspace_id = ?1 AND project_id = ?2
+                 ORDER BY created_at DESC, kind, subject_id LIMIT ?3",
+            )
+            .map_err(db)?;
+        let mut read: Vec<LearningSignal> = collect(
+            stmt.query_map(
+                params![workspace, project, PROJECT_SIGNAL_LIMIT as i64 + 1],
+                signal_row,
+            )
+            .map_err(db)?,
+        )?;
+        let more = read.len() > PROJECT_SIGNAL_LIMIT;
+        read.truncate(PROJECT_SIGNAL_LIMIT);
+        let mut found = ProjectSignals {
+            signals: read.len(),
+            more,
+            latest: read.first().map(|s| s.created_at),
+            ..ProjectSignals::default()
+        };
+        for signal in read {
+            match signal.strength {
+                Strength::Strong => found.strong += 1,
+                Strength::Medium => found.medium += 1,
+                Strength::Weak => found.weak += 1,
+            }
+            *found.kinds.entry(signal.kind).or_default() += 1;
+        }
+        Ok(found)
+    }
+
+    pub fn keep_project_signals(
+        &self,
+        workspace: &str,
+        project: &str,
+        found: &ProjectSignals,
+        now: i64,
+    ) -> Result<bool> {
+        let kept = self
+            .write()
+            .execute(
+                "INSERT OR REPLACE INTO learn_events (id, scope, kind, detail, created_at)
+                 SELECT ?3 || ':' || id, ?4, ?3, ?5, ?6 FROM projects
+                 WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL AND status = 'active'",
+                params![
+                    workspace,
+                    project,
+                    SIGNALS_EVENT,
+                    project_scope(project),
+                    to_json(found),
+                    now
+                ],
+            )
+            .map_err(db)?;
+        Ok(kept == 1)
     }
 
     pub fn record_promotion(

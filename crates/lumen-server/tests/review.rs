@@ -1041,6 +1041,82 @@ async fn consolidation_stops_under_memory_pressure_and_runs_alone() {
     assert_eq!(kept, design, "{names:?}");
 }
 
+fn project(engine: &Engine, name: &str) -> String {
+    let new = lumen_store::NewProject {
+        name: name.into(),
+        ..Default::default()
+    };
+    engine
+        .store
+        .create_project(lumen_store::LOCAL_WORKSPACE, &new, "erin")
+        .unwrap()
+        .id
+}
+
+fn looked_at(engine: &Engine, project: &str) -> usize {
+    engine
+        .store
+        .learn_events(Some(&lumen_store::project_scope(project)), 10)
+        .unwrap()
+        .len()
+}
+
+#[tokio::test]
+async fn a_run_keeps_one_row_for_each_open_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    for _ in 0..2 {
+        let report = lumen_server::consolidate::run(engine.clone(), &|| None)
+            .await
+            .unwrap()
+            .unwrap();
+        let step = report.steps.iter().find(|s| s.name == "projects").unwrap();
+        assert_eq!(step.status, "done", "{}", step.detail);
+    }
+    assert_eq!(looked_at(&engine, &made), 1);
+    assert_eq!(looked_at(&engine, lumen_store::DEFAULT_PROJECT), 1);
+}
+
+#[tokio::test]
+async fn a_run_that_must_stop_looks_at_no_further_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    let halt = || {
+        let looked = looked_at(&engine, &made) + looked_at(&engine, lumen_store::DEFAULT_PROJECT);
+        (looked > 0).then_some("a request arrived")
+    };
+    lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        looked_at(&engine, &made) + looked_at(&engine, lumen_store::DEFAULT_PROJECT),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_project_deleted_while_a_run_goes_gets_no_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plain(0.0, 10));
+    let made = project(&engine, "other");
+    let halt = || {
+        if looked_at(&engine, lumen_store::DEFAULT_PROJECT) > 0 || looked_at(&engine, &made) > 0 {
+            let _ = engine
+                .store
+                .delete_project(lumen_store::LOCAL_WORKSPACE, &made);
+        }
+        None
+    };
+    lumen_server::consolidate::run(engine.clone(), &halt)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(looked_at(&engine, &made), 0);
+}
+
 struct Laptop {
     battery: AtomicBool,
     free_mb: AtomicU64,

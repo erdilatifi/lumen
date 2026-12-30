@@ -8,6 +8,7 @@ use crate::connection;
 use crate::erase_project::is_erased;
 use crate::meta::{COLLECTION_SQL, Store, collect, collection_row, db, normalize_groups, to_json};
 use crate::new_id;
+use crate::project_learning::project_scope;
 
 pub const LOCAL_WORKSPACE: &str = "local";
 pub const DEFAULT_PROJECT: &str = "default";
@@ -486,6 +487,11 @@ impl Store {
         if changed == 0 {
             return Err(missing_project(id));
         }
+        tx.execute(
+            "DELETE FROM learn_events WHERE scope = ?1",
+            [project_scope(id)],
+        )
+        .map_err(db)?;
         tx.execute(
             "DELETE FROM actions WHERE workspace_id = ?1 AND project_id = ?2",
             [workspace, id],

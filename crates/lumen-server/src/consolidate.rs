@@ -6,7 +6,10 @@ use lumen_core::traits::EmbedKind;
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result, now_ms};
 use lumen_stats::memory::{Learner, allocate};
-use lumen_store::{ContradictionPair, LabelSettings, LearnSettings, Probe, RoutedCounts, scope_of};
+use lumen_store::{
+    ContradictionPair, LabelSettings, LearnSettings, PROJECT_SIGNAL_LIMIT, Probe, RoutedCounts,
+    scope_of,
+};
 use lumen_verify::Checker;
 use lumen_verify::Limits;
 use lumen_verify::request::parse;
@@ -25,6 +28,7 @@ pub const PROBE_KINDS: [&str; 1] = ["negation"];
 const DEPLOYMENT: &str = "deployment";
 const PROBE_LIMIT: usize = 50;
 const NEAR_LIMIT: usize = 200;
+const PROJECT_LIMIT: usize = 20;
 const HOUR_MS: i64 = 3_600_000;
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 const AFTER_FAILURE: Duration = Duration::from_secs(3600);
@@ -226,6 +230,27 @@ impl Run<'_> {
         );
         self.report.contradictions = pairs;
         Ok(detail)
+    }
+
+    fn projects(&self) -> Result<String> {
+        let store = &self.engine.store;
+        let mut looked = 0;
+        let mut signals = 0;
+        let mut cut = 0;
+        for (workspace, project) in store.projects_to_look_at(PROJECT_LIMIT)? {
+            if self.halted().is_some() {
+                break;
+            }
+            let found = store.project_signals(&workspace, &project)?;
+            if store.keep_project_signals(&workspace, &project, &found, now_ms())? {
+                looked += 1;
+                signals += found.signals;
+                cut += usize::from(found.more);
+            }
+        }
+        Ok(format!(
+            "{looked} projects looked at, {signals} signals counted, {cut} with more than {PROJECT_SIGNAL_LIMIT}"
+        ))
     }
 
     fn generate_probes(&self) -> Result<usize> {
@@ -444,6 +469,10 @@ async fn steps(engine: Arc<Engine>, halt: Halt<'_>) -> Result<Consolidation> {
     if run.may("contradictions") {
         let result = run.contradictions();
         run.outcome("contradictions", result);
+    }
+    if run.may("projects") {
+        let result = run.projects();
+        run.outcome("projects", result);
     }
     if run.may("probes") {
         let result = run.probes().await;

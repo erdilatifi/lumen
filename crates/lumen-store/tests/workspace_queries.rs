@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 const LINK_TABLES: [&str; 2] = ["project_collections", "message_traces"];
 const OLDER_TABLES: [&str; 1] = ["collections"];
-const FOR_EVERY_WORKSPACE: [&str; 13] = [
+const FOR_EVERY_WORKSPACE: [&str; 14] = [
     "SELECT owner_id FROM jobs",
     "UPDATE messages SET heartbeat_at = ?1 WHERE owner_id = ?2 AND status = 'streaming'",
     "UPDATE messages SET heartbeat_at = ?1 WHERE status = 'streaming' AND heartbeat_at > ?1",
@@ -20,6 +20,7 @@ const FOR_EVERY_WORKSPACE: [&str; 13] = [
     "SELECT DISTINCT owner_id FROM actions",
     "UPDATE actions SET state = 'refused'",
     "UPDATE actions SET state = 'unknown'",
+    "SELECT p.workspace_id, p.id FROM projects p",
 ];
 
 fn tables_of_a_workspace() -> Vec<String> {
