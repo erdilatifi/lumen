@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use lumen_actions::{Action, ProjectId, Task, Tool};
-use lumen_core::events::AppEvent;
+use lumen_core::events::{AppEvent, SectionLabel};
 use lumen_core::types::LlmPolicy;
 use lumen_core::{Error, Result};
 use lumen_llm::{Ability, ChatRequest, Message, ModelAbilities, Tools, TurnStream};
 use lumen_store::{
     AgentTask, AgentTaskEnd, AgentTaskLimits, AgentTaskSpent, AgentTaskState, ConnectionStatus,
-    LOCAL_WORKSPACE, MessageStatus, Part, Project, ProjectStatus,
+    LOCAL_WORKSPACE, MessageStatus, Part, PartContent, Project, ProjectStatus,
 };
 use reqwest::Url;
 use serde_json::Value;
@@ -336,6 +336,16 @@ impl Drop for Listed {
     }
 }
 
+fn not_checked(said: &str) -> Vec<Part> {
+    if said.is_empty() {
+        return Vec::new();
+    }
+    vec![Part::Known(PartContent::Section {
+        label: SectionLabel::Unchecked,
+        text: said.to_owned(),
+    })]
+}
+
 async fn see_through(
     guard: Guard,
     task: AgentTask,
@@ -532,7 +542,7 @@ impl Progress {
         }
         .trim()
         .to_owned();
-        let unchecked = || vec![Part::text(&said)];
+        let unchecked = || not_checked(&said);
         let Ok(report) = ran else {
             return unchecked();
         };
