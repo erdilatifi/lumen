@@ -135,11 +135,10 @@ fn main() {
                         earlier::ask(&asking, &asked_for);
                         return false;
                     }
-                    let own = shown.holds(url.as_str());
-                    if !own {
+                    if shown.leads_outside(url.as_str()) {
                         pages::open_in_browser(url.as_str());
                     }
-                    own
+                    shown.holds(url.as_str())
                 })
                 .on_new_window(|url, _| {
                     pages::open_in_browser(url.as_str());
