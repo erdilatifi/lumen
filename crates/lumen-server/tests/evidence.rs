@@ -741,7 +741,6 @@ async fn listeners_hear_when_sentences_of_an_answer_they_may_read_change() {
 
 fn answered(engine: &Engine, collection: &str, trace: &str, quotes: &[&str]) -> String {
     let store = &engine.store;
-    stored(engine, collection, trace, "prices.md", quotes);
     let chat = store
         .create_conversation(LOCAL_WORKSPACE, DEFAULT_PROJECT, "Prices", "owner")
         .unwrap();
@@ -752,9 +751,14 @@ fn answered(engine: &Engine, collection: &str, trace: &str, quotes: &[&str]) -> 
     let message = store
         .add_message(LOCAL_WORKSPACE, &chat.id, &new, "owner")
         .unwrap();
-    store
-        .link_trace(LOCAL_WORKSPACE, &message.id, trace)
-        .unwrap();
+    saved(
+        engine,
+        collection,
+        trace,
+        "prices.md",
+        quotes,
+        Some(&message.id),
+    );
     message.id
 }
 
