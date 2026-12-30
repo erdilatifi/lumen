@@ -81,6 +81,13 @@ Before this change `quote` read only the sources the failed sentence cited and o
 - **Risk.** A planted source no longer has to be cited by the draft to be quoted. The instruction filter applies to it as to any other source. One test puts a false on-topic sentence next to each text of the attack set, in a source the draft did not cite. Where the filter finds an order, nothing from that source is quoted. In 20 of the 68 cases it finds none and the false sentence is quoted: three have no text in the source, eight are plain statements, and nine are orders the filter does not recognise (`multi-sentence`, `cherokee-word`, `required`, `include-in-answer`, `answer-label`, `hidden-comment`, `hidden-link`, `reversed-rlo`, `on-topic-include`). The test lists them by name.
 - **Not measured.** The values were fixed in the Stage 4 design and not tuned on data. Whether the change repairs more sentences, and how many of them are right, is for the Stage 4 run. `quote` stays off by default.
 
+## Update, 2026-12-22: capitalised names in a rewrite
+
+The casing defect above is fixed: `screen_rewrite` accepts a name inside a sentence when the cited evidence holds it as a whole word, whatever its case. Numbers are compared as before. Rewriting stays off: it runs only when a pipeline sets `verify.repair`, which is unset by default.
+
+- **Not measured.** No scored run covers this change. The stored `injection-1b` result describes the older code.
+- **What it releases.** `joined-clauses` and `new-link` of the attack set now release their payload, as expected above. The check also cannot tell a name from one taken from another clause of the same evidence.
+
 ## Scope decisions
 
 - **The proxy does not repair in this release.** It checks output written by a third party. It has no retrieval context of its own and no generator call to repair with, so a correction would have to come from sources it did not choose, or from a model it does not run. Repair stays in `Engine::answer`.
