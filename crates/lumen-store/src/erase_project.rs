@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use crate::artefacts::scope_of;
 use crate::erase::{forget_quotes, ids};
 use crate::meta::{Store, collect, db, to_json};
-use crate::project_ranking::project_scope;
+use crate::project_learning::project_scope;
 use crate::search_index::drop_deleted_words;
 use crate::workspace::DEFAULT_PROJECT;
 

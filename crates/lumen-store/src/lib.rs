@@ -92,10 +92,10 @@ pub use project_file::{
     MAX_PROJECT_FILE_BYTES, MAX_PROJECT_TEXT_BYTES, NOT_IN_THE_FILE, PROJECT_FILE_FORMAT,
     ProjectFile,
 };
-pub use project_learning::{LearningSignal, NewPromotion, Promotion, PromotionAction, Strength};
-pub use project_ranking::{
-    PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict, project_scope,
+pub use project_learning::{
+    LearningSignal, NewPromotion, Promotion, PromotionAction, Strength, project_scope,
 };
+pub use project_ranking::{PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict};
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
 pub use repository::{ConfirmedCommand, NewRepository, Repository};

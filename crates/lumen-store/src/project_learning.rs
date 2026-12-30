@@ -5,6 +5,10 @@ use crate::meta::{collect, db};
 use crate::workspace::{need_open_project, need_project};
 use crate::{Store, new_id};
 
+pub fn project_scope(project: &str) -> String {
+    format!("project:{project}")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strength {
     Strong,

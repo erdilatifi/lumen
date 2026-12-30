@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::artefacts::{StoredArtefact, point_in, scope_of};
 use crate::meta::{collect, db};
+use crate::project_learning::project_scope;
 use crate::project_learning::{NewPromotion, PromotionAction, insert_promotion};
 use crate::rerank::{
     Clicks, DAY_MS, LabelledQuery, REPLAY_SHARE, RERANKER, RERANKER_SHADOW, RerankCandidate,
@@ -20,10 +21,6 @@ pub const PROJECT_SCOPE: &str = "project:";
 const BY_LEARNING: &str = "lumen";
 
 type Champions = BTreeMap<String, Option<String>>;
-
-pub fn project_scope(project: &str) -> String {
-    format!("{PROJECT_SCOPE}{project}")
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectCandidate {
