@@ -31,7 +31,7 @@ impl Writer {
         ]
     }
 
-    fn now(&self, path: &str) -> std::result::Result<(ProjectPath, Option<String>), String> {
+    pub(super) fn now(&self, path: &str) -> std::result::Result<(ProjectPath, Option<String>), String> {
         let path = self
             .folder
             .writable(path)
@@ -48,7 +48,11 @@ impl Writer {
         Ok((path, text))
     }
 
-    fn proposal(path: ProjectPath, before: Option<String>, after: Option<String>) -> Proposal {
+    pub(super) fn proposal(
+        path: ProjectPath,
+        before: Option<String>,
+        after: Option<String>,
+    ) -> Proposal {
         Proposal {
             target: Target::Project(path),
             content: content(&Approved {
@@ -81,7 +85,7 @@ impl Writer {
         }
     }
 
-    fn run(self, id: String, action: Action) -> BoxFuture<'static, Outcome> {
+    pub(super) fn run(self, id: String, action: Action) -> BoxFuture<'static, Outcome> {
         async move {
             let wanted = Arc::new(());
             let waits = Arc::downgrade(&wanted);

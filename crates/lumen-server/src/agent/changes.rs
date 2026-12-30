@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::access::{self, Access};
-use super::tools::ProjectFolder;
+use super::tools::{Names, ProjectFolder};
 
 const FOLDER: &str = "changes";
 const MANIFEST: &str = "change.json";
@@ -40,6 +40,8 @@ pub struct Changes {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
     pub root: PathBuf,
+    #[serde(default)]
+    pub names: Names,
     pub path: String,
     pub before: Option<String>,
     pub after: Option<String>,
@@ -230,6 +232,7 @@ impl Changes {
         }
         let change = Change {
             root: folder.root().to_owned(),
+            names: folder.names(),
             path: edit.path.as_str().to_owned(),
             before: old.map(hash_of),
             after: edit.after.map(hash_of),

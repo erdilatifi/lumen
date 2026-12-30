@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use super::actions::QuestionView;
 use super::error::{ApiError, ApiResult, Problem};
 use crate::access::{Caller, Proof};
+use crate::agent::CodeSpace;
 use crate::agent_tasks::{self, Basis, DEFAULT_LIMITS, ENABLED, MOST_LIMITS, MOST_RUNNING};
 use crate::engine::Engine;
 
@@ -89,6 +90,7 @@ impl WantedLimits {
 #[derive(Deserialize)]
 pub struct OfferQuery {
     pub connection_id: Option<String>,
+    pub repository_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -101,6 +103,7 @@ pub struct AgentOffer {
     pub sends: Vec<String>,
     pub price_known: bool,
     pub folder: Option<String>,
+    pub repository_id: Option<String>,
     pub tools: Vec<String>,
     pub limits: AgentLimits,
     pub most_limits: AgentLimits,
@@ -112,6 +115,7 @@ pub struct StartAgentTask {
     pub request_id: String,
     pub text: String,
     pub connection_id: Option<String>,
+    pub repository_id: Option<String>,
     #[serde(default)]
     pub limits: WantedLimits,
     pub shown: Option<ShownOffer>,
@@ -124,6 +128,7 @@ pub struct ShownOffer {
     pub model: String,
     pub host: Option<String>,
     pub folder: Option<String>,
+    pub repository_id: Option<String>,
 }
 
 impl ShownOffer {
@@ -132,6 +137,7 @@ impl ShownOffer {
             && self.model == basis.model
             && self.host == basis.host
             && self.folder == basis.folder
+            && self.repository_id.as_ref() == basis.repository.as_ref().map(|chosen| &chosen.id)
     }
 }
 
@@ -144,6 +150,7 @@ pub struct AgentTaskView {
     pub connection_id: String,
     pub model: String,
     pub folder: Option<String>,
+    pub repository_id: Option<String>,
     pub state: String,
     pub ending: Option<String>,
     pub note: String,
@@ -234,6 +241,7 @@ fn view(e: &Engine, task: AgentTask) -> Result<AgentTaskView> {
         connection_id: task.connection_id,
         model: task.model,
         folder: task.folder,
+        repository_id: task.repository_id,
         ending: task.ending,
         note: task.note,
         stop_requested: task.stop_requested,
@@ -288,7 +296,8 @@ pub async fn put_agent_settings(
 }
 
 #[utoipa::path(get, path = "/v1/conversations/{id}/agent-offer",
-    params(("id" = String, Path), ("connection_id" = Option<String>, Query)),
+    params(("id" = String, Path), ("connection_id" = Option<String>, Query),
+        ("repository_id" = Option<String>, Query)),
     responses((status = 200, description = "what a task started now would use", body = AgentOffer),
         (status = 400, description = "no usable model is chosen", body = Problem),
         (status = 403, description = "agent tasks are switched off, the key is not an editor, or the policy refuses the model", body = Problem),
@@ -300,18 +309,34 @@ pub async fn agent_offer(
     Path(id): Path<String>,
     Query(query): Query<OfferQuery>,
 ) -> ApiResult<Json<AgentOffer>> {
-    let basis = Basis::of(&e, &caller, &id, query.connection_id.as_deref()).await?;
-    let tools = basis
+    let basis = Basis::of(
+        &e,
+        &caller,
+        &id,
+        query.connection_id.as_deref(),
+        query.repository_id.as_deref(),
+    )
+    .await?;
+    let mut tools: Vec<String> = basis
         .tools(&e)
         .await?
         .iter()
         .map(|tool| tool.tool().name().to_owned())
         .collect();
+    if basis.repository.is_some() {
+        tools.extend(CodeSpace::TOOLS.map(str::to_owned));
+    }
     let described = basis.described().next().is_some();
     let sends = [
-        Some("your text"),
-        described.then_some("the project's goal and instructions"),
-        Some("what the tools read"),
+        Some("your text".to_owned()),
+        described.then(|| "the project's goal and instructions".to_owned()),
+        Some("what the tools read".to_owned()),
+        basis.repository.as_ref().map(|chosen| {
+            format!(
+                "code of the repository {} and what its commands print",
+                chosen.path
+            )
+        }),
     ];
     Ok(Json(AgentOffer {
         connection_id: basis.connection,
@@ -319,9 +344,10 @@ pub async fn agent_offer(
         local: basis.local,
         provider: basis.provider,
         host: basis.host,
-        sends: sends.into_iter().flatten().map(str::to_owned).collect(),
+        sends: sends.into_iter().flatten().collect(),
         price_known: false,
         folder: basis.folder,
+        repository_id: basis.repository.map(|chosen| chosen.id),
         tools,
         limits: DEFAULT_LIMITS.into(),
         most_limits: MOST_LIMITS.into(),
@@ -351,7 +377,14 @@ pub async fn start_agent_task(
         ));
     }
     let limits = body.limits.checked()?;
-    let basis = Basis::of(&e, &caller, &id, body.connection_id.as_deref()).await?;
+    let basis = Basis::of(
+        &e,
+        &caller,
+        &id,
+        body.connection_id.as_deref(),
+        body.repository_id.as_deref(),
+    )
+    .await?;
     basis.tools(&e).await?;
     if body
         .shown
@@ -359,7 +392,8 @@ pub async fn start_agent_task(
         .is_some_and(|shown| !shown.still_true_of(&basis))
     {
         return Err(Error::Conflict(
-            "the model or the folder is no longer the one shown; check them and start again".into(),
+            "the model, the folder or the repository is no longer the one shown; check them and start again"
+                .into(),
         )
         .into());
     }
@@ -369,7 +403,7 @@ pub async fn start_agent_task(
         connection_id: basis.connection.clone(),
         model: basis.model.clone(),
         folder: basis.folder.clone(),
-        repository_id: None,
+        repository_id: basis.repository.as_ref().map(|chosen| chosen.id.clone()),
         text: body.text,
         limits,
     };

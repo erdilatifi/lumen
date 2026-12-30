@@ -1,13 +1,11 @@
 use std::collections::VecDeque;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use lumen_core::{Error, Result, now_ms};
+use lumen_core::{Error, Result};
 use lumen_process::{Tree, environment};
-use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use uuid::Uuid;
 
@@ -35,8 +33,7 @@ impl Default for Limits {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ending {
     Exited { code: Option<i32> },
     TimedOut,
@@ -44,19 +41,15 @@ pub enum Ending {
     NotStarted { reason: String },
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Output {
     pub first: String,
     pub last: String,
     pub dropped_bytes: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunRecord {
-    pub id: String,
-    pub argv: Vec<String>,
-    pub dir: PathBuf,
-    pub started_at: i64,
     pub duration_ms: u64,
     pub ending: Ending,
     pub stdout: Output,
@@ -90,7 +83,7 @@ impl Runs {
         }
         let id = Uuid::new_v4().to_string();
         let home = Home::create(&self.dir, &id)?;
-        let mut process = tokio::process::Command::new(program);
+        let mut process = tokio::process::Command::new(found(program, &command.dir));
         process
             .args(args)
             .current_dir(&command.dir)
@@ -100,7 +93,6 @@ impl Runs {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let started_at = now_ms();
         let clock = Instant::now();
         let (ending, stdout, stderr) = match Tree::spawn(&mut process, &id) {
             Ok(tree) => watched(tree, limits, stop).await?,
@@ -113,47 +105,31 @@ impl Runs {
                 )
             }
         };
-        let record = RunRecord {
-            id,
-            argv: command.argv.clone(),
-            dir: command.dir.clone(),
-            started_at,
+        Ok(RunRecord {
             duration_ms: clock.elapsed().as_millis() as u64,
             ending,
             stdout,
             stderr,
-        };
-        self.save(&record)?;
-        Ok(record)
+        })
     }
+}
 
-    pub fn load(&self, id: &str) -> Result<RunRecord> {
-        let id = Uuid::parse_str(id).map_err(|_| Error::Invalid(format!("run id '{id}'")))?;
-        let text = std::fs::read(self.path(&id.to_string())).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => Error::NotFound(format!("run {id}")),
-            _ => Error::Io(e),
-        })?;
-        serde_json::from_slice(&text).map_err(|e| Error::Storage(format!("run {id}: {e}")))
-    }
+const WINDOWS_ENDINGS: [&str; 4] = ["exe", "com", "cmd", "bat"];
 
-    fn path(&self, id: &str) -> PathBuf {
-        self.dir.join(format!("{id}.json"))
+fn found(program: &str, dir: &Path) -> PathBuf {
+    let name = Path::new(program);
+    if name.components().count() > 1 {
+        return dir.join(name);
     }
-
-    fn save(&self, record: &RunRecord) -> Result<()> {
-        let text = serde_json::to_vec_pretty(record)
-            .map_err(|e| Error::Storage(format!("run {}: {e}", record.id)))?;
-        let path = self.path(&record.id);
-        let partial = path.with_extension("partial");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&partial)?;
-        file.write_all(&text)?;
-        file.sync_all()?;
-        Ok(std::fs::rename(&partial, &path)?)
+    if cfg!(not(windows)) || name.extension().is_some() {
+        return name.into();
     }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .filter(|folder| folder.is_absolute())
+        .flat_map(|folder| WINDOWS_ENDINGS.map(|ending| folder.join(name).with_extension(ending)))
+        .find(|place| place.is_file())
+        .unwrap_or_else(|| name.into())
 }
 
 struct Home(PathBuf);

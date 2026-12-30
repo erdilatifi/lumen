@@ -1,5 +1,6 @@
 mod access;
 mod changes;
+mod code_space;
 mod limits;
 mod model;
 mod record_key;
@@ -28,6 +29,7 @@ use tokio::task::spawn_blocking;
 use crate::secrets::Secrets;
 
 pub use changes::Changes;
+pub use code_space::CodeSpace;
 pub use limits::{Limits, Price, Spend, Spent};
 pub use model::{Connected, Model};
 pub use run::{Ending, Event, Job, Report};
@@ -172,7 +174,7 @@ impl Agent {
             )));
         }
         let change = self.changes.find(id)?.ok_or_else(missing)?;
-        let folder = ProjectFolder::open(&change.root, &[])?;
+        let folder = ProjectFolder::open(&change.root, &[])?.with_names(change.names);
         if folder.root() != change.root {
             return Err(Error::Forbidden(
                 "the project folder now leads to another place".into(),

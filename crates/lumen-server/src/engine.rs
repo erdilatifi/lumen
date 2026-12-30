@@ -26,6 +26,7 @@ use crate::api::guard::StartSecret;
 use crate::capture::model_entry;
 use crate::certify::Certification;
 use crate::config::ServerConfig;
+use crate::repo::worktree::Worktrees;
 use crate::metrics::Metrics;
 use crate::secrets::Secrets;
 use crate::sign_in::SignIns;
@@ -94,6 +95,10 @@ impl Engine {
     pub fn project_folder(&self, root: &Path) -> Result<ProjectFolder> {
         let private = [&self.config.data_dir, &self.config.configs_dir].map(PathBuf::as_path);
         ProjectFolder::open(root, &private)
+    }
+
+    pub(crate) fn worktrees(&self) -> Result<Worktrees> {
+        Worktrees::new(&self.config.data_dir.join("worktrees"))
     }
 
     pub fn new(config: ServerConfig) -> Result<Arc<Self>> {
