@@ -3,10 +3,11 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderName, StatusCode, header};
 use axum::{Extension, Json};
-use lumen_core::{Error, now_ms};
+use lumen_core::text::{CharMap, paragraph_range};
+use lumen_core::{Error, content_hash, now_ms};
 use lumen_store::{
-    Fact, FactChange, FactFilter, FactKind, FactOrigin, FactScope, FactStatus, ForgottenFacts,
-    LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
+    CheckedStatement, Fact, FactChange, FactEvent, FactFilter, FactKind, FactOrigin, FactPlace,
+    FactScope, FactStatus, ForgottenFacts, LOCAL_WORKSPACE, MAX_STATEMENT_CHARS, NewFact, Role,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -15,7 +16,10 @@ use super::error::{ApiError, ApiResult, Problem};
 use super::projects::present;
 use crate::access::Caller;
 use crate::engine::Engine;
+use crate::recheck::{self, Passage};
 use crate::redaction::lines_with_a_secret;
+
+const MAX_PLACE_CHARS: usize = 4_000;
 
 const EXPORT_VERSION: u32 = 1;
 const MAX_IMPORTED_LINES: usize = 500;
@@ -192,7 +196,50 @@ impl Engine {
         Ok(facts)
     }
 
-    fn writable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
+    fn passage_at(&self, caller: &Caller, place: &FactPlace) -> ApiResult<(String, Passage)> {
+        let missing = || Error::NotFound(format!("document '{}'", place.document_id));
+        let document = self
+            .store
+            .document(&place.document_id)?
+            .filter(|d| self.sees(caller, Some(&d.collection_id)))
+            .ok_or_else(missing)?;
+        let linked = self
+            .store
+            .linked_document(LOCAL_WORKSPACE, &document.id, place.revision)?
+            .filter(|d| !d.removed && d.revision == place.revision)
+            .ok_or_else(|| Error::Invalid(format!("document '{}' has changed", document.id)))?;
+        let map = CharMap::new(&linked.text);
+        if place.start >= place.end || place.end > map.char_len() {
+            return Err(Error::Invalid(format!(
+                "{}..{} is not a place in document '{}'",
+                place.start, place.end, document.id
+            ))
+            .into());
+        }
+        let (from, to) = paragraph_range(
+            &linked.text,
+            map.to_byte(place.start),
+            map.to_byte(place.end),
+        );
+        let (start, end) = (map.to_char(from), map.to_char(to));
+        if end - start > MAX_PLACE_CHARS {
+            return Err(Error::Invalid(format!(
+                "the paragraph at {}..{} is longer than {MAX_PLACE_CHARS} characters",
+                place.start, place.end
+            ))
+            .into());
+        }
+        let passage = Passage {
+            text: linked.text[from..to].to_string(),
+            document_id: document.id,
+            revision: place.revision,
+            start,
+            end,
+        };
+        Ok((document.collection_id, passage))
+    }
+
+    fn readable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
         let missing = || Error::NotFound(format!("fact '{id}'"));
         let fact = self
             .store
@@ -203,6 +250,11 @@ impl Engine {
             self.readable_project(caller, project)
                 .map_err(|_| missing())?;
         }
+        Ok(fact)
+    }
+
+    fn writable_fact(&self, caller: &Caller, id: &str) -> ApiResult<Fact> {
+        let fact = self.readable_fact(caller, id)?;
         caller.require(Role::Editor)?;
         Ok(fact)
     }
@@ -332,6 +384,65 @@ pub async fn confirm_fact(
         &fact.id,
         &by,
     )?))
+}
+
+#[utoipa::path(post, path = "/v1/facts/{id}/verify", params(("id" = String, Path)), request_body = FactPlace,
+    responses((status = 200, description = "the fact at level 3, supported by this place; it falls back to 2 when the place changes or goes", body = Fact),
+        (status = 400, description = "the body is not JSON, the place is not in the current revision of the document or its paragraph is too long, or the fact is not confirmed yet", body = Problem),
+        (status = 403, description = "the key is not an editor", body = Problem),
+        (status = 404, description = "no fact or no document this caller may use", body = Problem),
+        (status = 409, description = "the fact was replaced or revoked, or has expired, the source does not support it, no checker could check it, or either changed during the check", body = Problem),
+        (status = 422, description = "an unknown field, a missing one, or a value a field cannot have", body = Problem)))]
+pub async fn verify_fact(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+    Json(place): Json<FactPlace>,
+) -> ApiResult<Json<Fact>> {
+    let fact = e.writable_fact(&caller, &id)?;
+    let fact = e.store.verifiable_fact(LOCAL_WORKSPACE, &fact.id)?;
+    let (collection, passage) = e.passage_at(&caller, &place)?;
+    let place = FactPlace {
+        start: passage.start,
+        end: passage.end,
+        ..place
+    };
+    let checked = CheckedStatement {
+        statement: fact.statement.clone(),
+        text_hash: content_hash(&passage.text),
+    };
+    let supported = recheck::supports(&e, collection, fact.statement, passage)
+        .await
+        .map_err(|error| Error::Conflict(format!("no checker could check this place: {error}")))?;
+    if !supported {
+        return Err(Error::Conflict("the source does not support this fact".into()).into());
+    }
+    let readable: Vec<String> = e
+        .readable_collections(&caller)?
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let by = caller.principal();
+    Ok(Json(e.store.verify_fact(
+        LOCAL_WORKSPACE,
+        &fact.id,
+        &place,
+        &checked,
+        &readable,
+        &by,
+    )?))
+}
+
+#[utoipa::path(get, path = "/v1/facts/{id}/history", params(("id" = String, Path)),
+    responses((status = 200, description = "what happened to the fact, oldest first: each change of level with its reason", body = Vec<FactEvent>),
+        (status = 404, description = "no fact this caller may use", body = Problem)))]
+pub async fn fact_history(
+    State(e): S,
+    Extension(caller): C,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<FactEvent>>> {
+    let fact = e.readable_fact(&caller, &id)?;
+    Ok(Json(e.store.fact_events(LOCAL_WORKSPACE, &fact.id)?))
 }
 
 #[utoipa::path(post, path = "/v1/facts/{id}/replace", params(("id" = String, Path)), request_body = ReplaceFact,

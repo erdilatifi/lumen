@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
+import { BookOpen, Copy, Cpu, KeyRound, LifeBuoy, ListChecks, Lock, Moon, Plug, Server, ShieldCheck, Sun, Trash2, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { backend, signedInByApp, storedApiKey } from "@/api/backend-context";
 import { HelpTopicLink } from "@/components/help-topic-link";
@@ -44,8 +44,8 @@ function TierLadder({ active, auto }: { active: string; auto: string }) {
           aria-current={t === active ? "true" : undefined}
           className={`px-2 py-2 text-center ${t === active ? "bg-fg text-bg" : "bg-bg text-faint"}`}
         >
-          <div className="font-mono text-[11px] uppercase tracking-wider">{t}</div>
-          <div className="mt-0.5 font-mono text-[10px]">{t === auto ? "detected" : "\u00a0"}</div>
+          <div className="font-mono text-[0.6875rem] uppercase tracking-wider">{t}</div>
+          <div className="mt-0.5 font-mono text-[0.625rem]">{t === auto ? "detected" : "\u00a0"}</div>
         </div>
       ))}
     </div>
@@ -56,7 +56,7 @@ function Gauge({ label, used, total }: { label: string; used: number; total: num
   const share = total > 0 ? Math.min(1, Math.max(0, used / total)) : 0;
   return (
     <div className="space-y-1">
-      <div className="flex justify-between font-mono text-[11px] text-muted">
+      <div className="flex justify-between font-mono text-[0.6875rem] text-muted">
         <span className="label-mono">{label}</span>
         <span>{Math.round(share * 100)}%</span>
       </div>
@@ -152,7 +152,7 @@ function Providers({ providers }: { providers: ProviderStatus[] }) {
               {developerTools && <Badge tone={breakerTone[p.breaker]}>breaker {p.breaker.replace("_", " ")}</Badge>}
               {p.available ? <Badge tone="supported">configured</Badge> : <Badge tone="unsupported">needs key</Badge>}
             </div>
-            <div className="w-full break-all font-mono text-[11px] text-faint">
+            <div className="w-full break-all font-mono text-[0.6875rem] text-faint">
               {developerTools ? `${p.model} · ${p.base_url} · ${keyState(p)}` : keyState(p)}
             </div>
             {p.base_url === OPENAI_ADDRESS && <p className="w-full text-xs text-muted">Not yet tried with the real service</p>}
@@ -171,6 +171,18 @@ function HelpLink() {
       <CardBody className="flex items-center justify-between gap-4 text-sm">
         <span className="text-muted">{crashes === 0 ? "Version, space used and checks." : `${crashes} crash ${crashes === 1 ? "file" : "files"} saved.`}</span>
         <Link to="/help" className="underline underline-offset-4">Open</Link>
+      </CardBody>
+    </Card>
+  );
+}
+
+function SkillsLink() {
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><BookOpen className="size-4" /> Skills</CardTitle></CardHeader>
+      <CardBody className="flex items-center justify-between gap-4 text-sm">
+        <span className="text-muted">Read and approve the instructions Lumen may follow.</span>
+        <Link to="/skills" className="underline underline-offset-4">Open</Link>
       </CardBody>
     </Card>
   );
@@ -211,7 +223,7 @@ function ApiKeys() {
           <p className="text-xs text-muted">Make the first key with <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on, then save it below.</p>
         ) : (
           <form onSubmit={submit} className="flex gap-2">
-            <Input placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
+            <Input aria-label="Key name" placeholder="Key name, e.g. laptop-cli" value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} />
             <Button type="submit" disabled={readOnly || !name.trim() || create.isPending}>Create</Button>
           </form>
         )}
@@ -238,7 +250,7 @@ function ApiKeys() {
             {list.data.map((k) => (
               <li key={k.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="flex-1">{k.name}</span>
-                <span className="font-mono text-[11px] text-faint">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
+                <span className="font-mono text-[0.6875rem] text-faint">{k.prefix}… · created {timeAgo(k.created_at)}{k.last_used_at ? ` · used ${timeAgo(k.last_used_at)}` : ""}</span>
                 {k.revoked ? (
                   <Badge tone="unsupported">revoked</Badge>
                 ) : (
@@ -405,6 +417,7 @@ export default function SettingsScreen() {
             </Card>
             {backend().mode === "live" ? <ApiKeys /> : <Card><CardBody><Empty icon={<KeyRound />} title="Keys are managed on a running server" /></CardBody></Card>}
             {backend().mode === "live" && <BackupCard />}
+            {backend().mode === "live" && <SkillsLink />}
             {backend().mode === "live" && <HelpLink />}
             <GoBackCard />
             <Card>

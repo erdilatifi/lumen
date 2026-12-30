@@ -12,6 +12,7 @@ pub mod guard;
 pub mod help;
 pub mod learn;
 pub mod openai;
+pub mod output_lineage;
 pub mod outputs;
 pub mod project_file;
 pub mod projects;
@@ -185,12 +186,17 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         outputs::restore_version,
         outputs::compare_versions,
         outputs::export_output,
+        outputs::create_output,
+        outputs::preview_version,
+        output_lineage::output_lineage,
         search::search,
         facts::list_facts,
         facts::create_fact,
         facts::correct_fact,
         facts::confirm_fact,
         facts::replace_fact,
+        facts::verify_fact,
+        facts::fact_history,
         facts::forget_fact,
         facts::export_facts,
         facts::import_facts,
@@ -497,7 +503,11 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
-        .route("/v1/outputs", get(outputs::list_outputs))
+        .route(
+            "/v1/outputs",
+            get(outputs::list_outputs).post(outputs::create_output),
+        )
+        .route("/v1/outputs/{id}/preview", post(outputs::preview_version))
         .route(
             "/v1/outputs/{id}",
             get(outputs::get_output).delete(outputs::delete_output),
@@ -515,6 +525,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
             post(outputs::restore_version),
         )
         .route("/v1/outputs/{id}/compare", get(outputs::compare_versions))
+        .route(
+            "/v1/outputs/{id}/lineage",
+            get(output_lineage::output_lineage),
+        )
         .route("/v1/outputs/{id}/export", get(outputs::export_output))
         .route("/v1/facts", get(facts::list_facts).post(facts::create_fact))
         .route("/v1/facts/export", get(facts::export_facts))
@@ -525,6 +539,8 @@ pub fn router(engine: Arc<Engine>) -> Router {
         )
         .route("/v1/facts/{id}/confirm", post(facts::confirm_fact))
         .route("/v1/facts/{id}/replace", post(facts::replace_fact))
+        .route("/v1/facts/{id}/verify", post(facts::verify_fact))
+        .route("/v1/facts/{id}/history", get(facts::fact_history))
         .route("/v1/outputs/{id}/revise", post(starters::revise_output))
         .route("/v1/starters", get(starters::list_starters))
         .route("/v1/starters/{id}/run", post(starters::run_starter))

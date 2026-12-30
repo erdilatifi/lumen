@@ -8,6 +8,7 @@ import { backend } from "@/api/backend-context";
 import { keys, useCollections, useProject, useProjectCollections, useProjectConversations } from "@/api/queries";
 import type { Collection, Project } from "@/api/types";
 import { EraseProject } from "@/components/erase-project";
+import { ResultsList } from "@/components/output/list";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Empty, ErrorNote, SectionTitle, Skeleton } from "@/components/ui/misc";
@@ -105,7 +106,7 @@ function Details({ project }: { project: Project }) {
                   value={choice.value}
                   checked={shown.llm_policy === choice.value}
                   onChange={() => edit({ llm_policy: choice.value })}
-                  className="mt-0.5 accent-fg focus-visible:outline-none"
+                  className="mt-0.5 accent-fg"
                 />
                 <span>
                   <span className="block text-sm">{choice.label}</span>
@@ -296,6 +297,7 @@ function ProjectPage({ id }: { id: string }) {
             <div className="min-w-0 space-y-10">
               <ProjectFiles project={project} />
               <ProjectConversations project={project} />
+              <ResultsList project={project.id} />
               <ArchiveProject project={project} />
             </div>
           </div>

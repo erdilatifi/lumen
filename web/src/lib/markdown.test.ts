@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inline, textBlocks } from "./markdown";
+import { inline, textBlocks , ticked } from "./markdown";
 import { nearChanges } from "./near-changes";
 import { pageAddresses } from "./project-files";
 
@@ -31,4 +31,11 @@ it("hides lines far from a change and counts them", () => {
 
 it("takes each web address once and names what is not one", () => {
   expect(pageAddresses("https://a.org/x#top https://a.org/x\nfile:///etc/passwd")).toEqual({ pages: ["https://a.org/x"], wrong: ["file:///etc/passwd"] });
+});
+
+describe("ticking a box", () => {
+  it("changes that line only and leaves boxes inside code alone", () => {
+    const text = "- [ ] tent\n```\n- [ ] not a box\n```\n1. [ ] map";
+    expect(ticked(text, 1, true)).toBe("- [ ] tent\n```\n- [ ] not a box\n```\n1. [x] map");
+  });
 });

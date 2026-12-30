@@ -47,6 +47,9 @@ export type Output = Schemas["Output"];
 export type OutputKind = Schemas["OutputKind"];
 export type OutputText = Schemas["OutputText"];
 export type OutputVersion = Schemas["OutputVersion"];
+export type CreateOutput = Schemas["CreateOutput"];
+export type ComparedLine = Schemas["ComparedLine"];
+export type Preview = Schemas["Preview"];
 export type Comparison = Schemas["Comparison"];
 export type FileUse = Schemas["FileUse"];
 export type Starter = Schemas["Starter"];
@@ -170,3 +173,6 @@ export interface ExperimentDetail {
   experiment: Experiment;
   results: RunResult[];
 }
+export type SkillsView = Schemas["SkillsView"];
+export type SkillView = Schemas["SkillView"];
+export type SkillFile = Schemas["SkillFile"];

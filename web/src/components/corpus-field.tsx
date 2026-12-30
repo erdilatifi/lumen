@@ -39,10 +39,10 @@ function Ladder({ stages }: { stages: Stage[] }) {
             )}
           />
           <div className={cn("label-mono flex items-baseline gap-2 text-muted", s.state !== "pending" && "text-fg", s.state === "skipped" && "text-muted line-through")}>
-            <span className="text-[9px] text-faint">0{i + 1}</span>
+            <span className="text-[0.5625rem] text-faint">0{i + 1}</span>
             {s.label}
           </div>
-          <div className="mt-0.5 font-mono text-[10px] leading-4 text-muted">{s.state === "skipped" ? "skipped" : s.detail}</div>
+          <div className="mt-0.5 font-mono text-[0.625rem] leading-4 text-muted">{s.state === "skipped" ? "skipped" : s.detail}</div>
         </li>
       ))}
     </ol>
