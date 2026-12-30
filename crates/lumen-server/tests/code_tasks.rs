@@ -787,3 +787,53 @@ async fn changes_are_decided_by_a_known_admin_when_the_task_is_at_rest() {
     let (status, _) = code.on_task("GET", &task, "changes", Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn only_the_shown_commit_goes_to_the_shown_remote() {
+    let code = code().await;
+    code.is_owned_by("ana");
+    let remote = tempfile::tempdir().unwrap();
+    git(remote.path(), &["init", "--quiet", "--bare"]);
+    code.says(&[("change_code", NEW_TEXT.into())]);
+    let task = code.start().await;
+    code.yes(&task, "change_code").await;
+    code.server.ended(&task).await;
+    let seen = code.changes(&task).await;
+    assert_eq!(seen["remote"], Value::Null);
+    let (status, made) = code.commit(&task, &seen["content"], "Say second").await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let address = remote.path().to_str().unwrap();
+    git(code.checkout.path(), &["remote", "add", "origin", address]);
+    assert_eq!(code.changes(&task).await["remote"], address);
+
+    let push = |commit: &Value, address: &str| json!({"commit": commit, "address": address});
+    let base = &seen["base_commit"];
+    for body in [push(base, address), push(&made["commit"], "/elsewhere")] {
+        let (status, said) = code.on_task("POST", &task, "push", body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{said}");
+    }
+    let body = push(&made["commit"], address);
+    let route = format!("/v1/agent-tasks/{}/push", task["id"].as_str().unwrap());
+    let engine = &code.server.engine;
+    let (status, said) = server::call(engine, "", "POST", &route, body.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert_eq!(git_says(remote.path(), &["for-each-ref"]), "");
+
+    let (status, pushed) = code.on_task("POST", &task, "push", body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{pushed}");
+    let branch = seen["branch"].as_str().unwrap();
+    assert_eq!(pushed, json!({"branch": branch, "compare_page": null}));
+    let there = git_says(
+        remote.path(),
+        &["for-each-ref", "--format=%(refname) %(objectname)"],
+    );
+    let commit = made["commit"].as_str().unwrap();
+    assert_eq!(there, format!("refs/heads/{branch} {commit}\n"));
+
+    let gone = remote.path().join("gone");
+    let gone = gone.to_str().unwrap();
+    git(code.checkout.path(), &["remote", "set-url", "origin", gone]);
+    let body = push(&made["commit"], gone);
+    let (status, said) = code.on_task("POST", &task, "push", body).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{said}");
+}

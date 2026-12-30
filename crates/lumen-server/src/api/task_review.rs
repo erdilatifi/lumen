@@ -4,22 +4,26 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
-use lumen_actions::{ProjectId, Task};
+use lumen_actions::{ProjectId, Target, Task};
 use lumen_core::{Error, Result};
 use lumen_store::{
     ActionState, AgentTask, AgentTaskState, CheckRun, LOCAL_WORKSPACE, RepoTask, Repository, Role,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::runtime::Handle;
 use utoipa::{IntoParams, ToSchema};
 
 use super::agent_tasks::own_task;
 use super::error::{ApiResult, Problem};
 use super::repositories::blocking;
 use crate::access::{Caller, Proof};
-use crate::agent::{Names, ProjectFolder, Refusal, current, hash_of};
+use crate::agent::{Asked, Names, ProjectFolder, Refusal, current, hash_of};
 use crate::engine::Engine;
 use crate::repo::content;
+use crate::repo::push::Remote;
 use crate::repo::review::{self, ChangedFile, Kind, Side};
+use crate::repo::run::Runs;
 use crate::repo::worktree::{self, Author};
 
 type S = State<Arc<Engine>>;
@@ -41,6 +45,7 @@ pub struct TaskChanges {
     pub commits: Vec<TaskCommit>,
     pub files: Vec<TaskFile>,
     pub left_out: Vec<String>,
+    pub remote: Option<String>,
     pub checks: Vec<TaskCheck>,
 }
 
@@ -134,6 +139,19 @@ pub struct CommitChanges {
 #[derive(Serialize, ToSchema)]
 pub struct CommittedChanges {
     pub commit: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PushChanges {
+    pub commit: String,
+    pub address: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PushedChanges {
+    pub branch: String,
+    pub compare_page: Option<String>,
 }
 
 impl From<ChangedFile> for TaskFile {
@@ -265,6 +283,7 @@ impl Review {
                 })
                 .collect(),
             left_out: self.left_out(e, &files)?,
+            remote: self.remote()?.map(|remote| remote.shown),
             files: files.into_iter().map(TaskFile::from).collect(),
             folder: self.dir().display().to_string(),
             task_id: self.task.id().to_owned(),
@@ -378,12 +397,57 @@ impl Review {
         }
         let author = Author::of(&PathBuf::from(&self.repository.path))?;
         let worktrees = e.worktrees(&self.repository.project_id)?;
-        let commit = e.agent.commit(&self.task, &self.branch, message, by, || {
+        let asked = Asked {
+            tool: "commit_changes",
+            target: Target::ProjectItem {
+                kind: "branch".into(),
+                id: self.branch.clone(),
+            },
+            what: json!({"message": message}),
+        };
+        let commit = e.agent.asked_by_user(&self.task, asked, by, || {
             worktrees.commit(self.task.id(), &author, message, |_| {
                 Ok(self.content(e)? == wanted.content)
             })
         })?;
         Ok(CommittedChanges { commit })
+    }
+
+    fn remote(&self) -> Result<Option<Remote>> {
+        Remote::of(FilePath::new(&self.repository.path))
+    }
+
+    fn push(&self, e: &Engine, wanted: &PushChanges, by: &str) -> Result<PushedChanges> {
+        self.at_rest()?;
+        let remote = self
+            .remote()?
+            .filter(|remote| remote.shown == wanted.address)
+            .ok_or_else(|| {
+                Error::Conflict("the remote of this repository changed, look at it again".into())
+            })?;
+        let commits = worktree::commits(self.dir(), &self.base)?;
+        if commits.first().is_none_or(|last| last.id != wanted.commit) {
+            return Err(Error::Conflict(
+                "this is not the newest commit of the task, look at it again".into(),
+            ));
+        }
+        let asked = Asked {
+            tool: "push_changes",
+            target: Target::Service {
+                name: "git".into(),
+                address: remote.shown.clone(),
+            },
+            what: json!({"commit": wanted.commit, "branch": self.branch}),
+        };
+        let runs = Runs::new(e.config.data_dir.join("runs"));
+        e.agent.asked_by_user(&self.task, asked, by, || {
+            let push = remote.receive(&runs, self.dir(), &wanted.commit, &self.branch);
+            Handle::current().block_on(push)
+        })?;
+        Ok(PushedChanges {
+            branch: self.branch.clone(),
+            compare_page: remote.compare_page(&self.repository.main_branch, &self.branch),
+        })
     }
 }
 
@@ -470,4 +534,23 @@ pub async fn commit_task_changes(
     let task = changeable_task(&e, &caller, &proof, &id)?;
     let by = caller.principal();
     reviewed(e, task, move |e, review| review.commit(e, &body, &by)).await
+}
+
+#[utoipa::path(post, path = "/v1/agent-tasks/{id}/push", params(("id" = String, Path)),
+    request_body = PushChanges,
+    responses((status = 200, description = "the remote of the repository has this commit on the branch of the task; compare_page is where the user can open the pull request", body = PushedChanges),
+        (status = 403, description = "the key is not an admin, or the caller did not show who it is", body = Problem),
+        (status = 404, description = "no such task of this caller, or its working copy is gone", body = Problem),
+        (status = 409, description = "the task is still running, the remote or the newest commit is not the one that was shown, or the project is archived", body = Problem),
+        (status = 502, description = "the remote refused or did not answer", body = Problem)))]
+pub async fn push_task_changes(
+    State(e): S,
+    Extension(caller): C,
+    Extension(proof): Extension<Proof>,
+    Path(id): Path<String>,
+    Json(body): Json<PushChanges>,
+) -> ApiResult<Json<PushedChanges>> {
+    let task = changeable_task(&e, &caller, &proof, &id)?;
+    let by = caller.principal();
+    reviewed(e, task, move |e, review| review.push(e, &body, &by)).await
 }

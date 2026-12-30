@@ -181,6 +181,7 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         task_review::task_file_changes,
         task_review::refuse_task_change,
         task_review::commit_task_changes,
+        task_review::push_task_changes,
         project_file::export_project,
         project_file::import_project,
         conversations::list_conversations,
@@ -584,6 +585,10 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/agent-tasks/{id}/commit",
             post(task_review::commit_task_changes),
+        )
+        .route(
+            "/v1/agent-tasks/{id}/push",
+            post(task_review::push_task_changes),
         )
         .route("/v1/skills", get(skills::list_skills))
         .route("/v1/skills/{name}/file", get(skills::skill_file))

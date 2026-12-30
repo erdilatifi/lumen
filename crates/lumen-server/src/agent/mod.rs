@@ -73,6 +73,12 @@ pub struct Refusal<'a> {
     pub after: Option<&'a [u8]>,
 }
 
+pub struct Asked {
+    pub tool: &'static str,
+    pub target: Target,
+    pub what: serde_json::Value,
+}
+
 struct Waiting {
     pending: Pending,
     question: Question,
@@ -259,31 +265,28 @@ impl Agent {
         self.recorded(task, &action, by, "the user refused this change", edit)
     }
 
-    pub fn commit(
+    pub fn asked_by_user<T>(
         &self,
         task: &Task,
-        branch: &str,
-        message: &str,
+        asked: Asked,
         by: &str,
-        commit: impl FnOnce() -> Result<String>,
-    ) -> Result<String> {
+        run: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let Asked { tool, target, what } = asked;
         let action = Action::new(
-            Tool::classified("commit_changes", Class::Irreversible),
-            Target::ProjectItem {
-                kind: "branch".into(),
-                id: branch.into(),
-            },
-            json!({"message": message}).to_string(),
+            Tool::classified(tool, Class::Irreversible),
+            target,
+            what.to_string(),
         );
-        let mut made = Err(Error::Conflict("the commit was not made".into()));
-        self.recorded(task, &action, by, "the user asked for this commit", |_| {
-            made = commit();
-            match &made {
+        let mut done = Err(Error::Conflict("this was not done".into()));
+        self.recorded(task, &action, by, "the user asked for this", |_| {
+            done = run();
+            match &done {
                 Ok(_) => Ok(()),
                 Err(error) => Err(NotChanged::Failed(Error::Invalid(error.to_string()))),
             }
         })?;
-        made
+        done
     }
 
     fn recorded(
