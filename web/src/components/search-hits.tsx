@@ -6,6 +6,7 @@ import { useSearchResults } from "@/api/queries";
 import type { Found } from "@/api/types";
 import { useApp } from "@/state/app";
 import { plainError } from "@/text/errors";
+import { SEARCH_HITS_TEXT } from "@/text/search-hits";
 
 const PAUSE_MS = 250;
 export const item =
@@ -86,8 +87,8 @@ export function SearchHits({ typed, project, onOpen }: { typed: string; project:
           ))}
         </Command.Group>
       )}
-      {!!data?.words_only.length && <Note>Searched only by word: {data.words_only.join(", ")}</Note>}
-      {!!data?.not_searched.length && <Note>Could not be searched: {data.not_searched.join(", ")}</Note>}
+      {!!data?.words_only.length && <Note>{SEARCH_HITS_TEXT.wordsOnly(data.words_only.join(", "))}</Note>}
+      {!!data?.not_searched.length && <Note>{SEARCH_HITS_TEXT.notSearched(data.not_searched.join(", "))}</Note>}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Empty, ErrorNote, Kbd, ScreenHeader, SectionTitle, Skeleton, Stat } from "@/components/ui/misc";
 import { firstOpen } from "@/lib/certify";
 import { cn } from "@/lib/utils";
+import { CERTIFY_TEXT } from "@/text/certify";
 
 const REVIEWER = /^[a-z0-9-]{1,32}$/;
 
@@ -102,15 +103,15 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-x-10 gap-y-3" aria-label="Progress">
-        <Stat label="Done" value={<span data-testid="done">{done}</span>} />
-        <Stat label="Left" value={<span data-testid="left">{items.length - done}</span>} />
-        <Stat label="Seconds per item" value={pace == null ? "–" : pace.toFixed(1)} />
-        <Stat label="Item" value={`${Math.min(index + 1, items.length)} / ${items.length}`} />
+      <div className="flex flex-wrap gap-x-10 gap-y-3" aria-label={CERTIFY_TEXT.progress}>
+        <Stat label={CERTIFY_TEXT.done} value={<span data-testid="done">{done}</span>} />
+        <Stat label={CERTIFY_TEXT.left} value={<span data-testid="left">{items.length - done}</span>} />
+        <Stat label={CERTIFY_TEXT.secondsPerItem} value={pace == null ? "–" : pace.toFixed(1)} />
+        <Stat label={CERTIFY_TEXT.item} value={`${Math.min(index + 1, items.length)} / ${items.length}`} />
       </div>
       <ErrorNote error={error} />
       {help ? (
-        <dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-1 border border-line p-3 text-sm" aria-label="Keys">
+        <dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-1 border border-line p-3 text-sm" aria-label={CERTIFY_TEXT.keys}>
           {KEYS.map(([key, what]) => (
             <div key={key} className="contents">
               <dt><Kbd>{key}</Kbd></dt>
@@ -119,14 +120,14 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
           ))}
         </dl>
       ) : (
-        <p className="font-mono text-[0.6875rem] text-faint">Press <Kbd>?</Kbd> for the keys.</p>
+        <p className="font-mono text-[0.6875rem] text-faint">{CERTIFY_TEXT.press}{" "}<Kbd>?</Kbd>{" "}{CERTIFY_TEXT.forTheKeys}</p>
       )}
       {item ? (
-        <article className="grid gap-6 lg:grid-cols-[1fr_1fr]" aria-label={`Item ${index + 1}`}>
+        <article className="grid gap-6 lg:grid-cols-[1fr_1fr]" aria-label={CERTIFY_TEXT.itemNumber(index + 1)}>
           <section>
-            <SectionTitle>Question</SectionTitle>
+            <SectionTitle>{CERTIFY_TEXT.question}</SectionTitle>
             <p className="mb-6 text-[0.9375rem]">{item.question || "–"}</p>
-            <SectionTitle>Answer sentences</SectionTitle>
+            <SectionTitle>{CERTIFY_TEXT.answerSentences}</SectionTitle>
             <ol className="space-y-1">
               {item.sentences.map((sentence, i) => {
                 const on = flagged.includes(i);
@@ -144,18 +145,18 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
                   >
                     <span className="readout w-6 shrink-0 text-right text-[0.75rem] opacity-60">{i + 1}</span>
                     <span>{sentence}</span>
-                    {on ? <span className="label-mono ml-auto shrink-0">flagged</span> : null}
+                    {on ? <span className="label-mono ml-auto shrink-0">{CERTIFY_TEXT.flagged}</span> : null}
                   </li>
                 );
               })}
             </ol>
             <div className="mt-4 flex gap-2">
-              <Button variant="outline" onClick={() => go(index - 1, labels)} disabled={index === 0}>Back</Button>
-              <Button onClick={() => void next()} disabled={saving}>Save and next</Button>
+              <Button variant="outline" onClick={() => go(index - 1, labels)} disabled={index === 0}>{CERTIFY_TEXT.back}</Button>
+              <Button onClick={() => void next()} disabled={saving}>{CERTIFY_TEXT.saveAndNext}</Button>
             </div>
           </section>
           <section>
-            <SectionTitle>Passages</SectionTitle>
+            <SectionTitle>{CERTIFY_TEXT.passages}</SectionTitle>
             <div className="max-h-[60vh] space-y-3 overflow-auto pr-2">
               {item.passages.map((passage, i) => (
                 <p key={i} className="border-l border-line-strong pl-3 text-[0.8125rem] leading-6 text-muted">
@@ -167,8 +168,8 @@ export function Labeller({ assignment, save }: { assignment: Assignment; save: (
           </section>
         </article>
       ) : (
-        <Empty title="Every item is labelled">
-          Your labels are saved. Run <code>lumen certify status</code> to see both reviewers.
+        <Empty title={CERTIFY_TEXT.everyItemIsLabelled}>
+          {CERTIFY_TEXT.yourLabelsAreSaved}{" "}<code>lumen certify status</code>{" "}{CERTIFY_TEXT.toSeeBothReviewers}
         </Empty>
       )}
     </div>
@@ -186,10 +187,10 @@ function ReviewerForm() {
   return (
     <form onSubmit={submit} className="flex max-w-md items-end gap-2">
       <label className="flex-1 space-y-1">
-        <span className="label-mono">Reviewer name</span>
-        <Input value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="lowercase letters, digits, dashes" autoFocus />
+        <span className="label-mono">{CERTIFY_TEXT.reviewerName}</span>
+        <Input value={name} onChange={(e) => setName(e.target.value.trim())} placeholder={CERTIFY_TEXT.lowercaseLettersDigitsDashes} autoFocus />
       </label>
-      <Button type="submit" disabled={!valid}>Start</Button>
+      <Button type="submit" disabled={!valid}>{CERTIFY_TEXT.start}</Button>
     </form>
   );
 }
@@ -207,10 +208,10 @@ export default function CertifyScreen() {
     <div className="space-y-6 p-6 lg:p-8">
       <ScreenHeader
         index="07"
-        title="Certify"
-        caption="Flag every answer sentence the passages do not support. Items come in your own order; nothing here says what the verifier decided."
+        title={CERTIFY_TEXT.certify}
+        caption={CERTIFY_TEXT.flagEveryAnswerSentence}
       >
-        {reviewer ? <Stat label="Reviewer" value={reviewer} /> : null}
+        {reviewer ? <Stat label={CERTIFY_TEXT.reviewer} value={reviewer} /> : null}
       </ScreenHeader>
       {!reviewer ? (
         <ReviewerForm />

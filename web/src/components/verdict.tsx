@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, CircleDashed, CircleHelp } from "lucide-react";
 import type { Verdict } from "@/api/types";
 import { Badge, type Tone } from "@/components/ui/badge";
+import { VERDICT_TEXT } from "@/text/verdict";
 
 const verdictTone: Record<Verdict, Tone> = { supported: "supported", partial: "partial", unsupported: "unsupported" };
 
@@ -11,10 +12,10 @@ const verdictLabel: Record<Verdict, string> = {
 };
 
 export function VerdictIcon({ verdict, className }: { verdict?: Verdict | null; className?: string }) {
-  if (verdict === "supported") return <CircleCheck role="img" aria-label="supported" className={className} />;
-  if (verdict === "partial") return <CircleHelp role="img" aria-label="partly supported" className={className} />;
-  if (verdict === "unsupported") return <CircleAlert role="img" aria-label="unsupported" className={className} />;
-  return <CircleDashed role="img" aria-label="checking" className={className} />;
+  if (verdict === "supported") return <CircleCheck role="img" aria-label={VERDICT_TEXT.supported} className={className} />;
+  if (verdict === "partial") return <CircleHelp role="img" aria-label={VERDICT_TEXT.partlySupported} className={className} />;
+  if (verdict === "unsupported") return <CircleAlert role="img" aria-label={VERDICT_TEXT.unsupported} className={className} />;
+  return <CircleDashed role="img" aria-label={VERDICT_TEXT.checking} className={className} />;
 }
 
 export function VerdictBadge({ verdict, score }: { verdict: Verdict; score?: number }) {

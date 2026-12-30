@@ -17,11 +17,12 @@ import { SentenceBadge } from "./evidence/state";
 import { RankFlow } from "./rank-flow";
 import { ClaimJudge } from "./claim-judge";
 import { Waterfall } from "./waterfall";
+import { TRACE_DRAWER_TEXT } from "@/text/trace-drawer";
 
 function Chance({ calibrated }: { calibrated: Calibrated }) {
   if (calibrated.state === "shown" && calibrated.percent != null)
-    return <span className="tabular font-mono text-xs">{calibrated.percent}% chance supported</span>;
-  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">not enough checked examples yet</span>;
+    return <span className="tabular font-mono text-xs">{TRACE_DRAWER_TEXT.chanceSupported(calibrated.percent)}</span>;
+  if (calibrated.state === "not_enough_labels") return <span className="text-xs text-muted">{TRACE_DRAWER_TEXT.notEnoughCheckedExamples}</span>;
   return null;
 }
 
@@ -47,25 +48,25 @@ export function TraceBody({
   return (
     <div className="space-y-8 p-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {developerTools && <Stat label="Confidence" value={formatScore(trace.confidence, 2)} hint={trace.abstained ? "not answered" : "answered"} />}
-        <Stat label="Backed by sources" value={backed(trace, standing)} />
-        {developerTools && <Stat label="Evidence coverage" value={percent(trace.coverage)} />}
-        {developerTools && <Stat label="Top score" value={formatScore(trace.top_score)} />}
-        <Stat label="Time taken" value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? "retrieval only") : undefined} />
+        {developerTools && <Stat label={TRACE_DRAWER_TEXT.confidence} value={formatScore(trace.confidence, 2)} hint={trace.abstained ? TRACE_DRAWER_TEXT.notAnswered : TRACE_DRAWER_TEXT.answered} />}
+        <Stat label={TRACE_DRAWER_TEXT.backedBySources} value={backed(trace, standing)} />
+        {developerTools && <Stat label={TRACE_DRAWER_TEXT.evidenceCoverage} value={percent(trace.coverage)} />}
+        {developerTools && <Stat label={TRACE_DRAWER_TEXT.topScore} value={formatScore(trace.top_score)} />}
+        <Stat label={TRACE_DRAWER_TEXT.timeTaken} value={formatMs(trace.timings.total_ms)} hint={developerTools ? (trace.generator ?? TRACE_DRAWER_TEXT.retrievalOnly) : undefined} />
       </div>
 
       {developerTools && (
         <>
           <section>
-            <SectionTitle>Rank flow</SectionTitle>
+            <SectionTitle>{TRACE_DRAWER_TEXT.rankFlow}</SectionTitle>
             <RankFlow hits={trace.hits} />
             <p className="mt-2 text-xs text-muted">
-              {trace.hits.length} candidates after fusion; {inContext} made it into the {trace.sources.length} packed sources.
+              {TRACE_DRAWER_TEXT.candidates(trace.hits.length, inContext, trace.sources.length)}
             </p>
           </section>
 
           <section>
-            <SectionTitle>Timing</SectionTitle>
+            <SectionTitle>{TRACE_DRAWER_TEXT.timing}</SectionTitle>
             <Waterfall timings={trace.timings} />
           </section>
         </>
@@ -73,7 +74,7 @@ export function TraceBody({
 
       {trace.claims.length > 0 && (
         <section>
-          <SectionTitle>Sentences checked</SectionTitle>
+          <SectionTitle>{TRACE_DRAWER_TEXT.sentencesChecked}</SectionTitle>
           <ol className="space-y-3">
             {trace.claims.map((c) => {
               const state = stateIn(standing, c.sentence_index);
@@ -91,13 +92,13 @@ export function TraceBody({
                   <p className="mt-2 text-sm">{c.sentence}</p>
                   {developerTools && chance && (
                     <dl className="mt-1.5 flex items-baseline gap-2">
-                      <dt className="label-mono">raw score</dt>
+                      <dt className="label-mono">{TRACE_DRAWER_TEXT.rawScore}</dt>
                       <dd className="tabular font-mono text-xs text-muted">{c.score.toFixed(2)}</dd>
                     </dl>
                   )}
                   {c.unmatched && c.unmatched.length > 0 && (
                     <p className="mt-1.5 text-xs text-muted">
-                      Not in the evidence:{" "}
+                      {TRACE_DRAWER_TEXT.notInEvidence}{" "}
                       {c.unmatched.map((t) => (
                         <span key={t} className="mr-1 rounded border border-line px-1 font-mono text-fg">
                           {t}
@@ -127,7 +128,7 @@ export function TraceBody({
       )}
 
       <section>
-        <SectionTitle>{developerTools ? "Sources in context" : "Sources used"}</SectionTitle>
+        <SectionTitle>{developerTools ? TRACE_DRAWER_TEXT.sourcesInContext : TRACE_DRAWER_TEXT.sourcesUsed}</SectionTitle>
         <ul className="space-y-2">
           {trace.sources.map((s) => (
             <li key={s.tag} className="rounded-md border border-line p-3 text-xs">
@@ -135,7 +136,7 @@ export function TraceBody({
                 <Badge tone="fused">{s.tag}</Badge>
                 {developerTools && (
                   <span className="font-mono text-faint">
-                    {s.start}..{s.end} · {s.tokens} tokens · score {formatScore(s.score)}
+                    {TRACE_DRAWER_TEXT.spanLine(s.start, s.end, s.tokens, formatScore(s.score))}
                   </span>
                 )}
               </div>
@@ -147,8 +148,8 @@ export function TraceBody({
 
       {developerTools && (
         <section>
-          <SectionTitle actions={<Button size="sm" variant="ghost" onClick={() => setRaw((r) => !r)}>{raw ? "Hide" : "Show"} JSON</Button>}>
-            Raw trace
+          <SectionTitle actions={<Button size="sm" variant="ghost" onClick={() => setRaw((r) => !r)}>{TRACE_DRAWER_TEXT.json(raw ? TRACE_DRAWER_TEXT.hide : TRACE_DRAWER_TEXT.show)}</Button>}>
+            {TRACE_DRAWER_TEXT.rawTrace}
           </SectionTitle>
           {raw && (
             <pre className="max-h-96 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[0.6875rem] text-muted">
@@ -178,11 +179,11 @@ function ProvenanceButton({ id }: { id: string }) {
       <Button
         size="sm"
         variant="outline"
-        title="A record linking each claim to the exact text it came from"
+        title={TRACE_DRAWER_TEXT.aRecordLinkingEach}
         disabled={save.isPending}
         onClick={() => save.mutate()}
       >
-        <FileDown /> Save source record
+        <FileDown />{" "}{TRACE_DRAWER_TEXT.saveSourceRecord}
       </Button>
       <ErrorNote error={save.error} />
     </>
@@ -208,7 +209,7 @@ export function TraceDrawer() {
     <Sheet
       open={!!traceId}
       onOpenChange={(open) => !open && openTrace(null)}
-      title={trace.data?.query ?? (developerTools ? "Trace" : "Details")}
+      title={trace.data?.query ?? (developerTools ? TRACE_DRAWER_TEXT.trace : TRACE_DRAWER_TEXT.details)}
       description={
         trace.data ? (
           <span className="flex flex-wrap items-center gap-2">
@@ -229,7 +230,7 @@ export function TraceDrawer() {
                   navigate({ to: "/observatory", search: { trace: trace.data.id, mode: "replay" } });
                 }}
               >
-                <Orbit /> Replay in Observatory
+                <Orbit />{" "}{TRACE_DRAWER_TEXT.replayInObservatory}
               </Button>
             )}
             {live && <ProvenanceButton key={trace.data.id} id={trace.data.id} />}
