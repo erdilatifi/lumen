@@ -15,6 +15,8 @@ const UNFINISHED: &str = "unfinished_project_erasures";
 pub(crate) const ERASED_COLLECTIONS: &str = "erased_collections";
 const LEASE_MS: i64 = 60_000;
 
+const OF_SCHEDULE: &str = "DELETE FROM scheduled_tasks WHERE project_id = ?1 AND workspace_id = ?2";
+
 const OF_PROJECT: [(&str, &str); 4] = [
     (
         "conversations",
@@ -159,6 +161,7 @@ impl Store {
             params![workspace, project, now_ms()],
         )
         .map_err(db)?;
+        tx.execute(OF_SCHEDULE, [project, workspace]).map_err(db)?;
         let mut unfinished = unfinished(&tx)?;
         unfinished.insert(
             project.to_owned(),
@@ -291,6 +294,7 @@ impl Store {
         }
         for statement in [
             "DELETE FROM learning_promotions WHERE project_id = ?1 AND workspace_id = ?2",
+            OF_SCHEDULE,
             "DELETE FROM actions WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM outputs WHERE project_id = ?1 AND workspace_id = ?2",
             "DELETE FROM conversations WHERE project_id = ?1 AND workspace_id = ?2",
@@ -520,11 +524,12 @@ mod tests {
     use crate::output::{NewOutput, NewVersion, OutputKind};
     use crate::records::TraceRecord;
     use crate::repository::NewRepository;
+    use crate::schedule::{NewSchedule, Repeats};
     use crate::workspace::{LOCAL_WORKSPACE, NewProject, NewProjectCollection, ProjectAccess};
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 45] = [
+    const ERASED: [&str; 46] = [
         "actions",
         "artefacts",
         "champions",
@@ -562,6 +567,7 @@ mod tests {
         "projections",
         "regression_cases",
         "repositories",
+        "scheduled_tasks",
         "retrieval_exposures",
         "review_items",
         "search_entries",
@@ -630,6 +636,21 @@ mod tests {
                 },
                 "owner",
             )
+            .unwrap();
+        let schedule = NewSchedule {
+            instruction: word.into(),
+            provider: word.into(),
+            repeats: Repeats::Weekly,
+            time_zone: word.into(),
+            starts_at: 1_000,
+            max_minutes: 1,
+            max_steps: 1,
+        };
+        let schedule = store
+            .add_schedule(LOCAL_WORKSPACE, &project.id, &schedule, "owner")
+            .unwrap();
+        store
+            .enable_schedule(LOCAL_WORKSPACE, &schedule.id, 1_000)
             .unwrap();
         let repository = store
             .add_repository(
@@ -954,6 +975,32 @@ mod tests {
         run(&store, &gone.project);
         run_twice_is_safe(&store, &gone);
         assert!(store.insert_trace(&late).is_err());
+        store.close().unwrap();
+        assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_scheduled_task_of_an_erased_project_never_runs_or_writes_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("lumen.db")).unwrap();
+        let gone = filled(&store, "gone", MARKER);
+        let due = store
+            .due_schedules(LOCAL_WORKSPACE, 2_000)
+            .unwrap()
+            .remove(0);
+        assert!(
+            store
+                .claim_schedule(LOCAL_WORKSPACE, &due, None, 2_000)
+                .unwrap()
+        );
+
+        mark(&store, &gone, std::slice::from_ref(&gone.collection));
+
+        assert!(store.schedule(LOCAL_WORKSPACE, &due.id).is_err());
+        store
+            .finish_schedule(LOCAL_WORKSPACE, &due.id, MARKER)
+            .unwrap();
+        run(&store, &gone.project);
         store.close().unwrap();
         assert_eq!(holding_marker(folder.path()), Vec::<String>::new());
     }

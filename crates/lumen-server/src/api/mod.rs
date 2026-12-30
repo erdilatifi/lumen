@@ -19,6 +19,7 @@ pub mod projects;
 pub mod repositories;
 pub mod review;
 pub mod routes;
+pub mod schedules;
 pub mod search;
 pub mod share;
 pub mod skills;
@@ -177,6 +178,11 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         actions::list_actions,
         actions::answer_action,
         actions::undo_action,
+        schedules::list_schedules,
+        schedules::add_schedule,
+        schedules::enable_schedule,
+        schedules::disable_schedule,
+        schedules::delete_schedule,
         outputs::list_outputs,
         outputs::get_output,
         outputs::delete_output,
@@ -311,6 +317,9 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         actions::WhyAsked,
         actions::AnswerAction,
         actions::UndoAction,
+        schedules::RepeatChoice,
+        schedules::AddSchedule,
+        schedules::ScheduleView,
         actions::UndoOutcome,
         skills::SkillsView,
         skills::SkillStanding,
@@ -503,6 +512,22 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route("/v1/actions", get(actions::list_actions))
         .route("/v1/actions/{id}/answer", post(actions::answer_action))
         .route("/v1/actions/{id}/undo", post(actions::undo_action))
+        .route(
+            "/v1/projects/{id}/schedules",
+            get(schedules::list_schedules).post(schedules::add_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}",
+            axum::routing::delete(schedules::delete_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}/enable",
+            post(schedules::enable_schedule),
+        )
+        .route(
+            "/v1/schedules/{id}/disable",
+            post(schedules::disable_schedule),
+        )
         .route(
             "/v1/outputs",
             get(outputs::list_outputs).post(outputs::create_output),
@@ -728,6 +753,7 @@ pub async fn serve(
     }
     crate::shadow::spawn(engine.clone());
     tokio::task::spawn_blocking(lumen_process::stop_leftovers);
+    crate::schedule::spawn(engine.clone());
     crate::capture::link_older_answers(engine.store.clone());
     crate::connections::spawn(engine.clone());
     evidence::watch(engine.clone());

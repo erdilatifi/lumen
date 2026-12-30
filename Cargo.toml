@@ -40,6 +40,7 @@ fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 getrandom = "0.4"
 futures = "0.3"
 hex = "0.4"
+jiff = "1"
 keyring-core = "1.1"
 ort = { version = "=2.0.0-rc.15" }
 pdf-extract = "0.12"

@@ -4685,6 +4685,127 @@
         }
       }
     },
+    "/v1/projects/{id}/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "list_schedules",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the scheduled tasks of this project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleView"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "add_schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the task is saved and switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no limit, an unknown time zone or a model that is not on this computer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or the caller has not shown who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/tool-servers": {
       "get": {
         "tags": [
@@ -5300,6 +5421,159 @@
           },
           "409": {
             "description": "the item was already labelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schedules/{id}": {
+      "delete": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "delete_schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the task is removed"
+          },
+          "403": {
+            "description": "the key is not an editor, or the caller has not shown who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schedules/{id}/disable": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "disable_schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the task no longer runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or the caller has not shown who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schedules/{id}/enable": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "enable_schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the task runs at its next time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the key is not an editor, or the caller has not shown who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the project is archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -6945,6 +7219,46 @@
           }
         },
         "additionalProperties": false
+      },
+      "AddSchedule": {
+        "type": "object",
+        "required": [
+          "instruction",
+          "provider",
+          "repeats",
+          "time_zone",
+          "starts_at",
+          "max_minutes",
+          "max_steps"
+        ],
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "max_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_steps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string"
+          },
+          "repeats": {
+            "$ref": "#/components/schemas/RepeatChoice"
+          },
+          "starts_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "time_zone": {
+            "type": "string"
+          }
+        }
       },
       "AddVersion": {
         "type": "object",
@@ -13632,6 +13946,14 @@
           "rewrite"
         ]
       },
+      "RepeatChoice": {
+        "type": "string",
+        "enum": [
+          "once",
+          "daily",
+          "weekly"
+        ]
+      },
       "ReplaceFact": {
         "type": "object",
         "required": [
@@ -14518,6 +14840,76 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "ScheduleView": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "instruction",
+          "provider",
+          "repeats",
+          "time_zone",
+          "starts_at",
+          "max_minutes",
+          "max_steps",
+          "enabled",
+          "last_note"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instruction": {
+            "type": "string"
+          },
+          "last_note": {
+            "type": "string"
+          },
+          "last_run_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "max_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_steps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next_run_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "repeats": {
+            "$ref": "#/components/schemas/RepeatChoice"
+          },
+          "starts_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "time_zone": {
+            "type": "string"
           }
         }
       },
