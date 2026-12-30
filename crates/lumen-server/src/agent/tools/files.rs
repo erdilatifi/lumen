@@ -72,7 +72,7 @@ impl ProjectFolder {
         Ok(place)
     }
 
-    fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
+    pub(super) fn resolve(&self, path: &str) -> Result<(PathBuf, ProjectPath)> {
         let asked = plain(path)?;
         let mut place = self.root.clone();
         place.extend(asked.as_str().split('/'));
