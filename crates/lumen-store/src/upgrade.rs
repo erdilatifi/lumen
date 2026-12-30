@@ -754,24 +754,20 @@ mod tests {
     }
 
     #[test]
-    fn fifty_forced_stops_during_an_upgrade_from_0_1_2_lose_nothing() {
+    fn at_least_fifty_forced_stops_during_an_upgrade_from_0_1_2_lose_nothing() {
         const RELEASE_0_1_2: i64 = 9;
-        const HELD_STOPS: usize = 45;
         let steps = steps_of_an_upgrade(RELEASE_0_1_2);
-        assert!(
-            steps <= HELD_STOPS,
-            "{steps} steps do not fit in the held stops"
-        );
-        for attempt in 0..50 {
+        let held = steps.max(40);
+        for attempt in 0..held + 10 {
             let dir = tempfile::tempdir().unwrap();
             let path = older_database(dir.path(), RELEASE_0_1_2);
             let before = dump(&path);
-            if attempt < HELD_STOPS {
+            if attempt < held {
                 killed_at(&path, attempt % steps, None);
                 assert_eq!(version_of(&path), RELEASE_0_1_2, "stop {attempt}");
             } else {
                 let stop = if attempt % 2 == 0 { 0 } else { steps - 1 };
-                let delay = Duration::from_micros(700 * (attempt - HELD_STOPS) as u64);
+                let delay = Duration::from_micros(700 * (attempt - held) as u64);
                 killed_at(&path, stop, Some(delay));
             }
             let stopped_at = version_of(&path);

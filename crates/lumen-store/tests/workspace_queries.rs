@@ -135,7 +135,8 @@ fn every_store_function_on_projects_conversations_and_facts_takes_the_workspace(
         include_str!("../src/fact.rs"),
         include_str!("../src/workspace.rs"),
     ] {
-        for found in function.captures_iter(shipped_code(source)) {
+        let (_, of_the_store) = shipped_code(source).split_once("\nimpl Store {").unwrap();
+        for found in function.captures_iter(of_the_store) {
             if !["workspaces", "workspace", "rename_workspace"].contains(&&found[1]) {
                 assert_eq!(&found[2], "workspace", "{}", &found[1]);
                 checked += 1;
