@@ -5,6 +5,7 @@ import { keys } from "@/api/queries";
 import { ErrorNote } from "@/components/ui/misc";
 import { sendFiles } from "@/lib/send-files";
 import { cn } from "@/lib/utils";
+import { UPLOAD } from "@/text/upload";
 
 export function UploadDrop({ collection, pipeline }: { collection: string; pipeline?: string }) {
   const client = useQueryClient();
@@ -37,14 +38,14 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
         )}
       >
         <Upload className="size-5 text-muted" />
-        <p className="text-sm">{upload.isPending ? "Reading and uploading…" : "Drop documents here"}</p>
-        <p className="label-mono">pdf · word up to 32 MB · markdown · html · text · code up to 1 MB</p>
+        <p className="text-sm">{upload.isPending ? UPLOAD.working : UPLOAD.drop}</p>
+        <p className="label-mono">{UPLOAD.kinds}</p>
         <div className="mt-1 flex gap-2">
           <button type="button" onClick={() => files.current?.click()} className="label-mono rounded-sm border border-line px-2.5 py-1.5 hover:border-line-strong hover:text-fg">
-            <Upload className="mr-1 inline size-3" /> Files
+            <Upload className="mr-1 inline size-3" /> {UPLOAD.files}
           </button>
           <button type="button" onClick={() => folder.current?.click()} className="label-mono rounded-sm border border-line px-2.5 py-1.5 hover:border-line-strong hover:text-fg">
-            <FolderUp className="mr-1 inline size-3" /> Folder
+            <FolderUp className="mr-1 inline size-3" /> {UPLOAD.folder}
           </button>
         </div>
         <input ref={files} type="file" multiple hidden onChange={(e) => pick(e.target.files)} />
@@ -52,9 +53,9 @@ export function UploadDrop({ collection, pipeline }: { collection: string; pipel
       </div>
       {result && (
         <p className="text-xs text-muted">
-          {result.names.length ? `Uploaded ${result.names.length} file${result.names.length === 1 ? "" : "s"}; follow the progress in the list.` : "Nothing to upload."}
-          {result.unsupported > 0 && ` Skipped ${result.unsupported} unsupported (images, Office files, binaries).`}
-          {result.tooLarge > 0 && ` Skipped ${result.tooLarge} over the size limit.`}
+          {result.names.length ? UPLOAD.uploaded(result.names.length) : UPLOAD.nothing}
+          {result.unsupported > 0 && ` ${UPLOAD.unsupported(result.unsupported)}`}
+          {result.tooLarge > 0 && ` ${UPLOAD.tooLarge(result.tooLarge)}`}
         </p>
       )}
       <ErrorNote error={upload.error} />

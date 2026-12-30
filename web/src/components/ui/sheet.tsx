@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { SHEET } from "@/text/sheet";
 
 export function Sheet({
   open,
@@ -45,10 +46,10 @@ export function Sheet({
             <div className="min-w-0">
               <Dialog.Title className="truncate text-sm font-medium">{title}</Dialog.Title>
               <Dialog.Description className={description ? "mt-1 text-xs text-muted" : "sr-only"}>
-                {description ?? "Details"}
+                {description ?? SHEET.description}
               </Dialog.Description>
             </div>
-            <Dialog.Close className="rounded-md p-1 text-muted hover:bg-raised hover:text-fg" aria-label="Close">
+            <Dialog.Close className="rounded-md p-1 text-muted hover:bg-raised hover:text-fg" aria-label={SHEET.close}>
               <X className="size-4" />
             </Dialog.Close>
           </div>

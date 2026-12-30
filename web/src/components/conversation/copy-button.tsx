@@ -1,8 +1,9 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { COPY } from "@/text/chat-extras";
 
-export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+export function CopyButton({ text, label = COPY.copy }: { text: string; label?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (state === "idle") return;
@@ -17,7 +18,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   return (
     <Button size="sm" variant="ghost" onClick={() => void copy()}>
       {state === "copied" ? <Check /> : <Copy />}
-      <span role="status">{state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : label}</span>
+      <span role="status">{state === "copied" ? COPY.copied : state === "failed" ? COPY.failed : label}</span>
     </Button>
   );
 }

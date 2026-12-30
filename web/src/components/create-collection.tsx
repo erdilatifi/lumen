@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { useApp } from "@/state/app";
+import { NEW_COLLECTION } from "@/text/collections";
 
 export function CreateCollection() {
   const client = useQueryClient();
@@ -30,19 +31,19 @@ export function CreateCollection() {
       }}
     >
       <label className="grid gap-1 text-xs text-muted">
-        New collection
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="docs" className="w-44 font-mono" />
+        {NEW_COLLECTION.name}
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={NEW_COLLECTION.example} className="w-44 font-mono" />
       </label>
       <label className="grid gap-1 text-xs text-muted">
-        AI model use
+        {NEW_COLLECTION.modelUse}
         <Select value={policy} onChange={(e) => setPolicy(e.target.value)} className="w-52">
-          <option value="local_only">this computer only</option>
-          <option value="remote_allowed">online services allowed</option>
-          <option value="no_llm">no AI writing</option>
+          <option value="local_only">{NEW_COLLECTION.localOnly}</option>
+          <option value="remote_allowed">{NEW_COLLECTION.remoteAllowed}</option>
+          <option value="no_llm">{NEW_COLLECTION.noModel}</option>
         </Select>
       </label>
       <Button type="submit" variant="outline" disabled={!name.trim() || create.isPending}>
-        <Plus /> Create
+        <Plus /> {NEW_COLLECTION.create}
       </Button>
       <ErrorNote error={create.error} />
     </form>

@@ -2,13 +2,7 @@ import { Paperclip } from "lucide-react";
 import { useRef } from "react";
 import type { Document, FileUse } from "@/api/types";
 import { Button } from "@/components/ui/button";
-
-const HINT: Record<FileUse, string> = {
-  required: "",
-  several: "Choose at least two.",
-  optional: "Choose the ones to use. Without a choice, Lumen looks for fitting passages in all of them.",
-  links: "",
-};
+import { STARTER_FILES } from "@/text/starter";
 
 export function StarterFiles({
   use,
@@ -26,12 +20,11 @@ export function StarterFiles({
   onAdd: (files: File[]) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
-  const count = documents.length === 1 ? "1 file" : `${documents.length} files`;
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Files</legend>
+      <legend className="text-sm font-medium">{STARTER_FILES.title}</legend>
       <p className="text-xs text-muted">
-        {documents.length === 0 ? "This project has no files yet." : use === "required" ? `Lumen looks in ${documents.length === 1 ? "the one file" : `all ${count}`} of this project.` : HINT[use]}
+        {documents.length === 0 ? STARTER_FILES.none : use === "required" ? STARTER_FILES.lookedIn(documents.length) : STARTER_FILES.hints[use]}
       </p>
       {use !== "required" && documents.length > 0 && (
         <ul className="max-h-56 divide-y divide-line overflow-y-auto border border-line">
@@ -50,13 +43,13 @@ export function StarterFiles({
           ))}
         </ul>
       )}
-      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => picker.current?.click()}><Paperclip /> Add files</Button>
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => picker.current?.click()}><Paperclip /> {STARTER_FILES.add}</Button>
       <input
         ref={picker}
         type="file"
         multiple
         hidden
-        aria-label="Files to add"
+        aria-label={STARTER_FILES.toAdd}
         onChange={(e) => {
           if (e.target.files?.length) onAdd(Array.from(e.target.files));
           e.target.value = "";
