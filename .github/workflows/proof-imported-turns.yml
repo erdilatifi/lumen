@@ -1,0 +1,57 @@
+name: proof imported turns
+on:
+  push:
+    branches: [test/imported-turns]
+permissions:
+  contents: read
+jobs:
+  openapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo run -q -p lumen-cli -- openapi > openapi.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openapi
+          path: openapi.json
+  green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo test -p lumen-server
+      - if: always()
+        run: cargo test --no-fail-fast -p lumen-store
+      - if: always()
+        run: cargo clippy -p lumen-store -p lumen-server --all-targets -- -D warnings
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: |
+          sed -i 's/message\.imported/false/g' crates/lumen-server/src/answer/history.rs crates/lumen-server/src/agent/tools/conversations.rs
+          sed -i 's/ && !m\.imported//' crates/lumen-server/src/answer/memory_words.rs
+          cargo test -p lumen-server --lib imported
+      - if: always()
+        run: |
+          sed -i 's/imported: r\.get(13)?,/imported: false,/' crates/lumen-store/src/conversation.rs
+          cargo test -p lumen-store --test project_file every_imported
+      - if: always()
+        run: |
+          sed -i 's/question\.imported/false/' crates/lumen-server/src/answer/memory_words.rs
+          cargo test -p lumen-server --test conversation an_imported_question
