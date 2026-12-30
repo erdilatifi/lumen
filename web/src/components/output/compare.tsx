@@ -3,6 +3,7 @@ import { ErrorNote, Skeleton } from "@/components/ui/misc";
 import type { ComparedLine } from "@/api/types";
 import { nearChanges } from "@/lib/near-changes";
 import { cn } from "@/lib/utils";
+import { COMPARE_TEXT } from "@/text/compare";
 
 const MARK = { same: "", added: "+", removed: "−" };
 const SPOKEN = { same: "", added: "Added: ", removed: "Removed: " };
@@ -14,9 +15,9 @@ export function Compare({ id, from, to }: { id: string; from: string; to: string
   const { lines } = comparison.data;
   const count = (change: "added" | "removed") => lines.filter((line) => line.change === change).length;
   return (
-    <section aria-label="What changed" className="space-y-2">
+    <section aria-label={COMPARE_TEXT.whatChanged} className="space-y-2">
       <p role="status" className="text-xs text-muted">
-        From version {comparison.data.from.number} to version {comparison.data.to.number}: {count("added")} lines added, {count("removed")} removed.
+        {COMPARE_TEXT.summary(comparison.data.from.number, comparison.data.to.number, count("added"), count("removed"))}
       </p>
       <ChangedLines lines={lines} />
     </section>
@@ -25,10 +26,10 @@ export function Compare({ id, from, to }: { id: string; from: string; to: string
 
 export function ChangedLines({ lines }: { lines: ComparedLine[] }) {
   return (
-    <div role="region" aria-label="Changed lines" tabIndex={0} className="max-h-[60vh] overflow-auto border border-line font-mono text-xs leading-6">
+    <div role="region" aria-label={COMPARE_TEXT.changedLines} tabIndex={0} className="max-h-[60vh] overflow-auto border border-line font-mono text-xs leading-6">
       {nearChanges(lines).map((line, i) =>
         "hidden" in line ? (
-          <p key={i} className="border-y border-line bg-raised/50 px-3 text-faint">{line.hidden === 1 ? "1 line" : `${line.hidden} lines`} without a change</p>
+          <p key={i} className="border-y border-line bg-raised/50 px-3 text-faint">{COMPARE_TEXT.hiddenLines(line.hidden === 1 ? COMPARE_TEXT.n1Line : COMPARE_TEXT.manyLines(line.hidden))}</p>
         ) : (
           <p
             key={i}

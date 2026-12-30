@@ -16,12 +16,14 @@ import { Empty, ErrorNote, ScreenHeader, Skeleton, Stat } from "@/components/ui/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { policyName } from "@/lib/utils";
 import { useApp } from "@/state/app";
+import { CORPUS_TEXT } from "@/text/corpus";
+import { CORPUS_WORDS } from "@/text/corpus";
 
 const policyHint: Record<string, string> = {
-  local_only: "never sent to online AI services",
+  local_only: CORPUS_WORDS.neverSentToOnline,
   remote_allowed: "online AI services allowed",
-  ask_each_time: "not sent to online AI services without asking",
-  no_llm: "never sent to an AI model that writes answers",
+  ask_each_time: CORPUS_WORDS.notSentToOnline,
+  no_llm: CORPUS_WORDS.neverSentToAn,
 };
 
 function Ingest({ collection }: { collection: string }) {
@@ -49,20 +51,20 @@ function Ingest({ collection }: { collection: string }) {
       <div className="space-y-4">
         <UploadDrop collection={collection} pipeline={pipeline || undefined} />
       <form onSubmit={submit} className="space-y-3">
-        <p className="label-mono">or from this machine and the web</p>
+        <p className="label-mono">{CORPUS_TEXT.orFromThisMachine}</p>
         <label className="grid gap-1 text-xs text-muted">
-          <span>Folder path on the server or git URL (append <code className="font-mono">#rev</code> to pin a commit)</span>
-          <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="data/corpora/rust-book or https://github.com/org/repo.git#v1.2" className="font-mono" />
+          <span>{CORPUS_TEXT.folderPathOnThe}{" "}<code className="font-mono">#rev</code>{" "}{CORPUS_TEXT.toPinACommit}</span>
+          <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder={CORPUS_TEXT.dataCorporaRustBook} className="font-mono" />
         </label>
         <label className="grid gap-1 text-xs text-muted">
-          Or public URLs, one per line (private network addresses are refused)
-          <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://doc.rust-lang.org/std/keyword.fn.html" className="font-mono text-xs" rows={3} />
+          {CORPUS_TEXT.orPublicUrlsOne}
+          <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder={CORPUS_TEXT.httpsDocRustLang} className="font-mono text-xs" rows={3} />
         </label>
         {developerTools && (
           <label className="grid gap-1 text-xs text-muted">
-            Pipeline (each chunker × embedder becomes its own index)
+            {CORPUS_TEXT.pipelineEachChunkerEmbedder}
             <Select value={pipeline} onChange={(e) => setPipeline(e.target.value)}>
-              <option value="">default</option>
+              <option value="">{CORPUS_TEXT.default}</option>
               {(pipelines.data ?? []).map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
@@ -70,14 +72,14 @@ function Ingest({ collection }: { collection: string }) {
           </label>
         )}
         <Button type="submit" disabled={(!source.trim() && !urls.trim()) || start.isPending}>
-          <FolderGit2 /> Add
+          <FolderGit2 />{" "}{CORPUS_TEXT.add}
         </Button>
         <ErrorNote error={start.error} />
       </form>
       </div>
       <div>
-        <h3 className="label-mono mb-2">Progress</h3>
-        <IngestProgress empty="Nothing added yet. Files that have not changed are skipped." />
+        <h3 className="label-mono mb-2">{CORPUS_TEXT.progress}</h3>
+        <IngestProgress empty={CORPUS_WORDS.nothingAddedYetFiles} />
       </div>
     </div>
   );
@@ -96,32 +98,32 @@ function Indexes({ collectionId, defaultIndex }: { collectionId: string; default
       <table className="w-full text-sm">
         <thead className="label-mono text-left">
           <tr className="border-b border-line-strong">
-            <th className="py-2 pr-4 font-medium">Pipeline</th>
-            <th className="py-2 pr-4 font-medium">Chunker</th>
-            <th className="py-2 pr-4 font-medium">Embedder</th>
-            <th className="py-2 pr-4 font-medium">Backend</th>
-            <th className="py-2 pr-4 text-right font-medium">Chunks</th>
-            <th className="py-2 pr-4 font-medium">Status</th>
+            <th className="py-2 pr-4 font-medium">{CORPUS_TEXT.pipeline}</th>
+            <th className="py-2 pr-4 font-medium">{CORPUS_TEXT.chunker}</th>
+            <th className="py-2 pr-4 font-medium">{CORPUS_TEXT.embedder}</th>
+            <th className="py-2 pr-4 font-medium">{CORPUS_TEXT.backend}</th>
+            <th className="py-2 pr-4 text-right font-medium">{CORPUS_TEXT.chunks}</th>
+            <th className="py-2 pr-4 font-medium">{CORPUS_TEXT.status}</th>
             <th className="py-2" />
           </tr>
         </thead>
         <tbody>
-          {(indexes.data ?? []).map((i) => (
+          {(indexes.data ?? []).map((i) => ({ ...i, interrupted: i.status === "interrupted" })).map((i) => (
             <tr key={i.id} className="border-b border-line/60 transition-colors hover:bg-raised/40">
               <td className="py-2 pr-4 font-mono text-xs">{i.pipeline || "–"}</td>
               <td className="max-w-56 truncate py-2 pr-4 font-mono text-xs text-muted" title={i.chunker}>{i.chunker}</td>
-              <td className="py-2 pr-4 font-mono text-xs">{i.embedder} <span className="text-faint">{i.dim}d</span></td>
+              <td className="py-2 pr-4 font-mono text-xs">{i.embedder} <span className="text-faint">{CORPUS_TEXT.dimensions(i.dim)}</span></td>
               <td className="py-2 pr-4 font-mono text-xs text-muted">{i.backend}</td>
               <td className="tabular py-2 pr-4 text-right font-mono text-xs">{i.chunk_count.toLocaleString()}</td>
-              <td className="py-2 pr-4" title={i.status === "interrupted" ? "the build stopped part way; ingest the source again" : undefined}>
+              <td className="py-2 pr-4" title={i.interrupted ? CORPUS_TEXT.theBuildStoppedPart : undefined}>
                 <Badge tone={i.status === "ready" ? "supported" : i.status === "failed" || i.status === "interrupted" ? "unsupported" : "dense"}>{i.status}</Badge>
               </td>
               <td className="py-2 text-right">
                 {defaultIndex === i.id ? (
-                  <Badge tone="fused"><Check /> default</Badge>
+                  <Badge tone="fused"><Check />{" "}{CORPUS_TEXT.default}</Badge>
                 ) : (
                   <Button size="sm" variant="ghost" disabled={backend().mode === "replay"} onClick={() => makeDefault.mutate(i.id)}>
-                    Make default
+                    {CORPUS_TEXT.makeDefault}
                   </Button>
                 )}
               </td>
@@ -150,7 +152,7 @@ function Documents({ collectionId, defaultIndex, open }: { collectionId: string;
       <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" />
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter documents" className="pl-8" aria-label="Filter documents" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={CORPUS_TEXT.filterDocuments} className="pl-8" aria-label={CORPUS_TEXT.filterDocuments} />
         </div>
         <ul className="brackets panel max-h-[65vh] overflow-y-auto">
           {list.map((d) => (
@@ -162,19 +164,19 @@ function Documents({ collectionId, defaultIndex, open }: { collectionId: string;
               >
                 <FileText className="size-3.5 shrink-0 text-faint" />
                 <span className="truncate font-mono">{d.uri}</span>
-                <span className="ml-auto text-[0.625rem] text-faint">{(d.char_len / 1000).toFixed(1)}k</span>
+                <span className="ml-auto text-[0.625rem] text-faint">{CORPUS_TEXT.thousands((d.char_len / 1000).toFixed(1))}</span>
               </button>
             </li>
           ))}
         </ul>
-        <p className="label-mono">{list.length} of {docs.data?.length ?? 0} documents</p>
+        <p className="label-mono">{CORPUS_TEXT.shown(list.length, docs.data?.length ?? 0)}</p>
       </div>
       <div className="min-w-0">
         {!selected ? (
-          <Empty icon={<FileText />} title="Pick a document">
+          <Empty icon={<FileText />} title={CORPUS_TEXT.pickADocument}>
             {developerTools
-              ? "Chunk boundaries are drawn over the normalised source text, the same text gold spans and citations point into."
-              : "Its text opens here. Answers quote from this text."}
+              ? CORPUS_TEXT.chunkBoundariesAreDrawn
+              : CORPUS_TEXT.itsTextOpensHere}
           </Empty>
         ) : detail.isLoading ? (
           <Skeleton className="h-96" />
@@ -199,12 +201,12 @@ function Gaps({ collectionId }: { collectionId: string }) {
   if (gaps.error) return <ErrorNote error={gaps.error} />;
   const report = gaps.data;
   if (!report || report.clusters.length === 0) {
-    return <Empty icon={<Radar />} title="Nothing missing yet">Questions your documents could not answer are grouped here by topic.</Empty>;
+    return <Empty icon={<Radar />} title={CORPUS_TEXT.nothingMissingYet}>{CORPUS_TEXT.questionsYourDocumentsCould}</Empty>;
   }
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        {report.weak_questions} questions could not be answered well. They fall into {report.clusters.length} topics.
+        {CORPUS_TEXT.weak(report.weak_questions, report.clusters.length)}
       </p>
       <div className="grid gap-3 md:grid-cols-2">
         {report.clusters.map((c) => (
@@ -212,8 +214,8 @@ function Gaps({ collectionId }: { collectionId: string }) {
             <CardHeader>
               <CardTitle className="truncate">{c.label}</CardTitle>
               <div className="flex gap-1.5">
-                <Badge>{c.size} asked</Badge>
-                <Badge tone="partial">{c.abstained} refused</Badge>
+                <Badge>{CORPUS_TEXT.asked(c.size)}</Badge>
+                <Badge tone="partial">{CORPUS_TEXT.refused(c.abstained)}</Badge>
               </div>
             </CardHeader>
             <CardBody className="space-y-1.5">
@@ -239,17 +241,17 @@ export default function CorpusScreen() {
   const chunks = (indexes.data ?? []).find((i) => i.id === collection?.default_index_id)?.chunk_count ?? 0;
   return (
     <div className="mx-auto max-w-[1480px] space-y-6 px-6 py-6">
-      <ScreenHeader index="10" title="Documents" caption="Your collections, the files in them and the topics they miss.">
+      <ScreenHeader index="10" title={CORPUS_TEXT.documents} caption={CORPUS_TEXT.yourCollectionsTheFiles}>
         {collection && (
           <>
-            <Stat label="Documents" value={collection.document_count.toLocaleString()} />
+            <Stat label={CORPUS_TEXT.documents} value={collection.document_count.toLocaleString()} />
             {developerTools && (
               <>
-                <Stat label="Chunks (default)" value={chunks.toLocaleString()} />
-                <Stat label="Index variants" value={indexes.data?.length ?? "–"} />
+                <Stat label={CORPUS_TEXT.chunksDefault} value={chunks.toLocaleString()} />
+                <Stat label={CORPUS_TEXT.indexVariants} value={indexes.data?.length ?? "–"} />
               </>
             )}
-            <Stat label="AI model use" value={policyName(collection.llm_policy)} hint={policyHint[collection.llm_policy]} />
+            <Stat label={CORPUS_TEXT.aiModelUse} value={policyName(collection.llm_policy)} hint={policyHint[collection.llm_policy]} />
           </>
         )}
       </ScreenHeader>
@@ -258,15 +260,15 @@ export default function CorpusScreen() {
       {isLoading ? (
         <Skeleton className="h-24" />
       ) : !collection ? (
-        <Empty icon={<Database />} title="No collections yet">Create one above, then add a folder, a git repository or a list of web addresses.</Empty>
+        <Empty icon={<Database />} title={CORPUS_TEXT.noCollectionsYet}>{CORPUS_TEXT.createOneAboveThen}</Empty>
       ) : (
         <>
           <Tabs key={document} defaultValue="documents">
             <TabsList>
-              <TabsTrigger value="documents">Documents</TabsTrigger>
-              {developerTools && <TabsTrigger value="indexes">Index variants</TabsTrigger>}
-              {backend().mode === "live" && <TabsTrigger value="ingest">Add files</TabsTrigger>}
-              <TabsTrigger value="gaps">Missing topics</TabsTrigger>
+              <TabsTrigger value="documents">{CORPUS_TEXT.documents}</TabsTrigger>
+              {developerTools && <TabsTrigger value="indexes">{CORPUS_TEXT.indexVariants}</TabsTrigger>}
+              {backend().mode === "live" && <TabsTrigger value="ingest">{CORPUS_TEXT.addFiles}</TabsTrigger>}
+              <TabsTrigger value="gaps">{CORPUS_TEXT.missingTopics}</TabsTrigger>
             </TabsList>
             <TabsContent value="documents"><Documents key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} open={document} /></TabsContent>
             <TabsContent value="indexes"><Indexes key={collection.id} collectionId={collection.id} defaultIndex={collection.default_index_id} /></TabsContent>

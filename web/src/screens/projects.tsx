@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, ErrorNote, ScreenHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { NAME_LIMIT, privacyLabel } from "@/lib/project";
+import { PROJECTS_TEXT } from "@/text/projects";
 
 function NewProject() {
   const client = useQueryClient();
@@ -31,14 +32,14 @@ function NewProject() {
     <form onSubmit={submit} className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-1.5 text-xs text-muted sm:max-w-sm">
-          New project
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_LIMIT} placeholder="Name" autoComplete="off" />
+          {PROJECTS_TEXT.newProject}
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_LIMIT} placeholder={PROJECTS_TEXT.name} autoComplete="off" />
         </label>
         <Button type="submit" disabled={!name.trim() || create.isPending}>
-          <Plus /> Create
+          <Plus />{" "}{PROJECTS_TEXT.create}
         </Button>
       </div>
-      <p className="text-xs text-muted">A name is enough. You can add the rest later.</p>
+      <p className="text-xs text-muted">{PROJECTS_TEXT.aNameIsEnough}</p>
       <ErrorNote error={create.error} />
     </form>
   );
@@ -74,29 +75,29 @@ export default function ProjectsScreen() {
   const archived = (projects.data ?? []).filter((p) => p.status === "archived");
   return (
     <div className="mx-auto max-w-[960px] space-y-8 px-4 py-6 sm:px-6">
-      <ScreenHeader index="04" title="Projects" caption="Keep the goal, instructions and files of one piece of work together." />
+      <ScreenHeader index="04" title={PROJECTS_TEXT.projects} caption={PROJECTS_TEXT.keepTheGoalInstructions} />
       {!live ? (
-        <Empty icon={<Folder />} title="No projects in the recording">Projects are kept by the running app. Recorded examples have none.</Empty>
+        <Empty icon={<Folder />} title={PROJECTS_TEXT.noProjectsInThe}>{PROJECTS_TEXT.projectsAreKeptBy}</Empty>
       ) : (
         <>
           <NewProject />
           <section aria-labelledby="your-projects" className="space-y-3">
-            <SectionTitle><span id="your-projects">Your projects</span></SectionTitle>
+            <SectionTitle><span id="your-projects">{PROJECTS_TEXT.yourProjects}</span></SectionTitle>
             <ErrorNote error={projects.error} />
             {projects.isPending ? (
               <Skeleton className="h-32" />
             ) : active.length > 0 ? (
-              <ProjectList projects={active} label="Projects" />
+              <ProjectList projects={active} label={PROJECTS_TEXT.projects} />
             ) : (
-              !projects.error && <p className="text-sm text-muted">No projects yet. Give one a name above.</p>
+              !projects.error && <p className="text-sm text-muted">{PROJECTS_TEXT.noProjectsYetGive}</p>
             )}
           </section>
           {archived.length > 0 && (
             <section className="space-y-3">
               <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((shown) => !shown)}>
-                {showArchived ? "Hide" : "Show"} archived ({archived.length})
+                {PROJECTS_TEXT.archivedToggle(showArchived ? PROJECTS_TEXT.hide : PROJECTS_TEXT.show, archived.length)}
               </Button>
-              {showArchived && <ProjectList projects={archived} label="Archived projects" />}
+              {showArchived && <ProjectList projects={archived} label={PROJECTS_TEXT.archivedProjects} />}
             </section>
           )}
           <DeletedProjects />

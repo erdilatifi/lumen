@@ -5,8 +5,9 @@ use lumen_stats::rerank::{self, Group, L2_PENALTY, MIN_PAIRS, Query, Weights, ZE
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::artefacts::{StoredArtefact, point_in, scope_of};
-use crate::meta::{collect, db};
+use crate::artefacts::{DEPLOYMENT, StoredArtefact, point_in, scope_of};
+use crate::meta::{collect, db, to_json};
+use crate::project_learned::{IgnoredPeriod, enabled_in, learning_off, still_learning};
 use crate::project_learning::project_scope;
 use crate::project_learning::{NewPromotion, PromotionAction, insert_promotion};
 use crate::rerank::{
@@ -15,10 +16,11 @@ use crate::rerank::{
 };
 use crate::sampling::unit;
 use crate::workspace::need_open_project;
-use crate::{LOCAL_WORKSPACE, Store, learning::hash};
+use crate::{LOCAL_WORKSPACE, Store, learning::hash, new_id};
 
 pub const PROJECT_SCOPE: &str = "project:";
-const BY_LEARNING: &str = "lumen";
+pub(crate) const BY_LEARNING: &str = "lumen";
+pub(crate) const WORSE_EVENT: &str = "results_got_worse";
 
 type Champions = BTreeMap<String, Option<String>>;
 
@@ -29,6 +31,8 @@ pub struct ProjectCandidate {
     pub train: Vec<Group>,
     pub held: Vec<Group>,
     against: Champions,
+    ignored: Vec<IgnoredPeriod>,
+    set_back: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +43,7 @@ pub struct ProjectShadow {
     pub live: Vec<Group>,
     pub answers: usize,
     against: Champions,
+    ignored: Vec<IgnoredPeriod>,
 }
 
 impl ProjectShadow {
@@ -87,13 +92,31 @@ pub(crate) fn drop_ranking(conn: &Connection, project: &str) -> Result<()> {
     Ok(())
 }
 
-fn champion_in(conn: &Connection, scope: &str) -> Result<Option<String>> {
+pub(crate) fn champion_in(conn: &Connection, scope: &str) -> Result<Option<String>> {
     conn.query_row(
         "SELECT artefact_id FROM champions WHERE scope = ?1 AND kind = ?2",
         params![scope, RERANKER],
         |r| r.get(0),
     )
     .optional()
+    .map_err(db)
+}
+
+fn set_back_at(conn: &Connection, project: &str) -> Result<Option<i64>> {
+    conn.query_row(
+        "SELECT max(at) FROM (
+             SELECT created_at AS at FROM learning_promotions
+             WHERE workspace_id = ?1 AND project_id = ?2 AND action = 'undone'
+             UNION ALL
+             SELECT created_at FROM learn_events WHERE scope = ?3 AND kind = ?4)",
+        params![
+            LOCAL_WORKSPACE,
+            project,
+            project_scope(project),
+            WORSE_EVENT
+        ],
+        |r| r.get(0),
+    )
     .map_err(db)
 }
 
@@ -124,17 +147,136 @@ fn question_key(trace_query: &str, query: &Query, chunks: &[String]) -> String {
     hash(format!("{asked}\0{judged}\0\0{clicked}").as_bytes())
 }
 
+fn drop_trial(conn: &Connection, scope: &str, now: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE artefacts SET status = 'retired', status_at = ?2
+         WHERE scope = ?1 AND status = 'shadow'",
+        params![scope, now],
+    )
+    .map_err(db)?;
+    conn.execute(
+        "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+        params![scope, RERANKER_SHADOW],
+    )
+    .map_err(db)?;
+    Ok(())
+}
+
+fn leave_order(
+    conn: &Connection,
+    workspace: &str,
+    project: &str,
+    champion: &str,
+    created_by: &str,
+    now: i64,
+) -> Result<String> {
+    let scope = project_scope(project);
+    let parent: Option<String> = conn
+        .query_row(
+            "SELECT p.id FROM artefacts a JOIN artefacts p ON p.id = a.parent_id
+             WHERE a.id = ?1 AND p.status = 'retired'",
+            [champion],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db)?;
+    match &parent {
+        Some(parent) => point_in(conn, &scope, RERANKER, parent, "rolled_back", now)?,
+        None => {
+            conn.execute(
+                "UPDATE artefacts SET status = 'rolled_back', status_at = ?2 WHERE id = ?1",
+                params![champion, now],
+            )
+            .map_err(db)?;
+            conn.execute(
+                "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
+                params![scope, RERANKER],
+            )
+            .map_err(db)?;
+        }
+    }
+    drop_trial(conn, &scope, now)?;
+    let (before, after): (f64, f64) = conn
+        .query_row(
+            "SELECT score_before, score_after FROM learning_promotions
+             WHERE workspace_id = ?1 AND project_id = ?2 AND artefact_id = ?3
+             AND action = 'promoted' ORDER BY created_at DESC LIMIT 1",
+            [workspace, project, champion],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(db)?;
+    let row = NewPromotion {
+        artefact_id: champion.into(),
+        action: PromotionAction::Undone,
+        score_before: after,
+        score_after: before,
+    };
+    insert_promotion(conn, workspace, project, &row, created_by)
+}
+
+fn projects_to_warn(conn: &Connection, alarmed: &str, now: i64) -> Result<Vec<String>> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT p.id FROM projects p WHERE p.workspace_id = ?1 AND p.deleted_at IS NULL
+             AND (EXISTS (SELECT 1 FROM project_collections l
+                     WHERE l.project_id = p.id AND 'collection:' || l.collection_id = ?2)
+                 OR EXISTS (SELECT 1 FROM conversations c
+                     JOIN messages m ON m.conversation_id = c.id
+                     JOIN message_traces t ON t.message_id = m.id
+                     JOIN traces r ON r.id = t.trace_id
+                     WHERE c.workspace_id = ?1 AND c.project_id = p.id
+                     AND coalesce('collection:' || r.collection_id, ?3) = ?2))
+             AND NOT EXISTS (SELECT 1 FROM learn_events e
+                 WHERE e.scope = 'project:' || p.id AND e.kind = ?4 AND e.created_at = ?5)
+             ORDER BY p.id",
+        )
+        .map_err(db)?;
+    collect(
+        stmt.query_map(
+            params![LOCAL_WORKSPACE, alarmed, DEPLOYMENT, WORSE_EVENT, now],
+            |r| r.get(0),
+        )
+        .map_err(db)?,
+    )
+}
+
+pub(crate) fn roll_back_projects(conn: &Connection, alarmed: &str, now: i64) -> Result<()> {
+    for project in projects_to_warn(conn, alarmed, now)? {
+        let scope = project_scope(&project);
+        let order = champion_in(conn, &scope)?;
+        match &order {
+            Some(order) => {
+                leave_order(conn, LOCAL_WORKSPACE, &project, order, BY_LEARNING, now)?;
+            }
+            None => drop_trial(conn, &scope, now)?,
+        }
+        conn.execute(
+            "INSERT INTO learn_events (id, scope, kind, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                new_id(),
+                scope,
+                WORSE_EVENT,
+                to_json(&json!({ "order": order })),
+                now
+            ],
+        )
+        .map_err(db)?;
+    }
+    Ok(())
+}
+
 impl Store {
     pub fn ranked_projects(&self) -> Result<Vec<String>> {
         let conn = self.read();
+        let off = learning_off("'project:' || p.id");
         let mut stmt = conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT p.id FROM projects p WHERE p.workspace_id = ?1 AND p.deleted_at IS NULL
-                 AND p.status <> 'archived' AND EXISTS (SELECT 1 FROM conversations c
+                 AND p.status <> 'archived' AND NOT {off} AND EXISTS (SELECT 1 FROM conversations c
                      JOIN messages m ON m.conversation_id = c.id
                      JOIN message_traces t ON t.message_id = m.id
-                     WHERE c.workspace_id = ?1 AND c.project_id = p.id) ORDER BY p.id",
-            )
+                     WHERE c.workspace_id = ?1 AND c.project_id = p.id) ORDER BY p.id"
+            ))
             .map_err(db)?;
         collect(
             stmt.query_map([LOCAL_WORKSPACE], |r| r.get(0))
@@ -164,9 +306,13 @@ impl Store {
             )?
         };
         let trusted: HashMap<String, bool> = self.trusted_labels()?.into_iter().collect();
+        let ignored = self.ignored_traces(project)?;
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for (trace_id, collection, created_at, asked) in traces {
+            if ignored.contains(&trace_id) {
+                continue;
+            }
             let Some(query) = self.labelled_query(&trace_id, &trusted, Clicks::Editors)? else {
                 continue;
             };
@@ -246,26 +392,15 @@ impl Store {
         Ok((groups, against))
     }
 
-    fn undone_at(&self, project: &str) -> Result<Option<i64>> {
-        self.read()
-            .query_row(
-                "SELECT max(created_at) FROM learning_promotions
-                 WHERE workspace_id = ?1 AND project_id = ?2 AND action = 'undone'",
-                [LOCAL_WORKSPACE, project],
-                |r| r.get(0),
-            )
-            .map_err(db)
-    }
-
-    fn enough_since_undo(
+    fn enough_since(
         &self,
-        project: &str,
+        set_back: Option<i64>,
         queries: &[(String, LabelledQuery)],
     ) -> Result<bool> {
-        let Some(undone) = self.undone_at(project)? else {
+        let Some(set_back) = set_back else {
             return Ok(true);
         };
-        let late = self.first_used_after(undone)?;
+        let late = self.first_used_after(set_back)?;
         let fresh: Vec<Query> = queries
             .iter()
             .filter(|(_, q)| late.contains(&q.trace_id))
@@ -281,17 +416,19 @@ impl Store {
 
     pub fn project_candidate(&self, project: &str, now: i64) -> Result<Option<ProjectCandidate>> {
         let scope = project_scope(project);
+        let ignored = self.ignored_periods(project)?;
+        let set_back = set_back_at(&self.read(), project)?;
         let late = self.first_used_after(now)?;
         let mut queries = self.project_queries(project)?;
         queries.retain(|(_, q)| !late.contains(&q.trace_id));
-        if !self.enough_since_undo(project, &queries)? {
+        if !self.enough_since(set_back, &queries)? {
             return Ok(None);
         }
         let claims: HashSet<String> = queries
             .iter()
             .flat_map(|(_, q)| q.claims.iter().cloned())
             .collect();
-        if !self.holdout_among(&scope, &claims, now)? {
+        if !self.holdout_among(project, &ignored, &claims, now)? {
             return Ok(None);
         }
         let held = self.held_claims()?;
@@ -347,6 +484,8 @@ impl Store {
             train: train_groups,
             held: held_groups,
             against,
+            ignored,
+            set_back,
         }))
     }
 
@@ -363,6 +502,8 @@ impl Store {
         let tx = conn.transaction().map_err(db)?;
         if need_open_project(&tx, LOCAL_WORKSPACE, &project.project).is_err()
             || !unchanged(&tx, &project.against)?
+            || !still_learning(&tx, &project.project, &project.ignored)?
+            || set_back_at(&tx, &project.project)? != project.set_back
         {
             return Ok(false);
         }
@@ -374,8 +515,29 @@ impl Store {
         Ok(true)
     }
 
+    fn answers_since(&self, project: &str, since: i64) -> Result<usize> {
+        let ignored = self.ignored_traces(project)?;
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT e.trace_id FROM retrieval_exposures e
+                 JOIN traces r ON r.id = e.trace_id
+                 JOIN message_traces t ON t.trace_id = r.id
+                 JOIN messages m ON m.id = t.message_id
+                 JOIN conversations c ON c.id = m.conversation_id
+                 WHERE r.created_at >= ?1 AND c.workspace_id = ?2 AND c.project_id = ?3",
+            )
+            .map_err(db)?;
+        let answers: Vec<String> = collect(
+            stmt.query_map(params![since, LOCAL_WORKSPACE, project], |r| r.get(0))
+                .map_err(db)?,
+        )?;
+        Ok(answers.iter().filter(|id| !ignored.contains(*id)).count())
+    }
+
     pub fn project_shadow(&self, project: &str) -> Result<Option<ProjectShadow>> {
         let scope = project_scope(project);
+        let ignored = self.ignored_periods(project)?;
         let Some(artefact) = self.champion_artefact(&scope, RERANKER_SHADOW)? else {
             return Ok(None);
         };
@@ -388,19 +550,7 @@ impl Store {
             .and_then(|r| serde_json::from_value(r["against"].clone()).ok())
             .ok_or_else(|| Error::Storage(format!("shadow {} names no champion", artefact.id)))?;
         let since = artefact.status_at;
-        let answers: i64 = self
-            .read()
-            .query_row(
-                "SELECT count(DISTINCT e.trace_id) FROM retrieval_exposures e
-                 JOIN traces r ON r.id = e.trace_id
-                 JOIN message_traces t ON t.trace_id = r.id
-                 JOIN messages m ON m.id = t.message_id
-                 JOIN conversations c ON c.id = m.conversation_id
-                 WHERE r.created_at >= ?1 AND c.workspace_id = ?2 AND c.project_id = ?3",
-                params![since, LOCAL_WORKSPACE, project],
-                |r| r.get(0),
-            )
-            .map_err(db)?;
+        let answers = self.answers_since(project, since)?;
         let live = self
             .project_queries(project)?
             .into_iter()
@@ -413,8 +563,9 @@ impl Store {
             artefact,
             weights,
             live,
-            answers: answers.max(0) as usize,
+            answers,
             against,
+            ignored,
         }))
     }
 
@@ -434,7 +585,10 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(db)?;
-        if !waiting || need_open_project(&tx, LOCAL_WORKSPACE, &shadow.project).is_err() {
+        if !waiting
+            || need_open_project(&tx, LOCAL_WORKSPACE, &shadow.project).is_err()
+            || !still_learning(&tx, &shadow.project, &shadow.ignored)?
+        {
             return Ok(false);
         }
         let promoted = verdict.promote && unchanged(&tx, &shadow.against)?;
@@ -471,71 +625,23 @@ impl Store {
         created_by: &str,
         now: i64,
     ) -> Result<String> {
-        let scope = project_scope(project);
         let mut conn = self.write();
         let tx = conn.transaction().map_err(db)?;
         need_open_project(&tx, workspace, project)?;
-        if champion_in(&tx, &scope)?.as_deref() != Some(champion) {
+        if champion_in(&tx, &project_scope(project))?.as_deref() != Some(champion) {
             return Err(Error::Conflict(format!(
                 "'{champion}' is not what this project's search order uses now"
             )));
         }
-        let parent: Option<String> = tx
-            .query_row(
-                "SELECT p.id FROM artefacts a JOIN artefacts p ON p.id = a.parent_id
-                 WHERE a.id = ?1 AND p.status = 'retired'",
-                [champion],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(db)?;
-        match &parent {
-            Some(parent) => point_in(&tx, &scope, RERANKER, parent, "rolled_back", now)?,
-            None => {
-                tx.execute(
-                    "UPDATE artefacts SET status = 'rolled_back', status_at = ?2 WHERE id = ?1",
-                    params![champion, now],
-                )
-                .map_err(db)?;
-                tx.execute(
-                    "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
-                    params![scope, RERANKER],
-                )
-                .map_err(db)?;
-            }
-        }
-        tx.execute(
-            "UPDATE artefacts SET status = 'retired', status_at = ?2
-             WHERE scope = ?1 AND status = 'shadow'",
-            params![scope, now],
-        )
-        .map_err(db)?;
-        tx.execute(
-            "DELETE FROM champions WHERE scope = ?1 AND kind = ?2",
-            params![scope, RERANKER_SHADOW],
-        )
-        .map_err(db)?;
-        let (before, after): (f64, f64) = tx
-            .query_row(
-                "SELECT score_before, score_after FROM learning_promotions
-                 WHERE workspace_id = ?1 AND project_id = ?2 AND artefact_id = ?3
-                 AND action = 'promoted' ORDER BY created_at DESC LIMIT 1",
-                [workspace, project, champion],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(db)?;
-        let row = NewPromotion {
-            artefact_id: champion.into(),
-            action: PromotionAction::Undone,
-            score_before: after,
-            score_after: before,
-        };
-        let id = insert_promotion(&tx, workspace, project, &row, created_by)?;
+        let id = leave_order(&tx, workspace, project, champion, created_by, now)?;
         tx.commit().map_err(db)?;
         Ok(id)
     }
 
     pub fn project_weights(&self, project: &str) -> Result<Option<Weights>> {
+        if !enabled_in(&self.read(), project)? {
+            return Ok(None);
+        }
         Ok(self
             .champion_artefact(&project_scope(project), RERANKER)?
             .and_then(|a| weights_of(&a.payload))

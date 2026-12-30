@@ -300,6 +300,67 @@ impl Desk {
             .unwrap();
     }
 
+    fn judged_now(&self, n: usize) {
+        let claim = self.trace(Answered {
+            at: lumen_core::now_ms(),
+            ..answered(n)
+        });
+        self.label(&claim);
+        self.judge(&claim);
+    }
+
+    fn collection_gets_worse(&self) {
+        let store = &self.engine.store;
+        let now = lumen_core::now_ms();
+        for n in 0..80 {
+            let trace: TraceRecord = serde_json::from_value(json!({
+                "id": format!("wrong-{n}"), "collection_id": "kb", "index_id": null,
+                "kind": "verify", "origin": "api", "query": "", "answer": null,
+                "abstained": false, "confidence": null, "coverage": null, "top_score": null,
+                "generator": null, "timings": StageTimings::default(), "hits": [],
+                "sources": [], "claims": [], "abstain": null, "status": null,
+                "shown_answer": null, "created_at": now
+            }))
+            .unwrap();
+            let mut claim = ClaimRecord::new(
+                ClaimDraft {
+                    trace_id: trace.id.clone(),
+                    collection_id: trace.collection_id.clone(),
+                    sentence_index: 0,
+                    claim_text: format!("Wrong claim {n}."),
+                    evidence: vec![ClaimEvidence::new("d", None, 0, 5, "value")],
+                    verdict: "supported".into(),
+                    score: 0.99,
+                    scores: json!({ "fast": { "cut": 0.5 } }),
+                    model_id: "m".into(),
+                    backend: "fast".into(),
+                    probability: 0.99,
+                    disagreement: false,
+                    created_at: now,
+                },
+                &Sampling::default(),
+            );
+            claim.audit_p = 1.0;
+            store
+                .insert_trace_with_claims(&trace, std::slice::from_ref(&claim))
+                .unwrap();
+            self.label(&claim.id);
+        }
+        self.sql()
+            .execute(
+                "UPDATE claim_labels SET supported = 0 WHERE claim_id IN
+                 (SELECT id FROM claims WHERE trace_id LIKE 'wrong-%')",
+                [],
+            )
+            .unwrap();
+        let reports = store.learn(&LearnSettings::default(), now).unwrap();
+        assert!(reports.iter().any(|r| r.rolled_back));
+        let learned = store
+            .project_learned(LOCAL_WORKSPACE, &self.project)
+            .unwrap();
+        assert_eq!(learned.alarm.unwrap().at, now);
+    }
+
     async fn update(&self) -> Vec<Value> {
         let settings = LearnSettings {
             noise: 0.0,
@@ -576,15 +637,46 @@ async fn after_an_undo_nothing_is_staged_until_enough_new_evidence_has_come_in()
 
     std::thread::sleep(std::time::Duration::from_millis(5));
     for n in 200..230 {
-        let claim = desk.trace(Answered {
-            at: lumen_core::now_ms(),
-            ..answered(n)
-        });
-        desk.label(&claim);
-        desk.judge(&claim);
+        desk.judged_now(n);
     }
     std::thread::sleep(std::time::Duration::from_millis(5));
     assert!(!desk.update().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trial_ended_by_the_alarm_needs_enough_new_evidence_to_come_back() {
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(5));
+    let desk = seeded_with(true, answered);
+    assert_eq!(desk.update().await[0]["report"]["staged"], true);
+    desk.collection_gets_worse();
+    let trial = desk.engine.store.project_shadow(&desk.project).unwrap();
+    assert!(trial.is_none());
+    assert!(desk.rows().is_empty());
+
+    pause();
+    desk.judged_now(200);
+    pause();
+    assert!(desk.update().await.is_empty());
+
+    for n in 201..230 {
+        desk.judged_now(n);
+    }
+    pause();
+    assert!(!desk.update().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_computed_before_an_alarm_is_not_tried_after_it() {
+    let desk = seeded_with(true, answered);
+    let store = &desk.engine.store;
+    let stale = store
+        .project_candidate(&desk.project, lumen_core::now_ms())
+        .unwrap()
+        .unwrap();
+    desk.collection_gets_worse();
+    let now = lumen_core::now_ms();
+    assert!(!store.stage_project_ranking(&stale, json!({}), now).unwrap());
+    assert!(store.project_shadow(&desk.project).unwrap().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -806,4 +898,237 @@ async fn a_project_order_is_not_listed_with_what_the_collections_learned() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(listed["artefacts"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_switched_off_is_not_looked_at_and_its_shadow_is_not_promoted() {
+    let desk = seeded_with(true, answered);
+    let store = &desk.engine.store;
+    let now = lumen_core::now_ms();
+    let candidate = store
+        .project_candidate(&desk.project, now)
+        .unwrap()
+        .unwrap();
+    store
+        .set_project_learning(LOCAL_WORKSPACE, &desk.project, false, now)
+        .unwrap();
+    assert!(!store.ranked_projects().unwrap().contains(&desk.project));
+    assert!(
+        !store
+            .stage_project_ranking(&candidate, json!({}), now)
+            .unwrap()
+    );
+    store
+        .set_project_learning(LOCAL_WORKSPACE, &desk.project, true, now)
+        .unwrap();
+    assert!(
+        !store
+            .stage_project_ranking(&candidate, json!({}), now)
+            .unwrap()
+    );
+
+    assert_eq!(desk.update().await[0]["report"]["staged"], true);
+    desk.age_the_shadow();
+    store
+        .set_project_learning(LOCAL_WORKSPACE, &desk.project, false, now)
+        .unwrap();
+    assert!(desk.update().await.is_empty());
+    assert_eq!(desk.champion(), None);
+    assert!(desk.rows().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_reset_the_same_answers_teach_nothing_again() {
+    let desk = promoted().await;
+    let store = &desk.engine.store;
+    let now = lumen_core::now_ms();
+    assert_eq!(desk.count("holdouts"), 1);
+    store
+        .reset_project_learning(LOCAL_WORKSPACE, &desk.project, now)
+        .unwrap();
+    assert_eq!(desk.count("holdouts"), 0);
+    assert!(
+        store
+            .project_candidate(&desk.project, now)
+            .unwrap()
+            .is_none()
+    );
+    assert!(desk.update().await.is_empty());
+    assert_eq!(desk.champion(), None);
+    assert!(desk.rows().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_computed_before_a_reset_is_not_tried_after_it() {
+    let desk = seeded_with(true, answered);
+    let store = &desk.engine.store;
+    let now = lumen_core::now_ms();
+    let stale = store
+        .project_candidate(&desk.project, now)
+        .unwrap()
+        .unwrap();
+    store
+        .reset_project_learning(LOCAL_WORKSPACE, &desk.project, now)
+        .unwrap();
+    assert!(!store.stage_project_ranking(&stale, json!({}), now).unwrap());
+    assert_eq!(desk.count("artefacts"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trial_judged_before_a_switch_or_a_reset_is_not_promoted_after_it() {
+    let turn = |desk: &Desk, enabled: bool, at: i64| {
+        desk.engine
+            .store
+            .set_project_learning(LOCAL_WORKSPACE, &desk.project, enabled, at)
+            .unwrap();
+    };
+    for change in ["off", "off and on", "reset"] {
+        let desk = seeded_with(true, answered);
+        assert_eq!(desk.update().await[0]["report"]["staged"], true);
+        desk.age_the_shadow();
+        let store = &desk.engine.store;
+        let judged = store.project_shadow(&desk.project).unwrap().unwrap();
+        let now = lumen_core::now_ms();
+        match change {
+            "reset" => store
+                .reset_project_learning(LOCAL_WORKSPACE, &desk.project, now)
+                .unwrap(),
+            "off" => turn(&desk, false, now),
+            _ => {
+                turn(&desk, false, now);
+                turn(&desk, true, now + 1);
+            }
+        }
+        let verdict = ProjectVerdict {
+            promote: true,
+            score_before: 0.0,
+            score_after: 1.0,
+        };
+        let promoted = store
+            .finish_project_shadow(&judged, verdict, now + 2)
+            .unwrap();
+        assert!(!promoted, "{change}");
+        assert_eq!(desk.champion(), None, "{change}");
+        assert!(desk.rows().is_empty(), "{change}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trial_does_not_count_answers_given_while_learning_was_off() {
+    let desk = seeded_with(true, answered);
+    assert_eq!(desk.update().await[0]["report"]["staged"], true);
+    desk.age_the_shadow();
+    let store = &desk.engine.store;
+    let answers = || {
+        let shadow = store.project_shadow(&desk.project).unwrap().unwrap();
+        shadow.answers
+    };
+    assert_eq!(answers(), 140);
+    for (enabled, at) in [(false, 50), (true, 99)] {
+        store
+            .set_project_learning(LOCAL_WORKSPACE, &desk.project, enabled, at)
+            .unwrap();
+    }
+    assert_eq!(answers(), 90);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caller_who_does_not_show_who_it_is_can_neither_switch_nor_reset() {
+    let desk = desk(true);
+    let champion = desk.use_planted("planted", 100.0);
+    let learned = format!("/v1/projects/{}/learned", desk.project);
+    let switch = format!("{learned}/enabled");
+    for (method, uri, body) in [
+        ("PUT", &switch, json!({ "enabled": false })),
+        ("DELETE", &learned, Value::Null),
+    ] {
+        let (status, told) = call(&desk.engine, None, method, uri, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {told}");
+        assert!(told.to_string().contains("show who it is"), "{told}");
+    }
+    let (status, told) = call(&desk.engine, None, "GET", &learned, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert_eq!(told["enabled"], true);
+    assert_eq!(desk.champion(), Some(champion));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_reads_switches_and_resets_and_the_order_served_follows() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine_at(dir.path(), true);
+    indexed(&engine).await;
+    let ann = key(&engine, "ann", Role::Editor, "team");
+    let bob = key(&engine, "bob", Role::Editor, "team");
+    let viewer = key(&engine, "ann", Role::Reader, "*");
+    let desk = owned_by(&engine, &ann).await;
+    let plain = served(&engine, Some(&desk.project)).await;
+    let champion = desk.use_planted("planted", 100.0);
+    let ordered = served(&engine, Some(&desk.project)).await;
+    assert_ne!(ordered, plain);
+
+    let learned = format!("/v1/projects/{}/learned", desk.project);
+    let switch = format!("{learned}/enabled");
+    let off = json!({ "enabled": false });
+    let ask = |key: &str, method: &'static str, uri: &str, body: Value| {
+        let (engine, key, uri) = (engine.clone(), key.to_string(), uri.to_string());
+        async move { call(&engine, Some(&key), method, &uri, body).await }
+    };
+    for (method, uri, body) in [
+        ("GET", &learned, Value::Null),
+        ("PUT", &switch, off.clone()),
+        ("DELETE", &learned, Value::Null),
+    ] {
+        let (status, _) = ask(&bob, method, uri, body.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method}");
+        let (status, _) = call(&engine, None, method, uri, body.clone()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method}");
+        if method != "GET" {
+            let (status, _) = ask(&viewer, method, uri, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method}");
+        }
+    }
+
+    let (status, told) = ask(&ann, "GET", &learned, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert_eq!(told["available"], true);
+    assert_eq!(told["enabled"], true);
+    assert_eq!(told["changes"][0]["order_id"], json!(champion));
+    assert_eq!(told["changes"][0]["action"], "promoted");
+    assert_eq!(told["changes"][0]["can_undo"], true);
+
+    let (status, told) = ask(&ann, "PUT", &switch, off).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert_eq!(told["enabled"], false);
+    assert_eq!(served(&engine, Some(&desk.project)).await, plain);
+    let (_, told) = ask(&ann, "PUT", &switch, json!({ "enabled": true })).await;
+    assert_eq!(told["enabled"], true);
+    assert_eq!(served(&engine, Some(&desk.project)).await, ordered);
+    let (status, _) = ask(&ann, "PUT", &switch, json!({ "on": true })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, told) = ask(&ann, "DELETE", &learned, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert_eq!(told["changes"], json!([]));
+    assert_eq!(served(&engine, Some(&desk.project)).await, plain);
+    let (status, _) = ask(
+        &ann,
+        "POST",
+        &format!("/v1/projects/{}/ranking/undo", desk.project),
+        json!({ "champion": champion }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    engine
+        .store
+        .delete_project(LOCAL_WORKSPACE, &desk.project)
+        .unwrap();
+    for (method, uri, body) in [
+        ("GET", &learned, Value::Null),
+        ("PUT", &switch, json!({ "enabled": false })),
+        ("DELETE", &learned, Value::Null),
+    ] {
+        let (status, told) = ask(&ann, method, uri, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {told}");
+    }
 }

@@ -48,6 +48,8 @@ import { LABEL_COUNT, clearPrefs, defaultPrefs, detailBudget, loadPrefs, savePre
 import { Scene, type CellShell, type Core, type Scan } from "@/observatory/scene";
 import type { ObservatorySearch } from "@/router";
 import { useApp } from "@/state/app";
+import { OBSERVATORY_TEXT } from "@/text/observatory";
+import { OBSERVATORY_WORDS } from "@/text/observatory";
 
 type Mode = NonNullable<ObservatorySearch["mode"]>;
 type View = NonNullable<ObservatorySearch["view"]>;
@@ -57,10 +59,10 @@ const ORIGIN: Vec3 = [0, 0, 0];
 const wideScreen = () => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
 
 const MODES: { key: Mode; label: string; icon: ReactNode; hint: string }[] = [
-  { key: "explore", label: "Explore", icon: <Compass />, hint: "Every chunk placed by its embedding, coloured by topic cluster." },
-  { key: "replay", label: "Query replay", icon: <Route />, hint: "Watch one recorded question move through dense, keyword, fusion and packing." },
-  { key: "eval", label: "Eval overlay", icon: <FlaskConical />, hint: "Gold evidence of an eval run, coloured by whether retrieval found it." },
-  { key: "morph", label: "Morph", icon: <Shuffle />, hint: "Interpolate between two layouts of the same chunks." },
+  { key: "explore", label: OBSERVATORY_WORDS.explore, icon: <Compass />, hint: OBSERVATORY_WORDS.everyChunkPlacedBy },
+  { key: "replay", label: OBSERVATORY_WORDS.queryReplay, icon: <Route />, hint: OBSERVATORY_WORDS.watchOneRecordedQuestion },
+  { key: "eval", label: OBSERVATORY_WORDS.evalOverlay, icon: <FlaskConical />, hint: OBSERVATORY_WORDS.goldEvidenceOfAn },
+  { key: "morph", label: OBSERVATORY_WORDS.morph, icon: <Shuffle />, hint: OBSERVATORY_WORDS.interpolateBetweenTwoLayouts },
 ];
 
 const SWATCH_SHAPE = { disc: "rounded-full", square: "", diamond: "rotate-45 scale-[0.8]" };
@@ -101,8 +103,8 @@ function HitRow({ hit, palette, onPick }: { hit: Hit; palette: Palette; onPick: 
           <span className="block truncate text-[0.6875rem] text-faint">{hit.chunk.heading_path.join(" › ") || hit.chunk.text.slice(0, 80)}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <span className="font-mono text-[0.625rem] text-faint">{p === "both" ? "dense+kw" : p}</span>
-          {hit.in_context && <Badge tone="dense">packed</Badge>}
+          <span className="font-mono text-[0.625rem] text-faint">{p === "both" ? OBSERVATORY_TEXT.denseKw : p}</span>
+          {hit.in_context && <Badge tone="dense">{OBSERVATORY_TEXT.packed}</Badge>}
         </span>
       </button>
     </li>
@@ -116,14 +118,14 @@ function FocusCard({ buffer, meta, focus, onClear }: { buffer: ProjectionBuffer;
   return (
     <div className="brackets absolute left-4 top-14 z-10 w-64 max-w-[calc(100%-2rem)] border border-line-strong bg-bg/90 p-3 text-xs backdrop-blur" role="status">
       <div className="flex items-center justify-between gap-2">
-        <span className="label-mono text-fg">{focus.point === null ? "pinned cluster" : `pinned chunk · #${focus.point}`}</span>
-        <button type="button" onClick={onClear} aria-label="Clear focus" className="-m-1 p-1 text-muted hover:text-fg">
+        <span className="label-mono text-fg">{focus.point === null ? OBSERVATORY_TEXT.pinnedCluster : OBSERVATORY_WORDS.pinnedChunk(focus.point)}</span>
+        <button type="button" onClick={onClear} aria-label={OBSERVATORY_TEXT.clearFocus} className="-m-1 p-1 text-muted hover:text-fg">
           <X className="size-3.5" />
         </button>
       </div>
       {doc && <div className="mt-2 line-clamp-2 font-medium leading-5">{doc.title || doc.uri}</div>}
-      {region && <div className="mt-1 truncate text-muted">{region.label} · {region.size.toLocaleString()} chunks</div>}
-      <div className="label-mono mt-2">esc or click empty space to clear</div>
+      {region && <div className="mt-1 truncate text-muted">{OBSERVATORY_TEXT.regionSize(region.label, region.size.toLocaleString())}</div>}
+      <div className="label-mono mt-2">{OBSERVATORY_TEXT.escOrClickEmpty}</div>
     </div>
   );
 }
@@ -141,13 +143,13 @@ function Inspector({ buffer, meta, index }: { buffer: ProjectionBuffer; meta: Pr
   return (
     <div className="space-y-3 p-4">
       <div>
-        <p className="label-mono mb-2">selected chunk · #{index}</p>
-        <div className="text-sm font-medium">{doc?.title || doc?.uri || "Unknown document"}</div>
-        <div className="truncate font-mono text-[0.6875rem] text-faint">{doc?.uri} · chars {start.toLocaleString()}–{end.toLocaleString()}</div>
+        <p className="label-mono mb-2">{OBSERVATORY_TEXT.selectedChunk(index)}</p>
+        <div className="text-sm font-medium">{doc?.title || doc?.uri || OBSERVATORY_TEXT.unknownDocument}</div>
+        <div className="truncate font-mono text-[0.6875rem] text-faint">{OBSERVATORY_TEXT.chars(doc?.uri ?? "", start.toLocaleString(), end.toLocaleString())}</div>
       </div>
       {cluster && (
         <div className="text-xs text-muted">
-          Cluster <span className="text-fg">{cluster.label}</span> · {cluster.terms.slice(0, 5).join(", ")}
+          {OBSERVATORY_TEXT.clusterWord} <span className="text-fg">{cluster.label}</span> · {cluster.terms.slice(0, 5).join(", ")}
         </div>
       )}
       {passage.isLoading ? (
@@ -449,9 +451,9 @@ export default function ObservatoryScreen() {
   };
 
   const viewport = (() => {
-    if (!indexId) return <Empty icon={<Box />} title="No index yet">Add files on the Documents screen to see them here.</Empty>;
+    if (!indexId) return <Empty icon={<Box />} title={OBSERVATORY_TEXT.noIndexYet}>{OBSERVATORY_TEXT.addFilesOnThe}</Empty>;
     if (main.meta.error || main.buffer.error) return <div className="p-6"><ErrorNote error={main.meta.error ?? main.buffer.error} /></div>;
-    if (!rendered || !buffer || !meta) return <div className="grid size-full place-items-center text-xs text-faint animate-pulse-soft">Loading {meta?.count.toLocaleString() ?? ""} points…</div>;
+    if (!rendered || !buffer || !meta) return <div className="grid size-full place-items-center text-xs text-faint animate-pulse-soft">{OBSERVATORY_TEXT.loadingPoints(meta?.count.toLocaleString() ?? "")}</div>;
     if (view === "table") return null;
     const shared = {
       styling: rendered.styling,
@@ -462,7 +464,7 @@ export default function ObservatoryScreen() {
       onSelect: (point: number | null) => pin(pinPoint(pinned, point)),
     };
     return view === "2d" ? (
-      <Plane label="Two-dimensional map of every chunk in the index" positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
+      <Plane label={OBSERVATORY_TEXT.twoDimensionalMapOf} positions={morphTarget && mix > 0.5 ? morphTarget : buffer.positions} labels={rendered.labels} {...shared} />
     ) : (
       <Scene
         {...shared}
@@ -501,13 +503,13 @@ export default function ObservatoryScreen() {
           <div className="flex items-start gap-3">
             <span aria-hidden className="readout text-[2.5rem] text-faint">05</span>
             <div className="pt-1">
-              <h1 className="hud-title">Observatory</h1>
-              <p className="mt-2 text-xs leading-5 text-muted">The embedding space of an index, drawn from real vectors.</p>
+              <h1 className="hud-title">{OBSERVATORY_TEXT.observatory}</h1>
+              <p className="mt-2 text-xs leading-5 text-muted">{OBSERVATORY_TEXT.theEmbeddingSpaceOf}</p>
             </div>
           </div>
           <div aria-hidden className="animate-sweep mt-4 h-px origin-left bg-line-strong" />
         </div>
-        <nav className="grid gap-1" aria-label="Observatory modes">
+        <nav className="grid gap-1" aria-label={OBSERVATORY_TEXT.observatoryModes}>
           {MODES.map((m, i) => (
             <button
               key={m.key}
@@ -533,10 +535,10 @@ export default function ObservatoryScreen() {
 
         {mode !== "replay" && mode !== "eval" && (
           <label className="grid gap-1 text-xs text-muted">
-            Index
+            {OBSERVATORY_TEXT.index}
             <Select value={indexId ?? ""} onChange={(e) => setChosenIndex(e.target.value)}>
               {(indexes.data ?? []).map((i) => (
-                <option key={i.id} value={i.id}>{i.pipeline || "index"} · {i.embedder} · {i.chunk_count.toLocaleString()} chunks</option>
+                <option key={i.id} value={i.id}>{OBSERVATORY_TEXT.indexOption(i.pipeline || OBSERVATORY_TEXT.indexWord, i.embedder, i.chunk_count.toLocaleString())}</option>
               ))}
             </Select>
           </label>
@@ -546,7 +548,7 @@ export default function ObservatoryScreen() {
 
         {mode === "replay" && traceList.length > 0 && (
           <label className="grid gap-1 text-xs text-muted">
-            Recorded question
+            {OBSERVATORY_TEXT.recordedQuestion}
             <Select value={traceId ?? ""} onChange={(e) => setSearch({ trace: e.target.value })}>
               {traceList.map((t) => (
                 <option key={t.id} value={t.id}>{t.query.slice(0, 60)} · {timeAgo(t.created_at)}</option>
@@ -560,18 +562,18 @@ export default function ObservatoryScreen() {
         {mode === "eval" && expList.length > 0 && (
           <div className="grid gap-3">
             <label className="grid gap-1 text-xs text-muted">
-              Experiment
+              {OBSERVATORY_TEXT.experiment}
               <Select value={activeExperiment ?? ""} onChange={(e) => (setExperimentId(e.target.value), setConfigName(undefined))}>
                 {expList.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.data_source}</option>)}
               </Select>
             </label>
             <label className="grid gap-1 text-xs text-muted">
-              Configuration
+              {OBSERVATORY_TEXT.configuration}
               <Select value={result?.config_name ?? ""} onChange={(e) => setConfigName(e.target.value)}>
                 {(detail.data?.results ?? []).map((r) => <option key={r.id} value={r.config_name}>{r.config_name}</option>)}
               </Select>
             </label>
-            {detail.data && <Badge tone={detail.data.experiment.data_source === "template" ? "partial" : "neutral"} className="justify-self-start">data: {detail.data.experiment.data_source}</Badge>}
+            {detail.data && <Badge tone={detail.data.experiment.data_source === "template" ? "partial" : "neutral"} className="justify-self-start">{OBSERVATORY_TEXT.dataFrom(detail.data.experiment.data_source)}</Badge>}
           </div>
         )}
 
@@ -579,29 +581,29 @@ export default function ObservatoryScreen() {
           <div className="grid gap-3 text-xs text-muted">
             {targets.length === 0 ? (
               <p className="leading-5">
-                Only one layout ({meta?.method ?? "pca"}) exists for this index and the collection has no other index. Upload a UMAP layout with{" "}
-                <code className="font-mono text-fg">uv run lumen-lab umap --index {indexId?.slice(0, 8)}…</code> to morph between them.
+                {OBSERVATORY_TEXT.oneLayout(meta?.method ?? "pca")}{" "}
+                <code className="font-mono text-fg">uv run lumen-lab umap --index {indexId?.slice(0, 8)}…</code> {OBSERVATORY_TEXT.toMorph}
               </p>
             ) : (
               <>
                 <div className="grid gap-2">
-                  <Select aria-label="From layout" value={meta?.method ?? ""} onChange={(e) => setMethodA(e.target.value)}>
+                  <Select aria-label={OBSERVATORY_TEXT.fromLayout} value={meta?.method ?? ""} onChange={(e) => setMethodA(e.target.value)}>
                     {methods.map((m) => <option key={m}>{m}</option>)}
                   </Select>
-                  <Select aria-label="To layout" value={target?.value ?? ""} onChange={(e) => setTargetChoice(e.target.value)}>
+                  <Select aria-label={OBSERVATORY_TEXT.toLayout} value={target?.value ?? ""} onChange={(e) => setTargetChoice(e.target.value)}>
                     {targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </Select>
                 </div>
-                <Slider value={[mix]} min={0} max={1} step={0.001} onValueChange={([v]) => setMix(v ?? 0)} aria-label="Morph amount" />
+                <Slider value={[mix]} min={0} max={1} step={0.001} onValueChange={([v]) => setMix(v ?? 0)} aria-label={OBSERVATORY_TEXT.morphAmount} />
                 <Button size="sm" variant="ghost" onClick={playMorph} disabled={!morphTarget}>
-                  <Play /> {mix >= 1 ? `back to ${meta?.method}` : `morph to ${target?.label}`}
+                  <Play /> {mix >= 1 ? OBSERVATORY_WORDS.backTo : OBSERVATORY_WORDS.morphTo} {mix >= 1 ? meta?.method : target?.label}
                 </Button>
                 {alignment && targetIndex !== indexId && (
                   <p className="leading-5">
-                    {alignment.matched.toLocaleString()} of {buffer?.count.toLocaleString()} chunks matched by document and character range; unmatched chunks stay in place.
+                    {OBSERVATORY_TEXT.matched(alignment.matched.toLocaleString(), buffer?.count.toLocaleString() ?? "")}
                   </p>
                 )}
-                <p className="leading-5 text-faint">Points keep their identity; only the layout changes. Clusters that stay together in both are robust, not artefacts of one projection.</p>
+                <p className="leading-5 text-faint">{OBSERVATORY_TEXT.pointsKeepTheirIdentity}</p>
               </>
             )}
           </div>
@@ -610,24 +612,24 @@ export default function ObservatoryScreen() {
         <div className="mt-auto grid gap-2 text-[0.6875rem] text-muted">
           {palette && mode === "replay" && (
             <>
-              <Swatch color={rgbCss(palette.dense)} label="dense only" />
-              <Swatch color={rgbCss(palette.keyword)} shape="square" label="keyword only" />
-              <Swatch color={rgbCss(palette.fused)} shape="diamond" label="both lists" />
-              <span className="text-faint">Larger points ranked higher after fusion. The query sits at the weighted centre of its nearest chunks, which is an approximation. The thin ring is how far the dense hits reach in this projection. Spikes on the outer lattice brighten where the retrieved chunks lie.</span>
+              <Swatch color={rgbCss(palette.dense)} label={OBSERVATORY_TEXT.denseOnly} />
+              <Swatch color={rgbCss(palette.keyword)} shape="square" label={OBSERVATORY_TEXT.keywordOnly} />
+              <Swatch color={rgbCss(palette.fused)} shape="diamond" label={OBSERVATORY_TEXT.bothLists} />
+              <span className="text-faint">{OBSERVATORY_TEXT.largerPointsRankedHigher}</span>
             </>
           )}
           {palette && mode === "eval" && (
             <>
-              <Swatch color={rgbCss(palette.supported)} label="gold evidence found (recall ≥ 50%)" />
-              <Swatch color={rgbCss(palette.partial)} label="partly packed" />
-              <Swatch color={rgbCss(palette.unsupported)} label="missed" />
-              <span className="text-faint">Pillars under the map are each cluster's miss rate; a tether joins each to its cluster. Click a pillar to focus it and draw its cell. Spikes on the outer lattice take the colour of the gold evidence in their direction.</span>
+              <Swatch color={rgbCss(palette.supported)} label={OBSERVATORY_TEXT.goldEvidenceFoundRecall} />
+              <Swatch color={rgbCss(palette.partial)} label={OBSERVATORY_TEXT.partlyPacked} />
+              <Swatch color={rgbCss(palette.unsupported)} label={OBSERVATORY_TEXT.missed} />
+              <span className="text-faint">{OBSERVATORY_TEXT.pillarsUnderTheMap}</span>
             </>
           )}
-          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">Colour is the k-means cluster of the chunk's embedding.{mode === "explore" && " Each thread joins the chunks of one document in reading order; hover or select a point to trace its document, brightest at the start. Each wire cell sits at a cluster's mean with its root mean square spread as radius. The outer lattice encloses 98% of chunks; each spike's length is the number of chunks in that direction and its colour their mean colour."}</span>}
+          {palette && (mode === "explore" || mode === "morph") && <span className="text-faint">{OBSERVATORY_TEXT.colourIsCluster}{mode === "explore" && OBSERVATORY_TEXT.threads}</span>}
           {meta && (
             <span className="font-mono text-faint">
-              {meta.count.toLocaleString()} chunks · {meta.documents.length} {docsLabel(meta.documents.length)} · {meta.method}
+              {OBSERVATORY_TEXT.totals(meta.count.toLocaleString(), meta.documents.length, docsLabel(meta.documents.length), meta.method)}
             </span>
           )}
         </div>
@@ -637,7 +639,7 @@ export default function ObservatoryScreen() {
         <div aria-hidden className="vignette pointer-events-none absolute inset-0" />
         <div className="absolute right-4 top-3 z-10 flex items-start gap-2">
         {tunable && <TuneToggle open={tuneOpen} onToggle={() => setTuneOpen((o) => !o)} />}
-        <div className="flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label="View">
+        <div className="flex border border-line bg-bg/70 p-0.5 backdrop-blur" role="group" aria-label={OBSERVATORY_TEXT.view}>
           {([
             ["3d", <Box key="3d" />, "3D"],
             ["2d", <Grid2x2 key="2d" />, "2D"],
@@ -679,10 +681,10 @@ export default function ObservatoryScreen() {
               <table className="w-full text-sm">
                 <thead className="label-mono text-left">
                   <tr className="border-b border-line-strong">
-                    <th className="py-2 pr-4 font-medium">Cluster</th>
-                    <th className="py-2 pr-4 font-medium">Terms</th>
-                    <th className="py-2 pr-4 text-right font-medium">Chunks</th>
-                    {evaluation && <th className="py-2 text-right font-medium">Found / partial / missed</th>}
+                    <th className="py-2 pr-4 font-medium">{OBSERVATORY_TEXT.cluster}</th>
+                    <th className="py-2 pr-4 font-medium">{OBSERVATORY_TEXT.terms}</th>
+                    <th className="py-2 pr-4 text-right font-medium">{OBSERVATORY_TEXT.chunks}</th>
+                    {evaluation && <th className="py-2 text-right font-medium">{OBSERVATORY_TEXT.foundPartialMissed}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -712,7 +714,7 @@ export default function ObservatoryScreen() {
           <HoverTip x={pillarHover.x} y={pillarHover.y}>
             <div className="font-medium">{pillarHover.pillar.label}</div>
             <div className="label-mono mt-1 text-muted">
-              missed {pillarHover.pillar.missed} of {pillarHover.pillar.total} gold · {percent(pillarHover.pillar.missRate)}
+              {OBSERVATORY_TEXT.missedOf(pillarHover.pillar.missed, pillarHover.pillar.total, percent(pillarHover.pillar.missRate))}
             </div>
           </HoverTip>
         )}
@@ -720,16 +722,16 @@ export default function ObservatoryScreen() {
           <HoverTip x={hover.x} y={hover.y}>
             <div className="line-clamp-2 font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
             {hoverCluster && <div className="label-mono mt-1 truncate text-muted">{hoverCluster.label}</div>}
-            <div className="label-mono mt-1">click to pin</div>
+            <div className="label-mono mt-1">{OBSERVATORY_TEXT.clickToPin}</div>
           </HoverTip>
         )}
 
         {view !== "table" && meta && !(mode === "replay" && trace.data) && (
           <div className="pointer-events-none absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-3">
             <span className="label-mono">
-              {meta.index_id.slice(0, 8)} · {meta.method} · {meta.count.toLocaleString()} pts{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? ` · render ${quality}` : ""}
+              {OBSERVATORY_TEXT.points(meta.index_id.slice(0, 8), meta.method, meta.count.toLocaleString())}{selected !== null ? ` · #${selected}` : ""}{view === "3d" && quality ? OBSERVATORY_TEXT.renderQuality(quality) : ""}
             </span>
-            <span className="label-mono hidden md:inline">drag · scroll · ← → ↑ ↓ · + −</span>
+            <span className="label-mono hidden md:inline">{OBSERVATORY_TEXT.dragScroll}</span>
           </div>
         )}
         {view === "3d" && (
@@ -738,7 +740,7 @@ export default function ObservatoryScreen() {
             onClick={() => setResetKey((k) => k + 1)}
             className="label-mono absolute left-4 top-3 z-10 flex items-center gap-1.5 border border-line bg-bg/70 px-2 py-1.5 backdrop-blur hover:border-line-strong hover:text-fg"
           >
-            <Crosshair className="size-3" /> recentre
+            <Crosshair className="size-3" />{" "}{OBSERVATORY_TEXT.recentre}
           </button>
         )}
         {view !== "table" && buffer && meta && isFocused(pinned) && (
@@ -748,11 +750,11 @@ export default function ObservatoryScreen() {
         {mode === "replay" && view !== "table" && trace.data && (
           <div className="brackets absolute inset-x-6 bottom-5 z-10 border border-line bg-bg/75 p-3 backdrop-blur-md">
             <div className="mb-3 flex items-center gap-3">
-              <Button size="icon" variant="outline" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
+              <Button size="icon" variant="outline" aria-label={playing ? OBSERVATORY_TEXT.pause : OBSERVATORY_TEXT.play} onClick={togglePlay}>
                 {playing ? <Pause /> : <Play />}
               </Button>
               <div className="min-w-0 flex-1">
-                <p className="label-mono">recorded question</p>
+                <p className="label-mono">{OBSERVATORY_TEXT.recordedQuestionLabel}</p>
                 <p className="truncate text-sm">{trace.data.query}</p>
               </div>
               <span className="hidden max-w-xs text-right font-mono text-[0.6875rem] leading-4 text-muted lg:block">{STAGES[stage]?.hint}</span>
@@ -787,7 +789,7 @@ export default function ObservatoryScreen() {
               <span className="uppercase tracking-[0.14em] text-fg">{STAGES[stage]?.label}</span> · {STAGES[stage]?.hint}
             </p>
             {trace.data.index_id === indexId && !located.length && trace.data.hits.length > 0 && (
-              <p className="mt-2 text-[0.6875rem] text-partial">This trace was recorded before hits carried chunk ids, so its points cannot be placed. Ask the question again to replay it.</p>
+              <p className="mt-2 text-[0.6875rem] text-partial">{OBSERVATORY_TEXT.thisTraceWasRecorded}</p>
             )}
           </div>
         )}
@@ -799,10 +801,10 @@ export default function ObservatoryScreen() {
         ) : mode === "replay" && trace.data && palette ? (
           <div>
             <div className="border-b border-line p-4">
-              <div className="hud-title">Fused hits</div>
+              <div className="hud-title">{OBSERVATORY_TEXT.fusedHits}</div>
               <p className="mt-1 text-xs text-muted">
-                {trace.data.abstained ? "Abstained" : "Answered"} · confidence {formatScore(trace.data.confidence, 2)} ·{" "}
-                <button type="button" className="text-fg underline underline-offset-2" onClick={() => useApp.getState().openTrace(trace.data!.id)}>open trace</button>
+                {trace.data.abstained ? OBSERVATORY_TEXT.abstained : OBSERVATORY_TEXT.answered} · {OBSERVATORY_TEXT.confidence(formatScore(trace.data.confidence, 2))} ·{" "}
+                <button type="button" className="text-fg underline underline-offset-2" onClick={() => useApp.getState().openTrace(trace.data!.id)}>{OBSERVATORY_TEXT.openTrace}</button>
               </p>
             </div>
             <ol className="divide-y divide-line">{trace.data.hits.map((h) => <HitRow key={h.chunk.id} hit={h} palette={palette} onPick={() => focusHit(h)} />)}</ol>
@@ -811,7 +813,7 @@ export default function ObservatoryScreen() {
           <div className="space-y-4 p-4">
             <div>
               <div className="text-sm font-medium">{result?.config_name}</div>
-              <p className="mt-1 text-xs text-muted">{evaluation.cases} questions; gold evidence touches {evaluation.outcomes.size.toLocaleString()} chunks.</p>
+              <p className="mt-1 text-xs text-muted">{OBSERVATORY_TEXT.goldTouches(evaluation.cases, evaluation.outcomes.size.toLocaleString())}</p>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               {(["found", "partial", "missed"] as const).map((o) => (
@@ -822,7 +824,7 @@ export default function ObservatoryScreen() {
               ))}
             </div>
             <div>
-              <div className="label-mono mb-2">Where misses concentrate</div>
+              <div className="label-mono mb-2">{OBSERVATORY_TEXT.whereMissesConcentrate}</div>
               <ul className="space-y-1">
                 {missedClusters.slice(0, 10).map(({ cluster, counts, total }) => (
                   <li key={cluster!.id}>
@@ -843,11 +845,11 @@ export default function ObservatoryScreen() {
             </div>
           </div>
         ) : mode === "eval" && !expList.length ? (
-          <Empty icon={<FlaskConical />} title="No experiments for this collection" />
+          <Empty icon={<FlaskConical />} title={OBSERVATORY_TEXT.noExperimentsForThis} />
         ) : (
           <div className="space-y-3 p-4 text-xs text-muted">
-            <div className="hud-title flex items-center gap-2 text-fg"><Waypoints className="size-4 stroke-[1.5]" /> Inspector</div>
-            <p>Hover a point to see its document; click to read the chunk. Drag to orbit, scroll to zoom.</p>
+            <div className="hud-title flex items-center gap-2 text-fg"><Waypoints className="size-4 stroke-[1.5]" />{" "}{OBSERVATORY_TEXT.inspector}</div>
+            <p>{OBSERVATORY_TEXT.hoverAPointTo}</p>
             {mode === "explore" && meta && (
               <ul className="space-y-1 pt-2">
                 {[...meta.clusters].sort((a, b) => b.size - a.size).slice(0, 14).map((c) => (

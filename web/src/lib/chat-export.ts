@@ -1,9 +1,10 @@
 import type { FileOrigin, TraceRecord } from "@/api/types";
 import { answerText, blocks, CHECKED, isIncomplete, NOT_CHECKED, NOT_FOUND, originWords, pieces, provenance, provenanceNotes, questionText, unsearchedNote, type ChatMessage } from "./chat";
+import { CHAT_EXPORT_WORDS } from "@/text/chat-export";
 
 const SHOWN = { model: NOT_CHECKED, checked: CHECKED, not_found: NOT_FOUND };
 
-const UNREAD_SOURCES = "The sources of this answer could not be read, so they are missing here.";
+const UNREAD_SOURCES = CHAT_EXPORT_WORDS.theSourcesOfThis;
 
 type Cited = Pick<TraceRecord, "hits" | "sources">;
 
@@ -37,7 +38,7 @@ const plain = (text: string) =>
 const spoken = (name: string, text: string) => `**${name}:**${text.startsWith("```") ? "\n\n" : " "}${text}`;
 
 export function toMarkdown(title: string, messages: ChatMessage[], traces: Record<string, Cited | undefined>): string {
-  const out = [`# ${inert(title) || "Untitled chat"}`];
+  const out = [`# ${inert(title) || CHAT_EXPORT_WORDS.untitledChat}`];
   for (const m of messages) {
     if (m.role === "user") {
       out.push(`## ${new Date(m.created_at).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${spoken("You", plain(questionText(m)))}`);

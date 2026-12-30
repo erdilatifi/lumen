@@ -17,6 +17,7 @@ import { Plane } from "@/observatory/plane";
 import { Scene, type Core, type Scan } from "@/observatory/scene";
 import { useApp } from "@/state/app";
 import type { Flow } from "@/observatory/threads";
+import { CORPUS_FIELD_TEXT } from "@/text/corpus-field";
 
 const PACKED = 4;
 const CONTEXT_ALPHA = 0.2;
@@ -25,7 +26,7 @@ const FLOW: Record<Phase, Flow> = { idle: "none", search: "none", generate: "in"
 
 function Ladder({ stages }: { stages: Stage[] }) {
   return (
-    <ol className="relative grid gap-3" aria-label="Pipeline stages">
+    <ol className="relative grid gap-3" aria-label={CORPUS_FIELD_TEXT.pipelineStages}>
       <span aria-hidden className="absolute bottom-2 left-[3px] top-2 w-px bg-line-strong" />
       {stages.map((s, i) => (
         <li key={s.key} className={cn("relative pl-5 transition-opacity", (s.state === "pending" || s.state === "skipped") && "opacity-60")}>
@@ -42,7 +43,7 @@ function Ladder({ stages }: { stages: Stage[] }) {
             <span className="text-[0.5625rem] text-faint">0{i + 1}</span>
             {s.label}
           </div>
-          <div className="mt-0.5 font-mono text-[0.625rem] leading-4 text-muted">{s.state === "skipped" ? "skipped" : s.detail}</div>
+          <div className="mt-0.5 font-mono text-[0.625rem] leading-4 text-muted">{s.state === "skipped" ? CORPUS_FIELD_TEXT.skipped : s.detail}</div>
         </li>
       ))}
     </ol>
@@ -53,12 +54,12 @@ function RankBars({ hits }: { hits: Hit[] }) {
   const top = Math.max(...hits.map((h) => h.fused_score), 1e-9);
   return (
     <div>
-      <div className="flex h-9 items-end justify-end gap-px" role="img" aria-label="Fused score of each hit by rank; bright bars were packed into the context">
+      <div className="flex h-9 items-end justify-end gap-px" role="img" aria-label={CORPUS_FIELD_TEXT.fusedScoreOfEach}>
         {hits.map((h) => (
           <span key={h.chunk.id} className={cn("w-[3px]", h.in_context ? "bg-fg" : "bg-faint/50")} style={{ height: `${(h.fused_score / top) * 100}%` }} />
         ))}
       </div>
-      <div className="label-mono mt-1.5">fused score by rank</div>
+      <div className="label-mono mt-1.5">{CORPUS_FIELD_TEXT.fusedScoreByRank}</div>
     </div>
   );
 }
@@ -191,7 +192,7 @@ export function CorpusField({
   };
 
   return (
-    <section aria-label="Document map" className="brackets relative h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
+    <section aria-label={CORPUS_FIELD_TEXT.documentMap} className="brackets relative h-64 sm:h-[clamp(360px,52vh,580px)] overflow-hidden border border-line bg-bg">
       <div aria-hidden className="vignette pointer-events-none absolute inset-0 z-[1]" />
       {busy && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px overflow-hidden">
@@ -200,7 +201,7 @@ export function CorpusField({
       )}
       {!shared || !buffer.data ? (
         <div className="grid size-full place-items-center">
-          <span className="label-mono animate-pulse-soft">Loading map {developerTools && meta.data ? `· ${meta.data.count.toLocaleString()} points` : ""}</span>
+          <span className="label-mono animate-pulse-soft">{CORPUS_FIELD_TEXT.loadingMap} {developerTools && meta.data ? CORPUS_FIELD_TEXT.points(meta.data.count.toLocaleString()) : ""}</span>
         </div>
       ) : gl ? (
         <Scene
@@ -226,7 +227,7 @@ export function CorpusField({
         <Plane
           positions={buffer.data.positions}
           labels={rendered.labels}
-          label={developerTools ? "Two-dimensional map of every chunk in the index" : "Two-dimensional map of your documents"}
+          label={developerTools ? CORPUS_FIELD_TEXT.twoDimensionalMapOf : CORPUS_FIELD_TEXT.twoDimensionalMapOf2}
           {...shared}
         />
       )}
@@ -236,14 +237,14 @@ export function CorpusField({
           {developerTools ? (
             <>
               field · {meta.data?.count.toLocaleString() ?? "–"} chunks · {meta.data?.method ?? ""}
-              {quality && <span className="hidden md:inline"> · render {quality}</span>}
+              {quality && <span className="hidden md:inline"> {CORPUS_FIELD_TEXT.render(quality)}</span>}
             </>
           ) : (
-            "your documents"
+            CORPUS_FIELD_TEXT.yourDocuments
           )}
         </span>
         <span className={cn("label-mono flex items-center gap-1.5", phase !== "idle" && "text-fg")} role="status">
-          <span className={cn("size-1 rounded-full bg-current", busy && "animate-pulse-soft")} /> {offMap ? "sources outside this map" : (developerTools ? PHASE_LABEL : PLAIN_PHASE_LABEL)[phase]}
+          <span className={cn("size-1 rounded-full bg-current", busy && "animate-pulse-soft")} /> {offMap ? CORPUS_FIELD_TEXT.sourcesOutsideThisMap : (developerTools ? PHASE_LABEL : PLAIN_PHASE_LABEL)[phase]}
         </span>
       </div>
 
@@ -256,17 +257,17 @@ export function CorpusField({
           <dl className="pointer-events-none absolute right-4 top-12 z-10 hidden gap-4 text-right sm:grid">
             {retrieval ? (
               <>
-                <Figure label="hits" value={String(retrieval.hits.length)} />
-                <Figure label="packed" value={String(packed || retrieval.sources.length)} />
-                <Figure label="top score" value={formatScore(retrieval.signals.top_score, 2)} />
-                {confidence != null && <Figure label="confidence" value={formatScore(confidence, 2)} />}
+                <Figure label={CORPUS_FIELD_TEXT.hits} value={String(retrieval.hits.length)} />
+                <Figure label={CORPUS_FIELD_TEXT.packed} value={String(packed || retrieval.sources.length)} />
+                <Figure label={CORPUS_FIELD_TEXT.topScore} value={formatScore(retrieval.signals.top_score, 2)} />
+                {confidence != null && <Figure label={CORPUS_FIELD_TEXT.confidence} value={formatScore(confidence, 2)} />}
                 <RankBars hits={retrieval.hits} />
               </>
             ) : (
               <>
-                <Figure label="chunks" value={meta.data?.count.toLocaleString() ?? "–"} />
-                <Figure label="documents" value={meta.data?.documents.length.toLocaleString() ?? "–"} />
-                <Figure label="clusters" value={String(meta.data?.clusters.length ?? "–")} />
+                <Figure label={CORPUS_FIELD_TEXT.chunks} value={meta.data?.count.toLocaleString() ?? "–"} />
+                <Figure label={CORPUS_FIELD_TEXT.documents} value={meta.data?.documents.length.toLocaleString() ?? "–"} />
+                <Figure label={CORPUS_FIELD_TEXT.clusters} value={String(meta.data?.clusters.length ?? "–")} />
               </>
             )}
           </dl>
@@ -277,21 +278,21 @@ export function CorpusField({
         <span className="label-mono pointer-events-none hidden min-w-0 max-w-[60%] bg-bg/70 px-1 py-0.5 leading-4 backdrop-blur-sm sm:line-clamp-2">
           {!developerTools
             ? located.length
-              ? "lines = passages used · click a lit point"
-              : "each thread is one document · hover a point to see it"
+              ? CORPUS_FIELD_TEXT.linesPassagesUsedClick
+              : CORPUS_FIELD_TEXT.eachThreadIsOne
             : core
             ? core.arcs.length
-              ? "inner arc = confidence · outer arc = evidence · colour = best verdict citing a source · ring = dense reach"
+              ? CORPUS_FIELD_TEXT.innerArcConfidenceOuter
               : phase === "generate"
-                ? "packed passages flow into the answer"
-                : "each sentence is checked back against its sources"
+                ? CORPUS_FIELD_TEXT.packedPassagesFlowInto
+                : CORPUS_FIELD_TEXT.eachSentenceIsChecked
             : located.length
-              ? "lines = retrieved passages · click a lit point"
-              : "each thread is one document in reading order · hover a point to trace it"}
+              ? CORPUS_FIELD_TEXT.linesRetrievedPassagesClick
+              : CORPUS_FIELD_TEXT.eachThreadIsOne2}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1 bg-bg/70 backdrop-blur-sm">
           <button type="button" onClick={() => setResetKey((k) => k + 1)} className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg">
-            <Crosshair className="size-3" /> recentre
+            <Crosshair className="size-3" />{" "}{CORPUS_FIELD_TEXT.recentre}
           </button>
           {developerTools && (
             <button
@@ -301,7 +302,7 @@ export function CorpusField({
               }
               className="label-mono flex items-center gap-1 px-1.5 py-1 hover:bg-raised hover:text-fg"
             >
-              observatory <ArrowUpRight className="size-3" />
+              {CORPUS_FIELD_TEXT.observatory}{" "}<ArrowUpRight className="size-3" />
             </button>
           )}
         </span>
@@ -312,8 +313,8 @@ export function CorpusField({
           <div className="line-clamp-2 font-medium">{hoverDoc?.title || hoverDoc?.uri}</div>
           {developerTools && hoverHit && (
             <div className="label-mono mt-1 text-muted">
-              rank {hoverHit.hit.rank + 1}
-              {hoverHit.hit.in_context ? ` · packed ${tagOfChunk.get(hoverHit.hit.chunk.id) ?? ""}` : ""}
+              {CORPUS_FIELD_TEXT.rank(hoverHit.hit.rank + 1)}
+              {hoverHit.hit.in_context ? ` ${CORPUS_FIELD_TEXT.packedAs(tagOfChunk.get(hoverHit.hit.chunk.id) ?? "")}` : ""}
             </div>
           )}
         </HoverTip>

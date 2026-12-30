@@ -3,10 +3,11 @@ import { backend } from "@/api/backend-context";
 import type { ProjectCollections } from "@/api/types";
 import { finished } from "./project-files";
 import { DEFAULT_PROJECT } from "./project";
+import { EXAMPLE_WORDS } from "@/text/example";
 
 export const EXAMPLE_NAME = "Example: a bike trip";
-export const EXAMPLE_FILES = "Example files";
-export const EXAMPLE_GOAL = "An invented project that Lumen made to show what it does.";
+export const EXAMPLE_FILES = EXAMPLE_WORDS.exampleFiles;
+export const EXAMPLE_GOAL = EXAMPLE_WORDS.anInventedProjectThat;
 
 export const EXAMPLE_TEXTS: Record<string, string> = {
   "trip-plan.md": `# Spring bike trip
@@ -56,9 +57,9 @@ const SHIPPED: Record<string, string> = {
 };
 
 export const EXAMPLE_QUESTIONS = [
-  "When do we meet, and how much does each person pay?",
-  "Do the plan and the message from the lake house agree about lunch?",
-  "What has to be done by which date?",
+  EXAMPLE_WORDS.whenDoWeMeet,
+  EXAMPLE_WORDS.doThePlanAnd,
+  EXAMPLE_WORDS.whatHasToBe,
 ];
 
 const exampleCollection = ({ collections }: ProjectCollections) => collections.find((c) => c.display_name === EXAMPLE_FILES && c.access === "write");
@@ -76,7 +77,7 @@ export async function makeExample(signal: AbortSignal): Promise<string> {
   if (missing.length) {
     const job = await api.upload(place, missing);
     const failed = (await finished([job.id], signal)).find((job) => job.status !== "succeeded");
-    if (failed) throw new ApiError(422, { detail: failed.message || "The example files could not be read." });
+    if (failed) throw new ApiError(422, { detail: failed.message || EXAMPLE_WORDS.theExampleFilesCould });
   }
   return project.id;
 }

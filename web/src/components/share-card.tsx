@@ -100,7 +100,7 @@ export function ShareCard({
               placeholder={SHARE.otherText}
               value={term}
               onChange={(e) => setTerm(e.target.value)}
-              className="h-9 min-w-0 flex-1 border border-line bg-transparent px-3 text-sm"
+              className="h-9 min-w-0 flex-1 border border-control bg-transparent px-3 text-sm"
             />
             <Button type="submit" variant="outline" disabled={locked || term.trim().length < 2}>
               {SHARE.redact}

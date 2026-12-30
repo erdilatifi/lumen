@@ -6,6 +6,7 @@ import type { Profile } from "./corpus";
 import type { ColorBy } from "./detail";
 import type { LayoutKind } from "./layouts";
 import { COLOR_BY, LABEL_DENSITIES, LAYOUTS, detailBudget, type Prefs } from "./prefs";
+import { CONTROLS_TEXT } from "@/text/controls";
 
 const LAYOUT_LABEL: Record<LayoutKind, string> = { clusters: "clusters", order: "reading order", source: "by source", relevance: "relevance" };
 const COLOR_LABEL: Record<ColorBy, string> = { cluster: "cluster", document: "document", source: "source", order: "position", relevance: "relevance" };
@@ -64,7 +65,7 @@ export function TuneToggle({ open, onToggle }: { open: boolean; onToggle: () => 
       className={cn("flex items-center gap-1.5 border border-line px-2 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.14em] backdrop-blur [&_svg]:size-3.5", open ? "bg-fg text-bg" : "bg-bg/70 text-muted hover:text-fg")}
     >
       <SlidersHorizontal />
-      <span className="max-sm:sr-only">tune</span>
+      <span className="max-sm:sr-only">{CONTROLS_TEXT.tune}</span>
     </button>
   );
 }
@@ -79,32 +80,32 @@ export function TunePanel({ prefs, profile, count, question, onChange, onReset }
     onChange(patch);
   };
   return (
-    <div id="observatory-tune" className="brackets absolute right-4 top-14 z-20 grid max-h-[calc(100%-5rem)] w-60 gap-4 overflow-y-auto border border-line-strong bg-bg/90 p-3 backdrop-blur" role="region" aria-label="Layout controls">
+    <div id="observatory-tune" className="brackets absolute right-4 top-14 z-20 grid max-h-[calc(100%-5rem)] w-60 gap-4 overflow-y-auto border border-line-strong bg-bg/90 p-3 backdrop-blur" role="region" aria-label={CONTROLS_TEXT.layoutControls}>
       <div className="grid gap-0.5">
-        <span className="label-mono text-fg">shape · {profile.shape}</span>
+        <span className="label-mono text-fg">{CONTROLS_TEXT.shape(profile.shape)}</span>
         <span className="tabular font-mono text-[0.625rem] text-faint">
-          {profile.documents.toLocaleString()} {profile.documents === 1 ? "doc" : "docs"} · {count.toLocaleString()} chunks · {profile.sources} {profile.sources === 1 ? "source" : "sources"}
+          {profile.documents.toLocaleString()} {profile.documents === 1 ? CONTROLS_TEXT.doc : CONTROLS_TEXT.docs} · {CONTROLS_TEXT.chunks(count.toLocaleString())} · {profile.sources} {profile.sources === 1 ? CONTROLS_TEXT.source : CONTROLS_TEXT.sources}
         </span>
       </div>
 
-      <Row label="layout">
-        <Segments label="Layout" options={LAYOUTS} value={prefs.layout} names={LAYOUT_LABEL} columns={2} disabled={(o) => o === "relevance" && !question} onChange={(layout) => onChange({ layout })} />
-        {prefs.layout === "relevance" && question && <p className="line-clamp-2 text-[0.6875rem] leading-4 text-muted">answer path of “{question}”</p>}
-        {!question && <p className="text-[0.625rem] leading-4 text-faint">Ask a question to unlock the relevance layout.</p>}
+      <Row label={CONTROLS_TEXT.layout}>
+        <Segments label={CONTROLS_TEXT.layout2} options={LAYOUTS} value={prefs.layout} names={LAYOUT_LABEL} columns={2} disabled={(o) => o === "relevance" && !question} onChange={(layout) => onChange({ layout })} />
+        {prefs.layout === "relevance" && question && <p className="line-clamp-2 text-[0.6875rem] leading-4 text-muted">{CONTROLS_TEXT.answerPathOf(question)}</p>}
+        {!question && <p className="text-[0.625rem] leading-4 text-faint">{CONTROLS_TEXT.askAQuestionTo}</p>}
       </Row>
 
-      <Row label="colour">
-        <Segments label="Colour by" options={COLOR_BY} value={prefs.colorBy} names={COLOR_LABEL} columns={3} disabled={(o) => o === "relevance" && !question} onChange={(colorBy) => onChange({ colorBy })} />
+      <Row label={CONTROLS_TEXT.colour}>
+        <Segments label={CONTROLS_TEXT.colourBy} options={COLOR_BY} value={prefs.colorBy} names={COLOR_LABEL} columns={3} disabled={(o) => o === "relevance" && !question} onChange={(colorBy) => onChange({ colorBy })} />
       </Row>
 
-      <Row label="detail" value={`${detail === null ? "auto · " : ""}${marks.toLocaleString()} marks`}>
+      <Row label={CONTROLS_TEXT.detail} value={`${detail === null ? "auto · " : ""}${marks.toLocaleString()} marks`}>
         <div className="flex items-center gap-2">
           <Slider
             value={[detail ?? marks / Math.max(1, count)]}
             min={0.02}
             max={1}
             step={0.01}
-            aria-label="Point detail"
+            aria-label={CONTROLS_TEXT.pointDetail}
             onValueChange={([v]) => setDraft((d) => ({ ...d, detail: v ?? 1 }))}
             onValueCommit={([v]) => commit({ detail: v ?? 1 })}
           />
@@ -114,29 +115,29 @@ export function TunePanel({ prefs, profile, count, question, onChange, onReset }
             onClick={() => commit({ detail: null })}
             className={cn("shrink-0 border border-line px-1.5 py-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.12em]", prefs.detail === null ? "bg-fg text-bg" : "text-muted hover:text-fg")}
           >
-            auto
+            {CONTROLS_TEXT.auto}
           </button>
         </div>
       </Row>
 
-      <Row label="labels">
-        <Segments label="Label density" options={LABEL_DENSITIES} value={prefs.labels} columns={3} onChange={(labels) => onChange({ labels })} />
+      <Row label={CONTROLS_TEXT.labels}>
+        <Segments label={CONTROLS_TEXT.labelDensity} options={LABEL_DENSITIES} value={prefs.labels} columns={3} onChange={(labels) => onChange({ labels })} />
       </Row>
 
-      <Row label="spacing" value={`${Math.round(spacing * 100)}%`}>
+      <Row label={CONTROLS_TEXT.spacing} value={`${Math.round(spacing * 100)}%`}>
         <Slider
           value={[spacing]}
           min={0}
           max={1}
           step={0.01}
-          aria-label="Spacing"
+          aria-label={CONTROLS_TEXT.spacing2}
           onValueChange={([v]) => setDraft((d) => ({ ...d, spacing: v ?? 0 }))}
           onValueCommit={([v]) => commit({ spacing: v ?? 0 })}
         />
       </Row>
 
       <button type="button" onClick={onReset} className="label-mono flex items-center justify-center gap-1.5 border border-line py-1.5 hover:border-line-strong hover:text-fg">
-        <RotateCcw className="size-3" /> reset to {profile.shape} defaults
+        <RotateCcw className="size-3" /> {CONTROLS_TEXT.resetTo(profile.shape)}
       </button>
     </div>
   );

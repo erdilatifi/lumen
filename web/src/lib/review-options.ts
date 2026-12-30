@@ -1,24 +1,25 @@
 import type { EvidenceShown, JudgementReason, ReviewLabel } from "@/api/types";
+import { REVIEW_OPTIONS_WORDS } from "@/text/review-options";
 
 export const DISPUTE_REASONS: { value: JudgementReason; label: string; hint: string }[] = [
-  { value: "wrong_source", label: "Wrong source", hint: "the cited passage is not where this comes from" },
-  { value: "missing_evidence", label: "Missing evidence", hint: "no passage supports it" },
-  { value: "misread", label: "Misread", hint: "the passage says something else" },
-  { value: "outdated", label: "Outdated", hint: "the passage was true once" },
-  { value: "other", label: "Other", hint: "none of these" },
+  { value: "wrong_source", label: REVIEW_OPTIONS_WORDS.wrongSource, hint: REVIEW_OPTIONS_WORDS.theCitedPassageIs },
+  { value: "missing_evidence", label: REVIEW_OPTIONS_WORDS.missingEvidence, hint: REVIEW_OPTIONS_WORDS.noPassageSupportsIt },
+  { value: "misread", label: REVIEW_OPTIONS_WORDS.misread, hint: REVIEW_OPTIONS_WORDS.thePassageSaysSomething },
+  { value: "outdated", label: REVIEW_OPTIONS_WORDS.outdated, hint: REVIEW_OPTIONS_WORDS.thePassageWasTrue },
+  { value: "other", label: REVIEW_OPTIONS_WORDS.other, hint: REVIEW_OPTIONS_WORDS.noneOfThese },
 ];
 
 export const LABELS: { value: ReviewLabel; label: string; hint: string }[] = [
-  { value: "supported", label: "Supported", hint: "the sources say this" },
-  { value: "unsupported", label: "Unsupported", hint: "the sources do not say this" },
-  { value: "contradicted", label: "Contradicted", hint: "the sources say the opposite" },
-  { value: "unsure", label: "Unsure", hint: "cannot tell" },
+  { value: "supported", label: REVIEW_OPTIONS_WORDS.supported, hint: REVIEW_OPTIONS_WORDS.theSourcesSayThis },
+  { value: "unsupported", label: REVIEW_OPTIONS_WORDS.unsupported, hint: REVIEW_OPTIONS_WORDS.theSourcesDoNot },
+  { value: "contradicted", label: REVIEW_OPTIONS_WORDS.contradicted, hint: REVIEW_OPTIONS_WORDS.theSourcesSayThe },
+  { value: "unsure", label: REVIEW_OPTIONS_WORDS.unsure, hint: REVIEW_OPTIONS_WORDS.cannotTell },
 ];
 
 export const EVIDENCE_ANSWERS: { value: EvidenceShown; label: string }[] = [
-  { value: "yes", label: "Yes" },
-  { value: "partly", label: "Partly" },
-  { value: "no", label: "No" },
+  { value: "yes", label: REVIEW_OPTIONS_WORDS.yes },
+  { value: "partly", label: REVIEW_OPTIONS_WORDS.partly },
+  { value: "no", label: REVIEW_OPTIONS_WORDS.no },
 ];
 
 export function reasonLabel(reason: JudgementReason | null | undefined) {

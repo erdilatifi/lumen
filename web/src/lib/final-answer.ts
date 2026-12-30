@@ -1,9 +1,10 @@
 import type { EventOf, QueryEvent } from "@/api/types";
+import { FINAL_ANSWER_WORDS } from "@/text/final-answer";
 
 type AnswerStatus = NonNullable<EventOf<"done">["status"]>;
 
-export const PROVISIONAL_PREFIX = "Unverified draft: unsupported sentences are not removed.";
-export const DEFAULT_ABSTAIN = "No answer: the evidence was too weak.";
+export const PROVISIONAL_PREFIX = FINAL_ANSWER_WORDS.unverifiedDraftUnsupportedSentences;
+export const DEFAULT_ABSTAIN = FINAL_ANSWER_WORDS.noAnswerTheEvidence;
 
 export type FinalAnswer =
   | { ok: true; status: Exclude<AnswerStatus, "failed">; text: string }
@@ -17,7 +18,7 @@ export function settle(done: EventOf<"done">, abstainMessage: string | null): Fi
   const status = statusOf(done);
   switch (status) {
     case "failed":
-      return { ok: false, reason: "failed", message: `generation failed: ${done.error ?? "unknown error"}` };
+      return { ok: false, reason: "failed", message: FINAL_ANSWER_WORDS.generationFailed(done.error ?? "unknown error") };
     case "abstained":
       return { ok: true, status, text: abstainMessage ?? DEFAULT_ABSTAIN };
     case "verified":
@@ -30,11 +31,11 @@ export function settle(done: EventOf<"done">, abstainMessage: string | null): Fi
 export function finalAnswer(events: QueryEvent[]): FinalAnswer {
   let abstainMessage: string | null = null;
   for (const event of events) {
-    if (event.type === "error") return { ok: false, reason: "failed", message: `generation failed: ${event.message}` };
+    if (event.type === "error") return { ok: false, reason: "failed", message: FINAL_ANSWER_WORDS.generationFailed(event.message) };
     if (event.type === "abstain") abstainMessage = event.message;
     if (event.type === "done") return settle(event, abstainMessage);
   }
-  return { ok: false, reason: "incomplete", message: "the answer stream ended before it finished" };
+  return { ok: false, reason: "incomplete", message: FINAL_ANSWER_WORDS.theAnswerStreamEnded };
 }
 
 export function display(answer: FinalAnswer): string {

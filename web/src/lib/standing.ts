@@ -1,19 +1,20 @@
 import type { AnswerLineage, LinkedPlace, SentenceLineage, SentenceState, StateReason } from "@/api/types";
+import { STANDING_WORDS } from "@/text/standing";
 
 export const STATE_LABEL: Record<SentenceState, string> = {
-  live: "Still supported",
-  dirty: "To be checked again",
-  withdrawn: "No longer supported",
-  unknown: "Supported when written",
+  live: STANDING_WORDS.stillSupported,
+  dirty: STANDING_WORDS.toBeCheckedAgain,
+  withdrawn: STANDING_WORDS.noLongerSupported,
+  unknown: STANDING_WORDS.supportedWhenWritten,
 };
 
 const REASON: Record<StateReason, string> = {
   checked: "A new check did not find support in the text there now.",
-  document_changed: "The document changed.",
-  place_changed: "The cited passage changed.",
-  place_vanished: "The cited passage is no longer in the document.",
-  document_removed: "The document was removed.",
-  document_not_valid: "The document is out of date.",
+  document_changed: STANDING_WORDS.theDocumentChanged,
+  place_changed: STANDING_WORDS.theCitedPassageChanged,
+  place_vanished: STANDING_WORDS.theCitedPassageIs,
+  document_removed: STANDING_WORDS.theDocumentWasRemoved,
+  document_not_valid: STANDING_WORDS.theDocumentIsOut,
 };
 
 export const reasonText = (reason: StateReason | null | undefined) => (reason ? REASON[reason] : "");

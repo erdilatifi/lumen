@@ -1,0 +1,15 @@
+export const CLAIM_JUDGE_TEXT = {
+  sourceToMark: "Source to mark",
+  clear: "clear",
+  savingClaim: "saving claim…",
+  queuedForBlindReview: "Queued for blind review.",
+  yourCall: "your call",
+  confirm: "Confirm",
+  dispute: "Dispute",
+  whyIsItWrong: "Why is it wrong?",
+  reason: "Reason",
+  showMeWhere: "Show me where",
+  sendDispute: "Send dispute",
+  aReviewerReChecks: "A reviewer re-checks it without seeing your call.",
+  marked: (source: string, start: number, end: number) => `Marked ${source} · characters ${start}–${end}`,
+};
