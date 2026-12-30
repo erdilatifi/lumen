@@ -419,7 +419,7 @@ impl Store {
             .iter()
             .flat_map(|(_, q)| q.claims.iter().cloned())
             .collect();
-        if !self.holdout_among(&scope, &claims, now)? {
+        if !self.holdout_among(project, &ignored, &claims, now)? {
             return Ok(None);
         }
         let held = self.held_claims()?;
@@ -504,6 +504,26 @@ impl Store {
         Ok(true)
     }
 
+    fn answers_since(&self, project: &str, since: i64) -> Result<usize> {
+        let ignored = self.ignored_traces(project)?;
+        let conn = self.read();
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT e.trace_id FROM retrieval_exposures e
+                 JOIN traces r ON r.id = e.trace_id
+                 JOIN message_traces t ON t.trace_id = r.id
+                 JOIN messages m ON m.id = t.message_id
+                 JOIN conversations c ON c.id = m.conversation_id
+                 WHERE r.created_at >= ?1 AND c.workspace_id = ?2 AND c.project_id = ?3",
+            )
+            .map_err(db)?;
+        let answers: Vec<String> = collect(
+            stmt.query_map(params![since, LOCAL_WORKSPACE, project], |r| r.get(0))
+                .map_err(db)?,
+        )?;
+        Ok(answers.iter().filter(|id| !ignored.contains(*id)).count())
+    }
+
     pub fn project_shadow(&self, project: &str) -> Result<Option<ProjectShadow>> {
         let scope = project_scope(project);
         let ignored = self.ignored_periods(project)?;
@@ -519,19 +539,7 @@ impl Store {
             .and_then(|r| serde_json::from_value(r["against"].clone()).ok())
             .ok_or_else(|| Error::Storage(format!("shadow {} names no champion", artefact.id)))?;
         let since = artefact.status_at;
-        let answers: i64 = self
-            .read()
-            .query_row(
-                "SELECT count(DISTINCT e.trace_id) FROM retrieval_exposures e
-                 JOIN traces r ON r.id = e.trace_id
-                 JOIN message_traces t ON t.trace_id = r.id
-                 JOIN messages m ON m.id = t.message_id
-                 JOIN conversations c ON c.id = m.conversation_id
-                 WHERE r.created_at >= ?1 AND c.workspace_id = ?2 AND c.project_id = ?3",
-                params![since, LOCAL_WORKSPACE, project],
-                |r| r.get(0),
-            )
-            .map_err(db)?;
+        let answers = self.answers_since(project, since)?;
         let live = self
             .project_queries(project)?
             .into_iter()
@@ -544,7 +552,7 @@ impl Store {
             artefact,
             weights,
             live,
-            answers: answers.max(0) as usize,
+            answers,
             against,
             ignored,
         }))

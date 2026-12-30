@@ -102,7 +102,7 @@ pub use project_file::{
 pub use project_learned::{LearnedAlarm, LearnedChange, LearnedTrial, ProjectLearned};
 pub use project_learning::{
     LearningSignal, NewPromotion, PROJECT_SIGNAL_LIMIT, ProjectSignals, Promotion, PromotionAction,
-    Strength, project_scope,
+    SignalsReading, Strength, project_scope,
 };
 pub use project_ranking::{PROJECT_SCOPE, ProjectCandidate, ProjectShadow, ProjectVerdict};
 pub use qdrant::{QdrantIndex, QdrantParams};

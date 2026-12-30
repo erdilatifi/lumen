@@ -163,7 +163,7 @@ fn a_reset_forgets_what_was_learned_and_keeps_what_the_user_said() {
     let d = desk();
     d.promoted();
     d.confirm("Tea at four.");
-    let found = d.store.project_signals(HERE, &d.project).unwrap();
+    let found = d.store.read_project_signals(HERE, &d.project).unwrap();
     d.store
         .keep_project_signals(HERE, &d.project, &found, 1)
         .unwrap();
@@ -220,4 +220,51 @@ fn a_deleted_project_keeps_no_ignored_period() {
     d.switch(false, 10);
     d.store.delete_project(HERE, &d.project).unwrap();
     assert!(d.periods().is_empty());
+}
+
+#[test]
+fn a_count_read_before_a_switch_or_a_reset_is_never_written() {
+    let switched_off: fn(&Desk) = |d| d.switch(false, 10);
+    let off_and_on: fn(&Desk) = |d| {
+        d.switch(false, 10);
+        d.switch(true, 20);
+    };
+    let reset: fn(&Desk) = |d| {
+        d.store
+            .reset_project_learning(HERE, &d.project, 10)
+            .unwrap();
+    };
+    for (name, change) in [
+        ("off", switched_off),
+        ("off and on", off_and_on),
+        ("reset", reset),
+    ] {
+        let d = desk();
+        d.confirm("Tea at four.");
+        let read = d.store.read_project_signals(HERE, &d.project).unwrap();
+        change(&d);
+        assert!(
+            !d.store
+                .keep_project_signals(HERE, &d.project, &read, 30)
+                .unwrap(),
+            "{name}"
+        );
+        let scope = project_scope(&d.project);
+        let events = d.store.learn_events(Some(&scope), 10).unwrap();
+        assert!(events.iter().all(|e| e.kind != SIGNALS_EVENT), "{name}");
+    }
+}
+
+#[test]
+fn a_switched_off_project_is_not_looked_at_until_it_is_on_again() {
+    let d = desk();
+    let due = |d: &Desk| {
+        let projects = d.store.projects_to_look_at(10).unwrap();
+        projects.iter().any(|(_, project)| *project == d.project)
+    };
+    assert!(due(&d));
+    d.switch(false, 10);
+    assert!(!due(&d));
+    d.switch(true, 20);
+    assert!(due(&d));
 }

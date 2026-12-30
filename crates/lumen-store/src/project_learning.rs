@@ -6,7 +6,9 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::meta::{collect, db, to_json};
-use crate::project_learned::inside_ignored;
+use crate::project_learned::{
+    IgnoredPeriod, ignored_in, inside_ignored, learning_off, still_learning,
+};
 use crate::workspace::{need_open_project, need_project};
 use crate::{Store, new_id};
 
@@ -26,6 +28,12 @@ pub struct ProjectSignals {
     pub weak: usize,
     pub kinds: BTreeMap<String, usize>,
     pub latest: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignalsReading {
+    pub signals: ProjectSignals,
+    ignored: Vec<IgnoredPeriod>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,13 +171,14 @@ impl Store {
 
     pub fn projects_to_look_at(&self, limit: usize) -> Result<Vec<(String, String)>> {
         let conn = self.read();
+        let off = learning_off("'project:' || p.id");
         let mut stmt = conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT p.workspace_id, p.id FROM projects p
                  LEFT JOIN learn_events e ON e.scope = 'project:' || p.id AND e.kind = ?1
-                 WHERE p.deleted_at IS NULL AND p.status = 'active'
-                 ORDER BY e.created_at, p.id LIMIT ?2",
-            )
+                 WHERE p.deleted_at IS NULL AND p.status = 'active' AND NOT {off}
+                 ORDER BY e.created_at, p.id LIMIT ?2"
+            ))
             .map_err(db)?;
         collect(
             stmt.query_map(params![SIGNALS_EVENT, limit as i64], |r| {
@@ -220,15 +229,27 @@ impl Store {
         Ok(found)
     }
 
+    pub fn read_project_signals(&self, workspace: &str, project: &str) -> Result<SignalsReading> {
+        let ignored = ignored_in(&self.read(), project)?;
+        Ok(SignalsReading {
+            signals: self.project_signals(workspace, project)?,
+            ignored,
+        })
+    }
+
     pub fn keep_project_signals(
         &self,
         workspace: &str,
         project: &str,
-        found: &ProjectSignals,
+        reading: &SignalsReading,
         now: i64,
     ) -> Result<bool> {
-        let kept = self
-            .write()
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        if !still_learning(&tx, project, &reading.ignored)? {
+            return Ok(false);
+        }
+        let kept = tx
             .execute(
                 "INSERT OR REPLACE INTO learn_events (id, scope, kind, detail, created_at)
                  SELECT ?3 || ':' || id, ?4, ?3, ?5, ?6 FROM projects
@@ -238,11 +259,12 @@ impl Store {
                     project,
                     SIGNALS_EVENT,
                     project_scope(project),
-                    to_json(found),
+                    to_json(&reading.signals),
                     now
                 ],
             )
             .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(kept == 1)
     }
 

@@ -853,3 +853,20 @@ fn a_project_without_an_order_is_told_as_well_until_it_is_reset() {
         .unwrap();
     assert_eq!(told(&s, &project).alarm, None);
 }
+
+#[test]
+fn a_reset_while_a_projects_change_is_computed_leaves_no_held_back_answers() {
+    let (_dir, s) = store();
+    let project = project(&s, "tea");
+    let claims: HashSet<String> = (1..=2 * HOLDOUT_MIN)
+        .map(|n| claim(&s, n, 0.9, "supported", Some(true)).id)
+        .collect();
+    let read = s.ignored_periods(&project).unwrap();
+    s.reset_project_learning(crate::LOCAL_WORKSPACE, &project, NOW)
+        .unwrap();
+    assert!(!s.holdout_among(&project, &read, &claims, NOW).unwrap());
+    assert!(s.holdouts().unwrap().is_empty());
+    let read = s.ignored_periods(&project).unwrap();
+    assert!(s.holdout_among(&project, &read, &claims, NOW).unwrap());
+    assert_eq!(s.holdouts().unwrap().len(), 1);
+}
