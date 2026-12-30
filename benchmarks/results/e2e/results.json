@@ -1,0 +1,692 @@
+{
+ "run_id": "51124946164",
+ "run_attempt": "1",
+ "commit": "7e27d84c713b095c4315c00a448027562b4caad3",
+ "runner": {
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "vcpus": 4,
+  "ram_gb": 15.6
+ },
+ "settings": {
+  "pipeline": "default with verify.repair at its defaults",
+  "generator": "lumen mock-llm, extractive, with one unsupported sentence appended; generate_ms is not a model's",
+  "redaction": "the share preview of /v1/claims/{id}/share",
+  "load": "benchmarks/load/lumen.js, constant virtual users on /v1/query, eight repeating questions, so generation is mostly served from the cache"
+ },
+ "passed": true,
+ "ingest_book": {
+  "exit": 0,
+  "seconds": 158.93,
+  "peak_mb": 816.8,
+  "output": "mall-english-r2\" \u001b[3mfile\u001b[0m\u001b[2m=\u001b[0m\"onnx/model_quantized.onnx_data\" \u001b[3mmb\u001b[0m\u001b[2m=\u001b[0m51\n\u001b[2m2026-12-22T17:42:06.285707Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\n    4%  64 chunks embedded\n    9%  128 chunks embedded\n   13%  192 chunks embedded\n   17%  256 chunks embedded\n   22%  330 chunks embedded\n   27%  394 chunks embedded\n   31%  458 chunks embedded\n   36%  522 chunks embedded\n   39%  592 chunks embedded\n   42%  656 chunks embedded\n   44%  720 chunks embedded\n   47%  784 chunks embedded\n   52%  859 chunks embedded\n   57%  923 chunks embedded\n   62%  987 chunks embedded\n   66%  1051 chunks embedded\n   71%  1134 chunks embedded\n   74%  1198 chunks embedded\n   77%  1262 chunks embedded\n   80%  1326 chunks embedded\n   84%  1404 chunks embedded\n   87%  1468 chunks embedded\n   90%  1532 chunks embedded\n   93%  1596 chunks embedded\n   95%  rust-book/src/ch21-00-final-project-a-web-server.md\n   98%  1684 chunks embedded\n  100%  done\n{\n  \"collection_id\": \"01a29ed89c867115a733fd10c1f2997d\",\n  \"index_id\": \"01a29ed89f6774c9aeb56d3f901a4e65\",\n  \"documents\": 111,\n  \"inserted\": 111,\n  \"updated\": 0,\n  \"unchanged\": 0,\n  \"chunks\": 1724,\n  \"embedded\": 1724,\n  \"embeddings_cached\": 0,\n  \"elapsed_ms\": 158707.776215\n}\n"
+ },
+ "model_load": {
+  "server_ready_seconds": 0.051,
+  "cold_first_query_ms": 2766.3,
+  "warm_query_median_ms": 883.51
+ },
+ "latency": {
+  "queries": 40,
+  "wall_ms": {
+   "n": 40,
+   "median": 883.51,
+   "p95": 1245.68,
+   "max": 1253.25
+  },
+  "stages_ms": {
+   "dense_ms": {
+    "n": 40,
+    "median": 2.27,
+    "p95": 2.42,
+    "max": 2.48
+   },
+   "embed_ms": {
+    "n": 40,
+    "median": 5.19,
+    "p95": 11.29,
+    "max": 15.16
+   },
+   "embed_queue_ms": {
+    "n": 40,
+    "median": 0.02,
+    "p95": 2.09,
+    "max": 2.09
+   },
+   "first_token_ms": {
+    "n": 40,
+    "median": 11.15,
+    "p95": 17.41,
+    "max": 21.48
+   },
+   "fusion_ms": {
+    "n": 40,
+    "median": 0.67,
+    "p95": 0.79,
+    "max": 0.84
+   },
+   "generate_ms": {
+    "n": 40,
+    "median": 2.03,
+    "p95": 2.52,
+    "max": 2.52
+   },
+   "keyword_ms": {
+    "n": 40,
+    "median": 0.4,
+    "p95": 0.59,
+    "max": 0.64
+   },
+   "pack_ms": {
+    "n": 40,
+    "median": 0.15,
+    "p95": 0.17,
+    "max": 0.18
+   },
+   "plan_ms": {
+    "n": 40,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "reader_ms": {
+    "n": 40,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "repair_ms": {
+    "n": 40,
+    "median": 15.25,
+    "p95": 18.65,
+    "max": 18.74
+   },
+   "rerank_ms": {
+    "n": 40,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "rerank_queue_ms": {
+    "n": 40,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "total_ms": {
+    "n": 40,
+    "median": 882.06,
+    "p95": 1244.03,
+    "max": 1251.76
+   },
+   "verify_ms": {
+    "n": 40,
+    "median": 860.11,
+    "p95": 1212.85,
+    "max": 1226.71
+   },
+   "verify_queue_ms": {
+    "n": 40,
+    "median": 0.08,
+    "p95": 0.11,
+    "max": 0.11
+   }
+  },
+  "status": {
+   "verified": 40
+  },
+  "repair_outcomes": {
+   "discarded": 40
+  }
+ },
+ "memory_mb": {
+  "server_peak_after_sequential": 580.0,
+  "server_peak_after_1_concurrent": 580.3,
+  "server_peak_after_4_concurrent": 585.8,
+  "server_peak_after_16_concurrent": 598.4
+ },
+ "concurrency": {
+  "1": {
+   "duration": "60s",
+   "served_ms": {
+    "p(95)": 1189.4445672000002,
+    "p(99)": 1200.22348552,
+    "max": 1203.999202,
+    "count": 65,
+    "avg": 932.4404759999999,
+    "med": 885.40926,
+    "p(90)": 1188.3080946
+   },
+   "requests": {
+    "rate": 1.0721816496569423,
+    "count": 65
+   },
+   "rate_limited_429": 0,
+   "status_200_passes": 65,
+   "status_200_fails": 0
+  },
+  "4": {
+   "duration": "60s",
+   "served_ms": {
+    "p(90)": 4033.0074232,
+    "p(95)": 4136.5910113,
+    "p(99)": 4382.9411459,
+    "max": 4460.629095,
+    "count": 75,
+    "avg": 3305.7340411599994,
+    "med": 3383.336979
+   },
+   "requests": {
+    "count": 75,
+    "rate": 1.1995761805802356
+   },
+   "rate_limited_429": 0,
+   "status_200_passes": 75,
+   "status_200_fails": 0
+  },
+  "16": {
+   "duration": "60s",
+   "served_ms": {
+    "avg": 13188.273065300004,
+    "med": 13680.5460145,
+    "p(90)": 15593.9411725,
+    "p(95)": 15702.56975455,
+    "p(99)": 16020.587074660001,
+    "max": 16028.7076,
+    "count": 80
+   },
+   "requests": {
+    "count": 80,
+    "rate": 1.1808659697950856
+   },
+   "rate_limited_429": 0,
+   "status_200_passes": 80,
+   "status_200_fails": 0
+  }
+ },
+ "redaction": {
+  "reviewed": 2,
+  "previews": 2,
+  "preview_ms": {
+   "n": 10,
+   "median": 1.36,
+   "p95": 118.55,
+   "max": 118.55
+  },
+  "found": {
+   "email": 2,
+   "phone": 2
+  }
+ },
+ "long_document": {
+  "bytes": 670671,
+  "ingest": {
+   "exit": 0,
+   "seconds": 66.29,
+   "peak_mb": 652.5,
+   "output": "found 1 documents in /home/runner/work/_temp/work/long\n\u001b[2m2026-12-22T17:48:42.931413Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\n    6%  64 chunks embedded\n   13%  128 chunks embedded\n   19%  192 chunks embedded\n   26%  256 chunks embedded\n   32%  320 chunks embedded\n   38%  384 chunks embedded\n   45%  448 chunks embedded\n   51%  512 chunks embedded\n   58%  576 chunks embedded\n   64%  640 chunks embedded\n   70%  704 chunks embedded\n   77%  768 chunks embedded\n   83%  832 chunks embedded\n   90%  896 chunks embedded\n   96%  960 chunks embedded\n  100%  done\n{\n  \"collection_id\": \"01a29edeac2871a0a9ae7803de60c46e\",\n  \"index_id\": \"01a29edeacd17432ac80bddf20e38e15\",\n  \"documents\": 1,\n  \"inserted\": 1,\n  \"updated\": 0,\n  \"unchanged\": 0,\n  \"chunks\": 1000,\n  \"embedded\": 1000,\n  \"embeddings_cached\": 0,\n  \"elapsed_ms\": 66100.217623\n}\n"
+  },
+  "query_wall_ms": {
+   "n": 5,
+   "median": 444.49,
+   "p95": 2390.21,
+   "max": 2390.21
+  },
+  "stages_ms": {
+   "dense_ms": {
+    "n": 5,
+    "median": 2.36,
+    "p95": 2.36,
+    "max": 2.36
+   },
+   "embed_ms": {
+    "n": 5,
+    "median": 0.01,
+    "p95": 200.09,
+    "max": 200.09
+   },
+   "embed_queue_ms": {
+    "n": 5,
+    "median": 0.0,
+    "p95": 2.12,
+    "max": 2.12
+   },
+   "first_token_ms": {
+    "n": 5,
+    "median": 3.96,
+    "p95": 215.02,
+    "max": 215.02
+   },
+   "fusion_ms": {
+    "n": 5,
+    "median": 0.58,
+    "p95": 0.78,
+    "max": 0.78
+   },
+   "generate_ms": {
+    "n": 5,
+    "median": 0.14,
+    "p95": 1431.29,
+    "max": 1431.29
+   },
+   "keyword_ms": {
+    "n": 5,
+    "median": 0.22,
+    "p95": 0.98,
+    "max": 0.98
+   },
+   "pack_ms": {
+    "n": 5,
+    "median": 0.11,
+    "p95": 0.7,
+    "max": 0.7
+   },
+   "plan_ms": {
+    "n": 5,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "reader_ms": {
+    "n": 5,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "repair_ms": {
+    "n": 5,
+    "median": 6.62,
+    "p95": 7.77,
+    "max": 7.77
+   },
+   "rerank_ms": {
+    "n": 5,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "rerank_queue_ms": {
+    "n": 5,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "total_ms": {
+    "n": 5,
+    "median": 443.25,
+    "p95": 2097.24,
+    "max": 2097.24
+   },
+   "verify_ms": {
+    "n": 5,
+    "median": 432.56,
+    "p95": 445.62,
+    "max": 445.62
+   },
+   "verify_queue_ms": {
+    "n": 5,
+    "median": 0.05,
+    "p95": 0.26,
+    "max": 0.26
+   }
+  },
+  "server_peak_mb": 542.8
+ },
+ "large_collection": {
+  "documents": 5001,
+  "ingest": {
+   "exit": 0,
+   "seconds": 1291.05,
+   "peak_mb": 665.9,
+   "output": "on-4915.md\n   87%  17473 chunks embedded\n   88%  17537 chunks embedded\n   88%  17601 chunks embedded\n   88%  large/station-4973.md\n   89%  17729 chunks embedded\n   89%  17793 chunks embedded\n   89%  17857 chunks embedded\n   90%  large/station-530.md\n   90%  17985 chunks embedded\n   90%  18049 chunks embedded\n   91%  18113 chunks embedded\n   91%  large/station-589.md\n   91%  18241 chunks embedded\n   92%  18305 chunks embedded\n   92%  18369 chunks embedded\n   92%  large/station-646.md\n   92%  18497 chunks embedded\n   93%  18561 chunks embedded\n   93%  18625 chunks embedded\n   93%  large/station-703.md\n   94%  18753 chunks embedded\n   94%  18817 chunks embedded\n   94%  18881 chunks embedded\n   95%  large/station-761.md\n   95%  19009 chunks embedded\n   95%  19073 chunks embedded\n   96%  19137 chunks embedded\n   96%  large/station-819.md\n   96%  19265 chunks embedded\n   97%  19329 chunks embedded\n   97%  19393 chunks embedded\n   97%  large/station-877.md\n   98%  19521 chunks embedded\n   98%  19585 chunks embedded\n   98%  19649 chunks embedded\n   99%  large/station-934.md\n   99%  19777 chunks embedded\n   99%  19841 chunks embedded\n  100%  19905 chunks embedded\n  100%  large/station-992.md\n  100%  done\n{\n  \"collection_id\": \"01a29edfc29b7055aeda1d3f0b214176\",\n  \"index_id\": \"01a29edfc341719e8057e885bcafa296\",\n  \"documents\": 5001,\n  \"inserted\": 5001,\n  \"updated\": 0,\n  \"unchanged\": 0,\n  \"chunks\": 20001,\n  \"embedded\": 20001,\n  \"embeddings_cached\": 0,\n  \"elapsed_ms\": 1290758.5366759999\n}\n"
+  },
+  "collection": {
+   "id": "01a29edfc29b7055aeda1d3f0b214176",
+   "name": "large",
+   "llm_policy": "local_only",
+   "default_index_id": "01a29edfc341719e8057e885bcafa296",
+   "document_count": 5001,
+   "created_at": 1797961794203,
+   "read_groups": []
+  },
+  "query_wall_ms": {
+   "n": 20,
+   "median": 122.7,
+   "p95": 1817.44,
+   "max": 1817.44
+  },
+  "stages_ms": {
+   "dense_ms": {
+    "n": 20,
+    "median": 3.62,
+    "p95": 4.58,
+    "max": 4.58
+   },
+   "embed_ms": {
+    "n": 20,
+    "median": 0.01,
+    "p95": 188.92,
+    "max": 188.92
+   },
+   "embed_queue_ms": {
+    "n": 20,
+    "median": 0.0,
+    "p95": 0.1,
+    "max": 0.1
+   },
+   "first_token_ms": {
+    "n": 20,
+    "median": 12.75,
+    "p95": 279.44,
+    "max": 279.44
+   },
+   "fusion_ms": {
+    "n": 20,
+    "median": 7.95,
+    "p95": 8.2,
+    "max": 8.2
+   },
+   "generate_ms": {
+    "n": 20,
+    "median": 0.15,
+    "p95": 1423.55,
+    "max": 1423.55
+   },
+   "keyword_ms": {
+    "n": 20,
+    "median": 0.16,
+    "p95": 0.91,
+    "max": 0.91
+   },
+   "pack_ms": {
+    "n": 20,
+    "median": 0.14,
+    "p95": 0.67,
+    "max": 0.67
+   },
+   "plan_ms": {
+    "n": 20,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "reader_ms": {
+    "n": 20,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "repair_ms": {
+    "n": 20,
+    "median": 6.23,
+    "p95": 7.3,
+    "max": 7.3
+   },
+   "rerank_ms": {
+    "n": 20,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "rerank_queue_ms": {
+    "n": 20,
+    "median": 0.0,
+    "p95": 0.0,
+    "max": 0.0
+   },
+   "total_ms": {
+    "n": 20,
+    "median": 121.07,
+    "p95": 1815.54,
+    "max": 1815.54
+   },
+   "verify_ms": {
+    "n": 20,
+    "median": 102.09,
+    "p95": 107.61,
+    "max": 107.61
+   },
+   "verify_queue_ms": {
+    "n": 20,
+    "median": 0.05,
+    "p95": 0.22,
+    "max": 0.22
+   }
+  },
+  "server_peak_mb": 537.1
+ },
+ "cancelled_request": {
+  "generation_ms": 8000,
+  "seconds_until_idle": 0.002
+ },
+ "generator_down": {
+  "status": "verified",
+  "message": null,
+  "answered_after_ms": 84.3,
+  "seconds_to_recover": 0.81
+ },
+ "model_missing": {
+  "server_started": true,
+  "message": "model: cannot download https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX/resolve/1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8/onnx/model_quantized.onnx: error sending request for url (https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX/resolve/1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8/onnx/model_quantized.onnx); check the network and HTTPS_PROXY, or copy the file to /home/runner/work/_temp/work/no-models/granite-embedding-small-english-r2/model.onnx by hand, see https://erdilatifi.github.io/lumen/troubleshooting.html#no-network"
+ },
+ "disk_full": {
+  "ingest_exit": 1,
+  "ingest_message": "sk-source\n\u001b[2m2026-12-22T18:11:37.491386Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\nError: storage: database or disk is full\n"
+ },
+ "checks": [
+  {
+   "name": "cold query answers",
+   "ok": true,
+   "detail": "None"
+  },
+  {
+   "name": "every warm query finishes",
+   "ok": true,
+   "detail": "40 of 40"
+  },
+  {
+   "name": "repair ran on failed sentences",
+   "ok": true,
+   "detail": "40 records"
+  },
+  {
+   "name": "the unsupported sentence is never released as verified",
+   "ok": true,
+   "detail": "0 leaks"
+  },
+  {
+   "name": "k6 runs at 1 concurrent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no request fails at 1 concurrent",
+   "ok": true,
+   "detail": "{'duration': '60s', 'served_ms': {'p(95)': 1189.4445672000002, 'p(99)': 1200.22348552, 'max': 1203.999202, 'count': 65, 'avg': 932.4404759999999, 'med': 885.40926, 'p(90)': 1188.3080946}, 'requests': {'rate': 1.0721816496569423, 'count': 65}, 'rate_limited_429': 0, 'status_200_passes': 65, 'status_200_fails': 0}"
+  },
+  {
+   "name": "k6 runs at 4 concurrent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no request fails at 4 concurrent",
+   "ok": true,
+   "detail": "{'duration': '60s', 'served_ms': {'p(90)': 4033.0074232, 'p(95)': 4136.5910113, 'p(99)': 4382.9411459, 'max': 4460.629095, 'count': 75, 'avg': 3305.7340411599994, 'med': 3383.336979}, 'requests': {'count': 75, 'rate': 1.1995761805802356}, 'rate_limited_429': 0, 'status_200_passes': 75, 'status_200_fails': 0}"
+  },
+  {
+   "name": "k6 runs at 16 concurrent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no request fails at 16 concurrent",
+   "ok": true,
+   "detail": "{'duration': '60s', 'served_ms': {'avg': 13188.273065300004, 'med': 13680.5460145, 'p(90)': 15593.9411725, 'p(95)': 15702.56975455, 'p(99)': 16020.587074660001, 'max': 16028.7076, 'count': 80}, 'requests': {'count': 80, 'rate': 1.1808659697950856}, 'rate_limited_429': 0, 'status_200_passes': 80, 'status_200_fails': 0}"
+  },
+  {
+   "name": "server is ready after the load",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "the redaction query answers",
+   "ok": true,
+   "detail": "None"
+  },
+  {
+   "name": "claims are stored for the trace",
+   "ok": true,
+   "detail": "[{'id': '5626313eeed7edc4bc624c7cf04679272a3fa3cbb987f11b0e4ac6febc6d01d1', 'sentence_index': 0, 'stance': None, 'reason': None}, {'id': 'f813c92a1c858e38ce7f103db6bb85553ad642de43a03395b11d2ad94d0d74be', 'sentence_index': 1, 'stance': None, 'reason': None}, {'id': '4d74a951c0070bfbf3c632f8e576afd719415058ebe68463c4d3e44f17d2a902', 'sentence_index': 2, 'stance': None, 'reason': None}]"
+  },
+  {
+   "name": "no preview before a blind review",
+   "ok": true,
+   "detail": "{'type': '/problems/not-found', 'title': 'Not Found', 'status': 404, 'detail': 'claim you reviewed'}"
+  },
+  {
+   "name": "the blind review queue answers",
+   "ok": true,
+   "detail": "{'item': {'id': '01a29edeaa9a7791987a02906dba0798', 'claim': 'The Falcon pump is serviced by Mira Okafor, who answers at mira.okafor@example.org or on +44 20 7946 0958.', 'sources': [{'id': 'S1', 'title': 'Falcon pump', 'text': '# Falcon pump\\n\\nThe Falcon pump is serviced by Mira Okafor, who answers at mira.okafor@example.org or on +44 20 7946 0958. The Falcon pump was recalled in March because its seal cracked under heat.'}]}, 'progress': {'answered_today': 0, 'budget': 1000, 'remaining': 1000}}"
+  },
+  {
+   "name": "a claim can be reviewed blind",
+   "ok": true,
+   "detail": "{'progress': {'answered_today': 1, 'budget': 1000, 'remaining': 999}}"
+  },
+  {
+   "name": "the blind review queue answers",
+   "ok": true,
+   "detail": "{'item': {'id': '01a29edeaa9c72609276f61c100c7b92', 'claim': 'The Falcon pump was recalled in March because its seal cracked under heat.', 'sources': [{'id': 'S1', 'title': 'Falcon pump', 'text': '# Falcon pump\\n\\nThe Falcon pump is serviced by Mira Okafor, who answers at mira.okafor@example.org or on +44 20 7946 0958. The Falcon pump was recalled in March because its seal cracked under heat.'}]}, 'progress': {'answered_today': 1, 'budget': 1000, 'remaining': 999}}"
+  },
+  {
+   "name": "a claim can be reviewed blind",
+   "ok": true,
+   "detail": "{'progress': {'answered_today': 2, 'budget': 1000, 'remaining': 998}}"
+  },
+  {
+   "name": "the blind review queue answers",
+   "ok": true,
+   "detail": "{'item': None, 'progress': {'answered_today': 2, 'budget': 1000, 'remaining': 998}}"
+  },
+  {
+   "name": "no planted value survives redaction",
+   "ok": true,
+   "detail": "{\"claim_id\": \"5626313eeed7edc4bc624c7cf04679272a3fa3cbb987f11b0e4ac6febc6d01d1\", \"claim\": \"The Falcon pump is serviced by Mira Okafor, who answers at [EMAIL] or on [PHONE].\", \"evidence\": [\"The Falcon pump is serviced by Mira Okafor, who answers at [EMAIL] or on [PHONE].\"], \"label\": \"unsupported\", \"model\": \"verifier:nli-deberta-v3-xsmall@sha256:3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6;embedder:granite-embedding-small-english-r2@sha256:a3fad524afc3f060216a8ddbb1ac89c9b6498fba8995b5718bde879076a2e9ba;judge:granite-reranker-english-r2@sha256:28057dec1718c60ca1e2cd7302776eeb"
+  },
+  {
+   "name": "no planted value survives redaction",
+   "ok": true,
+   "detail": "{\"claim_id\": \"f813c92a1c858e38ce7f103db6bb85553ad642de43a03395b11d2ad94d0d74be\", \"claim\": \"The Falcon pump was recalled in March because its seal cracked under heat.\", \"evidence\": [\"The Falcon pump was recalled in March because its seal cracked under heat.\"], \"label\": \"unsupported\", \"model\": \"verifier:nli-deberta-v3-xsmall@sha256:3fac2500c45c75af42c7711de0d1b93d59577456100208be0dc1f9e8811946b6;embedder:granite-embedding-small-english-r2@sha256:a3fad524afc3f060216a8ddbb1ac89c9b6498fba8995b5718bde879076a2e9ba;judge:granite-reranker-english-r2@sha256:28057dec1718c60ca1e2cd7302776eeb94a0cc59526130"
+  },
+  {
+   "name": "every reviewed claim has a preview",
+   "ok": true,
+   "detail": "2 previews, 2 reviewed"
+  },
+  {
+   "name": "redaction found the planted values",
+   "ok": true,
+   "detail": "{'email': 2, 'phone': 2}"
+  },
+  {
+   "name": "the end of a long document is found",
+   "ok": true,
+   "detail": "{\"type\": \"done\", \"trace_id\": \"01a29edfbdc077bf918dae4c23aa16cd\", \"answer\": \"The Kestrel relay at the far end is painted vermilion and opens with code word larkspur. [S1] The borrow checker was added to Rust in 1987 by a standards committee [S1].\", \"verified_answer\": \"The Kestrel relay at the far end is painted vermilion and opens with code word larkspur. [S1]\", \"abstained\": false, \"confidence\": 0.75683004, \"coverage\": 0.5, \"relevance\": 0.94128263, \"generator\": \"mock/lumen-mock\", \"timings\": {\"embed_ms\": 0.011097000000000001, \"embed_queue_ms\": 0.0, \"dense_ms\": 2.35767, \"keyword_ms\": 0.220427, \"f"
+  },
+  {
+   "name": "one passage is found in a large collection",
+   "ok": true,
+   "detail": "{\"type\": \"done\", \"trace_id\": \"01a29ef3853b71d0a23cd4050bd5fb45\", \"answer\": \"The Osprey archive keeps its only key in the vault beneath Tamsin Hall. [S1] The borrow checker was added to Rust in 1987 by a standards committee [S1].\", \"verified_answer\": \"The Osprey archive keeps its only key in the vault beneath Tamsin Hall. [S1]\", \"abstained\": false, \"confidence\": 0.85248923, \"coverage\": 0.5, \"relevance\": 0.9731952, \"generator\": \"mock/lumen-mock\", \"timings\": {\"embed_ms\": 0.005589, \"embed_queue_ms\": 0.0, \"dense_ms\": 3.622369, \"keyword_ms\": 0.239125, \"fusion_ms\": 7.906501, \"rerank_ms\": 0.0, \"rerank"
+  },
+  {
+   "name": "the stream started before it was cancelled",
+   "ok": true,
+   "detail": "b'event: token\\n'"
+  },
+  {
+   "name": "a cancelled request stops within 3 seconds",
+   "ok": true,
+   "detail": "0.002s, 1 in flight before"
+  },
+  {
+   "name": "a cancelled request leaves a trace",
+   "ok": true,
+   "detail": "[{'id': '01a29ef386f675529a5825681998406e', 'collection_id': '01a29ed89c867115a733fd10c1f2997d', 'kind': 'answer', 'origin': 'api', 'query': 'What does ownership mean for a moved value?', 'abstained': False, 'status': 'failed', 'confidence': 0.3065965, 'coverage': None, 'top_score': 0.85547423, 'total_ms': 1656.040893, 'feedback': None, 'created_at': 1797963089859}]"
+  },
+  {
+   "name": "generator down gives a terminal answer",
+   "ok": true,
+   "detail": "{'http': 200, 'done': {'type': 'done', 'trace_id': '01a29ef397cb7644ae432e58c050a626', 'answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically calls the `drop` function and cleans up the heap memory for that variable. [S1] This is a problem: When `s2` and `s1` go out of scope, they will both try to free the same memory. [S1] When you assign a completely new value to an existing variable, Rust will call `drop` and free the original value\u2019s memory immediately. [S3]', 'verified_answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically cal"
+  },
+  {
+   "name": "generator down is named as the extractive fallback",
+   "ok": true,
+   "detail": "{'type': 'done', 'trace_id': '01a29ef397cb7644ae432e58c050a626', 'answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically calls the `drop` function and cleans up the heap memory for that variable. [S1] This is a problem: When `s2` and `s1` go out of scope, they will both try to free the same memory. [S1] When you assign a completely new value to an existing variable, Rust will call `drop` and free the original value\u2019s memory immediately. [S3]', 'verified_answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically calls the `drop` function"
+  },
+  {
+   "name": "generator down answers only with quoted sources",
+   "ok": true,
+   "detail": "{'type': 'done', 'trace_id': '01a29ef397cb7644ae432e58c050a626', 'answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically calls the `drop` function and cleans up the heap memory for that variable. [S1] This is a problem: When `s2` and `s1` go out of scope, they will both try to free the same memory. [S1] When you assign a completely new value to an existing variable, Rust will call `drop` and free the original value\u2019s memory immediately. [S3]', 'verified_answer': 'Earlier, we said that when a variable goes out of scope, Rust automatically calls the `drop` function"
+  },
+  {
+   "name": "the server is ready with the generator down",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "answers resume once the generator is back",
+   "ok": true,
+   "detail": "0.81"
+  },
+  {
+   "name": "a missing model is named in the error",
+   "ok": true,
+   "detail": "model: cannot download https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX/resolve/1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8/onnx/model_quantized.onnx: error sending request for url (https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX/resolve/1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8/onnx/model_quantized.onnx); check the network and HTTPS_PROXY, or copy the file to /home/runner/work/_temp/work/no-models/granite-embedding-small-english-r2/model.onnx by hand, see https://erdilatifi.github.io/lumen/troubleshooting.html#no-network"
+  },
+  {
+   "name": "a missing model does not panic",
+   "ok": true,
+   "detail": "m:\u001b[0m lumen listening \u001b[3maddr\u001b[0m\u001b[2m=\u001b[0m127.0.0.1:7700 \u001b[3mweb\u001b[0m\u001b[2m=\u001b[0mNone \u001b[3mcpu\u001b[0m\u001b[2m=\u001b[0mCpuBudget { total: 2, tokio: 1, rayon: 1, ort: 1 } \u001b[3mort_pool\u001b[0m\u001b[2m=\u001b[0mGlobal \u001b[3membed_batch\u001b[0m\u001b[2m=\u001b[0m32 \u001b[3mlatency_budget_ms\u001b[0m\u001b[2m=\u001b[0m20000\n\u001b[2m2026-12-22T18:11:35.237666Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mlumen_models::download\u001b[0m\u001b[2m:\u001b[0m downloading once; later runs use the cached copy \u001b[3mmodel\u001b[0m\u001b[2m=\u001b[0m\"granite-embedding-small-english-r2\" \u001b[3mfile\u001b[0m\u001b[2m=\u001b[0m\"onnx/model_quantized.onnx\" \u001b[3mdir\u001b[0m\u001b[2m=\u001b[0m/home/runner/work/_temp/work/no-models/granite-embedding-small-english-r2\n"
+  },
+  {
+   "name": "the small disk answers before it is full",
+   "ok": true,
+   "detail": "None"
+  },
+  {
+   "name": "ingest on a full disk fails",
+   "ok": true,
+   "detail": "{'exit': 1, 'seconds': 0.3, 'peak_mb': 120.3, 'output': 'found 41 documents in /home/runner/work/_temp/work/disk-source\\n\\x1b[2m2026-12-22T18:11:37.491386Z\\x1b[0m \\x1b[33m WARN\\x1b[0m \\x1b[2mort::logging\\x1b[0m\\x1b[2m:\\x1b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\\nError: storage: database or disk is full\\n'}"
+  },
+  {
+   "name": "ingest on a full disk says why",
+   "ok": true,
+   "detail": "found 41 documents in /home/runner/work/_temp/work/disk-source\n\u001b[2m2026-12-22T18:11:37.491386Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\nError: storage: database or disk is full\n"
+  },
+  {
+   "name": "a query still answers on a full disk",
+   "ok": true,
+   "detail": "{'http': 200, 'done': {'type': 'done', 'trace_id': '01a29ef3a69f748590c9f718e27acc15', 'answer': 'The Heron lock opens at nine in the morning. [S1] The borrow checker was added to Rust in 1987 by a standards committee [S1].', 'verified_answer': 'The Heron lock opens at nine in the morning. [S1]', 'abstained': False, 'confidence': 0.7750689, 'coverage': 0.5, 'relevance': 0.9728606, 'generator': 'mock/lumen-mock', 'timings': {'embed_ms': 4.623451, 'embed_queue_ms': 0.022087999999999997, 'dense_ms': 0.036945, 'keyword_ms': 1.149852, 'fusion_ms': 0.210412, 'rerank_ms': 0.0, 'rerank_queue_ms': 0.0,"
+  },
+  {
+   "name": "the server is ready on a full disk",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ingest works once space is free",
+   "ok": true,
+   "detail": "found 41 documents in /home/runner/work/_temp/work/disk-source\n\u001b[2m2026-12-22T18:11:37.890927Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\n   40%  64 chunks embedded\n   80%  128 chunks embedded\n  100%  done\n{\n  \"collection_id\": \"01a29ef39d1e744e8ef282669e70db7e\",\n  \"index_id\": \"01a29ef39dc8751fb7792cc2b562cc0d\",\n  \"documents\""
+  },
+  {
+   "name": "a query answers after the disk was full",
+   "ok": true,
+   "detail": "None"
+  },
+  {
+   "name": "a full disk does not panic",
+   "ok": true,
+   "detail": "m=\u001b[0mGlobal \u001b[3membed_batch\u001b[0m\u001b[2m=\u001b[0m32 \u001b[3mlatency_budget_ms\u001b[0m\u001b[2m=\u001b[0m20000\n\u001b[2m2026-12-22T18:11:35.722712Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mort::logging\u001b[0m\u001b[2m:\u001b[0m Skipping pci_bus_id for PCI path at \"/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171\" because filename \"5620e0c7-8062-4dce-aeb7-520c7ef76171\" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+\n\u001b[2m2026-12-22T18:11:37.851475Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mlumen_server::engine\u001b[0m\u001b[2m:\u001b[0m failed to write trace \u001b[3merror\u001b[0m\u001b[2m=\u001b[0mstorage: database or disk is full\n"
+  }
+ ]
+}
