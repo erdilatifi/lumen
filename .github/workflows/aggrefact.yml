@@ -32,8 +32,11 @@ on:
         description: 'Endpoint for lumen@<ref>+judge and probe@<ref>+cascade, as JSON {"kind", "base_url", "model"}; the key comes from the secret JUDGE_API_KEY'
         default: ""
       premises:
-        description: 'Run premises.py (B5 premise variants, dev only) for this backend instead of scoring systems: nli-deberta-v3-xsmall, lumen-ground-<name> or a backend-export name'
+        description: 'Run premises.py (B5 premise variants, dev only) for this backend instead of scoring systems: nli-deberta-v3-xsmall, lumen-ground-<name>, btm-<name> or a backend-export name'
         default: ""
+      premise_variants:
+        description: Premise variants that premises.py scores, separated by spaces
+        default: closest3 closest3-gated chunks400 embed3
       rerun_of:
         description: id of the rejected experiment this dispatch repeats, such as E0024
         required: false
@@ -401,7 +404,9 @@ jobs:
           SPLIT: ${{ inputs.split }}
           BACKEND: ${{ inputs.premises }}
           CHUNKS: ${{ inputs.chunks }}
+          VARIANTS: ${{ inputs.premise_variants }}
         run: |
+          [[ "$VARIANTS" =~ ^[a-z0-9\ -]+$ ]] || { echo "unusable variant names" >&2; exit 1; }
           [ "$SPLIT" = dev ] || { echo "premises.py reads dev only; dispatch with split=dev" >&2; exit 1; }
           [[ "$BACKEND" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "unusable backend name" >&2; exit 1; }
           echo "chunks=$(python3 -c 'import json, os; print(json.dumps(list(range(int(os.environ["CHUNKS"])))))')" >> "$GITHUB_OUTPUT"
@@ -424,6 +429,7 @@ jobs:
           CFG_SEED: ${{ inputs.seed }}
           CFG_SUBSETS: ${{ inputs.subsets }}
           CFG_PREMISES: ${{ inputs.premises }}
+          CFG_PREMISE_VARIANTS: ${{ inputs.premise_variants }}
         run: |
           python3 - "$RUNNER_TEMP/experiment.json" <<'EOF'
           import json, os, re, sys
@@ -490,6 +496,7 @@ jobs:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_HUB_DISABLE_TELEMETRY: "1"
       BACKEND: ${{ inputs.premises }}
+      VARIANTS: ${{ inputs.premise_variants }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -557,7 +564,16 @@ jobs:
         run: |
           uvx --with six --from kaggle==2.2.5 kaggle kernels output erdi123124/lumen-ground-finetune-b -p "$RUNNER_TEMP/kaggle" > /dev/null
           cp -r "$RUNNER_TEMP/kaggle/$BACKEND" "$RUNNER_TEMP/models/backend"
-      - if: ${{ inputs.premises != 'nli-deberta-v3-xsmall' && !startsWith(inputs.premises, 'lumen-ground-') }}
+      - if: ${{ startsWith(inputs.premises, 'btm-') }}
+        name: Fetch the trained checker from its private Kaggle kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          [ -n "$KAGGLE_API_TOKEN" ] || { echo "Add a repository secret KAGGLE_API_TOKEN" >&2; exit 1; }
+          pip install -q kaggle==2.2.5
+          python3 benchmarks/train/btm/fetch_checkpoint.py "$BACKEND" "$RUNNER_TEMP/trained"
+          cp -r "$RUNNER_TEMP/trained/$BACKEND" "$RUNNER_TEMP/models/backend"
+      - if: ${{ inputs.premises != 'nli-deberta-v3-xsmall' && !startsWith(inputs.premises, 'lumen-ground-') && !startsWith(inputs.premises, 'btm-') }}
         name: Export the backend with lumen-lab backend-export
         working-directory: python
         run: |
@@ -582,6 +598,7 @@ jobs:
             --backend "$RUNNER_TEMP/models/backend" \
             --embedder "$RUNNER_TEMP/models/embedder" \
             --splits "$RUNNER_TEMP/splits/splits" \
+            --variants $VARIANTS \
             --out shards
       - if: ${{ strategy.job-index == 0 }}
         name: Score the swaps and human-label claims
@@ -590,6 +607,7 @@ jobs:
             --backend "$RUNNER_TEMP/models/backend" \
             --embedder "$RUNNER_TEMP/models/embedder" \
             --splits "$RUNNER_TEMP/splits/splits" \
+            --variants $VARIANTS \
             --out floors
       - if: ${{ strategy.job-index == 0 }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

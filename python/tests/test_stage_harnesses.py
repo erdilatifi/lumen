@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "agg
 
 import calibrate_tier
 import cascade_band
+import chunk_evidence
 import judge_tier
 import keep
 import premises
@@ -655,3 +656,66 @@ def test_b8_refuses_an_accurate_tier_that_gains_nothing() -> None:
     rows = tier_rows()
     with pytest.raises(SystemExit):
         cascade_band.evaluate(rows, ("a", "a"), (0.05, 0.05))
+
+
+def test_overlapping_chunks_lose_nothing_and_share_one_sentence() -> None:
+    def count(text: str) -> int:
+        return len(text.split())
+
+    parts = ["one two three", "four five", "six seven eight", "nine"]
+    assert premises.overlapping_chunks(parts, count, 6) == ["one two three four five", "four five six seven eight nine"]
+    long = " ".join(str(i) for i in range(15))
+    found = premises.overlapping_chunks(["a b", long, "c d"], count, 6)
+    assert all(count(chunk) <= 6 for chunk in found)
+    assert {w for chunk in found for w in chunk.split()} == {"a", "b", "c", "d", *long.split()}
+
+
+def test_whole_claim_is_read_once_against_every_chunk() -> None:
+    def count(text: str) -> int:
+        return len(text.split())
+
+    doc = " ".join(f"Sentence number {i} stands here." for i in range(200)) + " Ok."
+    claim = "Sentence number 3 stands here. The ferry sank."
+    score = Scores("Ok.")
+    selector = premises.Selector("whole450", score, 0.05, count=count)
+    found = premises.entry(selector, doc, claim)
+    assert len(found["sentences"]) == 1 and found["score"] == 0.99
+    assert len(score.seen) == 1 and all(count(chunk) <= premises.WHOLE_TOKENS for chunk in score.seen[0])
+    quoted = premises.entry(premises.Selector("whole450", Scores("zzz"), 0.05, count=count), doc, doc[:31])
+    assert quoted["score"] == 0.1
+
+
+def test_whole_chunks_leave_room_for_a_long_claim() -> None:
+    def count(text: str) -> int:
+        return len(text.split())
+
+    score = Scores("zzz")
+    selector = premises.Selector("whole450", score, 0.05, count=count)
+    claim = " ".join(["word"] * 200)
+    premises.entry(selector, " ".join(f"Sentence number {i} stands here." for i in range(200)), claim)
+    assert all(count(chunk) + 200 + premises.PAIR_TOKENS <= premises.MAX_TOKENS for chunk in score.seen[0])
+
+
+def evidence_shards(tmp_path: Path, gain: bool) -> Path:
+    def rows(name: str) -> list[dict[str, Any]]:
+        out = []
+        for i in range(100):
+            label = i % 2
+            blind = {"score": 0.4 + 0.2 * (i % 3 == 0), "ms": 1.0, "error": None, "pred": 0}
+            sees = {**blind, "score": 0.9 if label else 0.1} if gain else blind
+            out.append(record(i, label, {"closest3-gated": blind, "chunks400": blind, "whole450": sees}))
+        return out
+
+    return shard(tmp_path, {name: rows(name) for name in ("a", "b")})
+
+
+def test_chunk_evidence_applies_the_bar(tmp_path: Path) -> None:
+    found = chunk_evidence.compare(evidence_shards(tmp_path, True), 200)
+    assert found["whole450"]["auroc"] == 1.0 and found["whole450"]["passes"]
+    assert found["dev_b_claims"] == 80
+    assert not chunk_evidence.compare(evidence_shards(tmp_path, False), 200)["whole450"]["passes"]
+
+
+def test_chunk_evidence_refuses_a_missing_claim(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="200 of 201"):
+        chunk_evidence.compare(evidence_shards(tmp_path, True), 201)
