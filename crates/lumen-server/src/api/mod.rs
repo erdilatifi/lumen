@@ -15,6 +15,7 @@ pub mod openai;
 pub mod outputs;
 pub mod project_file;
 pub mod projects;
+pub mod repositories;
 pub mod review;
 pub mod routes;
 pub mod search;
@@ -144,6 +145,12 @@ pub const BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         projects::link_collection,
         projects::unlink_collection,
         projects::unlink_hidden_collections,
+        repositories::list_repositories,
+        repositories::add_repository,
+        repositories::get_repository,
+        repositories::remove_repository,
+        repositories::confirm_command,
+        repositories::withdraw_command,
         project_file::export_project,
         project_file::import_project,
         conversations::list_conversations,
@@ -436,6 +443,22 @@ pub fn router(engine: Arc<Engine>) -> Router {
         .route(
             "/v1/projects/{id}/hidden-collections",
             axum::routing::delete(projects::unlink_hidden_collections),
+        )
+        .route(
+            "/v1/projects/{id}/repositories",
+            get(repositories::list_repositories).post(repositories::add_repository),
+        )
+        .route(
+            "/v1/repositories/{id}",
+            get(repositories::get_repository).delete(repositories::remove_repository),
+        )
+        .route(
+            "/v1/repositories/{id}/commands",
+            post(repositories::confirm_command),
+        )
+        .route(
+            "/v1/repositories/{id}/commands/{command}",
+            axum::routing::delete(repositories::withdraw_command),
         )
         .route(
             "/v1/conversations",

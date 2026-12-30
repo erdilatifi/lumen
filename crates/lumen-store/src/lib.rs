@@ -21,6 +21,7 @@ mod output;
 mod project_file;
 mod qdrant;
 mod records;
+mod repository;
 mod rerank;
 mod review;
 mod sampling;
@@ -90,6 +91,7 @@ pub use project_file::{
 };
 pub use qdrant::{QdrantIndex, QdrantParams};
 pub use records::*;
+pub use repository::{ConfirmedCommand, NewRepository, Repository};
 pub use rerank::{
     COPY_SPAN, ChunkSupport, Exposure, LabelledQuery, OPEN_SOURCE, RERANKER, RERANKER_SHADOW,
     RerankCandidate, RerankShadow,

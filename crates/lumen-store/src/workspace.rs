@@ -491,6 +491,17 @@ impl Store {
             [workspace, id],
         )
         .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repository_commands WHERE repository_id IN
+             (SELECT id FROM repositories WHERE workspace_id = ?1 AND project_id = ?2)",
+            params![workspace, id],
+        )
+        .map_err(db)?;
+        tx.execute(
+            "DELETE FROM repositories WHERE workspace_id = ?1 AND project_id = ?2",
+            params![workspace, id],
+        )
+        .map_err(db)?;
         tx.commit().map_err(db)
     }
 

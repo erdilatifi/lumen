@@ -760,7 +760,7 @@ mod tests {
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute_batch(&format!(
-                "DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
+                "DROP TABLE repository_commands; DROP TABLE repositories; DROP TABLE spending_limits; DROP TABLE model_usage; DROP TABLE skill_approvals; DROP TABLE tool_approvals; DROP TABLE project_tool_servers;
                  DROP TABLE tool_servers; PRAGMA user_version = {before};"
             ))
             .unwrap();

@@ -518,11 +518,12 @@ mod tests {
     use crate::fact::{FactKind, FactOrigin, NewFact};
     use crate::output::{NewOutput, NewVersion, OutputKind};
     use crate::records::TraceRecord;
+    use crate::repository::NewRepository;
     use crate::workspace::{LOCAL_WORKSPACE, NewProject, NewProjectCollection, ProjectAccess};
 
     const MARKER: &str = "zanzibarquokka";
 
-    const ERASED: [&str; 43] = [
+    const ERASED: [&str; 44] = [
         "actions",
         "artefacts",
         "champions",
@@ -558,6 +559,7 @@ mod tests {
         "project_tool_servers",
         "projections",
         "regression_cases",
+        "repositories",
         "retrieval_exposures",
         "review_items",
         "search_entries",
@@ -568,7 +570,8 @@ mod tests {
         "sources",
     ];
 
-    const ERASED_TOO: [&str; 7] = [
+    const ERASED_TOO: [&str; 8] = [
+        "repository_commands",
         "spans",
         "symbol_scans",
         "symbols",
@@ -586,7 +589,7 @@ mod tests {
         ),
     ];
 
-    const POINTERS: [&str; 17] = [
+    const POINTERS: [&str; 18] = [
         "action_id",
         "chunk_id",
         "claim_id",
@@ -600,6 +603,7 @@ mod tests {
         "message_id",
         "output_id",
         "project_id",
+        "repository_id",
         "scope",
         "source_id",
         "span_id",
@@ -624,6 +628,20 @@ mod tests {
                 },
                 "owner",
             )
+            .unwrap();
+        let repository = store
+            .add_repository(
+                LOCAL_WORKSPACE,
+                &NewRepository {
+                    project_id: project.id.clone(),
+                    path: format!("/code/{word}"),
+                    main_branch: word.into(),
+                },
+                "owner",
+            )
+            .unwrap();
+        store
+            .confirm_command(LOCAL_WORKSPACE, &repository.id, &[word.into()], "owner")
             .unwrap();
         let collection = store
             .create_project_collection(
