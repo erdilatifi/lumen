@@ -141,7 +141,7 @@ function Waiting({ field }: { field: "Goal" | "Instructions" }) {
   return (
     <div className="grid gap-1.5">
       <span className="text-xs text-muted">{field}</span>
-      <p className="text-sm text-muted">The imported {field.toLowerCase()} waits above, under Imported text. Accept or delete it to write here.</p>
+      <p className="text-sm text-muted">Imported text for this field waits above. Accept or delete it to write here.</p>
     </div>
   );
 }
