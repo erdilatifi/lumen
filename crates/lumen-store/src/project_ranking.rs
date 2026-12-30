@@ -32,6 +32,7 @@ pub struct ProjectCandidate {
     pub held: Vec<Group>,
     against: Champions,
     ignored: Vec<IgnoredPeriod>,
+    set_back: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,6 +99,24 @@ pub(crate) fn champion_in(conn: &Connection, scope: &str) -> Result<Option<Strin
         |r| r.get(0),
     )
     .optional()
+    .map_err(db)
+}
+
+fn set_back_at(conn: &Connection, project: &str) -> Result<Option<i64>> {
+    conn.query_row(
+        "SELECT max(at) FROM (
+             SELECT created_at AS at FROM learning_promotions
+             WHERE workspace_id = ?1 AND project_id = ?2 AND action = 'undone'
+             UNION ALL
+             SELECT created_at FROM learn_events WHERE scope = ?3 AND kind = ?4)",
+        params![
+            LOCAL_WORKSPACE,
+            project,
+            project_scope(project),
+            WORSE_EVENT
+        ],
+        |r| r.get(0),
+    )
     .map_err(db)
 }
 
@@ -373,26 +392,15 @@ impl Store {
         Ok((groups, against))
     }
 
-    fn undone_at(&self, project: &str) -> Result<Option<i64>> {
-        self.read()
-            .query_row(
-                "SELECT max(created_at) FROM learning_promotions
-                 WHERE workspace_id = ?1 AND project_id = ?2 AND action = 'undone'",
-                [LOCAL_WORKSPACE, project],
-                |r| r.get(0),
-            )
-            .map_err(db)
-    }
-
-    fn enough_since_undo(
+    fn enough_since(
         &self,
-        project: &str,
+        set_back: Option<i64>,
         queries: &[(String, LabelledQuery)],
     ) -> Result<bool> {
-        let Some(undone) = self.undone_at(project)? else {
+        let Some(set_back) = set_back else {
             return Ok(true);
         };
-        let late = self.first_used_after(undone)?;
+        let late = self.first_used_after(set_back)?;
         let fresh: Vec<Query> = queries
             .iter()
             .filter(|(_, q)| late.contains(&q.trace_id))
@@ -409,10 +417,11 @@ impl Store {
     pub fn project_candidate(&self, project: &str, now: i64) -> Result<Option<ProjectCandidate>> {
         let scope = project_scope(project);
         let ignored = self.ignored_periods(project)?;
+        let set_back = set_back_at(&self.read(), project)?;
         let late = self.first_used_after(now)?;
         let mut queries = self.project_queries(project)?;
         queries.retain(|(_, q)| !late.contains(&q.trace_id));
-        if !self.enough_since_undo(project, &queries)? {
+        if !self.enough_since(set_back, &queries)? {
             return Ok(None);
         }
         let claims: HashSet<String> = queries
@@ -476,6 +485,7 @@ impl Store {
             held: held_groups,
             against,
             ignored,
+            set_back,
         }))
     }
 
@@ -493,6 +503,7 @@ impl Store {
         if need_open_project(&tx, LOCAL_WORKSPACE, &project.project).is_err()
             || !unchanged(&tx, &project.against)?
             || !still_learning(&tx, &project.project, &project.ignored)?
+            || set_back_at(&tx, &project.project)? != project.set_back
         {
             return Ok(false);
         }

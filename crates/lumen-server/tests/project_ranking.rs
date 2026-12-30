@@ -300,6 +300,67 @@ impl Desk {
             .unwrap();
     }
 
+    fn judged_now(&self, n: usize) {
+        let claim = self.trace(Answered {
+            at: lumen_core::now_ms(),
+            ..answered(n)
+        });
+        self.label(&claim);
+        self.judge(&claim);
+    }
+
+    fn collection_gets_worse(&self) {
+        let store = &self.engine.store;
+        let now = lumen_core::now_ms();
+        for n in 0..80 {
+            let trace: TraceRecord = serde_json::from_value(json!({
+                "id": format!("wrong-{n}"), "collection_id": "kb", "index_id": null,
+                "kind": "verify", "origin": "api", "query": "", "answer": null,
+                "abstained": false, "confidence": null, "coverage": null, "top_score": null,
+                "generator": null, "timings": StageTimings::default(), "hits": [],
+                "sources": [], "claims": [], "abstain": null, "status": null,
+                "shown_answer": null, "created_at": now
+            }))
+            .unwrap();
+            let mut claim = ClaimRecord::new(
+                ClaimDraft {
+                    trace_id: trace.id.clone(),
+                    collection_id: trace.collection_id.clone(),
+                    sentence_index: 0,
+                    claim_text: format!("Wrong claim {n}."),
+                    evidence: vec![ClaimEvidence::new("d", None, 0, 5, "value")],
+                    verdict: "supported".into(),
+                    score: 0.99,
+                    scores: json!({ "fast": { "cut": 0.5 } }),
+                    model_id: "m".into(),
+                    backend: "fast".into(),
+                    probability: 0.99,
+                    disagreement: false,
+                    created_at: now,
+                },
+                &Sampling::default(),
+            );
+            claim.audit_p = 1.0;
+            store
+                .insert_trace_with_claims(&trace, std::slice::from_ref(&claim))
+                .unwrap();
+            self.label(&claim.id);
+        }
+        self.sql()
+            .execute(
+                "UPDATE claim_labels SET supported = 0 WHERE claim_id IN
+                 (SELECT id FROM claims WHERE trace_id LIKE 'wrong-%')",
+                [],
+            )
+            .unwrap();
+        let reports = store.learn(&LearnSettings::default(), now).unwrap();
+        assert!(reports.iter().any(|r| r.rolled_back));
+        let learned = store
+            .project_learned(LOCAL_WORKSPACE, &self.project)
+            .unwrap();
+        assert_eq!(learned.alarm.unwrap().at, now);
+    }
+
     async fn update(&self) -> Vec<Value> {
         let settings = LearnSettings {
             noise: 0.0,
@@ -576,15 +637,46 @@ async fn after_an_undo_nothing_is_staged_until_enough_new_evidence_has_come_in()
 
     std::thread::sleep(std::time::Duration::from_millis(5));
     for n in 200..230 {
-        let claim = desk.trace(Answered {
-            at: lumen_core::now_ms(),
-            ..answered(n)
-        });
-        desk.label(&claim);
-        desk.judge(&claim);
+        desk.judged_now(n);
     }
     std::thread::sleep(std::time::Duration::from_millis(5));
     assert!(!desk.update().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trial_ended_by_the_alarm_needs_enough_new_evidence_to_come_back() {
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(5));
+    let desk = seeded_with(true, answered);
+    assert_eq!(desk.update().await[0]["report"]["staged"], true);
+    desk.collection_gets_worse();
+    let trial = desk.engine.store.project_shadow(&desk.project).unwrap();
+    assert!(trial.is_none());
+    assert!(desk.rows().is_empty());
+
+    pause();
+    desk.judged_now(200);
+    pause();
+    assert!(desk.update().await.is_empty());
+
+    for n in 201..230 {
+        desk.judged_now(n);
+    }
+    pause();
+    assert!(!desk.update().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_computed_before_an_alarm_is_not_tried_after_it() {
+    let desk = seeded_with(true, answered);
+    let store = &desk.engine.store;
+    let stale = store
+        .project_candidate(&desk.project, lumen_core::now_ms())
+        .unwrap()
+        .unwrap();
+    desk.collection_gets_worse();
+    let now = lumen_core::now_ms();
+    assert!(!store.stage_project_ranking(&stale, json!({}), now).unwrap());
+    assert!(store.project_shadow(&desk.project).unwrap().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
