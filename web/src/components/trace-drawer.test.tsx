@@ -33,6 +33,12 @@ describe("TraceBody", () => {
     expect(screen.getByText("0 of 3 sentences")).toBeInTheDocument();
   });
 
+  it("counts a single sentence in the singular", () => {
+    const base = recorded as unknown as TraceRecord;
+    render(<TraceBody trace={{ ...base, claims: [{ ...base.claims[0]!, sentence_index: 0, verdict: "supported" }] }} />);
+    expect(screen.getByText("1 of 1 sentence")).toBeInTheDocument();
+  });
+
   it("names the tokens a claim could not find in its evidence", () => {
     const trace = recorded as unknown as TraceRecord;
     const claims = trace.claims.map((c, i) => (i === 0 ? { ...c, unmatched: ["u64", "Rayon"] } : c));

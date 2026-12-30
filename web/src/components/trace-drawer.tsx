@@ -17,6 +17,7 @@ import { SentenceBadge } from "./evidence/state";
 import { RankFlow } from "./rank-flow";
 import { ClaimJudge } from "./claim-judge";
 import { Waterfall } from "./waterfall";
+import { ASK_TEXT } from "@/text/ask";
 import { TRACE_DRAWER_TEXT } from "@/text/trace-drawer";
 
 function Chance({ calibrated }: { calibrated: Calibrated }) {
@@ -29,7 +30,7 @@ function Chance({ calibrated }: { calibrated: Calibrated }) {
 function backed(trace: TraceRecord, standing: Standing | undefined) {
   if (!trace.claims.length) return "–";
   const holding = trace.claims.filter((c) => c.verdict === "supported" && !isShaken(stateIn(standing, c.sentence_index)));
-  return `${holding.length} of ${trace.claims.length} sentences`;
+  return ASK_TEXT.ofSentences(holding.length, trace.claims.length);
 }
 
 export function TraceBody({
