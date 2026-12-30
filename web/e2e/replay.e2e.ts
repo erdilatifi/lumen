@@ -39,7 +39,7 @@ test("a recorded answer streams with verdicts, opens its trace and replays in th
 
   const answer = page.getByRole("article");
   await expect(answer.getByRole("heading", { name: QUESTION })).toBeVisible();
-  await expect(answer.getByText("Confidence")).toBeVisible({ timeout: 45_000 });
+  await expect(answer.getByText("Backed by sources")).toBeVisible({ timeout: 45_000 });
   await expect(answer.getByRole("img", { name: "supported" }).first()).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Sources" }).getByRole("listitem").first()).toBeVisible();
 
@@ -111,4 +111,10 @@ test("the Observatory renders 50,000 points within the frame budget", async ({ p
     await route.fulfill({ body: tileProjection(body, target), contentType: "application/octet-stream" });
   });
   await measureExplore(page, "50,000 chunks · 231 docs · pca");
+});
+
+test("on a phone the question and its button are on the first screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("./#/ask");
+  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeInViewport({ ratio: 1 });
 });

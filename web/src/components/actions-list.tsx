@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { timeAgo } from "@/lib/utils";
 import { lineEndings } from "@/lib/visible";
+import { ACTIONS_LIST_TEXT } from "@/text/actions-list";
+import { ACTIONS_LIST_WORDS } from "@/text/actions-list";
 
 const ANSWER_LABEL: Record<AnswerChoice, string> = {
   no: "No",
@@ -18,12 +20,12 @@ const ANSWER_LABEL: Record<AnswerChoice, string> = {
 };
 
 const REASON_LABEL: Record<QuestionView["reason"], string> = {
-  not_allowed_yet: "Not allowed yet",
-  allowance_expired: "An earlier yes has expired",
-  outside_text_was_read: "Text from outside was read in this task",
-  outcome_unknown: "An earlier try may or may not have happened",
-  always_asked: "This is always asked",
-  tool_has_no_class: "Nobody has said how risky this tool is",
+  not_allowed_yet: ACTIONS_LIST_WORDS.notAllowedYet,
+  allowance_expired: ACTIONS_LIST_WORDS.anEarlierYesHas,
+  outside_text_was_read: ACTIONS_LIST_WORDS.textFromOutsideWas,
+  outcome_unknown: ACTIONS_LIST_WORDS.anEarlierTryMay,
+  always_asked: ACTIONS_LIST_WORDS.thisIsAlwaysAsked,
+  tool_has_no_class: ACTIONS_LIST_WORDS.nobodyHasSaidHow,
 };
 
 function Content({ label, text }: { label: string; text: string | Shown }) {
@@ -37,7 +39,7 @@ function Content({ label, text }: { label: string; text: string | Shown }) {
         </pre>
       ) : (
         <p aria-label={label} className="break-all border border-unsupported p-2 text-xs">
-          Not text: {shown.size} bytes, SHA-256 {shown.sha256}
+          {ACTIONS_LIST_TEXT.notText(shown.size, shown.sha256)}
         </p>
       )}
     </figure>
@@ -52,7 +54,7 @@ function EndingsNote({ labels, before, after }: { labels: [string, string]; befo
   if (!was || !will || was === will) return null;
   return (
     <p className="text-xs text-unsupported">
-      Line endings differ. {labels[0]}: {was}. {labels[1]}: {will}.
+      {ACTIONS_LIST_TEXT.lineEndings(labels[0], was, labels[1], will)}
     </p>
   );
 }
@@ -66,15 +68,15 @@ export function Question({ id, question, unproven }: { id: string; question: Que
       <div className="flex flex-wrap gap-3">
         {changes ? (
           <>
-            <Content label="Now" text={question.before ?? "(no file)"} />
-            <Content label="After" text={question.after ?? "(no file)"} />
+            <Content label={ACTIONS_LIST_TEXT.now} text={question.before ?? "(no file)"} />
+            <Content label={ACTIONS_LIST_TEXT.after} text={question.after ?? "(no file)"} />
           </>
         ) : (
-          <Content label="Exact content" text={question.content} />
+          <Content label={ACTIONS_LIST_TEXT.exactContent} text={question.content} />
         )}
       </div>
       <EndingsNote labels={["Now", "After"]} before={question.before ?? null} after={question.after ?? null} />
-      {question.expired && <p className="text-xs text-unsupported">This question has expired. Only No can be given.</p>}
+      {question.expired && <p className="text-xs text-unsupported">{ACTIONS_LIST_TEXT.thisQuestionHasExpired}</p>}
       <div className="flex flex-wrap gap-2">
         {question.answers.map((choice) => (
           <Button
@@ -106,25 +108,25 @@ function UndoControls({ id, unproven }: { id: string; unproven: boolean }) {
       {told ? (
         <div className="space-y-2">
           <p role="status" className="text-xs">
-            The file changed after this action. Undoing replaces what is there now.
+            {ACTIONS_LIST_TEXT.theFileChangedAfter}
           </p>
           <div className="flex flex-wrap gap-3">
-            <Content label="There now" text={told.now ?? "(no file)"} />
-            <Content label="Would be restored" text={told.saved ?? "(no file)"} />
+            <Content label={ACTIONS_LIST_TEXT.thereNow} text={told.now ?? "(no file)"} />
+            <Content label={ACTIONS_LIST_TEXT.wouldBeRestored} text={told.saved ?? "(no file)"} />
           </div>
-          <EndingsNote labels={["There now", "Would be restored"]} before={textOf(told.now)} after={textOf(told.saved)} />
+          <EndingsNote labels={[ACTIONS_LIST_WORDS.thereNow, ACTIONS_LIST_WORDS.wouldBeRestored]} before={textOf(told.now)} after={textOf(told.saved)} />
           <div className="flex gap-2">
             <Button size="sm" variant="danger" disabled={undo.isPending || unproven} onClick={() => run(told.state)}>
-              Undo anyway
+              {ACTIONS_LIST_TEXT.undoAnyway}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setDismissed(true)}>
-              Keep the file
+              {ACTIONS_LIST_TEXT.keepTheFile}
             </Button>
           </div>
         </div>
       ) : (
         <Button size="sm" variant="outline" disabled={undo.isPending || unproven} onClick={() => run()}>
-          Undo
+          {ACTIONS_LIST_TEXT.undo}
         </Button>
       )}
       <ErrorNote error={undo.error} />
@@ -141,7 +143,7 @@ function Item({ action, unproven }: { action: ActionView; unproven: boolean }) {
             <Exact text={action.target} />
           </span>
           <span className="mt-1 block text-xs text-muted">
-            <Exact text={action.tool} />, asked by {action.asked_by}
+            <Exact text={action.tool} />{ACTIONS_LIST_TEXT.askedBy(action.asked_by)}
           </span>
         </span>
         <Badge tone={action.state === "waiting" ? "partial" : action.state === "done" ? "supported" : "neutral"}>{action.state}</Badge>
@@ -165,13 +167,13 @@ export function ActionsList() {
   const unproven = backend().mode !== "replay" && !signedInByApp() && !storedApiKey();
   const needsProof = unproven && actions.data.some((action) => action.question || action.can_undo);
   return (
-    <section aria-label="Actions">
-      <SectionTitle>Actions</SectionTitle>
+    <section aria-label={ACTIONS_LIST_TEXT.actions}>
+      <SectionTitle>{ACTIONS_LIST_TEXT.actions}</SectionTitle>
       <ErrorNote error={actions.error} />
       {needsProof && (
         <div className="mb-3 space-y-2">
           <p className="text-xs text-muted">
-            To say yes or to undo, this browser needs a key. Run <code className="font-mono">lumen key create &lt;name&gt;</code> on the computer the server runs on and enter the key here. No needs none.
+            {ACTIONS_LIST_TEXT.toSayYesOr}{" "}<code className="font-mono">lumen key create &lt;name&gt;</code>{" "}{ACTIONS_LIST_TEXT.onTheComputerThe}
           </p>
           <KeyForm />
         </div>

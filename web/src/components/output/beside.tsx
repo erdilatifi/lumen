@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { BESIDE_TEXT } from "@/text/beside";
 
 const WIDE = "(min-width: 1024px)";
 
@@ -29,10 +30,10 @@ function Column({ onClose, children }: { onClose: () => void; children: ReactNod
     };
   }, []);
   return (
-    <aside aria-label="Result" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && onClose()} className="flex w-[min(44%,640px)] shrink-0 flex-col border-l border-line bg-bg/80">
+    <aside aria-label={BESIDE_TEXT.result} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && onClose()} className="flex w-[min(44%,640px)] shrink-0 flex-col border-l border-line bg-bg/80">
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-        <span className="label-mono">Result</span>
-        <Button ref={close} size="icon" variant="ghost" className="size-7" aria-label="Close the result" onClick={onClose}><X /></Button>
+        <span className="label-mono">{BESIDE_TEXT.result}</span>
+        <Button ref={close} size="icon" variant="ghost" className="size-7" aria-label={BESIDE_TEXT.closeTheResult} onClick={onClose}><X /></Button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </aside>
@@ -44,7 +45,7 @@ export function Beside({ open, onClose, children }: { open: boolean; onClose: ()
   if (!open) return null;
   if (wide) return <Column onClose={onClose}>{children}</Column>;
   return (
-    <Sheet open onOpenChange={(next) => !next && onClose()} title="Result" description="Read, edit and export a saved result" className="max-h-[85vh] overflow-y-auto">
+    <Sheet open onOpenChange={(next) => !next && onClose()} title={BESIDE_TEXT.result} description="Read, edit and export a saved result" className="max-h-[85vh] overflow-y-auto">
       {children}
     </Sheet>
   );

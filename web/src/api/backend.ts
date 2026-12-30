@@ -285,7 +285,7 @@ async function reach(url: string, init?: RequestInit): Promise<Response> {
 
 class ReadOnlyError extends Error {
   constructor() {
-    super("Replay mode is read-only. Run the server to make changes.");
+    super("This is a demo, so nothing can be changed. Install Lumen to make changes.");
   }
 }
 

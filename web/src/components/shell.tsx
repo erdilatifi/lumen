@@ -13,6 +13,8 @@ import { CommandPalette } from "./command-palette";
 import { KeyPrompt } from "./key-prompt";
 import { screenNumber, screens, visibleScreens } from "./screens";
 import { TraceDrawer } from "./trace-drawer";
+import { SHELL_TEXT } from "@/text/shell";
+import { SHELL_WORDS } from "@/text/shell";
 
 function useActiveScreen() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -26,8 +28,8 @@ function Rail() {
   const active = useActiveScreen();
   const developerTools = useApp((s) => s.developerTools);
   return (
-    <nav aria-label="Screens" className="relative flex w-14 shrink-0 flex-col items-center border-r border-line bg-bg pb-3">
-      <Link to="/" className="grid h-12 w-full shrink-0 place-items-center border-b border-line" aria-label="Lumen home">
+    <nav aria-label={SHELL_TEXT.screens} className="relative flex w-14 shrink-0 flex-col items-center border-r border-line bg-bg pb-3">
+      <Link to="/" className="grid h-12 w-full shrink-0 place-items-center border-b border-line" aria-label={SHELL_TEXT.lumenHome}>
         <img src={`${import.meta.env.BASE_URL}lumen.svg`} alt="" className="size-6" />
       </Link>
       <div className="mt-3 flex flex-col items-center gap-1.5 [@media(max-height:640px)]:gap-1">
@@ -35,7 +37,7 @@ function Rail() {
           const { to, label, icon: Icon, key } = screen;
           const on = active.to === to;
           return (
-            <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">g {key}</Kbd></span>}>
+            <Tooltip key={to} side="right" content={<span>{label} <Kbd className="ml-1">{SHELL_TEXT.goKey(key)}</Kbd></span>}>
               <Link
                 to={to}
                 aria-label={label}
@@ -59,7 +61,7 @@ function Rail() {
           );
         })}
       </div>
-      <span className="label-mono mt-auto [writing-mode:vertical-rl] [@media(max-height:640px)]:hidden rotate-180 tracking-[0.3em]">lumen</span>
+      <span className="label-mono mt-auto [writing-mode:vertical-rl] [@media(max-height:640px)]:hidden rotate-180 tracking-[0.3em]">{SHELL_TEXT.lumen}</span>
     </nav>
   );
 }
@@ -69,21 +71,21 @@ function ModeBadge() {
   const mode = backend().mode;
   if (mode === "replay") {
     return (
-      <Tooltip content="Running from recorded examples. Nothing is sent to a server.">
+      <Tooltip content={SHELL_WORDS.runningFromRecordedExamples}>
         <button
           type="button"
           disabled={replayOnly()}
           onClick={() => (switchMode("live"), window.location.reload())}
           className="flex items-center gap-1.5 rounded-sm border border-line-strong px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.14em] text-muted"
         >
-          <Radio className="size-3" /> replay
+          <Radio className="size-3" />{" "}{SHELL_TEXT.replay}
         </button>
       </Tooltip>
     );
   }
   const ok = health.data === true;
   return (
-    <Tooltip content={ok ? "Connected to the Lumen server" : "Server unreachable. Switch to replay to explore recorded data."}>
+    <Tooltip content={ok ? SHELL_WORDS.connectedToTheLumen : SHELL_WORDS.serverUnreachableSwitchTo}>
       <button
         type="button"
         onClick={() => !ok && (switchMode("replay"), window.location.reload())}
@@ -93,7 +95,7 @@ function ModeBadge() {
         )}
       >
         <span className={cn("size-1.5 rounded-full", ok ? "bg-fg shadow-[0_0_8px_var(--fg)]" : "bg-unsupported")} />
-        {ok ? "live" : "offline · use replay"}
+        {ok ? SHELL_TEXT.live : SHELL_TEXT.offlineUseReplay}
       </button>
     </Tooltip>
   );
@@ -103,14 +105,15 @@ function TopBar() {
   const { collection, collections } = useCollection();
   const setCollection = useApp((s) => s.setCollection);
   const { theme, toggleTheme, setPaletteOpen } = useApp();
+  const dark = theme === "dark";
   const active = useActiveScreen();
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-line bg-bg/70 px-3 sm:px-5 backdrop-blur-xl">
-      <span className="hud-title hidden sm:inline">Lumen</span>
+      <span className="hud-title hidden sm:inline">{SHELL_TEXT.lumen2}</span>
       <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
       <span className="label-mono hidden whitespace-nowrap text-muted sm:inline">{screenNumber(active.key)} · {active.label}</span>
       <span aria-hidden className="hidden h-3 w-px bg-line-strong sm:inline" />
-      <label className="sr-only" htmlFor="collection">Collection</label>
+      <label className="sr-only" htmlFor="collection">{SHELL_TEXT.collection}</label>
       <Select
         id="collection"
         className="h-7 w-44 min-w-0 shrink border-transparent bg-transparent px-1 font-mono text-xs hover:border-line"
@@ -129,13 +132,13 @@ function TopBar() {
           onClick={() => setPaletteOpen(true)}
           className="hidden items-center gap-2 whitespace-nowrap rounded-sm border border-line px-2.5 py-1 text-xs text-faint transition-colors hover:border-line-strong hover:text-fg md:flex"
         >
-          <Search className="size-3.5" /> Search or jump <Kbd>Ctrl K</Kbd>
+          <Search className="size-3.5" />{" "}{SHELL_TEXT.searchOrJump}{" "}<Kbd>{SHELL_TEXT.ctrlK}</Kbd>
         </button>
         <ModeBadge />
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          aria-label={SHELL_TEXT.switchTheme(dark ? SHELL_TEXT.light : SHELL_TEXT.dark)}
           className="rounded-sm p-1.5 text-muted hover:bg-raised hover:text-fg"
         >
           {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -170,11 +173,11 @@ function FrameRate() {
   const ms = useFrameTime();
   return (
     <>
-      <Cell className="border-l tabular" title="Measured frame time of this page">
-        frame <span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
+      <Cell className="border-l tabular" title={SHELL_TEXT.measuredFrameTimeOf}>
+        {SHELL_TEXT.frame}{" "}<span className="text-muted">{ms === null ? "–" : `${ms.toFixed(1)} ms`}</span>
       </Cell>
       <Cell className="border-l tabular">
-        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span> fps
+        <span className="text-muted">{ms === null ? "–" : Math.round(1000 / ms)}</span>{" "}{SHELL_TEXT.fps}
       </Cell>
     </>
   );
@@ -201,13 +204,13 @@ function StatusBar() {
   return (
     <footer className="flex h-7 shrink-0 items-center overflow-hidden border-t border-line bg-bg font-mono text-[0.625rem] uppercase tracking-[0.14em] text-faint">
       <Cell className="w-14 justify-center border-r px-0 text-muted">
-        <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode === "replay" ? "rec" : "live"}
+        <span className="size-1 rounded-full bg-fg shadow-[0_0_6px_var(--fg)]" /> {mode === "replay" ? SHELL_TEXT.rec : SHELL_TEXT.live}
       </Cell>
       {collection && (
         <>
           <Cell className="border-r text-muted">{collection.name}</Cell>
           <Cell className="hidden border-r sm:flex"><span className="tabular text-muted">{collection.document_count.toLocaleString()}</span> {docsLabel(collection.document_count)}</Cell>
-          <Cell className="hidden border-r md:flex">AI use <span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
+          <Cell className="hidden border-r md:flex">{SHELL_TEXT.aiUse}{" "}<span className="text-muted">{policyName(collection.llm_policy)}</span></Cell>
         </>
       )}
       <span className="ml-auto" />
@@ -233,7 +236,7 @@ export function Shell() {
         onClick={() => main.current?.focus()}
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:border focus:border-fg focus:bg-bg focus:px-3 focus:py-2 focus:text-sm"
       >
-        Skip to content
+        {SHELL_TEXT.skipToContent}
       </button>
       <div className="flex min-h-0 flex-1">
         <Rail />

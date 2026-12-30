@@ -1,5 +1,6 @@
 import type { AskState } from "./use-ask";
 import { formatMs, formatScore } from "./utils";
+import { PIPELINE_WORDS } from "@/text/pipeline";
 
 export type Phase = "idle" | "search" | "generate" | "verify" | "answered" | "abstained" | "interrupted";
 
@@ -52,31 +53,31 @@ export function stagesOf(state: AskState): Stage[] {
   return [
     {
       key: "retrieve",
-      label: "Retrieve",
+      label: PIPELINE_WORDS.retrieve,
       state: phase === "search" ? "active" : retrieval ? "done" : "pending",
       detail: retrieval ? `${retrieval.hits.length} hits · ${formatMs(retrieval.timings.total_ms)}` : "dense + keyword, fused",
     },
     {
       key: "pack",
-      label: "Pack",
+      label: PIPELINE_WORDS.pack,
       state: retrieval ? "done" : "pending",
-      detail: retrieval ? `${retrieval.sources.length} passages in budget` : "fit the token budget",
+      detail: retrieval ? PIPELINE_WORDS.passagesInBudget(retrieval.sources.length) : PIPELINE_WORDS.fitTheTokenBudget,
     },
     {
       key: "generate",
-      label: "Generate",
+      label: PIPELINE_WORDS.generate,
       state: after("generate", phase === "verify" || settled, state.answer.length > 0),
-      detail: done && state.answer ? `first token ${formatMs(done.timings.first_token_ms)}` : phase === "generate" ? "streaming" : "answer from the passages only",
+      detail: done && state.answer ? PIPELINE_WORDS.firstToken(formatMs(done.timings.first_token_ms)) : phase === "generate" ? "streaming" : PIPELINE_WORDS.answerFromThePassages,
     },
     {
       key: "verify",
-      label: "Verify",
+      label: PIPELINE_WORDS.verify,
       state: after("verify", settled, claims.length > 0),
-      detail: claims.length ? `${supported} of ${claims.length} supported` : "each sentence against its sources",
+      detail: claims.length ? `${supported} of ${claims.length} supported` : PIPELINE_WORDS.eachSentenceAgainstIts,
     },
     {
       key: "decide",
-      label: "Decide",
+      label: PIPELINE_WORDS.decide,
       state: settled ? "done" : "pending",
       detail: abstain
         ? `abstained · ${abstain.reason.replace(/_/g, " ")}`

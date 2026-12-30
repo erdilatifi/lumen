@@ -1,0 +1,33 @@
+export const CERTIFY_TEXT = {
+  progress: "Progress",
+  done: "Done",
+  left: "Left",
+  secondsPerItem: "Seconds per item",
+  item: "Item",
+  keys: "Keys",
+  press: "Press",
+  forTheKeys: "for the keys.",
+  question: "Question",
+  answerSentences: "Answer sentences",
+  flagged: "flagged",
+  back: "Back",
+  saveAndNext: "Save and next",
+  passages: "Passages",
+  yourLabelsAreSaved: "Your labels are saved. Run",
+  toSeeBothReviewers: "to see both reviewers.",
+  everyItemIsLabelled: "Every item is labelled",
+  reviewerName: "Reviewer name",
+  lowercaseLettersDigitsDashes: "lowercase letters, digits, dashes",
+  start: "Start",
+  certify: "Certify",
+  flagEveryAnswerSentence: "Flag every answer sentence the passages do not support. Items come in your own order; nothing here says what the verifier decided.",
+  reviewer: "Reviewer",
+  itemNumber: (n: number) => `Item ${n}`,
+};
+
+export const CERTIFY_WORDS = {
+  flagOrUnflagThe: "flag or unflag the sentence",
+  saveAndGoTo: "save and go to the next item",
+  goBackOneItem: "go back one item",
+  showOrHideThe: "show or hide the keys",
+};

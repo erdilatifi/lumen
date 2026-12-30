@@ -7,6 +7,7 @@ import { Input, Select } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
 import { connect, KEY_PROVIDERS } from "@/lib/first-run";
 import { said } from "@/lib/said";
+import { CONNECT_MODEL_TEXT } from "@/text/connect-model";
 
 const box = "space-y-3 border border-line bg-surface p-4";
 
@@ -34,23 +35,23 @@ function KeyForm({ onConnected }: { onConnected: (notice: string | null) => void
         if (ready) adding.mutate();
       }}
     >
-      <h3 id={`${id}-title`} className="text-sm font-medium">Use a key</h3>
-      <p id={`${id}-notice`} className="text-xs leading-5 text-muted">What you write is sent to {provider.label} to get an answer, and its rules for keeping text apply. Your use is paid through your account there.</p>
+      <h3 id={`${id}-title`} className="text-sm font-medium">{CONNECT_MODEL_TEXT.useAKey}</h3>
+      <p id={`${id}-notice`} className="text-xs leading-5 text-muted">{CONNECT_MODEL_TEXT.sentTo(provider.label)}</p>
       <label className="grid gap-1.5 text-xs text-muted">
-        Provider
+        {CONNECT_MODEL_TEXT.provider}
         <Select value={name} onChange={(e) => (setName(e.target.value), setModel(""), adding.reset())}>
           {KEY_PROVIDERS.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
         </Select>
       </label>
       <label className="grid gap-1.5 text-xs text-muted">
-        Key
+        {CONNECT_MODEL_TEXT.key}
         <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} required aria-describedby={`${id}-notice`} />
       </label>
       <label className="grid gap-1.5 text-xs text-muted">
-        {wantsModel ? "Model" : "Model (not needed)"}
-        <Input value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" spellCheck={false} required={wantsModel} placeholder={provider.usual ?? `The model name from ${provider.label}`} />
+        {wantsModel ? CONNECT_MODEL_TEXT.model : CONNECT_MODEL_TEXT.modelNotNeeded}
+        <Input value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" spellCheck={false} required={wantsModel} placeholder={provider.usual ?? CONNECT_MODEL_TEXT.modelNameFrom(provider.label)} />
       </label>
-      <Button type="submit" disabled={!ready}>{adding.isPending ? "Testing the key…" : "Connect"}</Button>
+      <Button type="submit" disabled={!ready}>{adding.isPending ? CONNECT_MODEL_TEXT.testingTheKey : CONNECT_MODEL_TEXT.connect}</Button>
       <ErrorNote error={said(adding.error)} />
     </form>
   );
@@ -66,25 +67,25 @@ function LocalModels({ onConnected }: { onConnected: (notice: string | null) => 
     onSuccess: ({ notice }) => onConnected(notice ?? null),
   });
   return (
-    <section aria-label="Use a model on this computer" className={box}>
-      <h3 className="text-sm font-medium">Use a model on this computer</h3>
-      <p className="text-xs leading-5 text-muted">Nothing you write leaves this computer.</p>
+    <section aria-label={CONNECT_MODEL_TEXT.useAModelOn} className={box}>
+      <h3 className="text-sm font-medium">{CONNECT_MODEL_TEXT.useAModelOn}</h3>
+      <p className="text-xs leading-5 text-muted">{CONNECT_MODEL_TEXT.nothingYouWriteLeaves}</p>
       {servers.isFetching ? (
-        <p role="status" className="text-xs text-muted">Looking for models…</p>
+        <p role="status" className="text-xs text-muted">{CONNECT_MODEL_TEXT.lookingForModels}</p>
       ) : choice ? (
         <>
           <label className="grid gap-1.5 text-xs text-muted">
-            Model
+            {CONNECT_MODEL_TEXT.model}
             <Select value={choice.id} onChange={(e) => (setChosen(e.target.value), adding.reset())}>
               {choices.map((c) => <option key={c.id} value={c.id}>{c.model} ({c.server.name})</option>)}
             </Select>
           </label>
-          <Button disabled={adding.isPending} onClick={() => adding.mutate(choice)}>{adding.isPending ? "Testing the model…" : "Use this model"}</Button>
+          <Button disabled={adding.isPending} onClick={() => adding.mutate(choice)}>{adding.isPending ? CONNECT_MODEL_TEXT.testingTheModel : CONNECT_MODEL_TEXT.useThisModel}</Button>
         </>
       ) : (
         <>
-          {!servers.error && <p className="text-xs leading-5 text-muted">No model was found. Start a program such as Ollama or LM Studio, load a model in it, and look again.</p>}
-          <Button variant="outline" onClick={() => void servers.refetch()}><RefreshCw /> Look again</Button>
+          {!servers.error && <p className="text-xs leading-5 text-muted">{CONNECT_MODEL_TEXT.noModelWasFound}</p>}
+          <Button variant="outline" onClick={() => void servers.refetch()}><RefreshCw />{" "}{CONNECT_MODEL_TEXT.lookAgain}</Button>
         </>
       )}
       <ErrorNote error={said(adding.error ?? servers.error)} />
@@ -99,7 +100,7 @@ export function ConnectModel({ onConnected }: { onConnected: (notice: string | n
         <KeyForm onConnected={onConnected} />
         <LocalModels onConnected={onConnected} />
       </div>
-      <p className="text-xs leading-5 text-muted">Signing in with ChatGPT or Copilot: waiting for the provider's permission. Until then, use a key.</p>
+      <p className="text-xs leading-5 text-muted">{CONNECT_MODEL_TEXT.signingInWithChatgpt}</p>
     </div>
   );
 }

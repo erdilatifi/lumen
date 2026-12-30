@@ -4,9 +4,10 @@ import { backend } from "@/api/backend-context";
 import type { Document, Job, ProjectCollection } from "@/api/types";
 import { sendFiles } from "./send-files";
 import { placeFor } from "./use-attachments";
+import { PROJECT_FILES_WORDS } from "@/text/project-files";
 
 const POLL_MS = 500;
-const NO_PAGE = "None of these pages could be read. Check the addresses and try again.";
+const NO_PAGE = PROJECT_FILES_WORDS.noneOfThesePages;
 
 const unread = (detail: string) => new ApiError(422, { detail });
 
@@ -51,7 +52,7 @@ export async function addFiles(project: string, files: File[], signal: AbortSign
   const sent = await sendFiles(place, undefined, files);
   const jobs = await finished(sent.jobs, signal);
   const failed = jobs.find((job) => job.status !== "succeeded");
-  if (failed) throw unread(failed.message || "The files could not be read.");
+  if (failed) throw unread(failed.message || PROJECT_FILES_WORDS.theFilesCouldNot);
   const documents = (await backend().documents(place)).filter((d) => known.get(d.id) !== d.updated_at || sent.names.includes(d.uri));
   return { documents, unsupported: sent.unsupported, tooLarge: sent.tooLarge };
 }

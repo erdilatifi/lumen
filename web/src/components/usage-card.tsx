@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { ErrorNote } from "@/components/ui/misc";
+import { USAGE_CARD_TEXT } from "@/text/usage-card";
+import { USAGE_CARD_WORDS } from "@/text/usage-card";
 
 const usageKey = ["usage"] as const;
 
@@ -16,11 +18,11 @@ const usd = (amount: number) => `$${amount.toFixed(amount > 0 && amount < 0.01 ?
 const known = (value: number | null | undefined) => (value == null ? "unknown" : value.toLocaleString("en-US"));
 
 function withoutCost(calls: number) {
-  return `${calls} ${calls === 1 ? "call" : "calls"} without a known cost ${calls === 1 ? "is" : "are"} not counted`;
+  return USAGE_CARD_WORDS.withoutAKnownCost(calls, calls === 1 ? "call" : "calls", calls === 1 ? "is" : "are");
 }
 
 function withoutTokens(calls: number) {
-  return `${calls} ${calls === 1 ? "call" : "calls"} sent no token counts, so ${calls === 1 ? "its" : "their"} tokens are estimates`;
+  return USAGE_CARD_WORDS.sentNoTokenCounts(calls, calls === 1 ? "call" : "calls", calls === 1 ? "its" : "their");
 }
 
 function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {
@@ -33,16 +35,16 @@ function Totals({ title, totals }: { title: string; totals: UsageTotal[] }) {
             <li key={`${t.connection_id ?? ""}/${t.provider}/${t.model}`} className="flex flex-wrap justify-between gap-x-4 px-3 py-2">
               <span className="text-sm">{t.provider} · {t.model}</span>
               <span className="font-mono text-[0.6875rem] text-faint">
-                {t.calls} {t.calls === 1 ? "call" : "calls"} · in {known(t.input_tokens)} · out {known(t.output_tokens)} · {t.cost_usd == null ? "cost unknown" : usd(t.cost_usd)}
+                {t.calls} {t.calls === 1 ? USAGE_CARD_TEXT.call : USAGE_CARD_TEXT.calls} · {USAGE_CARD_TEXT.tokens(String(known(t.input_tokens)), String(known(t.output_tokens)))} · {t.cost_usd == null ? USAGE_CARD_TEXT.costUnknown : usd(t.cost_usd)}
               </span>
-              {t.estimated_usd > 0 && <span className="w-full text-xs text-muted">{usd(t.estimated_usd)} of this is an estimate</span>}
+              {t.estimated_usd > 0 && <span className="w-full text-xs text-muted">{USAGE_CARD_TEXT.estimate(usd(t.estimated_usd))}</span>}
               {t.calls_without_tokens > 0 && <span className="w-full text-xs text-muted">{withoutTokens(t.calls_without_tokens)}</span>}
               {t.calls_without_cost > 0 && <span className="w-full text-xs text-muted">{withoutCost(t.calls_without_cost)}</span>}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-faint">No model was asked.</p>
+        <p className="text-xs text-faint">{USAGE_CARD_TEXT.noModelWasAsked}</p>
       )}
     </section>
   );
@@ -75,20 +77,20 @@ function Limit({ connection, period, saved }: { connection: Connection; period: 
         if (parsed > 0) save.mutate({ amount_usd: parsed, action: shownAction });
       }}
     >
-      <span className="w-20 text-xs text-muted">per {period}</span>
-      <Input type="number" min={0} step="any" className="w-24" placeholder="USD" aria-label={`Limit in USD for ${name}`} value={shownAmount} onChange={(e) => setAmount(e.target.value)} />
-      <Select aria-label={`When the limit is reached for ${name}`} value={shownAction} onChange={(e) => setAction(e.target.value as "stop" | "warn")}>
-        <option value="stop">stop asking</option>
-        <option value="warn">only warn</option>
+      <span className="w-20 text-xs text-muted">{USAGE_CARD_TEXT.per(period)}</span>
+      <Input type="number" min={0} step="any" className="w-24" placeholder={USAGE_CARD_TEXT.usd} aria-label={USAGE_CARD_TEXT.limitInUsd(name)} value={shownAmount} onChange={(e) => setAmount(e.target.value)} />
+      <Select aria-label={USAGE_CARD_TEXT.whenReached(name)} value={shownAction} onChange={(e) => setAction(e.target.value as "stop" | "warn")}>
+        <option value="stop">{USAGE_CARD_TEXT.stopAsking}</option>
+        <option value="warn">{USAGE_CARD_TEXT.onlyWarn}</option>
       </Select>
-      <Button type="submit" size="sm" aria-label={`Save limit for ${name}`} disabled={!changed || !(parsed > 0) || save.isPending}>Save</Button>
+      <Button type="submit" size="sm" aria-label={USAGE_CARD_TEXT.saveLimit(name)} disabled={!changed || !(parsed > 0) || save.isPending}>{USAGE_CARD_TEXT.save}</Button>
       {saved && (
-        <Button type="button" size="sm" variant="ghost" aria-label={`Remove limit for ${name}`} onClick={() => remove.mutate()}>Remove</Button>
+        <Button type="button" size="sm" variant="ghost" aria-label={USAGE_CARD_TEXT.removeLimit(name)} onClick={() => remove.mutate()}>{USAGE_CARD_TEXT.remove}</Button>
       )}
       {saved && (
-        <span className="font-mono text-[0.6875rem] text-faint">{usd(saved.spent_usd)} of {usd(saved.amount_usd)}</span>
+        <span className="font-mono text-[0.6875rem] text-faint">{USAGE_CARD_TEXT.spentOf(usd(saved.spent_usd), usd(saved.amount_usd))}</span>
       )}
-      {saved?.reached && <Badge tone={saved.action === "stop" ? "unsupported" : "partial"}>limit reached</Badge>}
+      {saved?.reached && <Badge tone={saved.action === "stop" ? "unsupported" : "partial"}>{USAGE_CARD_TEXT.limitReached}</Badge>}
       {saved && saved.calls_without_cost > 0 && <span className="w-full text-xs text-muted">{withoutCost(saved.calls_without_cost)}</span>}
       <ErrorNote error={save.error ?? remove.error} />
     </form>
@@ -107,10 +109,10 @@ function Summary() {
   return (
     <div className="space-y-2">
       <Button type="button" variant="ghost" onClick={() => summary.mutate()} disabled={summary.isPending}>
-        <Copy /> Copy my usage summary
+        <Copy />{" "}{USAGE_CARD_TEXT.copyMyUsageSummary}
       </Button>
       <p className="text-xs text-muted" role="status">
-        {copied ? "Copied. Nothing was sent." : "Counts only, nothing from your documents. Nothing is sent: you paste it where you like."}
+        {copied ? USAGE_CARD_TEXT.copiedNothingWasSent : USAGE_CARD_TEXT.countsOnlyNothingFrom}
       </p>
       {summary.data && <pre className="select-all whitespace-pre-wrap border border-line p-2 font-mono text-[0.6875rem]">{summary.data.text}</pre>}
       <ErrorNote error={summary.error} />
@@ -124,17 +126,17 @@ export function UsageCard() {
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Gauge className="size-4" /> Cost and limits</CardTitle>
-        <span className="text-xs text-faint">Estimates from the prices Lumen knows. The bill from the model's company is what counts.</span>
+        <CardTitle className="flex items-center gap-2"><Gauge className="size-4" />{" "}{USAGE_CARD_TEXT.costAndLimits}</CardTitle>
+        <span className="text-xs text-faint">{USAGE_CARD_TEXT.estimatesFromThePrices}</span>
       </CardHeader>
       <CardBody className="space-y-4">
         {usage.data && (
           <>
-            <Totals title="Today" totals={usage.data.today} />
-            <Totals title="This month" totals={usage.data.month} />
+            <Totals title={USAGE_CARD_TEXT.today} totals={usage.data.today} />
+            <Totals title={USAGE_CARD_TEXT.thisMonth} totals={usage.data.month} />
             {connections.data?.map((connection) => (
               <fieldset key={connection.id} className="space-y-2">
-                <legend className="text-sm font-medium">Limits for {connection.label}</legend>
+                <legend className="text-sm font-medium">{USAGE_CARD_TEXT.limitsFor(connection.label)}</legend>
                 {(["day", "month"] as const).map((period) => (
                   <Limit
                     key={period}
@@ -145,7 +147,7 @@ export function UsageCard() {
                 ))}
               </fieldset>
             ))}
-            <p className="text-xs text-muted">A limit stops the next question, not the one being answered. Days and months start at midnight UTC. Questions sent through the Lumen proxy are counted, but no limit stops them.</p>
+            <p className="text-xs text-muted">{USAGE_CARD_TEXT.aLimitStopsThe}</p>
           </>
         )}
         <ErrorNote error={usage.error ?? connections.error} />

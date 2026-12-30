@@ -6,6 +6,8 @@ import { useSearchResults } from "@/api/queries";
 import type { Found } from "@/api/types";
 import { useApp } from "@/state/app";
 import { plainError } from "@/text/errors";
+import { SEARCH_HITS_TEXT } from "@/text/search-hits";
+import { SEARCH_HITS_WORDS } from "@/text/search-hits";
 
 const PAUSE_MS = 250;
 export const item =
@@ -47,7 +49,7 @@ export function SearchHits({ typed, project, onOpen }: { typed: string; project:
   if (!query) return null;
   const count = data ? data.files.length + data.conversations.length + data.results.length : 0;
   const why = error ? plainError(error) : "";
-  const status = error ? `The search did not work. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : !data ? "Searching…" : count ? `${count} found` : "Nothing found in your files, conversations and results.";
+  const status = error ? SEARCH_HITS_WORDS.theSearchDidNot(why.charAt(0).toUpperCase(), why.slice(1)) : !data ? "Searching…" : count ? `${count} found` : SEARCH_HITS_WORDS.nothingFoundInYour;
   const inProject = (found: Found) => () => onOpen(() => void navigate({ to: "/projects/$id", params: { id: found.project_id } }));
   return (
     <>
@@ -86,8 +88,8 @@ export function SearchHits({ typed, project, onOpen }: { typed: string; project:
           ))}
         </Command.Group>
       )}
-      {!!data?.words_only.length && <Note>Searched only by word: {data.words_only.join(", ")}</Note>}
-      {!!data?.not_searched.length && <Note>Could not be searched: {data.not_searched.join(", ")}</Note>}
+      {!!data?.words_only.length && <Note>{SEARCH_HITS_TEXT.wordsOnly(data.words_only.join(", "))}</Note>}
+      {!!data?.not_searched.length && <Note>{SEARCH_HITS_TEXT.notSearched(data.not_searched.join(", "))}</Note>}
     </>
   );
 }

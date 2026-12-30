@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "@/state/app";
 import LabScreen from "./lab";
 
+const shown = vi.hoisted(() => ({ tab: "review" }));
 vi.mock("@tanstack/react-router", () => ({
-  useSearch: () => ({ tab: "review", experiment: "exp-one" }),
+  useSearch: () => ({ tab: shown.tab, experiment: "exp-one" }),
   useNavigate: () => () => {},
 }));
 
@@ -42,6 +43,7 @@ const choose = (value: string) => fireEvent.change(screen.getByRole("combobox", 
 describe("LabScreen", () => {
   afterEach(() => {
     cleanup();
+    shown.tab = "review";
     vi.unstubAllGlobals();
   });
 
@@ -66,5 +68,11 @@ describe("LabScreen", () => {
     await screen.findByText("c question 1", {}, slow);
     expect(screen.queryByRole("option", { name: /first run/ })).toBeNull();
     screen.getByRole("option", { name: "No experiments yet" });
+  });
+
+  it("names the quality metric control for screen readers", async () => {
+    shown.tab = "pareto";
+    open();
+    await screen.findByRole("combobox", { name: "Quality metric" }, slow);
   });
 });

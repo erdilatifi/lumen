@@ -5,6 +5,7 @@ import { ErrorNote, SectionTitle } from "@/components/ui/misc";
 import { kindName } from "@/lib/markdown";
 import { said } from "@/lib/said";
 import { timeAgo } from "@/lib/utils";
+import { OUTPUT_LIST_TEXT } from "@/text/output-list";
 
 export function ResultsList({ project }: { project: string }) {
   const results = useOutputs(project);
@@ -12,9 +13,9 @@ export function ResultsList({ project }: { project: string }) {
   if (!results.error && !results.data?.length) return null;
   return (
     <section aria-labelledby="project-results" className="space-y-3">
-      <SectionTitle><span id="project-results">Results</span></SectionTitle>
+      <SectionTitle><span id="project-results">{OUTPUT_LIST_TEXT.results}</span></SectionTitle>
       <ErrorNote error={said(results.error)} />
-      <ul aria-label="Results in this project" className="border-t border-line empty:hidden">
+      <ul aria-label={OUTPUT_LIST_TEXT.resultsInThisProject} className="border-t border-line empty:hidden">
         {(results.data ?? []).map((o) => (
           <li key={o.id} className="flex items-center gap-3 border-b border-line py-1.5">
             <Button size="sm" variant="ghost" className="min-w-0 flex-1 justify-start px-1 text-fg" onClick={() => void navigate({ to: "/", search: { project, result: o.id } })}><span className="truncate">{o.title}</span></Button>

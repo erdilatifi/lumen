@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Chunk } from "@/api/types";
 import { cn } from "@/lib/utils";
+import { CHUNK_VIEWER_TEXT } from "@/text/chunk-viewer";
 
 interface Segment {
   start: number;
@@ -56,18 +57,18 @@ export function ChunkViewer({ text, chunks, highlight }: { text: string; chunks:
         })}
       </pre>
       <div className="space-y-2 text-xs">
-        <p className="text-muted">Tinted bands alternate by chunk; striped bands are overlap shared by two chunks.</p>
+        <p className="text-muted">{CHUNK_VIEWER_TEXT.tintedBandsAlternateBy}</p>
         {hovered ? (
           <dl className="space-y-1 rounded-md border border-line p-3 font-mono">
-            <div className="flex justify-between"><dt className="text-faint">chunk</dt><dd>#{hovered.ordinal}</dd></div>
-            <div className="flex justify-between"><dt className="text-faint">span</dt><dd>{hovered.start}..{hovered.end}</dd></div>
-            <div className="flex justify-between"><dt className="text-faint">tokens</dt><dd>{hovered.tokens}</dd></div>
+            <div className="flex justify-between"><dt className="text-faint">{CHUNK_VIEWER_TEXT.chunk}</dt><dd>#{hovered.ordinal}</dd></div>
+            <div className="flex justify-between"><dt className="text-faint">{CHUNK_VIEWER_TEXT.span}</dt><dd>{hovered.start}..{hovered.end}</dd></div>
+            <div className="flex justify-between"><dt className="text-faint">{CHUNK_VIEWER_TEXT.tokens}</dt><dd>{hovered.tokens}</dd></div>
             <div className="pt-1 text-faint">{hovered.heading_path.join(" › ") || "no heading"}</div>
           </dl>
         ) : (
-          <p className="text-faint">Hover the text to inspect a chunk.</p>
+          <p className="text-faint">{CHUNK_VIEWER_TEXT.hoverTheTextTo}</p>
         )}
-        <p className="text-faint">{chunks.length} chunks · {chars.length.toLocaleString()} characters</p>
+        <p className="text-faint">{CHUNK_VIEWER_TEXT.size(chunks.length, chars.length.toLocaleString())}</p>
       </div>
     </div>
   );

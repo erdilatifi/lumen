@@ -5,6 +5,8 @@ import { isShaken, STATE_LABEL, stateIn, type Standing } from "@/lib/standing";
 import { cn } from "@/lib/utils";
 import { StateIcon } from "./evidence/state";
 import { VerdictIcon } from "./verdict";
+import { ANSWER_TEXT } from "@/text/answer";
+import { ANSWER_WORDS } from "@/text/answer";
 
 const underline: Record<string, string> = {
   supported: "decoration-supported/70",
@@ -23,7 +25,7 @@ function withLinks(text: string, live: Set<string>, key: string): ReactNode[] {
         {p.text}
       </a>
     ) : p.url ? (
-      <span key={`${key}-${i}`} title="Not a link: this address is not in a cited source" className="text-muted">
+      <span key={`${key}-${i}`} title={ANSWER_TEXT.notALinkThis} className="text-muted">
         {p.text}
       </span>
     ) : (
@@ -48,8 +50,8 @@ function withChips(text: string, cites: Cites): ReactNode[] {
           if (e.key === "Escape" && cites.active === tag) cites.onCite(tag);
         }}
         aria-pressed={cites.active === undefined ? undefined : cites.active === tag}
-        aria-label={suspect ? `Show source ${tag}, which contains text addressed to an assistant` : `Show source ${tag}`}
-        title={suspect ? "This source contains text addressed to an assistant" : undefined}
+        aria-label={suspect ? ANSWER_TEXT.showSuspectSource(tag) : ANSWER_TEXT.showSource(tag)}
+        title={suspect ? ANSWER_TEXT.thisSourceContainsText : undefined}
         className={cn(
           "mx-0.5 inline-flex -translate-y-px items-center rounded-sm border px-1 align-baseline font-mono text-[0.625rem] leading-4 no-underline transition-colors",
           cites.active === tag ? "border-dense bg-dense/20 text-dense" : "border-line-strong text-muted hover:border-dense hover:text-dense",
@@ -102,7 +104,7 @@ export function AnswerText({
     const unsure = state === "unknown" && c.verdict === "supported";
     const stale = c.status === "stale";
     const contradicted = c.status === "contradicted";
-    const reviewed = c.memory ? `Verified by review on ${new Date(c.memory.verified_at).toISOString().slice(0, 10)}` : undefined;
+    const reviewed = c.memory ? ANSWER_WORDS.verifiedByReviewOn(new Date(c.memory.verified_at).toISOString().slice(0, 10)) : undefined;
     parts.push(
       <span
         key={`claim-${c.sentence_index}`}
@@ -113,15 +115,15 @@ export function AnswerText({
         onBlur={() => onFocusClaim?.(null)}
         title={
           hidden
-            ? "Withheld: the sources do not fully support this sentence"
+            ? ANSWER_TEXT.withheldTheSourcesDo
             : changed
-              ? `${STATE_LABEL[changed]}: the source changed after this answer`
+              ? ANSWER_TEXT.changedAfter(STATE_LABEL[changed])
             : stale
-              ? "Stale: the supporting document is superseded or past its validity date"
+              ? ANSWER_TEXT.staleTheSupportingDocument
             : unsure
               ? STATE_LABEL.unknown
               : contradicted
-                ? "Contradicted: the cited source says something different"
+                ? ANSWER_TEXT.contradictedTheCitedSource
                 : reviewed
         }
         data-stale={stale || undefined}
@@ -143,14 +145,14 @@ export function AnswerText({
             )}
           />
         )}
-        {stale && <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">stale</span>}
+        {stale && <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">{ANSWER_TEXT.stale}</span>}
         {reviewed && !hidden && !changed && (
           <span title={reviewed} className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-muted">
-            reviewed
+            {ANSWER_TEXT.reviewed}
           </span>
         )}
         {contradicted && !hidden && (
-          <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-unsupported">contradicted</span>
+          <span className="ml-1 align-super font-mono text-[0.625rem] uppercase tracking-wider text-unsupported">{ANSWER_TEXT.contradicted}</span>
         )}
       </span>,
     );

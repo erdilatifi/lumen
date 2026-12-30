@@ -6,6 +6,7 @@ import { inline, textBlocks, type TextBlock } from "@/lib/markdown";
 
 type Tick = (index: number, done: boolean) => void;
 import { cn } from "@/lib/utils";
+import { OUTPUT_TEXT_TEXT } from "@/text/output-text";
 
 function Line({ text }: { text: string }) {
   return inline(text).map((part, i) =>
@@ -22,7 +23,7 @@ function Line({ text }: { text: string }) {
 function Table({ rows }: { rows: string[][] }) {
   const [head, ...body] = rows;
   return (
-    <div role="region" aria-label="Table" tabIndex={0} className="overflow-x-auto border border-line">
+    <div role="region" aria-label={OUTPUT_TEXT_TEXT.table} tabIndex={0} className="overflow-x-auto border border-line">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line-strong bg-raised/60">
           <tr>{head!.map((cell, i) => <th key={i} scope="col" className="min-w-32 px-3 py-2 align-top font-medium"><Line text={cell} /></th>)}</tr>
@@ -57,7 +58,7 @@ function List({ ordered, start, indent = 0, items, first, onTick }: Extract<Text
                 <Box done={item.done} />
               </button>
             ) : (
-              <span role="img" aria-label={item.done ? "Done" : "Open"} className="mt-1 shrink-0"><Box done={item.done} /></span>
+              <span role="img" aria-label={item.done ? OUTPUT_TEXT_TEXT.done : OUTPUT_TEXT_TEXT.open} className="mt-1 shrink-0"><Box done={item.done} /></span>
             )}
             <span className={cn(item.done && "text-muted line-through")}><Line text={item.text} /></span>
           </li>

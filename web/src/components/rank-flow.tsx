@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import type { Hit } from "@/api/types";
 import { cn } from "@/lib/utils";
+import { RANK_FLOW_TEXT } from "@/text/rank-flow";
+import { RANK_FLOW_WORDS } from "@/text/rank-flow";
 
 const COLUMNS = [
-  { key: "dense", label: "Dense", color: "var(--dense)" },
-  { key: "keyword", label: "BM25", color: "var(--keyword)" },
-  { key: "fused", label: "Fused (RRF)", color: "var(--fused)" },
-  { key: "final", label: "Final", color: "var(--fused)" },
+  { key: "dense", label: RANK_FLOW_WORDS.dense, color: "var(--dense)" },
+  { key: "keyword", label: RANK_FLOW_WORDS.bm, color: "var(--keyword)" },
+  { key: "fused", label: RANK_FLOW_WORDS.fusedRrf, color: "var(--fused)" },
+  { key: "final", label: RANK_FLOW_WORDS.final, color: "var(--fused)" },
 ] as const;
 
 type ColumnKey = (typeof COLUMNS)[number]["key"];
@@ -47,7 +49,7 @@ export function RankFlow({
 
   return (
     <figure className="w-full">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="How each chunk's rank changes from dense and BM25 retrieval through fusion to the final order">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label={RANK_FLOW_TEXT.howEachChunksRank}>
         {COLUMNS.map((c, i) => (
           <g key={c.key} opacity={i <= stage ? 1 : 0.25}>
             <text x={colX(i)} y={14} textAnchor="middle" className="fill-[var(--muted)] font-mono text-[0.625rem]">
@@ -98,10 +100,10 @@ export function RankFlow({
         })}
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted">
-        <span><span className="mr-1 inline-block size-2 rounded-full bg-dense" />dense rank</span>
-        <span><span className="mr-1 inline-block size-2 rounded-full bg-keyword" />BM25 rank</span>
-        <span><span className="mr-1 inline-block size-2 rounded-full bg-fused" />in the packed context</span>
-        <span>Hollow: retrieved but not packed</span>
+        <span><span className="mr-1 inline-block size-2 rounded-full bg-dense" />{RANK_FLOW_TEXT.denseRank}</span>
+        <span><span className="mr-1 inline-block size-2 rounded-full bg-keyword" />{RANK_FLOW_TEXT.bm25Rank}</span>
+        <span><span className="mr-1 inline-block size-2 rounded-full bg-fused" />{RANK_FLOW_TEXT.inThePackedContext}</span>
+        <span>{RANK_FLOW_TEXT.hollowRetrievedButNot}</span>
       </figcaption>
     </figure>
   );

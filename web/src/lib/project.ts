@@ -1,4 +1,5 @@
 import type { LlmPolicy, Project } from "@/api/types";
+import { PROJECT_WORDS } from "@/text/project";
 
 export const DEFAULT_PROJECT = "default";
 export const NAME_LIMIT = 200;
@@ -12,12 +13,12 @@ interface PrivacyChoice {
 }
 
 const CHOICES: PrivacyChoice[] = [
-  { value: "local_only", label: "Only on this computer", hint: "No online model may be used." },
-  { value: "ask_each_time", label: "Ask each time", hint: "Nothing goes online unless you agree. Lumen cannot ask yet, so only models on this computer are used." },
-  { value: "remote_allowed", label: "Allow online models", hint: "Text from this project may be sent to an online model." },
+  { value: "local_only", label: PROJECT_WORDS.onlyOnThisComputer, hint: PROJECT_WORDS.noOnlineModelMay },
+  { value: "ask_each_time", label: PROJECT_WORDS.askEachTime, hint: PROJECT_WORDS.nothingGoesOnlineUnless },
+  { value: "remote_allowed", label: PROJECT_WORDS.allowOnlineModels, hint: PROJECT_WORDS.textFromThisProject },
 ];
 
-const NO_WRITING: PrivacyChoice = { value: "no_llm", label: "No AI writing", hint: "No model writes answers, here or online." };
+const NO_WRITING: PrivacyChoice = { value: "no_llm", label: PROJECT_WORDS.noAiWriting, hint: PROJECT_WORDS.noModelWritesAnswers };
 
 export const privacyChoices = (current: LlmPolicy) => (current === NO_WRITING.value ? [...CHOICES, NO_WRITING] : CHOICES);
 
