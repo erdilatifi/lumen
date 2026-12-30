@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::content;
 
-const SETTINGS: &[&str] = &[
+pub(super) const SETTINGS: &[&str] = &[
     "core.hooksPath=/dev/null",
     "core.fsmonitor=false",
     "core.untrackedCache=false",
