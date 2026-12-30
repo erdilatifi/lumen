@@ -116,10 +116,11 @@ impl Store {
         if !new.score_before.is_finite() || !new.score_after.is_finite() {
             return Err(Error::Invalid("a score must be a number".into()));
         }
-        let conn = self.write();
-        need_open_project(&conn, workspace, project)?;
+        let mut conn = self.write();
+        let tx = conn.transaction().map_err(db)?;
+        need_open_project(&tx, workspace, project)?;
         let id = new_id();
-        conn.execute(
+        tx.execute(
             "INSERT INTO learning_promotions (id, workspace_id, project_id, artefact_id, action,
              score_before, score_after, created_by, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
@@ -136,6 +137,7 @@ impl Store {
             ],
         )
         .map_err(db)?;
+        tx.commit().map_err(db)?;
         Ok(id)
     }
 

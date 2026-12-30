@@ -408,3 +408,20 @@ fn a_deleted_project_keeps_no_signal_and_no_promotion() {
     }
     assert!(d.store.learning_signals(HERE, &d.other).is_err());
 }
+
+#[test]
+fn no_promotion_is_recorded_once_a_project_is_being_erased() {
+    let d = desk();
+    let new = NewPromotion {
+        artefact_id: "a1".into(),
+        action: PromotionAction::Promoted,
+        score_before: 0.5,
+        score_after: 0.7,
+    };
+    let held = d.store.project_holdings(HERE, &d.other).unwrap();
+    d.store
+        .begin_project_erasure(HERE, &d.other, &held.name, &[], &held.seen)
+        .unwrap();
+    let refused = d.store.record_promotion(HERE, &d.other, &new, "erin");
+    assert!(matches!(refused, Err(Error::NotFound(_))), "{refused:?}");
+}
