@@ -4,6 +4,7 @@ import { keys } from "@/api/queries";
 import type { Job, ProjectCollection } from "@/api/types";
 import { DEFAULT_PROJECT } from "./project";
 import { sendFiles } from "./send-files";
+import { USE_ATTACHMENTS_WORDS } from "@/text/use-attachments";
 
 const POLL_MS = 1000;
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif|tiff?)$/i;
@@ -24,9 +25,9 @@ export interface Attached {
 
 export function problemsWith(files: { pictures: number; unsupported: number; tooLarge: number }): string[] {
   const out: string[] = [];
-  if (files.pictures) out.push("Pictures cannot be added yet.");
-  if (files.unsupported) out.push("Some files were left out. Lumen reads PDF, Word, web pages, text and code.");
-  if (files.tooLarge) out.push("Some files were left out because they are too large: PDF and Word up to 32 MB, text and code up to 1 MB.");
+  if (files.pictures) out.push(USE_ATTACHMENTS_WORDS.picturesCannotBeAdded);
+  if (files.unsupported) out.push(USE_ATTACHMENTS_WORDS.someFilesWereLeft);
+  if (files.tooLarge) out.push(USE_ATTACHMENTS_WORDS.someFilesWereLeft2);
   return out;
 }
 

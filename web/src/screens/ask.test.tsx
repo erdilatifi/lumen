@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaimCheck, EventOf, QueryEvent, SentenceLineage } from "@/api/types";
 import { PROVISIONAL_PREFIX } from "@/lib/final-answer";
+import { useApp } from "@/state/app";
 import { finish, reduce, type AskState } from "@/lib/use-ask";
 import { AnswerPanel } from "./ask";
 
@@ -97,8 +98,20 @@ describe("AnswerPanel", () => {
 
   it("marks a provisional answer as not checked", () => {
     show(run([retrieval, tokens, done({ status: "provisional" })]));
-    expect(screen.getByText("provisional: not checked")).toBeInTheDocument();
+    expect(screen.getByText("not checked")).toBeInTheDocument();
     expect(PROVISIONAL_PREFIX).toMatch(/^Unverified draft/);
+  });
+
+  it("shows what backs an answer and keeps the raw score for developer tools", () => {
+    show(run([retrieval, tokens, check(0, "Kept sentence.", 0, "supported"), check(1, "Dropped sentence.", 15, "unsupported"), done({ status: "verified", verified_answer: "Kept sentence." })]));
+    expect(screen.getByText("Backed by sources").nextElementSibling).toHaveTextContent("1 of 2 sentences");
+    expect(screen.queryByText("Confidence")).not.toBeInTheDocument();
+    expect(screen.getByText(/Other apps that use Lumen get only the checked sentences/)).toBeInTheDocument();
+    cleanup();
+    useApp.setState({ developerTools: true });
+    show(run([retrieval, tokens, done({ status: "verified", verified_answer: draft })]));
+    expect(screen.getByText("Confidence")).toBeInTheDocument();
+    useApp.setState({ developerTools: false });
   });
 
   it("says what happened to a failed model and asks the next one only when told to", () => {

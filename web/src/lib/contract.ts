@@ -1,12 +1,13 @@
 import type { RiskContract } from "@/api/types";
 import { percent } from "./utils";
+import { CONTRACT_WORDS } from "@/text/contract";
 
 const DAY_MS = 86_400_000;
 
 export function contractHeadline(c: RiskContract) {
   return c.threshold == null
-    ? `No guarantee at ${percent(c.target_risk)} wrong answers`
-    : `At most ${percent(c.target_risk)} of answers wrong, with ${percent(c.confidence)} confidence`;
+    ? CONTRACT_WORDS.noGuaranteeAtWrong(percent(c.target_risk))
+    : CONTRACT_WORDS.atMostOfAnswers(percent(c.target_risk), percent(c.confidence));
 }
 
 export function recalibrationDue(c: RiskContract, now = Date.now()) {

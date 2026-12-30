@@ -7,6 +7,7 @@ import { announce } from "@/api/conversations";
 import type { QueryEvent } from "@/api/types";
 import type { ChatMessage, ChatPart } from "./chat";
 import { settle } from "./final-answer";
+import { CHAT_RUNS_WORDS } from "@/text/chat-runs";
 
 export type AnswerMode = "auto" | "sources" | "chat";
 
@@ -38,9 +39,9 @@ export const useRuns = create<Runs>()((set) => ({
   put: (conversation, run) => set((s) => ({ runs: { ...s.runs, [conversation]: run } })),
 }));
 
-export const LOST = "The connection to Lumen was lost before the answer was finished.";
+export const LOST = CHAT_RUNS_WORDS.theConnectionToLumen;
 const UNSENT = "answering";
-const BROKEN = "Something went wrong while this answer was written.";
+const BROKEN = CHAT_RUNS_WORDS.somethingWentWrongWhile;
 
 const KINDS = { checked: "checked", mixed: "model", model: "model", not_found: "not_found", incomplete: null } as const;
 

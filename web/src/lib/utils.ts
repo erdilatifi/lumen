@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { UTILS_WORDS } from "@/text/utils";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -29,7 +30,7 @@ export function timeAgo(ms: number) {
 const POLICY_NAME: Record<string, string> = {
   local_only: "this computer only",
   remote_allowed: "online services allowed",
-  ask_each_time: "ask before going online",
+  ask_each_time: UTILS_WORDS.askBeforeGoingOnline,
   no_llm: "no AI writing",
 };
 
@@ -46,7 +47,7 @@ export function fileSize(bytes: number) {
 }
 
 export function roughTime(seconds: number) {
-  if (seconds < 60) return "less than a minute";
+  if (seconds < 60) return UTILS_WORDS.lessThanAMinute;
   const minutes = Math.round(seconds / 60);
   if (minutes < 90) return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
   return `about ${Math.round(seconds / 3600)} hours`;

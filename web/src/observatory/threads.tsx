@@ -7,6 +7,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { inkBlend, inkFragment, shade } from "./ink";
 import type { Link, Styling } from "./model";
 import { prefersReducedMotion } from "./palette";
+import { THREADS_WORDS } from "@/text/threads";
 
 export type Flow = "in" | "out" | "none";
 
@@ -123,17 +124,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 
-const sparkFragment = `
-uniform float uPaper;
-varying float vAlpha;
-varying vec3 vTint;
-${inkFragment}
-void main() {
-  float d = length(gl_PointCoord - 0.5);
-  float a = (1.0 - smoothstep(0.3, 0.5, d)) * vAlpha;
-  if (a < 0.004) discard;
-  gl_FragColor = ink(vTint, a, uPaper);
-}`;
+const sparkFragment = THREADS_WORDS.uniformFloatUpaperVarying(inkFragment);
 
 export function LinkPulses({ links, anchor, positions, dark, flow }: { links: Link[]; anchor: [number, number, number]; positions: Float32Array; dark: boolean; flow: Flow }) {
   const material = useRef<THREE.ShaderMaterial>(null);

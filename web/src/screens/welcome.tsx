@@ -12,6 +12,7 @@ import { EXAMPLE_QUESTIONS, isExample, makeExample, removeExample } from "@/lib/
 import { useCheckAgain, useReadiness } from "@/lib/first-run";
 import { allowsMore, DEFAULT_PROJECT, privacyChoices } from "@/lib/project";
 import { said } from "@/lib/said";
+import { WELCOME_TEXT } from "@/text/welcome";
 
 const panel = "space-y-4 border border-line-strong p-4 sm:p-5";
 const ANSWERS = [...privacyChoices("local_only")].sort((a, b) => Number(b.value === "remote_allowed") - Number(a.value === "remote_allowed"));
@@ -30,8 +31,8 @@ function PrivacyQuestion({ project, provider, onAnswered }: { project: Project; 
   return (
     <section aria-labelledby="privacy-question" className={panel}>
       <div>
-        <h2 id="privacy-question" className="text-base font-medium">To answer, Lumen sends parts of your files to {provider}. Allow for this project?</h2>
-        <p className="mt-1 text-sm text-muted">Project: {project.name}. You can change this later in the project.</p>
+        <h2 id="privacy-question" className="text-base font-medium">{WELCOME_TEXT.sendsParts(provider)}</h2>
+        <p className="mt-1 text-sm text-muted">{WELCOME_TEXT.projectNamed(project.name)}</p>
       </div>
       <ul className="grid gap-2 sm:grid-cols-3">
         {ANSWERS.map(({ value, label, hint }) => (
@@ -43,7 +44,7 @@ function PrivacyQuestion({ project, provider, onAnswered }: { project: Project; 
           </li>
         ))}
       </ul>
-      {!!stricter.length && <p className="text-xs text-muted">These files keep their own stricter rule and are not sent: {stricter.map((c) => c.display_name).join(", ")}.</p>}
+      {!!stricter.length && <p className="text-xs text-muted">{WELCOME_TEXT.stricter(stricter.map((c) => c.display_name).join(", "))}</p>}
       <ErrorNote error={said(answering.error)} />
     </section>
   );
@@ -62,10 +63,10 @@ function ExampleOffer({ made, onProject }: { made: Project | undefined; onProjec
     onSettled: () => client.invalidateQueries({ queryKey: keys.projects }),
   });
   return (
-    <section aria-label="Example" className="space-y-2">
+    <section aria-label={WELCOME_TEXT.example} className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" disabled={making.isPending} onClick={() => making.mutate()}><FlaskConical /> {made ? "Open the example" : "Try with an example"}</Button>
-        <p role="status" className="text-xs text-muted">{making.isPending ? "Reading the example files…" : "A small project with three invented files. Online models may read them. You can remove it with one click."}</p>
+        <Button variant="outline" disabled={making.isPending} onClick={() => making.mutate()}><FlaskConical /> {made ? WELCOME_TEXT.openTheExample : WELCOME_TEXT.tryWithAnExample}</Button>
+        <p role="status" className="text-xs text-muted">{making.isPending ? WELCOME_TEXT.readingTheExampleFiles : WELCOME_TEXT.aSmallProjectWith}</p>
       </div>
       <ErrorNote error={said(making.error)} />
     </section>
@@ -85,20 +86,20 @@ function ExampleProject({ project, ready, onRemoved }: { project: Project; ready
   return (
     <section aria-labelledby="example-project" className={panel}>
       <div>
-        <h2 id="example-project" className="text-base font-medium">This is the example</h2>
-        <p className="mt-1 text-sm text-muted">Its files are invented and may be read by online models. What you add or write here may be sent to them too.</p>
+        <h2 id="example-project" className="text-base font-medium">{WELCOME_TEXT.thisIsTheExample}</h2>
+        <p className="mt-1 text-sm text-muted">{WELCOME_TEXT.itsFilesAreInvented}</p>
       </div>
       {ready && (
-        <ul aria-label="Questions to try" className="space-y-1.5">
+        <ul aria-label={WELCOME_TEXT.questionsToTry} className="space-y-1.5">
           {EXAMPLE_QUESTIONS.map((ask) => (
             <li key={ask}><Link to="/chat" search={{ project: project.id, ask }} className="text-sm underline underline-offset-4 hover:text-muted">{ask}</Link></li>
           ))}
         </ul>
       )}
-      {ownFiles > 0 && <p role="alert" className="text-sm">You added {ownFiles === 1 ? "a file" : `${ownFiles} files`} of your own here. Lumen's copies are removed too. The originals stay where they are.</p>}
+      {ownFiles > 0 && <p role="alert" className="text-sm">{WELCOME_TEXT.youAdded(ownFiles === 1 ? WELCOME_TEXT.aFile : WELCOME_TEXT.manyFiles(ownFiles))}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant={ownFiles ? "danger" : "outline"} disabled={removing.isPending} onClick={() => removing.mutate(ownFiles > 0)}><Trash2 /> {removing.isPending ? "Removing…" : ownFiles ? "Remove all of it" : "Remove the example"}</Button>
-        <p className="text-xs text-muted">Removes the example files and the chats and results of this project.</p>
+        <Button variant={ownFiles ? "danger" : "outline"} disabled={removing.isPending} onClick={() => removing.mutate(ownFiles > 0)}><Trash2 /> {removing.isPending ? WELCOME_TEXT.removing : ownFiles ? WELCOME_TEXT.removeAllOfIt : WELCOME_TEXT.removeTheExample}</Button>
+        <p className="text-xs text-muted">{WELCOME_TEXT.removesTheExampleFiles}</p>
       </div>
       <ErrorNote error={said(removing.error)} />
     </section>
@@ -119,9 +120,9 @@ function ProjectWelcome({ project, projects, onProject }: { project: Project; pr
       {step === "connect" && (
         <section aria-labelledby="connect-a-model" className={panel}>
           <div>
-            <h2 id="connect-a-model" className="text-base font-medium">First, connect a model</h2>
+            <h2 id="connect-a-model" className="text-base font-medium">{WELCOME_TEXT.firstConnectAModel}</h2>
             <p className="mt-1 text-sm text-muted">
-              {stays || project.llm_policy === "ask_each_time" ? "This project sends nothing online, so it needs a model on this computer." : "Lumen needs a model to write answers. Use one with a key, or one that runs on this computer."}
+              {stays || project.llm_policy === "ask_each_time" ? WELCOME_TEXT.thisProjectSendsNothing : WELCOME_TEXT.lumenNeedsAModel}
             </p>
           </div>
           <ConnectModel
@@ -136,7 +137,7 @@ function ProjectWelcome({ project, projects, onProject }: { project: Project; pr
       {step === "privacy" && readiness.step === "privacy" && <PrivacyQuestion project={project} provider={readiness.provider} onAnswered={(policy) => setStays(policy !== "remote_allowed")} />}
       {step === "ready" && connected && (
         <p role="status" className="border border-line-strong p-4 text-sm">
-          Your model works. <Link to="/chat" search={{ project: project.id }} className="underline underline-offset-4">Ask a first question</Link> or choose a way to start below.
+          {WELCOME_TEXT.yourModelWorks}{" "}<Link to="/chat" search={{ project: project.id }} className="underline underline-offset-4">{WELCOME_TEXT.askAFirstQuestion}</Link>{" "}{WELCOME_TEXT.orChooseAWay}
         </p>
       )}
       {notice && <p role="status" className="text-xs text-muted">{notice}</p>}
