@@ -429,7 +429,7 @@ fn no_promotion_is_recorded_once_a_project_is_being_erased() {
 
 impl Desk {
     fn look(&self, project: &str, now: i64) -> bool {
-        let found = self.store.project_signals(HERE, project).unwrap();
+        let found = self.store.read_project_signals(HERE, project).unwrap();
         self.store
             .keep_project_signals(HERE, project, &found, now)
             .unwrap()
@@ -525,8 +525,8 @@ fn another_workspace_neither_reads_nor_writes_a_projects_signals() {
     let d = desk();
     let fact = d.fact(Some(&d.other), FactOrigin::Conversation, "Tea at four.");
     d.store.confirm_fact(HERE, &fact, "erin").unwrap();
-    let found = d.store.project_signals("elsewhere", &d.other).unwrap();
-    assert_eq!(found.signals, 0);
+    let found = d.store.read_project_signals("elsewhere", &d.other).unwrap();
+    assert_eq!(found.signals.signals, 0);
     assert!(
         !d.store
             .keep_project_signals("elsewhere", &d.other, &found, 1)
@@ -539,7 +539,7 @@ fn another_workspace_neither_reads_nor_writes_a_projects_signals() {
 fn a_deleted_project_loses_its_row_and_gets_no_new_one() {
     let d = desk();
     assert!(d.look(&d.other, 1));
-    let found = d.store.project_signals(HERE, &d.other).unwrap();
+    let found = d.store.read_project_signals(HERE, &d.other).unwrap();
     d.store.delete_project(HERE, &d.other).unwrap();
     assert!(d.rows(&d.other).is_empty());
     assert!(

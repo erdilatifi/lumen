@@ -85,7 +85,7 @@ impl RerankShadow {
     }
 }
 
-const USES: &str =
+pub(crate) const USES: &str =
     "SELECT c.trace_id, j.created_at AS at FROM judgements j JOIN claims c ON c.id = j.claim_id
      UNION ALL SELECT trace_id, created_at FROM feedback WHERE verdict = 'wrong_source'
      UNION ALL SELECT trace_id, created_at FROM signals

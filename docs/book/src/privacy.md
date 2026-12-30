@@ -38,4 +38,6 @@ Deleting a conversation hides it; it does not erase its text. Its messages, answ
 
 To delete everything, stop Lumen and delete the data directory and the models folder. Copies made before upgrades are in `backups/` inside the data directory. `DELETE /v1/backup/old-copies` deletes them, and the copies made before a restore; it needs an admin key of every group. Backups you made elsewhere stay where you put them.
 
+What a project taught Lumen can be read, switched off and reset without deleting the project: `GET /v1/projects/{id}/learned`, `PUT /v1/projects/{id}/learned/enabled` and `DELETE /v1/projects/{id}/learned`. While learning is off, the project's own search order is not used, and the project never learns from what is done in that time. A reset deletes what was learned for the project, and the project never learns from earlier answers again. Both cover only this project's own learning: the collections it uses keep what they learned and still learn from its answers. Your answers and feedback stay.
+
 To remove one project and its text, open the project on the Projects screen and choose Erase. This removes its conversations, results, facts, actions with their saved copies, answer records and the collections you choose with it, never your own folders. Backups and some log files may still hold the text, and Lumen lists what may.
