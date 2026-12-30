@@ -12,6 +12,7 @@ import type {
   Comparison,
   Conversation,
   ConversationMessage,
+  ConnectionView,
   ConversationStatus,
   CorrectFact,
   DocumentDetail,
@@ -34,6 +35,8 @@ import type {
   Job,
   Labels,
   LocalServer,
+  ModelOffer,
+  NewConnection,
   Output,
   OutputText,
   OutputVersion,
@@ -42,6 +45,7 @@ import type {
   Passage,
   Problem,
   Project,
+  ProjectStart,
   DeletedProject,
   ErasePreview,
   EraseProject,
@@ -128,8 +132,13 @@ export interface Backend {
   updateCollection(id: string, patch: { llm_policy?: string; default_index_id?: string }): Promise<Collection>;
   projects(): Promise<Project[]>;
   project(id: string): Promise<Project>;
-  createProject(name: string): Promise<Project>;
+  createProject(name: string, start?: ProjectStart): Promise<Project>;
   updateProject(id: string, patch: UpdateProject): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
+  deleteCollection(id: string): Promise<void>;
+  projectModels(id: string): Promise<ModelOffer[]>;
+  addConnection(wanted: NewConnection): Promise<ConnectionView>;
+  removeConnection(id: string): Promise<void>;
   deletedProjects(): Promise<DeletedProject[]>;
   erasePreview(id: string): Promise<ErasePreview>;
   eraseProject(id: string, body: EraseProject): Promise<ProjectErased>;
@@ -335,7 +344,7 @@ export class LiveBackend implements Backend {
     this.request<Collection>("PATCH", `/v1/collections/${id}`, patch);
   projects = () => this.request<Project[]>("GET", "/v1/projects");
   project = (id: string) => this.request<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
-  createProject = (name: string) => this.request<Project>("POST", "/v1/projects", { name });
+  createProject = (name: string, start?: ProjectStart) => this.request<Project>("POST", "/v1/projects", { name, ...start });
   updateProject = (id: string, patch: UpdateProject) =>
     this.request<Project>("PATCH", `/v1/projects/${encodeURIComponent(id)}`, patch);
   deletedProjects = () => this.request<DeletedProject[]>("GET", "/v1/deleted-projects");
@@ -517,6 +526,13 @@ export class LiveBackend implements Backend {
   createProjectCollection = (id: string, display_name: string) =>
     this.request<ProjectCollection>("POST", `/v1/projects/${id}/collections`, { display_name });
   localServers = () => this.request<LocalServer[]>("GET", "/v1/local-servers");
+  deleteProject = (id: string) => this.request<undefined>("DELETE", `/v1/projects/${encodeURIComponent(id)}`);
+  deleteCollection = (id: string) => this.request<undefined>("DELETE", `/v1/collections/${encodeURIComponent(id)}`);
+  projectModels = (id: string) => this.request<ModelOffer[]>("GET", `/v1/projects/${encodeURIComponent(id)}/models`);
+  addConnection = (wanted: NewConnection) => this.request<ConnectionView>("POST", "/v1/connections", wanted);
+  removeConnection = async (id: string) => {
+    await this.request("DELETE", `/v1/connections/${encodeURIComponent(id)}`);
+  };
   starters = () => this.request<Starter[]>("GET", "/v1/starters");
   runStarter = (id: string, run: StarterRun, signal: AbortSignal) =>
     this.request<StarterResult>("POST", `/v1/starters/${encodeURIComponent(id)}/run`, run, signal);
@@ -982,6 +998,11 @@ export class ReplayBackend implements Backend {
     throw new ReadOnlyError();
   };
   localServers = async () => [] as LocalServer[];
+  deleteProject = refused;
+  deleteCollection = refused;
+  projectModels = async () => [] as ModelOffer[];
+  addConnection = refused;
+  removeConnection = refused;
   starters = async () => [] as Starter[];
   runStarter = refused;
   outputs = async () => [] as Output[];

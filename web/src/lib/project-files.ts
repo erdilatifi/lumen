@@ -30,7 +30,7 @@ const writable = async (project: string) =>
 
 const busy = (job: Job) => job.status === "queued" || job.status === "running";
 
-async function finished(ids: string[], signal: AbortSignal): Promise<Job[]> {
+export async function finished(ids: string[], signal: AbortSignal): Promise<Job[]> {
   for (;;) {
     signal.throwIfAborted();
     const jobs = (await backend().jobs()).filter((job) => ids.includes(job.id));

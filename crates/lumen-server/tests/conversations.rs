@@ -835,3 +835,43 @@ async fn a_project_keeps_a_connection_its_caller_may_use_until_it_is_removed() {
     let hers = format!("/v1/projects/{hers}");
     assert_eq!(status(&e, ana, "PATCH", &hers, set(json!(own))).await, 404);
 }
+
+#[tokio::test]
+async fn a_collection_is_removed_with_its_copies_and_indexes_by_an_admin_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let boss = key(&e, "boss", &["team"], Role::Admin);
+    let ana = key(&e, "ana", &["team"], Role::Editor);
+    let bob = key(&e, "bob", &["sales"], Role::Admin);
+    let (boss, ana, bob) = (Some(boss.as_str()), Some(ana.as_str()), Some(bob.as_str()));
+    let project = made(&e, boss, "/v1/projects", json!({"name": "Example"})).await;
+    let second = made(&e, boss, "/v1/projects", json!({"name": "Second"})).await;
+    let uri = format!("/v1/projects/{project}/collections");
+    let files = Some(json!({"display_name": "Example files"}));
+    let (_, files) = call(&e, boss, "POST", &uri, files).await;
+    let id = files["collection"]["id"].as_str().unwrap();
+    let collection = format!("/v1/collections/{id}");
+    let (index, _) = e
+        .store
+        .find_or_create_index(id, "chunks", "hash-256", "flat", 256, &json!({}))
+        .unwrap();
+    e.index(&index.id).await.unwrap();
+    let folder = dir.path().join("indexes").join(&index.id);
+    assert!(folder.exists());
+
+    assert_eq!(status(&e, ana, "DELETE", &collection, None).await, 403);
+    assert_eq!(status(&e, bob, "DELETE", &collection, None).await, 404);
+    let link = format!("/v1/projects/{second}/collections/{id}");
+    let access = Some(json!({"access": "read"}));
+    assert_eq!(status(&e, boss, "PUT", &link, access).await, 204);
+    let (refused, why) = call(&e, boss, "DELETE", &collection, None).await;
+    assert_eq!(refused, StatusCode::CONFLICT, "{why}");
+    assert!(folder.exists());
+    assert_eq!(status(&e, boss, "DELETE", &link, None).await, 204);
+
+    assert_eq!(status(&e, boss, "DELETE", &collection, None).await, 204);
+    assert!(!folder.exists());
+    assert_eq!(status(&e, boss, "GET", &collection, None).await, 404);
+    let (_, left) = call(&e, boss, "GET", &uri, None).await;
+    assert_eq!(left["collections"], json!([]));
+}
