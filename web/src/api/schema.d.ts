@@ -1300,6 +1300,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{id}/learned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_learned"];
+        put?: never;
+        post?: never;
+        delete: operations["reset_learning"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/learned/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["switch_learning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{id}/models": {
         parameters: {
             query?: never;
@@ -3125,6 +3157,32 @@ export interface components {
             consolidation?: components["schemas"]["LearnEvent"] | null;
             scopes: components["schemas"]["ScopeStatus"][];
         };
+        Learned: components["schemas"]["ProjectLearned"] & {
+            available: boolean;
+        };
+        LearnedChange: {
+            action: components["schemas"]["PromotionAction"];
+            /** Format: int64 */
+            at: number;
+            by_lumen: boolean;
+            can_undo: boolean;
+            /** Format: int64 */
+            comparisons?: number | null;
+            id: string;
+            order_id: string;
+            /** Format: double */
+            score_after: number;
+            /** Format: double */
+            score_before: number;
+            weights: {
+                [key: string]: number;
+            };
+        };
+        LearnedTrial: {
+            order_id: string;
+            /** Format: int64 */
+            since: number;
+        };
         LeftOutGroup: {
             count: number;
             examples: string[];
@@ -3528,6 +3586,24 @@ export interface components {
             seen: string;
             used_elsewhere: components["schemas"]["HeldCollection"][];
         };
+        ProjectLearned: {
+            changes: components["schemas"]["LearnedChange"][];
+            enabled: boolean;
+            signals: components["schemas"]["ProjectSignals"];
+            trial?: components["schemas"]["LearnedTrial"] | null;
+        };
+        ProjectSignals: {
+            kinds: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            latest?: number | null;
+            medium: number;
+            more: boolean;
+            signals: number;
+            strong: number;
+            weak: number;
+        };
         /** @enum {string} */
         ProjectStatus: "active" | "archived";
         ProjectToolServer: {
@@ -3552,6 +3628,8 @@ export interface components {
             method: string;
             methods: string[];
         };
+        /** @enum {string} */
+        PromotionAction: "promoted" | "undone";
         Provenance: {
             disagreements?: components["schemas"]["FileDisagreement"][];
             only_from_others?: string[];
@@ -4357,6 +4435,9 @@ export interface components {
         };
         /** @enum {string} */
         SupportStatus: "supported" | "partial" | "unsupported" | "contradicted";
+        SwitchLearning: {
+            enabled: boolean;
+        };
         SystemInfo: {
             hardware: components["schemas"]["HardwareInfo"];
             profile: components["schemas"]["ProfileInfo"];
@@ -8634,6 +8715,130 @@ export interface operations {
             };
             /** @description no project this caller may use */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    project_learned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what Lumen learned in this project since the last reset, newest change first; `available` is false when project learning is off for the whole server */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Learned"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_learning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what was learned for this project is gone and this project does not learn again from anything done before now; the collections it uses keep what they learned and still learn from its answers, answers and feedback stay, and the switch keeps its position */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Learned"];
+                };
+            };
+            /** @description the caller is not an editor or did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    switch_learning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchLearning"];
+            };
+        };
+        responses: {
+            /** @description learning is on or off for this project; while it is off its own search order is not used and this project does not learn from what is done in that time; the collections it uses still learn from its answers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Learned"];
+                };
+            };
+            /** @description the caller is not an editor or did not show who it is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no project this caller may use */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description an unknown or missing field */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

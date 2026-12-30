@@ -241,11 +241,11 @@ impl Run<'_> {
             if self.halted().is_some() {
                 break;
             }
-            let found = store.project_signals(&workspace, &project)?;
+            let found = store.read_project_signals(&workspace, &project)?;
             if store.keep_project_signals(&workspace, &project, &found, now_ms())? {
                 looked += 1;
-                signals += found.signals;
-                cut += usize::from(found.more);
+                signals += found.signals.signals;
+                cut += usize::from(found.signals.more);
             }
         }
         Ok(format!(

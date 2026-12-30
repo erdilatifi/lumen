@@ -5077,6 +5077,164 @@
         }
       }
     },
+    "/v1/projects/{id}/learned": {
+      "get": {
+        "tags": [
+          "learned"
+        ],
+        "operationId": "project_learned",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what Lumen learned in this project since the last reset, newest change first; `available` is false when project learning is off for the whole server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learned"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "learned"
+        ],
+        "operationId": "reset_learning",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "what was learned for this project is gone and this project does not learn again from anything done before now; the collections it uses keep what they learned and still learn from its answers, answers and feedback stay, and the switch keeps its position",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learned"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an editor or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/learned/enabled": {
+      "put": {
+        "tags": [
+          "learned"
+        ],
+        "operationId": "switch_learning",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchLearning"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "learning is on or off for this project; while it is off its own search order is not used and this project does not learn from what is done in that time; the collections it uses still learn from its answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learned"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the caller is not an editor or did not show who it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no project this caller may use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "an unknown or missing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/models": {
       "get": {
         "tags": [
@@ -12217,6 +12375,105 @@
           }
         }
       },
+      "Learned": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectLearned"
+          },
+          {
+            "type": "object",
+            "required": [
+              "available"
+            ],
+            "properties": {
+              "available": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "LearnedChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "order_id",
+          "by_lumen",
+          "at",
+          "score_before",
+          "score_after",
+          "weights",
+          "can_undo"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PromotionAction"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "by_lumen": {
+            "type": "boolean"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "comparisons": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "score_after": {
+            "type": "number",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0
+          },
+          "score_before": {
+            "type": "number",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0
+          },
+          "weights": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LearnedTrial": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "since"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LeftOutGroup": {
         "type": "object",
         "required": [
@@ -13690,6 +13947,87 @@
           }
         }
       },
+      "ProjectLearned": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "signals",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LearnedChange"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/ProjectSignals"
+          },
+          "trial": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LearnedTrial"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProjectSignals": {
+        "type": "object",
+        "required": [
+          "signals",
+          "more",
+          "strong",
+          "medium",
+          "weak",
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "latest": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "medium": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "signals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "strong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weak": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "ProjectStatus": {
         "type": "string",
         "enum": [
@@ -13795,6 +14133,13 @@
             }
           }
         }
+      },
+      "PromotionAction": {
+        "type": "string",
+        "enum": [
+          "promoted",
+          "undone"
+        ]
       },
       "Provenance": {
         "type": "object",
@@ -17150,6 +17495,18 @@
           "unsupported",
           "contradicted"
         ]
+      },
+      "SwitchLearning": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "SystemInfo": {
         "type": "object",

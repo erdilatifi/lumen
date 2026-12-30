@@ -699,3 +699,24 @@ fn an_adapter_trained_on_a_deleted_trace_neither_shadows_nor_is_promoted() {
     );
     assert!(s.record_adapter_export("again", &data, NOW + 3).is_err());
 }
+
+#[test]
+fn a_reset_while_a_projects_change_is_computed_leaves_no_held_back_answers() {
+    let (_dir, s) = store();
+    let here = crate::LOCAL_WORKSPACE;
+    let new = crate::NewProject {
+        name: "tea".into(),
+        ..Default::default()
+    };
+    let project = s.create_project(here, &new, "erin").unwrap().id;
+    let claims: HashSet<String> = (1..=2 * HOLDOUT_MIN)
+        .map(|n| claim(&s, n, 0.9, "supported", Some(true)).id)
+        .collect();
+    let read = s.ignored_periods(&project).unwrap();
+    s.reset_project_learning(here, &project, NOW).unwrap();
+    assert!(!s.holdout_among(&project, &read, &claims, NOW).unwrap());
+    assert!(s.holdouts().unwrap().is_empty());
+    let read = s.ignored_periods(&project).unwrap();
+    assert!(s.holdout_among(&project, &read, &claims, NOW).unwrap());
+    assert_eq!(s.holdouts().unwrap().len(), 1);
+}
