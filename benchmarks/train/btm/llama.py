@@ -38,7 +38,7 @@ def build() -> str:
     )
     subprocess.run(["git", "checkout", "-q", LLAMA_COMMIT], check=True, cwd="/tmp/llama.cpp")
     subprocess.run(
-        ["cmake", "-B", "build", f"-DGGML_CUDA={CUDA}", f"-DGGML_NATIVE={NATIVE}", "-DGGML_CUDA_NO_VMM=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_UI=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF", "-DCMAKE_BUILD_TYPE=Release"],
+        ["cmake", "-B", "build", f"-DGGML_CUDA={CUDA}", f"-DGGML_NATIVE={NATIVE}", "-DCMAKE_CUDA_ARCHITECTURES=75-real", "-DGGML_CUDA_NO_VMM=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_UI=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF", "-DCMAKE_BUILD_TYPE=Release"],
         check=True, cwd="/tmp/llama.cpp",
     )
     subprocess.run(
