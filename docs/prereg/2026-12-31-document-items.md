@@ -51,3 +51,7 @@ One revision is made, before the full run:
 ## Interrupted run, 2026-12-31
 
 Both runs stopped when the second judge's server died: part 0 after 1,172 passages (7,130 items), part 1 after 1,902 (11,533 items). Those items are kept. A further run continues with the passages not yet done. Only the running of the servers changed: a dead server restarts, the prompt cache in main memory is off, and a failed run stops at once. Prompts, models, label rule and pass rule are the same.
+
+## Rules 1 and 2, 2026-12-31
+
+Passed. 25,547 items were made and 25,446 remain after the overlap checks, 55.1% of them supported. Rule 3, the blind label check, is open.
