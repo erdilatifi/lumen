@@ -21,6 +21,7 @@ import prompted_eval
 import push
 import run as aggrefact_run
 import train_documents
+import train_gemma
 
 ROOT = Path(push.__file__).parent
 SENTENCES = [f"The harbour office number {n} opened in the town of Sample{n} for local traders." for n in range(12)]
@@ -350,3 +351,33 @@ def test_the_large_model_starts_from_the_teacher_and_both_start_at_step_zero(
     large, base = train_documents.jobs(5.0)
     assert large["init"] == str(folder) and len(large["init_sha256"]) == 64 and "init" not in base
     assert [j["start"] for j in (large, base)] == [0, 0]
+
+
+def test_tuning_examples_are_balanced_and_use_the_scored_prompt() -> None:
+    made = [{"premise": f"Text {n}.", "claim": f"Claim {n}.", "label": int(n < 70)} for n in range(100)]
+    chosen = train_gemma.examples(made, 1000)
+    assert len(chosen) == 60 and sum(y for _, y in chosen) == 30
+    assert all(text.startswith("Document:\nText ") and "every part of the claim" in text for text, _ in chosen)
+    assert len(train_gemma.examples(made, 20)) == 20
+
+
+def test_two_gpus_split_every_step_without_sharing_an_example() -> None:
+    first, second = (train_gemma.share(50, rank, 2) for rank in (0, 1))
+    assert len(first) == len(second) == 3 and all(len(b) == train_gemma.MICRO for b in first + second)
+    used = [i for step in first + second for i in step]
+    assert sorted(used) == list(range(48))
+
+
+def test_the_rate_warms_up_and_falls_to_nearly_zero() -> None:
+    rates = [train_gemma.rate(step, 100) for step in range(100)]
+    assert rates[0] < rates[4] == train_gemma.RATE and rates[-1] < 0.01 * train_gemma.RATE
+    assert rates[5:] == sorted(rates[5:], reverse=True)
+
+
+def test_an_answer_of_two_tokens_stops_the_tuning() -> None:
+    class Tokens:
+        def encode(self, word: str, add_special_tokens: bool) -> list[int]:
+            return [1] if word == "no" else [2, 3]
+
+    with pytest.raises(SystemExit, match="one token"):
+        train_gemma.answers(Tokens())
