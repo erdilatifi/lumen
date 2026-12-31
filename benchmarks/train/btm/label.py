@@ -24,7 +24,8 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Label check</title>
 <header><span id="count"></span> <button id="save">Download answers</button></header>
 <p>For each item answer one question: <b>is every part of the claim stated by the passage, or a direct consequence of it?</b>
 Use only the passage, not your own knowledge. If any part is missing, stronger than the passage, or attributed to the
-wrong thing, answer No.</p><div id="list"></div>
+wrong thing, answer No. Marked sentences share the most words with the claim. The marking knows nothing about the answer,
+and the proof can also be elsewhere.</p><div id="list"></div>
 <script>
 const items = __ITEMS__, key = "btm-b3-__SEED__";
 const answers = JSON.parse(localStorage.getItem(key) || "{}");
@@ -33,7 +34,9 @@ function count() { document.getElementById("count").textContent = Object.keys(an
 for (const it of items) {
   const box = document.createElement("div"); box.className = "item";
   const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.appendChild(e); return e; };
-  add("div", "#" + it.id); add("p", it.passage); add("p", "Claim: " + it.claim, "claim");
+  add("div", "#" + it.id); add("p", "Claim: " + it.claim, "claim");
+  const passage = add("p", it.sentences ? "" : it.passage);
+  (it.sentences || []).forEach((text, n) => { const e = document.createElement(it.near.includes(n) ? "mark" : "span"); e.textContent = text + " "; passage.appendChild(e); });
   for (const value of ["yes", "no"]) {
     const b = add("button", value === "yes" ? "Yes, supported" : "No, not supported");
     b.dataset.value = value; if (answers[it.id] === value) b.className = "on";
@@ -92,8 +95,27 @@ def sheet(args: argparse.Namespace) -> None:
     families = {k: [i for i in items if i["kind"] == k] for k in NEGATIVE}
     chosen += spread(NEGATIVES, {k: v for k, v in families.items() if v}, rng)
     rng.shuffle(chosen)
-    args.out.mkdir(parents=True, exist_ok=True)
     shown = [{"id": n, "passage": i["premise"], "claim": i["claim"]} for n, i in enumerate(chosen, 1)]
+    write(args, chosen, shown)
+
+
+def documents(args: argparse.Namespace) -> None:
+    import generate_documents
+
+    items = read_items(args.items)
+    rng = random.Random(args.seed)
+    chosen = []
+    for label, total in ((1, POSITIVES), (0, NEGATIVES)):
+        kinds = sorted({i["kind"] for i in items if i["label"] == label})
+        chosen += spread(total, {k: [i for i in items if i["label"] == label and i["kind"] == k] for k in kinds}, rng)
+    rng.shuffle(chosen)
+    shown = [{"id": n, "claim": i["claim"], "sentences": i["sentences"],
+              "near": generate_documents.nearest(i["claim"], i["sentences"])} for n, i in enumerate(chosen, 1)]
+    write(args, chosen, shown)
+
+
+def write(args: argparse.Namespace, chosen: list[dict], shown: list[dict]) -> None:
+    args.out.mkdir(parents=True, exist_ok=True)
     body = json.dumps(shown).replace("</", "<\\/")
     (args.out / f"label-sheet-seed{args.seed}.html").write_text(
         PAGE.replace("__ITEMS__", body).replace("__SEED__", html.escape(str(args.seed))), encoding="utf-8"
@@ -134,7 +156,7 @@ def judge(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Blind label check of the B3 items under P-B3")
+    parser = argparse.ArgumentParser(description="Blind label check of generated items under P-B3")
     sub = parser.add_subparsers(required=True)
     make = sub.add_parser("sheet")
     make.add_argument("--items", type=Path, required=True)
@@ -143,6 +165,12 @@ def main() -> None:
     make.add_argument("--key", type=Path, required=True)
     make.add_argument("--seen", type=Path)
     make.set_defaults(run=sheet)
+    whole = sub.add_parser("documents")
+    whole.add_argument("--items", type=Path, required=True)
+    whole.add_argument("--seed", type=int, required=True)
+    whole.add_argument("--out", type=Path, required=True)
+    whole.add_argument("--key", type=Path, required=True)
+    whole.set_defaults(run=documents)
     filtered = sub.add_parser("redesign")
     filtered.add_argument("--items", type=Path, required=True)
     filtered.add_argument("--out", type=Path, required=True)

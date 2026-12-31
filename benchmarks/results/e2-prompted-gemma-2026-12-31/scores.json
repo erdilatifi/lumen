@@ -1,0 +1,119 @@
+{
+  "used": "parts",
+  "passes": false,
+  "cut": 9,
+  "prompts": {
+    "parts": {
+      "dev_a_auroc": 0.842375724788896,
+      "threshold": 0.35492413629525854,
+      "claims": 3835,
+      "bacc": 72.6282589225022,
+      "auroc": 0.8200770612749018,
+      "rates": {
+        "AggreFact-CNN": [
+          92.8,
+          27.8
+        ],
+        "AggreFact-XSum": [
+          54.5,
+          87.0
+        ],
+        "ClaimVerify": [
+          86.6,
+          63.4
+        ],
+        "ExpertQA": [
+          51.6,
+          57.3
+        ],
+        "FactCheck-GPT": [
+          52.5,
+          89.7
+        ],
+        "Lfqa": [
+          87.0,
+          77.6
+        ],
+        "RAGTruth": [
+          85.4,
+          72.1
+        ],
+        "Reveal": [
+          78.5,
+          90.2
+        ],
+        "TofuEval-MediaS": [
+          90.4,
+          46.1
+        ],
+        "TofuEval-MeetB": [
+          94.2,
+          65.7
+        ],
+        "Wice": [
+          60.0,
+          87.4
+        ]
+      },
+      "no_answer": 0,
+      "ms_median": 786.4,
+      "ms_p95": 5782.619999999999
+    },
+    "plain": {
+      "dev_a_auroc": 0.8348292223739716,
+      "threshold": 0.9788049917110979,
+      "claims": 3835,
+      "bacc": 72.40070483617417,
+      "auroc": 0.8089415891179548,
+      "rates": {
+        "AggreFact-CNN": [
+          94.0,
+          27.8
+        ],
+        "AggreFact-XSum": [
+          51.5,
+          87.0
+        ],
+        "ClaimVerify": [
+          83.9,
+          65.3
+        ],
+        "ExpertQA": [
+          55.3,
+          56.1
+        ],
+        "FactCheck-GPT": [
+          41.0,
+          93.2
+        ],
+        "Lfqa": [
+          85.8,
+          80.1
+        ],
+        "RAGTruth": [
+          83.2,
+          79.1
+        ],
+        "Reveal": [
+          76.3,
+          92.2
+        ],
+        "TofuEval-MediaS": [
+          89.2,
+          51.3
+        ],
+        "TofuEval-MeetB": [
+          86.4,
+          81.4
+        ],
+        "Wice": [
+          40.0,
+          92.6
+        ]
+      },
+      "no_answer": 0,
+      "ms_median": 604.6,
+      "ms_p95": 4235.899999999996
+    }
+  }
+}

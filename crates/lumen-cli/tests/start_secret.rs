@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -61,23 +61,33 @@ impl Server {
 }
 
 fn start(root: &Path, extra: &[&str], stdin: &str) -> Server {
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let port_text = port.to_string();
-    let args = [&["serve", "--port", &port_text], extra].concat();
-    let server = Server {
+    let args = [&["serve", "--port", "0"], extra].concat();
+    let mut server = Server {
         child: lumen(root, &args, stdin),
-        port,
+        port: 0,
     };
     let deadline = Instant::now() + Duration::from_secs(90);
-    while server.get("/health", None) != Some(200) {
-        assert!(Instant::now() < deadline, "the server did not start");
+    loop {
+        let stderr = std::fs::read_to_string(root.join("stderr.log")).unwrap();
+        if let Some(port) = announced_port(&stderr) {
+            server.port = port;
+            if server.get("/health", None) == Some(200) {
+                return server;
+            }
+        }
+        let ended = server.child.try_wait().unwrap();
+        assert!(
+            ended.is_none() && Instant::now() < deadline,
+            "the server did not start, exit {ended:?}:\n{stderr}"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
-    server
+}
+
+fn announced_port(stderr: &str) -> Option<u16> {
+    let (_, rest) = stderr.split_once("http://127.0.0.1:")?;
+    let (port, _) = rest.split_once(|c: char| !c.is_ascii_digit())?;
+    port.parse().ok()
 }
 
 fn files_holding(dir: &Path, needle: &str) -> Vec<String> {

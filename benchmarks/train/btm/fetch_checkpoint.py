@@ -20,6 +20,8 @@ HELD = {
     "btm-g-base-f3-s3": "lumen-btm-b4-teacher-r3",
     "btm-g-base-f6-s2": "lumen-btm-b4-teacher-r3",
     "btm-g-base-f6-s3": "lumen-btm-b4-teacher-r3",
+    "btm-t1-large-s0": "lumen-btm-t1",
+    "btm-t1-base-s0": "lumen-btm-t1",
 }
 PINNED = {
     "btm-b4-teacher-s0": {

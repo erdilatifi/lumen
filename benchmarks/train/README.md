@@ -46,7 +46,14 @@ Training and export are separate processes. Training ends by writing the FP32 we
 | script | does |
 | --- | --- |
 | `generate.py`, `documents.py` | B3 documents and items |
-| `label.py` | blind label sheet, redesign filter, P-B3 verdict |
+| `long_documents.py`, `generate_documents.py`, `clean_documents.py` | whole-passage items: documents, items, overlap checks ([rules](../../docs/prereg/2026-12-31-document-items.md)) |
+| `train_documents.py` | T1, the large and base checkers on those items ([rules](../../docs/prereg/2026-12-31-document-training.md)) |
+| `prompted_dev.py`, `../aggrefact/prompted_eval.py` | a prompted Gemma-4-E4B on dev and its verdict ([rules](../../docs/prereg/2026-12-31-prompted-gemma.md)) |
+| `build_llama.py` | compiles the model server once on a CPU machine, so GPU runs can reuse it |
+| `train_gemma.py` | tunes Gemma-4-E4B on the document items, with a trial mode ([rules](../../docs/prereg/2026-12-31-tuned-gemma.md)) |
+| `agreement.py` | measures how far the untuned Gemma already agrees with the document items, before GPU hours go into tuning it |
+| `overlap.py` | drops items too close to the safety floor; `train_b2.py` needs it inlined |
+| `label.py` | blind label sheets, redesign filter, P-B3 verdict |
 | `teacher.py` | Decido-1 labels for arm T |
 | `train_b2.py`, `student.py` | B2 and B4 teacher training, INT8 export |
 | `push.py` | writes a Kaggle kernel folder from a script |

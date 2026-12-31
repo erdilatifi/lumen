@@ -25,6 +25,10 @@ CHUNK_CHARS = 1500
 MAX_CHUNKS = 16
 CHUNKS_KEPT = 2
 CHUNK_TOKENS = 400
+MAX_TOKENS = 512
+WHOLE_TOKENS = 450
+PAIR_TOKENS = 4
+SHORTEST_CHUNK = 64
 SHORTEST_PREMISE = 12
 COVER_SENTENCES = 4
 COVER_GAIN = 0.1
@@ -43,7 +47,8 @@ SAME_SCORE = 0.005
 SUPPORTED = 0.5
 PARTIAL = 0.2
 RECORD_MARGIN = 0.45
-VARIANTS = ("closest3", "closest3-gated", "chunks400", "embed3")
+VARIANTS = ("closest3", "closest3-gated", "chunks400", "embed3", "whole450")
+WHOLE = "whole450"
 BASE = "closest3"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 HUMAN = run.Path(__file__).resolve().parents[2] / "benchmarks" / "labels" / "claims-human-adjudicated.jsonl"
@@ -232,6 +237,30 @@ def token_chunks(parts: list[str], count: Callable[[str], int], limit: int = CHU
     return out
 
 
+def pieces(part: str, count: Callable[[str], int], limit: int) -> list[str]:
+    if count(part) <= limit:
+        return [part]
+    words = part.split()
+    if len(words) == 1:
+        return [part]
+    middle = len(words) // 2
+    return [p for half in (words[:middle], words[middle:]) for p in pieces(" ".join(half), count, limit)]
+
+
+def overlapping_chunks(parts: list[str], count: Callable[[str], int], limit: int) -> list[str]:
+    out: list[str] = []
+    held: list[tuple[str, int]] = []
+    for part in (piece for whole in parts for piece in pieces(whole, count, limit)):
+        size = count(part)
+        if held and sum(used for _, used in held) + size > limit:
+            out.append(" ".join(text for text, _ in held))
+            held = held[-1:] if held[-1][1] + size <= limit else []
+        held.append((part, size))
+    if held:
+        out.append(" ".join(text for text, _ in held))
+    return out
+
+
 class Selector:
     def __init__(
         self,
@@ -247,8 +276,8 @@ class Selector:
             raise ValueError(f"unknown variant {variant}")
         if variant == "embed3" and embed is None:
             raise ValueError("embed3 needs an embedder")
-        if variant == "chunks400" and count is None:
-            raise ValueError("chunks400 needs the backend tokenizer")
+        if variant in ("chunks400", WHOLE) and count is None:
+            raise ValueError(f"{variant} needs the backend tokenizer")
         self.variant, self.score, self.margin = variant, score, margin
         self.count, self.embed = count, embed
         self.splitter = splitter or RegexSplitter()
@@ -313,6 +342,12 @@ class Selector:
                 return [held]
         return self.ranked(scores, candidates)
 
+    def whole(self, doc: str, claim: str) -> float:
+        room = MAX_TOKENS - PAIR_TOKENS - self.count(claim)
+        limit = max(min(WHOLE_TOKENS, room), SHORTEST_CHUNK)
+        chunks = overlapping_chunks(cover.sentences(doc), self.count, limit)
+        return float(max(self.score(claim, chunks), default=0.0))
+
     def in_context(self, question: str, claim: str, candidates: list[str], scores: list[float]) -> list[float]:
         asked = " ".join(question.split())
         if not asked or not candidates or self.score(claim, [asked])[0] >= PARTIAL:
@@ -360,7 +395,10 @@ def sentence_record(score: float) -> dict[str, Any]:
 def entry(selector: Selector, doc: str, claim: str) -> dict[str, Any]:
     from ablation import sentence_ok
 
-    found = [selector.sentence(doc, part) for part in selector.splitter.claim(claim)]
+    if selector.variant == WHOLE:
+        found = [sentence_record(selector.whole(doc, claim))]
+    else:
+        found = [selector.sentence(doc, part) for part in selector.splitter.claim(claim)]
     return {
         "pred": int(bool(found) and all(sentence_ok(s, selector.margin) for s in found)),
         "score": min((s["score"] for s in found), default=0.0),

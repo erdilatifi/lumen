@@ -1,0 +1,251 @@
+{
+  "runs": {
+    "btm-g-base-s0": 52850109169,
+    "minicheck-roberta-large": 52850127149
+  },
+  "commit": "64206990c7fa59d822e9519d7faef2b08acc3ea6",
+  "checkers": {
+    "btm-g-base-s0": {
+      "closest3-gated": {
+        "threshold": 0.6740466606616974,
+        "bacc": 69.25313215198436,
+        "auroc": 0.7444351445519946,
+        "rates": {
+          "AggreFact-CNN": [
+            81.3,
+            22.2
+          ],
+          "AggreFact-XSum": [
+            66.7,
+            71.2
+          ],
+          "ClaimVerify": [
+            81.9,
+            63.4
+          ],
+          "ExpertQA": [
+            49.7,
+            51.2
+          ],
+          "FactCheck-GPT": [
+            49.2,
+            92.3
+          ],
+          "Lfqa": [
+            78.2,
+            90.7
+          ],
+          "RAGTruth": [
+            74.2,
+            65.1
+          ],
+          "Reveal": [
+            84.9,
+            90.6
+          ],
+          "TofuEval-MediaS": [
+            83.3,
+            50.0
+          ],
+          "TofuEval-MeetB": [
+            82.4,
+            54.3
+          ],
+          "Wice": [
+            51.1,
+            89.5
+          ]
+        },
+        "gain": 0.0,
+        "passes": false,
+        "floors_right": {
+          "swaps": 95,
+          "human": 88
+        }
+      },
+      "whole450": {
+        "threshold": 0.3674585300683975,
+        "bacc": 69.5589530269756,
+        "auroc": 0.753150748569221,
+        "rates": {
+          "AggreFact-CNN": [
+            94.6,
+            5.6
+          ],
+          "AggreFact-XSum": [
+            71.5,
+            73.3
+          ],
+          "ClaimVerify": [
+            89.0,
+            61.4
+          ],
+          "ExpertQA": [
+            52.8,
+            50.0
+          ],
+          "FactCheck-GPT": [
+            55.7,
+            89.7
+          ],
+          "Lfqa": [
+            84.9,
+            80.7
+          ],
+          "RAGTruth": [
+            77.0,
+            60.5
+          ],
+          "Reveal": [
+            89.2,
+            88.9
+          ],
+          "TofuEval-MediaS": [
+            81.8,
+            47.4
+          ],
+          "TofuEval-MeetB": [
+            84.5,
+            54.3
+          ],
+          "Wice": [
+            51.1,
+            86.3
+          ]
+        },
+        "gain": 0.008715604017226486,
+        "passes": false,
+        "ci95": [
+          -0.009897649051852222,
+          0.027473547736723485
+        ],
+        "floors_right": {
+          "swaps": 77,
+          "human": 83
+        }
+      },
+      "dev_b_claims": 3835
+    },
+    "minicheck-roberta-large": {
+      "closest3-gated": {
+        "threshold": 0.4456601768732071,
+        "bacc": 70.38578554089766,
+        "auroc": 0.7859547482844939,
+        "rates": {
+          "AggreFact-CNN": [
+            80.1,
+            33.3
+          ],
+          "AggreFact-XSum": [
+            65.5,
+            74.7
+          ],
+          "ClaimVerify": [
+            82.3,
+            62.4
+          ],
+          "ExpertQA": [
+            39.0,
+            67.1
+          ],
+          "FactCheck-GPT": [
+            57.4,
+            89.4
+          ],
+          "Lfqa": [
+            81.6,
+            84.5
+          ],
+          "RAGTruth": [
+            76.2,
+            69.8
+          ],
+          "Reveal": [
+            93.5,
+            83.7
+          ],
+          "TofuEval-MediaS": [
+            79.0,
+            42.1
+          ],
+          "TofuEval-MeetB": [
+            83.9,
+            57.1
+          ],
+          "Wice": [
+            53.3,
+            92.6
+          ]
+        },
+        "gain": 0.0,
+        "passes": false,
+        "floors_right": {
+          "swaps": 98,
+          "human": 88
+        }
+      },
+      "whole450": {
+        "threshold": 0.5103560185432433,
+        "bacc": 71.30985212051945,
+        "auroc": 0.7992673334589326,
+        "rates": {
+          "AggreFact-CNN": [
+            85.5,
+            22.2
+          ],
+          "AggreFact-XSum": [
+            60.6,
+            80.1
+          ],
+          "ClaimVerify": [
+            86.3,
+            68.3
+          ],
+          "ExpertQA": [
+            33.6,
+            74.4
+          ],
+          "FactCheck-GPT": [
+            57.4,
+            90.6
+          ],
+          "Lfqa": [
+            75.7,
+            90.1
+          ],
+          "RAGTruth": [
+            71.1,
+            88.4
+          ],
+          "Reveal": [
+            90.3,
+            88.6
+          ],
+          "TofuEval-MediaS": [
+            68.2,
+            60.5
+          ],
+          "TofuEval-MeetB": [
+            79.7,
+            65.7
+          ],
+          "Wice": [
+            35.6,
+            95.8
+          ]
+        },
+        "gain": 0.013312585174438785,
+        "passes": false,
+        "ci95": [
+          -0.0007610278636080047,
+          0.027717432135217265
+        ],
+        "floors_right": {
+          "swaps": 98,
+          "human": 91
+        }
+      },
+      "dev_b_claims": 3835
+    }
+  }
+}
