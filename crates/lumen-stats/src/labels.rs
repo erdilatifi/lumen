@@ -1458,7 +1458,7 @@ mod tests {
         ) {
             let l = a.len().min(b.len());
             let truth: Vec<(f64, f64)> = (0..l).map(|j| (a[j], b[j])).collect();
-            let (items, votes, tallies, _) = simulate(seed, &truth, prevalence, 2500, 3.min(l), 40);
+            let (items, votes, tallies, _) = simulate(seed, &truth, prevalence, 10_000, 3.min(l), 40);
             let model = fit(&items, &votes, &tallies, &FitOptions::default()).unwrap();
             for (r, &(ta, tb)) in model.reliability.iter().zip(&truth) {
                 prop_assert!((r.sensitivity - ta).abs() < 0.07);
