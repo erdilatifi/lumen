@@ -50,4 +50,4 @@ One revision is made, before the full run:
 
 ## Interrupted run, 2026-12-31
 
-Part 0 stopped after 1,172 passages, when the second judge's server died. Its 7,130 items are kept. A further run continues with the passages not yet done. Only the running of the servers changed: a dead server restarts, its memory cache is capped, and a failed run stops at once. Prompts, models, label rule and pass rule are the same.
+Both runs stopped when the second judge's server died: part 0 after 1,172 passages (7,130 items), part 1 after 1,902 (11,533 items). Those items are kept. A further run continues with the passages not yet done. Only the running of the servers changed: a dead server restarts, the prompt cache in main memory is off, and a failed run stops at once. Prompts, models, label rule and pass rule are the same.

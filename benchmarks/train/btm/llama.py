@@ -15,7 +15,6 @@ INPUT = Path("/kaggle/input")
 CUDA = "ON"
 NATIVE = "ON"
 BINARIES = Path("/tmp/llama.cpp/build/bin")
-CACHE_MB = 1024
 RESTARTS = 3
 
 
@@ -55,7 +54,7 @@ class Server:
         self.lock = threading.Lock()
         self.command = [
             binary, "-m", model, "-ngl", "999", "-c", str(context), "-np", str(slots), "--kv-unified", "-fa", "on",
-            "-ctk", "q8_0", "-ctv", "q8_0", "--cache-ram", str(CACHE_MB), "--jinja", "--port", str(port), "--no-webui",
+            "-ctk", "q8_0", "-ctv", "q8_0", "--cache-ram", "0", "--jinja", "--port", str(port), "--no-webui",
         ]
         self.start()
 
