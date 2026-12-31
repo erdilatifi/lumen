@@ -14,6 +14,7 @@ import clean_documents
 import documents
 import generate_documents
 import label
+import llama
 import long_documents
 import overlap
 import prompted_dev
@@ -381,3 +382,60 @@ def test_an_answer_of_two_tokens_stops_the_tuning() -> None:
 
     with pytest.raises(SystemExit, match="one token"):
         train_gemma.answers(Tokens())
+
+
+def test_a_new_run_knows_the_passages_already_done(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llama, "INPUT", tmp_path)
+    (tmp_path / "document-items-0.jsonl").write_text('{"group": "3-1"}\n{"group": "3-1"}\n{"group": "7-0"}\n')
+    assert generate_documents.finished() == {"3-1", "7-0"}
+
+
+class Ended:
+    def poll(self) -> int:
+        return -9
+
+
+def dead_server(monkeypatch: pytest.MonkeyPatch, started: list[int]) -> llama.Server:
+    monkeypatch.setattr(llama.Server, "start", lambda self: started.append(1))
+    monkeypatch.setattr(llama.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(llama.Path, "read_text", lambda self: "MemAvailable: 1 kB\n")
+    server = llama.Server("binary", "model", 0, 9, 1, 1)
+    server.process = Ended()
+    started.clear()
+    return server
+
+
+def test_a_dead_model_server_is_started_again_a_few_times_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[int] = []
+    server = dead_server(monkeypatch, started)
+    for _ in range(llama.RESTARTS):
+        server.revive()
+    assert len(started) == llama.RESTARTS
+    with pytest.raises(RuntimeError, match="keeps ending"):
+        server.revive()
+
+
+def test_a_refused_request_revives_the_server_and_is_sent_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[int] = []
+    server = dead_server(monkeypatch, started)
+
+    def answer(request: object, timeout: int) -> io.BytesIO:
+        if not started:
+            raise ConnectionRefusedError
+        return io.BytesIO(b'{"ok": 1}')
+
+    monkeypatch.setattr(llama.urllib.request, "urlopen", answer)
+    assert server.post("/x", {}) == {"ok": 1}
+    assert len(started) == 1
+
+
+def test_only_binaries_of_the_pinned_commit_are_reused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = tmp_path / "in" / "llama-bin"
+    made.mkdir(parents=True)
+    (made / "llama-server").write_text("x")
+    monkeypatch.setattr(llama, "INPUT", tmp_path / "in")
+    monkeypatch.setattr(llama, "BINARIES", tmp_path / "out")
+    (made / "commit.txt").write_text("other")
+    assert llama.ready() is None
+    (made / "commit.txt").write_text(llama.LLAMA_COMMIT)
+    assert llama.ready() == str(tmp_path / "out" / "llama-server")

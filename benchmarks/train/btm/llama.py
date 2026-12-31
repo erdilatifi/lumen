@@ -1,7 +1,9 @@
 import json
 import math
 import os
+import shutil
 import subprocess
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -11,34 +13,58 @@ LLAMA_COMMIT = "b84ea5cf5e56"
 OUT = Path("/kaggle/working")
 INPUT = Path("/kaggle/input")
 CUDA = "ON"
+NATIVE = "ON"
+BINARIES = Path("/tmp/llama.cpp/build/bin")
+CACHE_MB = 1024
+RESTARTS = 3
+
+
+def ready() -> str | None:
+    found = [p.parent for p in INPUT.rglob("llama-server") if (p.parent / "commit.txt").is_file()]
+    if len(found) != 1 or (found[0] / "commit.txt").read_text(encoding="utf-8") != LLAMA_COMMIT:
+        return None
+    shutil.copytree(found[0], BINARIES, dirs_exist_ok=True)
+    server = BINARIES / "llama-server"
+    server.chmod(0o755)
+    return str(server)
 
 
 def build() -> str:
+    made = ready()
+    if made is not None:
+        return made
     subprocess.run(
         ["git", "clone", "-q", "--filter=blob:none", "https://github.com/ggml-org/llama.cpp", "/tmp/llama.cpp"],
         check=True,
     )
     subprocess.run(["git", "checkout", "-q", LLAMA_COMMIT], check=True, cwd="/tmp/llama.cpp")
     subprocess.run(
-        ["cmake", "-B", "build", f"-DGGML_CUDA={CUDA}", "-DGGML_CUDA_NO_VMM=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_UI=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF", "-DCMAKE_BUILD_TYPE=Release"],
+        ["cmake", "-B", "build", f"-DGGML_CUDA={CUDA}", f"-DGGML_NATIVE={NATIVE}", "-DGGML_CUDA_NO_VMM=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_UI=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF", "-DCMAKE_BUILD_TYPE=Release"],
         check=True, cwd="/tmp/llama.cpp",
     )
     subprocess.run(
         ["cmake", "--build", "build", "-j", "4", "--target", "llama-server"], check=True, cwd="/tmp/llama.cpp"
     )
-    return "/tmp/llama.cpp/build/bin/llama-server"
+    return str(BINARIES / "llama-server")
 
 
 class Server:
     def __init__(self, binary: str, model: str, gpu: int, port: int, slots: int, context: int) -> None:
         self.url = f"http://127.0.0.1:{port}"
-        log = open(OUT / f"server-{port}.log", "w")
-        self.process = subprocess.Popen(
-            [binary, "-m", model, "-ngl", "999", "-c", str(context), "-np", str(slots), "--kv-unified", "-fa", "on",
-             "-ctk", "q8_0", "-ctv", "q8_0",
-             "--jinja", "--port", str(port), "--no-webui"],
-            stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)},
-        )
+        self.port, self.gpu, self.restarts = port, gpu, 0
+        self.lock = threading.Lock()
+        self.command = [
+            binary, "-m", model, "-ngl", "999", "-c", str(context), "-np", str(slots), "--kv-unified", "-fa", "on",
+            "-ctk", "q8_0", "-ctv", "q8_0", "--cache-ram", str(CACHE_MB), "--jinja", "--port", str(port), "--no-webui",
+        ]
+        self.start()
+
+    def start(self) -> None:
+        with open(OUT / f"server-{self.port}.log", "a") as log:
+            self.process = subprocess.Popen(
+                self.command, stdout=log, stderr=subprocess.STDOUT,
+                env={**os.environ, "CUDA_VISIBLE_DEVICES": str(self.gpu)},
+            )
         for _ in range(600):
             if self.process.poll() is not None:
                 break
@@ -48,8 +74,20 @@ class Server:
                         return
             except OSError:
                 time.sleep(2)
-        print((OUT / f"server-{port}.log").read_text()[-4000:], flush=True)
-        raise SystemExit(f"llama-server on port {port} did not start")
+        print((OUT / f"server-{self.port}.log").read_text()[-4000:], flush=True)
+        raise SystemExit(f"llama-server on port {self.port} did not start")
+
+    def revive(self) -> None:
+        with self.lock:
+            code = self.process.poll()
+            if code is None:
+                return
+            memory = [x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable")]
+            print(f"llama-server on port {self.port} ended with code {code}, {memory}", flush=True)
+            if self.restarts == RESTARTS:
+                raise RuntimeError(f"llama-server on port {self.port} keeps ending")
+            self.restarts += 1
+            self.start()
 
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         data = json.dumps(body).encode()
@@ -64,6 +102,7 @@ class Server:
                 if attempt == 4:
                     raise
                 time.sleep(5)
+                self.revive()
         raise AssertionError
 
     def chat(self, prompt: str, limit: int, temperature: float, seed: int) -> str:

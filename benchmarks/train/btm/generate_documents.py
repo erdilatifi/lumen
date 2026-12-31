@@ -241,6 +241,11 @@ class Builder:
         self.natural({**base, "chain": None}, rng)
 
 
+def finished() -> set[str]:
+    paths = llama.INPUT.rglob("document-items-*.jsonl")
+    return {json.loads(x)["group"] for path in paths for x in path.read_text(encoding="utf-8").splitlines()}
+
+
 def main() -> None:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub[hf_transfer]"], check=True)
     started = time.time()
@@ -259,7 +264,9 @@ def main() -> None:
     jobs = [(at, r, w) for at, r in enumerate(records) for w in range(len(r["windows"])) if whole(r["windows"][w])]
     random.Random(SEED).shuffle(jobs)
     jobs = jobs[PART::PARTS][: LIMIT or None]
-    print("jobs", len(jobs), flush=True)
+    before = finished()
+    jobs = [job for job in jobs if f"{job[0]}-{job[2]}" not in before]
+    print("jobs", len(jobs), "passages done before", len(before), flush=True)
     with open(llama.OUT / f"document-items-{PART}.jsonl", "w", encoding="utf-8") as out:
         builder = Builder(writer, second, small, out)
 
@@ -271,6 +278,8 @@ def main() -> None:
 
         with ThreadPoolExecutor(WORKERS) as pool:
             for done, future in enumerate(as_completed([pool.submit(work, job) for job in jobs]), 1):
+                if future.exception() is not None:
+                    pool.shutdown(wait=False, cancel_futures=True)
                 future.result()
                 if done % 50 == 0:
                     print(f"{done}/{len(jobs)} {time.time() - started:.0f}s {builder.stats}", flush=True)

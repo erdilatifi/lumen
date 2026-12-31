@@ -47,3 +47,7 @@ One revision is made, before the full run:
 4. A supported natural claim whose evidence is located also gets a deletion item, and one such claim per passage gets a swap. Before, only chain claims did.
 
 **This departs from the pilot rule above.** That rule allowed a prompt or filter change only when a family keeps under 10% of its tries, and no family did. The faults were not foreseen when it was written. The pass rule, the judges and their thresholds are unchanged, no model has been trained or scored on any item, and the pilot items are not used. No further revision is made before the label check.
+
+## Interrupted run, 2026-12-31
+
+Part 0 stopped after 1,172 passages, when the second judge's server died. Its 7,130 items are kept. A further run continues with the passages not yet done. Only the running of the servers changed: a dead server restarts, its memory cache is capped, and a failed run stops at once. Prompts, models, label rule and pass rule are the same.
