@@ -24,3 +24,7 @@ Cross-entropy on hard labels. No ranking loss: the evidence for it is thin, so i
 **If the large model misses:** the base model is distilled from itself with the prompted Gemma's votes, but only if Gemma passed [its own rule](2026-12-31-prompted-gemma.md). Otherwise the per-subset results choose the next data, under a new rule.
 
 The result counts only after the label check of the document items passes. Neither model is released without the owner's decision.
+
+## Start, 2026-12-31
+
+Rules 1 and 2 of the items passed, with 25,446 items. The run starts in the last free GPU hour of the week and pauses. It resumes from the saved state, which holds the weights, optimiser and random state, in the next session. Data, plan and pass rules are unchanged.

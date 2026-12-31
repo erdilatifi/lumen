@@ -21,3 +21,5 @@ The result counts only after the label check of the document items passes. The m
 ## Trial result, 2026-12-31
 
 Both formats gave finite losses. 16-bit float took about 24 seconds per step and bfloat16 about 111, on the longest items, so the run uses 16-bit float. Memory peaked at 10.0 GB per card. Merge, export and serving worked, and the file is 4.9 GB. After six steps the model already agreed with 98.5% of 200 training items. That may mean the items are easy for this model, so the untuned model is measured on 2,000 of them (`agreement.py`) before the full run. That check reads no benchmark claim and changes no rule.
+
+**The untuned model on 2,000 random items:** it agrees with 1,931 of them (96.6%). Its mean loss is 0.088, and 11% of the items have a loss above 0.1. Most disagreements are supported claims it rejects (43 of 921 natural and 10 of 198 chain items). So these items leave this model little to learn, and a rise from 72.63 to 77.0 is unlikely. The rule stands, but the run comes after the encoder models.
