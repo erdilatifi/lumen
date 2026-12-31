@@ -51,6 +51,7 @@ Training and export are separate processes. Training ends by writing the FP32 we
 | `prompted_dev.py`, `../aggrefact/prompted_eval.py` | a prompted Gemma-4-E4B on dev and its verdict ([rules](../../docs/prereg/2026-12-31-prompted-gemma.md)) |
 | `build_llama.py` | compiles the model server once on a CPU machine, so GPU runs can reuse it |
 | `train_gemma.py` | tunes Gemma-4-E4B on the document items, with a trial mode ([rules](../../docs/prereg/2026-12-31-tuned-gemma.md)) |
+| `agreement.py` | measures how far the untuned Gemma already agrees with the document items, before GPU hours go into tuning it |
 | `overlap.py` | drops items too close to the safety floor; `train_b2.py` needs it inlined |
 | `label.py` | blind label sheets, redesign filter, P-B3 verdict |
 | `teacher.py` | Decido-1 labels for arm T |

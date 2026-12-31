@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "aggrefact"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "train" / "btm"))
 
+import agreement
 import clean_documents
 import documents
 import generate_documents
@@ -439,3 +440,14 @@ def test_only_binaries_of_the_pinned_commit_are_reused(tmp_path: Path, monkeypat
     assert llama.ready() is None
     (made / "commit.txt").write_text(llama.LLAMA_COMMIT)
     assert llama.ready() == str(tmp_path / "out" / "llama-server")
+
+
+def test_the_agreement_summary_counts_families_and_hard_items():
+    made = [
+        {"kind": "swap", "label": 0, "score": 0.0},
+        {"kind": "swap", "label": 0, "score": 0.9},
+        {"kind": "natural", "label": 1, "score": 0.99},
+    ]
+    found = agreement.summary(made)
+    assert found["agreement"] == {"natural 1": [1, 1], "swap 0": [1, 2]}
+    assert found["share_of_items_with_loss_over_0.1"] == 0.3333

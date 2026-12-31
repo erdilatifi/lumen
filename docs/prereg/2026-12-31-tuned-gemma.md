@@ -17,3 +17,7 @@ Written on 2026-12-31, after the [prompted run](../../benchmarks/results/e2-prom
 **On a fail,** the strongest tier stays without its own model until a new rule is written. Using this model to teach a smaller one also needs its own rule.
 
 The result counts only after the label check of the document items passes. The model stays off in the product and is not released without the owner's decision.
+
+## Trial result, 2026-12-31
+
+Both formats gave finite losses. 16-bit float took about 24 seconds per step and bfloat16 about 111, on the longest items, so the run uses 16-bit float. Memory peaked at 10.0 GB per card. Merge, export and serving worked, and the file is 4.9 GB. After six steps the model already agreed with 98.5% of 200 training items. That may mean the items are easy for this model, so the untuned model is measured on 2,000 of them (`agreement.py`) before the full run. That check reads no benchmark claim and changes no rule.
