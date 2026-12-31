@@ -30,3 +30,20 @@ One run of at most 1.5 GPU hours. It may change only the number of workers, slot
 If the label check fails, the worst family is removed or tightened once and 200 new items are labelled. A second failure stops this data.
 
 No model that uses these items is released before rule 3 passes. Training for research may start after rules 1 and 2, and its result counts only if rule 3 passes.
+
+## Revision after the pilot, 2026-12-31
+
+The pilot finished 137 of 150 passages in 50 minutes and kept 501 items: 404 supported and 97 unsupported (19%). At that mix the full run would fail pass rule 1. Reading the items showed why, and showed two faults:
+
+- Passages from Wikipedia and Wikinews can have holes where a template was removed ("altitudes ranging from . But").
+- Summary sentences were cut at abbreviations ("was born in St."). With the holes, about a third of the 24 natural unsupported items were broken text and not a wrong claim.
+- The writer often returned the claim unchanged when asked for a swap: 19 changed claims from 64 requests.
+
+One revision is made, before the full run:
+
+1. A passage with a hole is skipped. 8,565 of the 9,400 passages stay.
+2. Sentences are not cut at common abbreviations, and a claim that ends in one or has a hole is dropped.
+3. An unchanged edit is asked for once more, and counted.
+4. A supported natural claim whose evidence is located also gets a deletion item, and one such claim per passage gets a swap. Before, only chain claims did.
+
+**This departs from the pilot rule above.** That rule allowed a prompt or filter change only when a family keeps under 10% of its tries, and no family did. The faults were not foreseen when it was written. The pass rule, the judges and their thresholds are unchanged, no model has been trained or scored on any item, and the pilot items are not used. No further revision is made before the label check.

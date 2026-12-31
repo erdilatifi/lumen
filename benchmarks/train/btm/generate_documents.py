@@ -24,6 +24,13 @@ LONGEST_COPY = 5
 REPEATS = 0.5
 WORD = re.compile(r"[a-z0-9]+")
 SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
+SHORTENED = re.compile(
+    r"\b(?:[A-Z]|St|Mr|Mrs|Ms|Dr|Jr|Sr|Prof|Gen|Col|Capt|Lt|Sgt|Rev|Hon|Gov|Sen|Rep|Mt|Ft|No|Nos|Fig|vs|Inc|Co|Corp"
+    r"|Ltd)\.$"
+)
+HOLE = re.compile(
+    r"\b(?:of|in|by|the|from|with|for|at|on|to|about|and|or|was|is|are|a|an) [.,;)](?![\w.])"
+)
 UNCLEAR = {"he", "she", "it", "they", "this", "these", "those", "that", "his", "her", "their", "its", "however"}
 COMMON = set(
     "a an and are as at be been but by for from had has have in into is it its of on or that the their them they this "
@@ -93,12 +100,24 @@ def nearest(claim: str, sentences: list[str]) -> list[int]:
     return list(range(best, best + size))
 
 
+def whole(sentences: list[str]) -> bool:
+    return HOLE.search(" ".join(sentences)) is None
+
+
 def split_claims(text: str) -> list[str]:
-    out = []
+    parts: list[str] = []
     for part in SPLIT.split(" ".join(text.split())):
+        if parts and SHORTENED.search(parts[-1]):
+            parts[-1] += " " + part
+        else:
+            parts.append(part)
+    out = []
+    for part in parts:
         claim = generate.one_line(part)
         first = words(part)[:1]
-        if claim and claim[-1] in ".!?" and len(claim.split()) >= 6 and first and first[0] not in UNCLEAR:
+        if claim is None or claim[-1] not in ".!?" or SHORTENED.search(claim) or HOLE.search(claim):
+            continue
+        if len(claim.split()) >= 6 and first and first[0] not in UNCLEAR:
             out.append(claim)
     return out
 
@@ -136,7 +155,7 @@ class Builder:
         return None if label is None else (label, scores)
 
     def keep(self, base: dict[str, Any], kind: str, passage: str, claim: str, expected: int | None,
-             **extra: Any) -> int | None:
+             **extra: Any) -> dict[str, Any] | None:
         self.count(f"{kind} tried")
         found = self.judged(passage, claim, expected)
         if found is None:
@@ -151,7 +170,7 @@ class Builder:
             self.out.write(json.dumps(item) + "\n")
             self.out.flush()
         self.count(f"{kind} {label} kept")
-        return label
+        return item
 
     def located(self, claim: str, sentences: list[str]) -> list[int] | None:
         near = nearest(claim, sentences)
@@ -172,26 +191,43 @@ class Builder:
             self.count("chain copied or malformed")
         if claim is None or self.keep(base, "chain", passage, claim, 1, evidence=evidence) is None:
             return
-        gone = removal(claim, sentences, evidence)
-        reduced = " ".join(s for i, s in enumerate(sentences) if i not in gone)
+        self.deletion(base, claim, evidence)
+        self.edit(base, "swap", claim, evidence, rng)
+        self.edit(base, rng.choice(("negation", "addition")), claim, evidence, rng)
+
+    def deletion(self, base: dict[str, Any], claim: str, evidence: list[int]) -> None:
+        gone = removal(claim, base["sentences"], evidence)
+        reduced = " ".join(s for i, s in enumerate(base["sentences"]) if i not in gone)
         self.keep(base, "deletion", reduced, claim, 0, evidence=evidence, removed=gone)
-        for family in ("swap", rng.choice(("negation", "addition"))):
+
+    def edit(self, base: dict[str, Any], family: str, claim: str, evidence: list[int], rng: random.Random) -> None:
+        passage = " ".join(base["sentences"])
+        for _ in range(2):
             swapped = None
             instruction = generate.EDITS[family]
             if family == "swap":
                 options = [k for k in generate.SWAP_WEIGHTS if generate.NUMBER.search(claim) or k in ("entity", "word")]
                 swapped = rng.choices(options, [generate.SWAP_WEIGHTS[k] for k in options])[0]
                 instruction = instruction.format(target=generate.SWAPS[swapped])
-            edit = generate.EDIT.format(passage=passage, claim=claim, instruction=instruction)
-            changed = generate.one_line(self.writer.chat(edit, 140, 0.7, rng.randrange(1 << 30)))
+            prompt = generate.EDIT.format(passage=passage, claim=claim, instruction=instruction)
+            changed = generate.one_line(self.writer.chat(prompt, 140, 0.7, rng.randrange(1 << 30)))
             if changed and changed.lower() != claim.lower():
                 self.keep(base, family, passage, changed, 0, evidence=evidence, swapped=swapped)
+                return
+            self.count(f"{family} unchanged")
 
     def natural(self, base: dict[str, Any], rng: random.Random) -> None:
         passage = " ".join(base["sentences"])
         prompt = NATURAL.format(passage=passage, task=rng.choice(TASKS))
+        located = []
         for claim in split_claims(self.small.chat(prompt, 260, 0.9, rng.randrange(1 << 30))):
-            self.keep(base, "natural", passage, claim, None)
+            item = self.keep(base, "natural", passage, claim, None)
+            if item is not None and item["evidence"] is not None:
+                located.append(item)
+                self.deletion(base, claim, item["evidence"])
+        if located:
+            chosen = rng.choice(located)
+            self.edit(base, "swap", chosen["claim"], chosen["evidence"], rng)
 
     def document(self, at: int, record: dict[str, Any], w: int) -> None:
         sentences = record["windows"][w]
@@ -220,7 +256,7 @@ def main() -> None:
         raise SystemExit("a judge fails the sanity pair")
     path = next(llama.INPUT.rglob("documents.jsonl"))
     records = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
-    jobs = [(at, r, w) for at, r in enumerate(records) for w in range(len(r["windows"]))]
+    jobs = [(at, r, w) for at, r in enumerate(records) for w in range(len(r["windows"])) if whole(r["windows"][w])]
     random.Random(SEED).shuffle(jobs)
     jobs = jobs[PART::PARTS][: LIMIT or None]
     print("jobs", len(jobs), flush=True)

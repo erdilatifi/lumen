@@ -125,9 +125,41 @@ def test_natural_sentences_take_the_label_of_the_judges() -> None:
     wrong = "Traders in Sample3 closed the harbour office forever."
     builder, out = build(Judge(0.9), Judge(0.9), Judge(0.9, [f"{CLAIM} {wrong}"]))
     builder.natural({**base(), "chain": None}, random.Random(0))
-    items = {i["claim"]: i for i in rows(out)}
+    items = {i["claim"]: i for i in rows(out) if i["kind"] == "natural"}
     assert items[CLAIM]["label"] == 1 and 3 in items[CLAIM]["evidence"]
     assert items[wrong]["label"] == 0 and items[wrong]["evidence"] is None
+
+
+def test_a_located_natural_claim_also_gives_a_deletion_and_a_swap() -> None:
+    builder, out = build(Judge(0.9), Judge(0.9), Judge(0.9, [CLAIM]))
+    builder.natural({**base(), "chain": None}, random.Random(0))
+    items = rows(out)
+    assert [(i["kind"], i["label"]) for i in items] == [("natural", 1), ("deletion", 0), ("swap", 0)]
+    assert 3 in items[1]["removed"] and items[2]["swapped"]
+
+
+def test_an_unchanged_edit_is_tried_twice_and_counted() -> None:
+    builder, out = build(Judge(0.9, [CLAIM]), Judge(0.9), Judge(0.9))
+    builder.edit({**base(), "chain": None}, "swap", CLAIM, [3], random.Random(0))
+    assert rows(out) == [] and builder.stats == {"swap unchanged": 2}
+
+
+@pytest.mark.parametrize(
+    ("text", "complete"),
+    [
+        ("The ship had a draught of . She sailed in May.", False),
+        ("The party took control of and , a first.", False),
+        ("He took the .38 pistol in and out of town.", True),
+        ("They pulled in and in and ... then stopped.", True),
+    ],
+)
+def test_a_passage_with_a_hole_is_left_out(text: str, complete: bool) -> None:
+    assert generate_documents.whole([text]) is complete
+
+
+def test_a_claim_is_not_cut_at_an_abbreviation() -> None:
+    text = "Andrew Milligan was born in St. Paul in 1929. The contact list was sent to the U.S."
+    assert generate_documents.split_claims(text) == ["Andrew Milligan was born in St. Paul in 1929."]
 
 
 def test_a_natural_sentence_with_split_judges_is_dropped() -> None:
